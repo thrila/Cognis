@@ -14,7 +14,7 @@ Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
       features are built on them).
 - [x] Web framework: Vite + React SPA, served as static assets by the same Worker that serves
       the API (owner, 2026-12-10).
-- [ ] Main database: Postgres through Hyperdrive (recommended) vs D1. See section 1.
+- [x] Main database: Postgres through Hyperdrive; no SQLite or D1 (owner, 2026-12-10).
 - [ ] CoinGecko API key with WebSocket access, and the plan's monthly credits.
 - [ ] Cloudflare account id; Postgres provider (e.g. Neon) connection string.
 - [ ] Devnet server keypair, funded from the faucet.
@@ -28,12 +28,12 @@ Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
 | Tape recorder | One Durable Object holding the CoinGecko WebSocket, kept alive by alarms | Workers are request-scoped; a DO can hold an outbound socket and state |
 | Live runs | One Durable Object per live run | Serialises each run's ticks (no check-then-act across `await`) |
 | Run limits, idempotency | One Durable Object per API key | MN-RU-3, MN-RU-4, MN-API-4, MN-NT-3 need one serialised writer per key |
-| Main store | Postgres via Hyperdrive (`postgres` driver) | Interactive transactions for repository-owned units of work; D1 only has `batch()` and a 10 GB cap |
+| Main store | Postgres via Hyperdrive (`postgres` driver) | Interactive transactions for repository-owned units of work |
 | Finished tapes | R2, one compressed object per tape and pool | 864k bar rows per tape-day; replay reads one object instead of 864k rows |
 | Notification delivery | Cloudflare Queues fed from the outbox table | Retries with backoff without a long-running worker |
 | Secrets | `wrangler secret` only; `.dev.vars` in `.gitignore` | Hackathon rule: no leaked keys |
 
-Because only the DAO layer knows the database, swapping Postgres for D1 later changes
+Because only the DAO layer knows the database, a later change of database touches
 `src/dao` and nothing above it.
 
 ## 2. Architecture (victorique-architecture)

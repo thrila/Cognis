@@ -42,6 +42,18 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-10 — decision: Postgres only (docs only)
+- **Type:** setup
+- **Spec:** `docs/CHECKLIST.md` section 0 and 1: the main database is Postgres through
+  Hyperdrive; SQLite and D1 are not used. `docs/mvp-spec.md` already says Postgres (previous
+  entry). Owner confirmed: yes, 2026-12-10.
+- **Gates and what each caught:** none ran; docs only.
+- **Shown to fail on a planted bug:** none; no tests changed.
+- **Rules bent or disabled:** none.
+- **Not verified:** which Postgres host (e.g. Neon) and Hyperdrive latency from Workers.
+- **Time:** about 3 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
 ### 2026-12-10 — decision: Vite + React web app on Cloudflare (docs only)
 - **Type:** setup
 - **Spec:** `docs/CHECKLIST.md` section 0 and 1 and `docs/mvp-spec.md` Architecture table,
