@@ -42,6 +42,22 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — checklist progress and handoff to a second agent (docs only)
+- **Type:** setup
+- **Spec:** none touched. `docs/CHECKLIST.md`: 14 items ticked, progress note, MN-TR-5 key
+  updated to include the swap index. New `docs/HANDOFF.md`: reading order, branch rules
+  (never main, never the other agent's branch, one branch per area, PRs by compare link),
+  file ownership so the two agents never edit the same file, the recorder and web-app
+  contracts, and environment facts. Owner asked for both.
+- **Gates and what each caught:** none ran; docs only.
+- **Shown to fail on a planted bug:** none.
+- **Rules bent or disabled:** none.
+- **Not verified:** that the ownership split avoids every conflict; shared files
+  (this log, the checklist, package.json and the lockfile) can still conflict, and the handoff
+  says how to resolve them.
+- **Time:** about 15 minutes.
+- **Proposed spec changes:** none.
+
 ### 2026-12-11 — reports, stress score, canonical JSON and SHA-256
 - **Type:** feature
 - **Spec:** SPEC.md "Reports and stress score" MN-RP-1, MN-RP-2; "Solana anchoring" canonical

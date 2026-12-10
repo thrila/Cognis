@@ -19,6 +19,13 @@ Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
 - [ ] Cloudflare account id; D1 database and R2 bucket created.
 - [ ] Devnet server keypair, funded from the faucet.
 
+## Progress (2026-12-11)
+
+Done on branch `chore/cloudflare-foundation`: toolchain, TLA+ designs (`spec/tla/`), and the
+pure core in `src/core` (AMM, shadow pools, strategy format, tape metrics, scenarios and
+shocks, presets, holdouts, seeded random, replay engine, reports). Work is split between two
+agents; see `docs/HANDOFF.md` for who owns what.
+
 ## 1. Platform decisions (Cloudflare)
 
 | Concern | Choice | Why |
@@ -61,26 +68,26 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 ## 3. Foundation
 
-- [ ] Toolchain configs from AGENTS.md: `tsconfig.json`, `.oxlintrc.json`, `lint/house-rules.js`,
+- [x] Toolchain configs from AGENTS.md: `tsconfig.json`, `.oxlintrc.json`, `lint/house-rules.js`,
       `stryker.config.json`, `package.json` scripts; lockfile committed.
-- [ ] `npm run check` passes on an empty tree.
+- [x] `npm run check` passes (lint-gate test proves the lint rules fire).
 - [ ] House lint rule enforcing the layer import graph, shown to fail on a planted bad import.
 - [ ] Wrangler config for the Worker, Durable Objects, R2 bucket, Queue and D1 binding;
       `wrangler dev` starts.
-- [ ] `.gitignore` covers `.env`, `.dev.vars`, `node_modules`, Stryker reports.
-- [ ] Update `docs/mvp-spec.md` Architecture and Hosting rows for Cloudflare.
+- [x] `.gitignore` covers `.env`, `.dev.vars`, `node_modules`, Stryker reports.
+- [x] Update `docs/mvp-spec.md` Architecture and Hosting rows for Cloudflare.
 
 ## 4. Model and core (Fri 11)
 
-- [ ] `model`: branded `TokenAmount`, `MicroUsdc`, `Bps`, `Tick`, `TimestampMs`, ids; percent→bps
+- [x] `model`: branded `TokenAmount`, `MicroUsdc`, `Bps`, `Tick`, `TimestampMs`, ids; percent→bps
       zod transform that rejects more than 2 decimals.
-- [ ] `core/amm`: constant-product swap in `bigint`, rounded down. Properties for MN-SP-1,
+- [x] `core/amm` (`src/core/amm.ts`): constant-product swap in `bigint`, rounded down. Properties for MN-SP-1,
       MN-SP-2, MN-SP-3; full-range generators.
-- [ ] `core/shadow-pool`: init from tape, fill delay, decay toward tape, 30% reserve rejection,
+- [x] `core/shadow-pool` (`src/core/shadow.ts`, plus entry max-slippage limit): init from tape, fill delay, decay toward tape, 30% reserve rejection,
       network fee and sandwich haircut. Reference model with `fc.commands` for MN-SP-4 to MN-SP-6.
-- [ ] `core/strategy`: zod schema for strategies, path-specific errors with a fix, JSON Schema
+- [x] `core/strategy`: zod schema for strategies, path-specific errors with a fix, JSON Schema
       export. Property: no input executes code (MN-ST-1); invalid never runs (MN-ST-2).
-- [ ] `core/engine`: replay loop over ticks; no look-ahead (MN-RU-2); deterministic given seed
+- [x] `core/engine`: replay loop over ticks; no look-ahead (MN-RU-2); deterministic given seed
       (MN-RU-1). Replay of 6 h × 10 pools under 10 s.
 - [ ] CLI replay of one strategy end to end against a fixture tape.
 
@@ -89,7 +96,7 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 - [ ] zod schemas for CoinGecko WebSocket messages and REST pool details (MN-TR-3).
 - [ ] Pool picker: 8–10 constant-product Solana pools.
 - [ ] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
-      (tx hash, pool) (MN-TR-5); 1 s bars with quiet carry-forward; 30 s REST anchors with drift
+      (tx hash, pool, swap index) (MN-TR-5, see `spec/tla/TapeDedupe.tla`); 1 s bars with quiet carry-forward; 30 s REST anchors with drift
       and `approximate` flag; reconnect with backoff, REST backfill, gaps recorded (MN-TR-6).
 - [ ] Credit meter and pool dropping (MN-TR-4).
 - [ ] Fault-injecting fake socket and fake REST: drop, delay, duplicate, reorder.
@@ -98,10 +105,10 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 ## 6. Scenarios, reports (Sat 12)
 
-- [ ] Five shocks and the "first position opened" trigger; MN-SC-1 to MN-SC-3 properties.
-- [ ] Four presets and hidden holdout schedules (MN-SC-5).
+- [x] Five shocks and the "first position opened" trigger; MN-SC-1 to MN-SC-3 properties.
+- [x] Four presets and hidden holdout schedules (generation in core; hiding them from the API until the run ends, MN-SC-5, is API work).
 - [ ] Versioned scenarios and strategies (MN-SC-4, MN-ST-4).
-- [ ] Report: metrics, behaviour checks, shock reactions, stress score (MN-RP-1, MN-RP-2).
+- [x] Report: metrics, behaviour checks, shock reactions, stress score (MN-RP-1, MN-RP-2).
 - [ ] Determinism test: same inputs, same report hash.
 
 ## 7. Agent API and Solana (Sun 13)
