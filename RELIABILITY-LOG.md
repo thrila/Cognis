@@ -42,6 +42,21 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-10 — build checklist for Cloudflare (docs only)
+- **Type:** setup
+- **Spec:** none touched. Added `docs/CHECKLIST.md`: build order, Cloudflare platform choices
+  (Hono on Workers, Durable Objects for the recorder, live runs and per-key limits, Postgres via
+  Hyperdrive, R2 for finished tapes, Queues for delivery) and the victorique-architecture
+  layers. Owner confirmed: not needed for the checklist; the "Must never" lists are still
+  unconfirmed and listed as an open decision.
+- **Gates and what each caught:** none ran; no code.
+- **Shown to fail on a planted bug:** none; no tests.
+- **Rules bent or disabled:** none.
+- **Not verified:** Durable Object outbound WebSocket lifetime under alarms, Hyperdrive
+  latency from Workers, and R2 read time for a tape-day are assumptions until measured.
+- **Time:** about 20 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
 ### 2026-12-10 — spec: real-time ingestion over CoinGecko WebSocket (docs only)
 - **Type:** setup
 - **Spec:** SPEC.md "Tape recorder" rewritten stream-first (OnchainTrade, OnchainOHLCV 1 s,

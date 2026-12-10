@@ -1,0 +1,138 @@
+# Cognis build checklist
+
+What has to be built for the MVP in `SPEC.md` and `docs/mvp-spec.md`, in build order, on
+Cloudflare. Each item says what "done" means. Tick an item only when its definition of done
+(AGENTS.md section 13) holds and its log entry is written.
+
+This file is not the spec. When it disagrees with `SPEC.md`, `SPEC.md` wins.
+
+Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
+
+## 0. Decisions waiting on the owner
+
+- [ ] Confirm every "Must never" list in `SPEC.md` (AGENTS.md section 0 requires this before
+      features are built on them).
+- [ ] Web framework: Next.js (on Workers via OpenNext) or Vite + React SPA served as Workers
+      static assets. The log of 2026-12-10 dropped Next.js because its build type-check uses the
+      TypeScript JS API; see the log entry for this checklist for the result of re-testing it.
+- [ ] Main database: Postgres through Hyperdrive (recommended) vs D1. See section 1.
+- [ ] CoinGecko API key with WebSocket access, and the plan's monthly credits.
+- [ ] Cloudflare account id; Postgres provider (e.g. Neon) connection string.
+- [ ] Devnet server keypair, funded from the faucet.
+
+## 1. Platform decisions (Cloudflare)
+
+| Concern | Choice | Why |
+| --- | --- | --- |
+| API, MCP, SSE | Hono on Workers | Native Workers framework, small, typed routes |
+| Tape recorder | One Durable Object holding the CoinGecko WebSocket, kept alive by alarms | Workers are request-scoped; a DO can hold an outbound socket and state |
+| Live runs | One Durable Object per live run | Serialises each run's ticks (no check-then-act across `await`) |
+| Run limits, idempotency | One Durable Object per API key | MN-RU-3, MN-RU-4, MN-API-4, MN-NT-3 need one serialised writer per key |
+| Main store | Postgres via Hyperdrive (`postgres` driver) | Interactive transactions for repository-owned units of work; D1 only has `batch()` and a 10 GB cap |
+| Finished tapes | R2, one compressed object per tape and pool | 864k bar rows per tape-day; replay reads one object instead of 864k rows |
+| Notification delivery | Cloudflare Queues fed from the outbox table | Retries with backoff without a long-running worker |
+| Secrets | `wrangler secret` only; `.dev.vars` in `.gitignore` | Hackathon rule: no leaked keys |
+
+Because only the DAO layer knows the database, swapping Postgres for D1 later changes
+`src/dao` and nothing above it.
+
+## 2. Architecture (victorique-architecture)
+
+Requests go down one layer at a time, each through an interface:
+
+```
+controller (Hono routes, MCP tools)   unmarshal, auth per route, call one service method, map errors
+   │
+service                                the rules: validation that is a domain fact, limits, ownership
+   │
+repository                             multi-table units of work in one transaction; cache seam
+   │
+dao                                    every SQL statement; one statement per method; one writer per table
+
+core      pure engine: AMM maths, shadow pools, shocks, strategy evaluation, reports. No I/O.
+model     branded types, zod schemas, sentinel errors. Leaf package.
+platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfaces + real impls.
+```
+
+- [ ] Constructors return interfaces; concrete classes are not exported.
+- [ ] One wiring point: `src/wiring/store.ts` builds DAOs and repositories, `src/wiring/services.ts`
+      builds services bottom-up.
+- [ ] Layer boundaries checked by a tool (house lint rule on import paths), not by review.
+
+## 3. Foundation
+
+- [ ] Toolchain configs from AGENTS.md: `tsconfig.json`, `.oxlintrc.json`, `lint/house-rules.js`,
+      `stryker.config.json`, `package.json` scripts; lockfile committed.
+- [ ] `npm run check` passes on an empty tree.
+- [ ] House lint rule enforcing the layer import graph, shown to fail on a planted bad import.
+- [ ] Wrangler config for the Worker, Durable Objects, R2 bucket, Queue and Hyperdrive binding;
+      `wrangler dev` starts.
+- [ ] `.gitignore` covers `.env`, `.dev.vars`, `node_modules`, Stryker reports.
+- [ ] Update `docs/mvp-spec.md` Architecture and Hosting rows for Cloudflare.
+
+## 4. Model and core (Fri 11)
+
+- [ ] `model`: branded `TokenAmount`, `MicroUsdc`, `Bps`, `Tick`, `TimestampMs`, ids; percent→bps
+      zod transform that rejects more than 2 decimals.
+- [ ] `core/amm`: constant-product swap in `bigint`, rounded down. Properties for MN-SP-1,
+      MN-SP-2, MN-SP-3; full-range generators.
+- [ ] `core/shadow-pool`: init from tape, fill delay, decay toward tape, 30% reserve rejection,
+      network fee and sandwich haircut. Reference model with `fc.commands` for MN-SP-4 to MN-SP-6.
+- [ ] `core/strategy`: zod schema for strategies, path-specific errors with a fix, JSON Schema
+      export. Property: no input executes code (MN-ST-1); invalid never runs (MN-ST-2).
+- [ ] `core/engine`: replay loop over ticks; no look-ahead (MN-RU-2); deterministic given seed
+      (MN-RU-1). Replay of 6 h × 10 pools under 10 s.
+- [ ] CLI replay of one strategy end to end against a fixture tape.
+
+## 5. Tape recorder (start Thu 10, finish Fri 11)
+
+- [ ] zod schemas for CoinGecko WebSocket messages and REST pool details (MN-TR-3).
+- [ ] Pool picker: 8–10 constant-product Solana pools.
+- [ ] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
+      (tx hash, pool) (MN-TR-5); 1 s bars with quiet carry-forward; 30 s REST anchors with drift
+      and `approximate` flag; reconnect with backoff, REST backfill, gaps recorded (MN-TR-6).
+- [ ] Credit meter and pool dropping (MN-TR-4).
+- [ ] Fault-injecting fake socket and fake REST: drop, delay, duplicate, reorder.
+- [ ] Tape finaliser writes the tape to R2; tape rows append-only (MN-TR-1, MN-TR-2).
+- [ ] Recording a long tape on the deployed Worker by the end of Thu 10.
+
+## 6. Scenarios, reports (Sat 12)
+
+- [ ] Five shocks and the "first position opened" trigger; MN-SC-1 to MN-SC-3 properties.
+- [ ] Four presets and hidden holdout schedules (MN-SC-5).
+- [ ] Versioned scenarios and strategies (MN-SC-4, MN-ST-4).
+- [ ] Report: metrics, behaviour checks, shock reactions, stress score (MN-RP-1, MN-RP-2).
+- [ ] Determinism test: same inputs, same report hash.
+
+## 7. Agent API and Solana (Sun 13)
+
+- [ ] DAOs and repositories for users, api_keys, pools, tapes, scenarios, strategies, runs,
+      fills; migrations; DAO tests against a real Postgres.
+- [ ] API keys hashed (MN-API-3); auth middleware per route (MN-API-1, MN-API-2).
+- [ ] Per-key DO for limits and idempotency; `fc.scheduler` tests (MN-RU-3, MN-RU-4, MN-API-4).
+- [ ] Hono `/api/v1` and MCP server (Streamable HTTP) over the same services; all tools in
+      `docs/mvp-spec.md` Agent interface and Agent experience.
+- [ ] Devnet memo anchoring (MN-SOL-1, MN-SOL-2, MN-SOL-4); Sign-In With Solana (MN-SOL-3).
+- [ ] Claude writes and runs a strategy through MCP against the deployed Worker.
+
+## 8. Studies, notifications (Sun 13 – Mon 14)
+
+- [ ] Studies with frozen criteria and tape split (MN-SD-1 to MN-SD-3); findings
+      (MN-SD-4 to MN-SD-6); read-only share link (MN-SD-7).
+- [ ] Outbox written atomically (MN-NT-1), Queue delivery with retries (MN-NT-2), rate limits
+      (MN-NT-3), link check (MN-NT-4), signed webhooks (MN-NT-5); crash test at every write.
+- [ ] In-app inbox over SSE, Telegram bot, webhooks, watches on live ticks.
+
+## 9. Web app (Mon 14)
+
+- [ ] Framework set up per decision in section 0, deployed on Cloudflare.
+- [ ] Run view and compare view first, then pools & tapes, scenario builder, strategies,
+      connect-an-agent, home.
+- [ ] "Data by Coingecko API" footer on every page and a label on every chart.
+- [ ] Live forward-test mode streaming one message per tick.
+
+## 10. Ship (Tue 15)
+
+- [ ] README with setup; key scan of the repo and git history.
+- [ ] `npm audit --omit=dev --audit-level=high` passes.
+- [ ] Demo video; submit.
