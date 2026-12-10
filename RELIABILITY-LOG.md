@@ -42,6 +42,39 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — tape view, scenarios, seeded random and the replay engine
+- **Type:** feature
+- **Spec:** SPEC.md "Scenarios and shocks" MN-SC-1 to MN-SC-3, "Runs" MN-RU-1, MN-RU-2,
+  "Strategies" MN-ST-3, "Shadow pools and fills" MN-SP-5. Not edited. Owner confirmed: no
+  (owner asked to keep going).
+- **Design decisions:** metrics are exact fractions from what the strategy saw, frames 0..i
+  only; price is per whole token (bars carry `baseDecimals`); liquidity is twice the quote
+  side. Shocks: drain scales both reserves over a ramp; wick scales the quote reserve (price)
+  down over `ticksDown` then recovers `recoveryBps` of the move over the rest of the window;
+  rug leaves 2% of quote and lasts to the end of the tape; fake volume multiplies seen
+  volumes only; stale feed shows the last frame before the window and lets
+  `ticks_since_update` grow. Presets are templates resolved by liquidity rank and share of
+  the tape; holdouts are 2 to 3 random shocks from SplitMix64 seeded with the run's seed.
+  Engine order per tick: shocks, advance pools, settle due orders, exits (no slippage limit),
+  drawdown check (halts entries and sells everything), entries (with the strategy's slippage
+  limit, most liquid first, skipping pools in cooldown), settle, record equity.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | `findLastIndex` is ES2023, target is ES2022 |
+  | oxlint | yes | 0 | |
+  | property tests | yes | 2 in tests | MN-SC-1 (500 runs), MN-SC-2/3 (500), presets stay in the tape, holdout repeats per seed, random bounds, MN-RU-1 determinism (100 runs), MN-RU-2 prefix equality after cutting the tape (100), MN-ST-3/MN-SP-5 (100). Two of my expected fractions were wrong (unreduced 100/2; sign of a change from a negative base) |
+  | hand-worked | yes | 0 | rug at 2%, stale freeze and `ticks_since_update`, fake volume ×5, drain ramp, rug triggered by first position → stop-loss exit and drawdown halt |
+  | Stryker | running | — | all new core modules plus shadow.ts after the slippage change; score in a follow-up entry |
+- **Shown to fail on a planted bug:** pending Stryker.
+- **Rules bent or disabled:** none.
+- **Not verified:** engine speed target (6 h × 10 pools under 10 s): the engine recomputes
+  the seen history every tick, which is O(n²) in frames and will be too slow for 21,600
+  frames; to fix before replays of real tapes. Live mode not built.
+- **Time:** about 1 hour 10 minutes.
+- **Proposed spec changes:** SPEC.md "Scenarios and shocks" could record the shock
+  definitions above.
+
 ### 2026-12-11 — exact decimals and the strategy format
 - **Type:** feature
 - **Spec:** SPEC.md "Strategies" MN-ST-1, MN-ST-2; "Shared representation decisions"
