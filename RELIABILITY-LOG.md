@@ -42,6 +42,35 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — shadow pools and fills
+- **Type:** feature
+- **Spec:** SPEC.md "Shadow pools and fills" MN-SP-3 to MN-SP-6 and MN-ST-3 (slippage limit).
+  Not edited. Owner confirmed: no (unconfirmed list; owner asked to keep going).
+- **Design decisions (not in SPEC.md):** each pool carries its quote token's USD price as an
+  exact ratio from the tape, so SOL-quoted pools convert the run's USDC at the tape price
+  (no impact on that leg); the run's own impact is a signed offset from the tape, multiplied
+  by `decayBps` each tick and truncated toward zero; a reserve pushed below 1 is clamped to 1
+  (MN-SP-3); network fee is rounded up; the sandwich haircut leaves the pool as a normal swap
+  and only the agent receives less; the max-slippage limit is checked against the tape price
+  after the pool fee, and the engine sets it on entries only, so exits can always try.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | test-only: branded `TokenAmount` assigned plain `bigint` |
+  | oxlint | yes | 1 | `no-meaningless-void-operator` in a test |
+  | reference model (fc.commands) | yes | 0 in code, 1 in a test | `RefRun` (own swap formula, mutable state) vs `shadow.ts` over 1,000 runs of up to 40 ticks/orders, comparing cash, positions, reserves and every fill field; my hand-worked sandwich example was wrong (900, not 899) |
+  | property tests | yes | 0 | rejection changes nothing (MN-SP-4), other runs and the tape unchanged (MN-SP-6), limited buys never beyond their limit (MN-ST-3) |
+  | Stryker | yes | 46 survivors | first run 73.44% (below the 80 break): the reference compared only cash/positions/reserves, not fees, slippage or sandwich; boundaries (cash exactly enough, sandwich at threshold) untested; one dead line in `settle`. Fixed by comparing full fill records, boundary examples and removing the line; rerun in progress, score to be logged in a follow-up entry |
+  | npm audit | no | — | no new dependencies |
+- **Shown to fail on a planted bug:** Stryker first run killed 95 and timed out 46 of 192.
+- **Rules bent or disabled:** `vitest.config.ts` raises the test timeout to 120 s (property
+  tests with 20,000 runs exceed 5 s when files run in parallel) and excludes `.stryker-tmp`.
+- **Not verified:** that rounding choices (truncation of decayed impact, floor on conversions)
+  match what an agent would expect; Stryker score after the fixes.
+- **Time:** about 1 hour 15 minutes, of which about 25 waiting on Stryker.
+- **Proposed spec changes:** SPEC.md "Shadow pools and fills" could record the design
+  decisions above.
+
 ### 2026-12-11 — lint: ban eval, new Function and import()
 - **Type:** setup
 - **Spec:** SPEC.md MN-ST-1 (no part of a strategy is ever executed as code). Not edited.
