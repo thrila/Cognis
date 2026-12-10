@@ -37,7 +37,7 @@ Six nouns run the whole system; every API, table and screen is built from them.
 
 | Concept | What it is | Example |
 | --- | --- | --- |
-| Tape | A recording of the live market for a set of pools: one snapshot per tick (price, reserves, volume, recent trades) | 6 hours of 15-second snapshots for 8 long-tail SOL pools |
+| Tape | A recording of the live market for a set of pools: every streamed swap, plus a 1-second bar per pool (price, reserves, volume) | Every swap plus 1-second bars for 8 long-tail SOL pools over 6 hours |
 | World | A tape plus a simulated exchange: virtual pools that start from the real reserves and move when agents trade | "Long-tail SOL, Dec 11 afternoon" |
 | Scenario | A set of shocks laid over a world at chosen ticks | Drain 70% of pool X's liquidity at tick 120, rug token Y at tick 300 |
 | Strategy | The rules an agent wants tested, written by a model in a fixed JSON format the engine runs | "Buy when 1h volume doubles and liquidity > $50k, stop at -12%" |
@@ -117,10 +117,13 @@ The world copies each real pool's reserves at every tick, then keeps a private "
 
 **Ingestion (the tape recorder)**
 
-- Source: CoinGecko on-chain (GeckoTerminal) endpoints for Solana pools: pool details (price, reserve in USD, 24h volume, base and quote tokens), OHLCV, and recent trades. Confirm exact paths and fields against the CoinGecko docs on day 1.
-- One snapshot per pool per tick. Default tick: 15 seconds, adjusted so total calls stay inside the plan's rate limit.
-- Use the WebSocket feed (included in the hackathon Analyst access) for live mode if it covers the chosen pools; fall back to REST polling.
-- Store each snapshot as a row in the tape; a tape is append-only.
+- **Stream first.** The recorder holds one CoinGecko WebSocket connection (`wss://stream.coingecko.com/v1`) and subscribes every tape pool to three channels: `OnchainTrade` (each swap: buy/sell, tx hash, amounts, price; as fast as ~0.1 s), `OnchainOHLCV` at the 1 s interval, and `OnchainPoolStats` (buy/sell volume windows, pushed about 7 s after a swap).
+- **Every trade is kept.** Raw trade events are appended to the tape with their tx hash and timestamp, in arrival order; nothing is averaged away.
+- **Ticks are 1 second.** The engine's tick is a 1 s bar built from the trade stream (OHLCV 1 s as a cross-check). A second with no trades carries the last state forward and is marked quiet.
+- **Reserves: anchored and rolled forward.** REST pool details (reserve in USD, base and quote tokens) are fetched every 30 s as anchors; between anchors, each streamed swap is applied to the reserves with the constant-product formula. Drift between the rolled-forward and anchored reserves is recorded per pool, and a pool whose drift exceeds 50 bps is flagged `approximate` for that window.
+- **Gaps are facts, not silence.** The stream is in beta with no SLA, so the recorder reconnects with backoff, backfills missed trades from REST recent trades, and records any window it could not fill as a gap. Live runs see a gap as stale data (the same as the stale-feed shock).
+- **Credit budget.** Each WebSocket message costs 0.1 API credit. The recorder keeps a live credit meter, projects monthly use, and drops the quietest pools first when the projection passes the plan's monthly credits. A busy pool can send several trades per second, so pool selection is a budget decision.
+- **Limits.** At most 100 pool subscriptions per channel per socket; the MVP's 10 pools use 30 subscriptions.
 
 **Shadow pool and fill model (constant-product pools)**
 
@@ -401,7 +404,7 @@ Nine tables in SQLite (Postgres later if needed); tapes are the only large one.
 | runs | id, user_id, strategy_id+version, tape_id or live, scenario_id+version, seed, settings JSON, status, report JSON, report_hash, devnet_tx |
 | fills | run_id, tick, pool_address, side, size_in, size_out, tape_price, fill_price, fee, slippage, reason |
 
-Scenarios and strategies are versioned and never edited in place: an edit creates a new version, so old runs stay reproducible. Size check: 10 pools × 4 ticks a minute × 24 hours = 57,600 rows per tape-day.
+Scenarios and strategies are versioned and never edited in place: an edit creates a new version, so old runs stay reproducible. Size check: 10 pools × 86,400 one-second bars = 864,000 bar rows per tape-day, plus one row per swap; SQLite handles this, with an index on (tape_id, pool_address, tick). A `trades` table (tape_id, pool_address, ts, tx_hash, side, amount_base, amount_quote, price) holds the raw stream.
 
 ## Build plan, demo and risks
 
@@ -428,7 +431,7 @@ Five and a half days remain, so the plan builds the engine first and the UI last
 
 | Risk | Fallback |
 | --- | --- |
-| Rate limits cap the tick rate or pool count | Fewer pools, 30–60 second ticks; replay hides the slower rate |
+| WebSocket credits run out, or the beta stream drops | Credit meter drops the quietest pools first; on disconnect, backfill from REST and mark gaps; replay is unaffected |
 | Pool reserves unavailable per token for chosen pools | Use the USD 50/50 split and flag "approximate" |
 | Shadow-pool decay looks unrealistic | Fix decay at 0.5 and say so; realism is a tunable, not a claim |
 | UI runs late | Submit the CLI + MCP demo with a minimal run view |

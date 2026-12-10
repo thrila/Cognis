@@ -61,18 +61,30 @@ Applies to every feature below.
 ## Tape recorder
 
 **Must**
-- Poll (or stream) CoinGecko on-chain data for a configured set of Solana pools and append one
-  snapshot per pool per tick to a tape.
-- Parse every CoinGecko response with zod before use.
-- Record a tick whose fetch failed or failed to parse as a gap, with the reason.
-- Keep total requests within a configured per-minute budget.
+- Stream CoinGecko WebSocket channels `OnchainTrade`, `OnchainOHLCV` (1 s) and
+  `OnchainPoolStats` for every tape pool, and append every trade event (with tx hash) to the
+  tape in arrival order.
+- Build a 1-second bar per pool per tick from the trades; carry state forward on quiet seconds.
+- Fetch REST pool details every 30 s as reserve anchors; roll reserves forward between anchors
+  by applying each streamed swap; record drift and flag a pool `approximate` while drift is
+  above 50 bps.
+- Reconnect with backoff, backfill missed trades from REST, and record any unfilled window as a
+  gap with its reason.
+- Parse every CoinGecko message and response with zod before use.
+- Track WebSocket credits (0.1 per message) and REST credits; project monthly use and drop the
+  quietest pools first when the projection exceeds the configured budget.
 
 **Must never** (invariants)
 - MN-TR-1: A tape is append-only; no existing row is changed or deleted.
 - MN-TR-2: Ticks for a pool on a tape are strictly increasing; never two rows for the same
   (tape, tick, pool).
-- MN-TR-3: Data that failed zod parsing is never written as a snapshot.
-- MN-TR-4: The request count in any rolling minute never exceeds the budget.
+- MN-TR-3: Data that failed zod parsing is never written to the tape.
+- MN-TR-4: The projected monthly credit use never exceeds the configured budget without pools
+  being dropped.
+- MN-TR-5: A trade with the same tx hash and pool is never stored twice (stream and REST
+  backfill overlap).
+- MN-TR-6: A window with missing data is never recorded as quiet; it is a gap.
+- MN-TR-7: Never more than 100 subscriptions per channel on one socket.
 
 **Out of scope**
 - Concentrated-liquidity pool maths; such pools are recorded but flagged `approximate`.
@@ -80,6 +92,9 @@ Applies to every feature below.
 **Representation decisions**
 - Reserves stored as `bigint` base units when the API gives token amounts; when it gives only
   USD, split 50/50 at the current price and set `approximate = true`.
+- Tick = 1 second; trade timestamps are integer UTC milliseconds as received.
+- WebSocket numbers arrive as JSON floats; they are parsed with zod into decimal strings before
+  any conversion to `bigint`, and never used in arithmetic as floats.
 
 **Confirmed by owner:** not yet
 

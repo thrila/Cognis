@@ -42,6 +42,23 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-10 — spec: real-time ingestion over CoinGecko WebSocket (docs only)
+- **Type:** setup
+- **Spec:** SPEC.md "Tape recorder" rewritten stream-first (OnchainTrade, OnchainOHLCV 1 s,
+  OnchainPoolStats), 1-second ticks, REST reserve anchors with roll-forward and drift flag,
+  credit budgeting; MN-TR-3 reworded, MN-TR-4 replaced, MN-TR-5 to MN-TR-7 added.
+  `docs/mvp-spec.md` matched. Owner confirmed: no.
+- **Gates and what each caught:** none ran; no code yet. MN-TR-5 (dedupe across stream and
+  backfill) is a candidate for `fc.scheduler` with reordered and duplicated messages; the
+  reconnect path needs fault-injecting fakes for the socket (AGENTS.md section 9).
+- **Shown to fail on a planted bug:** none; no tests exist yet.
+- **Rules bent or disabled:** none.
+- **Not verified:** the plan's monthly credit allowance and whether `OnchainTrade` payloads
+  carry base and quote amounts for every Solana DEX; check against CoinGecko docs and a live
+  socket on day 1.
+- **Time:** about 15 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
 ### 2026-12-10 — spec: studies and findings, network fees (docs only)
 - **Type:** setup
 - **Spec:** SPEC.md: new section "Studies and findings" (MN-SD-1 to MN-SD-7); "Shadow pools and
