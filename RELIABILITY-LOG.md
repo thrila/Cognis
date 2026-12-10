@@ -42,6 +42,36 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-10 — TLA+ designs for run limits, outbox and tape dedupe
+- **Type:** setup
+- **Spec:** SPEC.md not edited. Models in `spec/tla/` check MN-RU-3, MN-RU-4, MN-NT-1,
+  MN-NT-2 and MN-TR-5 against the Cloudflare designs in `docs/CHECKLIST.md`. Owner confirmed: no.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | TLC 2.19 | yes | 3 design faults, 1 spec fault | see `spec/tla/README.md`; 10 configs, all with the expected result |
+  | others | no | — | no code |
+  TLC results (distinct states): RunLimits.ok pass (2,459); Outbox.ok pass (1,444);
+  TapeDedupe.ok pass (1,728). Broken variants fail as expected: RunLimits.nonatomic and
+  RunLimits.noreconcile_limit violate ConcurrentLimit, RunLimits.noreconcile violates
+  IdempotentStart, Outbox.nonatomic violates NotificationKept, Outbox.unfenced violates
+  SentNeverResent, TapeDedupe.checktheninsert violates TradeStoredOnce, TapeDedupe.txpoolkey
+  violates NoTradeDropped.
+- **Shown to fail on a planted bug:** every invariant, by a broken-variant config;
+  `spec/tla/check.sh` fails if any config gives a different result.
+- **Rules bent or disabled:** TLC deadlock checking is off (`-deadlock`): every request or
+  delivery finishing is a terminal state, not a fault.
+- **Not verified:** only safety; no liveness (e.g. "every returned notification is
+  eventually delivered") was checked. Bounds are small (3 requests, limit 2; 2 attempts,
+  2 workers, 3 claims; 3 trades, 2 copies per source). The Outbox model abstracts "send
+  timeout shorter than lease" as a guard on expiry; the real timeouts are not yet chosen.
+  Rate limits (MN-NT-3, MN-API-4) are not modelled separately; they use the same per-key
+  atomic reserve as RunLimits.
+- **Time:** about 45 minutes; about 5 minutes lost to a TLC config comment written by sed.
+- **Proposed spec changes:** to SPEC.md, for the owner: MN-TR-5 key should include the swap's
+  index in the transaction; MN-NT-2 should state the send-timeout-under-lease assumption; Runs
+  should state that lease expiry reconciles with the store. None to AGENTS.md.
+
 ### 2026-12-10 — build checklist for Cloudflare (docs only)
 - **Type:** setup
 - **Spec:** none touched. Added `docs/CHECKLIST.md`: build order, Cloudflare platform choices
