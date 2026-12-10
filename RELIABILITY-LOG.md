@@ -42,6 +42,32 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — exact decimals and the strategy format
+- **Type:** feature
+- **Spec:** SPEC.md "Strategies" MN-ST-1, MN-ST-2; "Shared representation decisions"
+  (prices never floats). Not edited. Owner confirmed: no (owner asked to keep going).
+- **Design decisions:** every threshold is read from the JSON number's shortest round-trip
+  text (including exponent form) into an exact fraction, with a per-metric limit on decimal
+  places (price 18, USD 6, percent 2, counts 0); comparisons cross-multiply in `bigint`.
+  Metric names: `price_usd`, `price_change_pct`, `liquidity_usd`, `liquidity_change_pct`,
+  `volume_1h_usd`, `volume_24h_usd`, `volume_1h_change_pct`, `buys`, `sells`,
+  `ticks_since_update`; change metrics take `ticks` (default 60). Added exit
+  `max_hold_ticks` and size `fixed_usdc`. Unknown fields are refused.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 2 | non-exhaustive switch over zod issue codes (had `default`); `any` from `expect.arrayContaining` in a test |
+  | zod parse at boundary | yes | — | `StrategyInput` strict schema, `safeParse`, failures as values |
+  | property tests | yes | 0 | fractions round-trip every finite double (20,000 runs); decimal-place limit; compare vs exact integer reference; parse never throws and accepts only schema-valid input (MN-ST-2, 5,000 runs of arbitrary JSON); stop loss and take profit fire exactly per reference (10,000 runs each) |
+  | Stryker | pending | — | queued behind the shadow-pool rerun; score in a follow-up entry |
+- **Shown to fail on a planted bug:** pending Stryker.
+- **Rules bent or disabled:** none.
+- **Not verified:** JSON Schema output beyond its required top-level fields; whether agents
+  find the error messages enough to self-correct (needs a live agent run).
+- **Time:** about 45 minutes.
+- **Proposed spec changes:** SPEC.md "Strategies" could list the metric names and units above.
+
 ### 2026-12-11 — shadow pools and fills
 - **Type:** feature
 - **Spec:** SPEC.md "Shadow pools and fills" MN-SP-3 to MN-SP-6 and MN-ST-3 (slippage limit).
