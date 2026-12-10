@@ -42,6 +42,68 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-10 — spec: apply TLC findings (docs only)
+- **Type:** setup
+- **Spec:** SPEC.md: MN-TR-5 now keys trades on tx hash, pool and swap index, and requires
+  two swaps in one transaction to both be kept; Runs "Must" adds the atomic per-key reserve and
+  lease expiry that checks the store first; Notifications "Must" adds lease, fencing token and
+  a send timeout shorter than the lease. Owner confirmed: yes for these three changes; the
+  rest of the "Must never" lists are still not confirmed.
+- **Gates and what each caught:** none ran; the changes come from the TLC run in the entry
+  below, and `spec/tla/check.sh` already checks each one.
+- **Shown to fail on a planted bug:** see the TLA+ entry below (broken-variant configs).
+- **Rules bent or disabled:** none.
+- **Not verified:** whether CoinGecko's `OnchainTrade` messages and REST recent trades carry a
+  swap index within the transaction. If they do not, the recorder has to derive one (e.g.
+  arrival order within a tx), and stream and backfill must derive it the same way.
+- **Time:** about 5 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
+### 2026-12-10 — TLA+ designs for run limits, outbox and tape dedupe
+- **Type:** setup
+- **Spec:** SPEC.md not edited. Models in `spec/tla/` check MN-RU-3, MN-RU-4, MN-NT-1,
+  MN-NT-2 and MN-TR-5 against the Cloudflare designs in `docs/CHECKLIST.md`. Owner confirmed: no.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | TLC 2.19 | yes | 3 design faults, 1 spec fault | see `spec/tla/README.md`; 10 configs, all with the expected result |
+  | others | no | — | no code |
+  TLC results (distinct states): RunLimits.ok pass (2,459); Outbox.ok pass (1,444);
+  TapeDedupe.ok pass (1,728). Broken variants fail as expected: RunLimits.nonatomic and
+  RunLimits.noreconcile_limit violate ConcurrentLimit, RunLimits.noreconcile violates
+  IdempotentStart, Outbox.nonatomic violates NotificationKept, Outbox.unfenced violates
+  SentNeverResent, TapeDedupe.checktheninsert violates TradeStoredOnce, TapeDedupe.txpoolkey
+  violates NoTradeDropped.
+- **Shown to fail on a planted bug:** every invariant, by a broken-variant config;
+  `spec/tla/check.sh` fails if any config gives a different result.
+- **Rules bent or disabled:** TLC deadlock checking is off (`-deadlock`): every request or
+  delivery finishing is a terminal state, not a fault.
+- **Not verified:** only safety; no liveness (e.g. "every returned notification is
+  eventually delivered") was checked. Bounds are small (3 requests, limit 2; 2 attempts,
+  2 workers, 3 claims; 3 trades, 2 copies per source). The Outbox model abstracts "send
+  timeout shorter than lease" as a guard on expiry; the real timeouts are not yet chosen.
+  Rate limits (MN-NT-3, MN-API-4) are not modelled separately; they use the same per-key
+  atomic reserve as RunLimits.
+- **Time:** about 45 minutes; about 5 minutes lost to a TLC config comment written by sed.
+- **Proposed spec changes:** to SPEC.md, for the owner: MN-TR-5 key should include the swap's
+  index in the transaction; MN-NT-2 should state the send-timeout-under-lease assumption; Runs
+  should state that lease expiry reconciles with the store. None to AGENTS.md.
+
+### 2026-12-10 — build checklist for Cloudflare (docs only)
+- **Type:** setup
+- **Spec:** none touched. Added `docs/CHECKLIST.md`: build order, Cloudflare platform choices
+  (Hono on Workers, Durable Objects for the recorder, live runs and per-key limits, Postgres via
+  Hyperdrive, R2 for finished tapes, Queues for delivery) and the victorique-architecture
+  layers. Owner confirmed: not needed for the checklist; the "Must never" lists are still
+  unconfirmed and listed as an open decision.
+- **Gates and what each caught:** none ran; no code.
+- **Shown to fail on a planted bug:** none; no tests.
+- **Rules bent or disabled:** none.
+- **Not verified:** Durable Object outbound WebSocket lifetime under alarms, Hyperdrive
+  latency from Workers, and R2 read time for a tape-day are assumptions until measured.
+- **Time:** about 20 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
 ### 2026-12-10 — spec: real-time ingestion over CoinGecko WebSocket (docs only)
 - **Type:** setup
 - **Spec:** SPEC.md "Tape recorder" rewritten stream-first (OnchainTrade, OnchainOHLCV 1 s,
