@@ -11,13 +11,16 @@ function lint(file: string): { code: number | null; out: string } {
 }
 
 describe("lint gate", () => {
-  it("refuses !, as, any and a floating promise", () => {
+  it("refuses !, as, any, a floating promise, eval, new Function and import()", () => {
     const { code, out } = lint("lint/fixtures/bad.ts");
     expect(code).not.toBe(0);
     expect(out).toContain("house(no-bang)");
     expect(out).toContain("house(no-as)");
     expect(out).toContain("no-explicit-any");
     expect(out).toContain("no-floating-promises");
+    expect(out).toContain("no-eval");
+    expect(out).toContain("no-new-func");
+    expect(out).toContain("house(no-dynamic-import)");
   }, 60_000);
 
   it("accepts as const and narrowing", () => {

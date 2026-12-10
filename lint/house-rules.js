@@ -12,6 +12,8 @@ export default {
   rules: {
     "no-bang": rule("TSNonNullExpression",
       "`!` is a crash you have hidden. Narrow the type with a check, or return an error."),
+    "no-dynamic-import": rule("ImportExpression",
+      "Dynamic import() loads code chosen at runtime. Strategies are data and must never run as code (SPEC.md MN-ST-1)."),
     "no-as": {
       meta: { type: "problem", schema: [] },
       create(context) {

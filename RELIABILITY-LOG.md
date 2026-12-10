@@ -42,6 +42,23 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — lint: ban eval, new Function and import()
+- **Type:** setup
+- **Spec:** SPEC.md MN-ST-1 (no part of a strategy is ever executed as code). Not edited.
+  Owner confirmed: no (MN-ST list unconfirmed; owner asked to keep going).
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | oxlint | yes | 0 in src/test | added `eslint/no-eval`, `eslint/no-new-func`, `typescript/no-implied-eval` and house rule `no-dynamic-import` (oxlint has no built-in for `import()`) |
+  | vitest | yes | 0 | `lint-gate` fixture now also must be refused for `eval`, `new Function` and `import()` |
+- **Shown to fail on a planted bug:** the fixture lines are the planted bugs; the test fails if
+  any of the four rules stops reporting them.
+- **Rules bent or disabled:** none.
+- **Not verified:** indirect evaluation through other globals (e.g. `setTimeout("code")` is
+  covered by no-implied-eval; `WebAssembly` and `Worker` are not banned).
+- **Time:** about 5 minutes.
+- **Proposed spec changes:** none.
+
 ### 2026-12-11 — model units and constant-product swap
 - **Type:** feature
 - **Spec:** SPEC.md "Shared representation decisions" and "Shadow pools and fills"
