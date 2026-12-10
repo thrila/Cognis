@@ -10,8 +10,8 @@
 (*                                                                         *)
 (* Design (docs/CHECKLIST.md section 1): one Durable Object per API key    *)
 (* holds the slot count and the idempotency map. A request first reserves  *)
-(* a slot in the DO, then the Worker writes the run row to Postgres, then  *)
-(* the run starts. The Worker can crash after the Postgres write and       *)
+(* a slot in the DO, then the Worker writes the run row to D1, then        *)
+(* the run starts. The Worker can crash after the D1 write and             *)
 (* before the DO hears about it, so a reservation has a lease; when the    *)
 (* lease expires the DO must decide whether the slot is still in use.      *)
 (*                                                                         *)
@@ -19,7 +19,7 @@
 (*   AtomicReserve = FALSE   check and increment are separate steps, as in *)
 (*                           "if (n < 5) { await ...; n++ }"                *)
 (*   ReconcileOnExpire = FALSE  an expired lease frees the slot without    *)
-(*                           asking Postgres whether the run exists        *)
+(*                           asking D1 whether the run exists              *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
@@ -35,7 +35,7 @@ VARIABLES key,      \* key[r]: idempotency key carried by request r
           slots,    \* slot count held in the DO
           owner,    \* owner[k]: request that owns idempotency key k, or NoOwner
           seen,     \* seen[r]: slot count read by r (non-atomic variant only)
-          created,  \* requests whose run row exists in Postgres
+          created,  \* requests whose run row exists in D1
           running   \* requests whose run is active
 
 vars == <<key, pc, slots, owner, seen, created, running>>
@@ -118,7 +118,7 @@ CreateOk(r) ==
   /\ pc' = [pc EXCEPT ![r] = "running"]
   /\ UNCHANGED <<key, slots, owner, seen>>
 
-(* The Postgres write fails; the Worker tells the DO to free the slot and  *)
+(* The D1 write fails; the Worker tells the DO to free the slot and  *)
 (* the key, so a retry may create the run.                                 *)
 CreateFail(r) ==
   /\ pc[r] = "reserved"

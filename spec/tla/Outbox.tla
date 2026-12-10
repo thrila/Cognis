@@ -87,7 +87,7 @@ Merge(a) ==
   /\ returned' = TRUE
   /\ UNCHANGED <<notif, DeliveryVars>>
 
-(* Correct design: one transaction writes both rows, then returns the id.  *)
+(* Correct design: one D1 batch writes both rows, then returns the id.    *)
 CreateAtomic(a) ==
   /\ AtomicCreate
   /\ apc[a] = "start"

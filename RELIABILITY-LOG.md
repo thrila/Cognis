@@ -42,6 +42,25 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-10 — decision: D1 instead of Postgres (docs and TLA+ comments)
+- **Type:** setup
+- **Spec:** `docs/CHECKLIST.md`, `docs/mvp-spec.md`, `spec/tla/*` comments and README: the
+  main store is D1 with finished tapes in R2. Replaces the Postgres decision in the entry
+  below. Owner confirmed: yes, 2026-12-10 ("okay d1 it is"). Note: D1 is SQLite underneath,
+  which the owner had ruled out minutes earlier; the latest decision wins.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | TLC 2.19 | yes | 0 | all 10 configs give the same result as before; only comments changed |
+- **Shown to fail on a planted bug:** unchanged (broken-variant configs still fail).
+- **Rules bent or disabled:** none.
+- **Not verified:** that every unit of work in the TLA+ designs fits in one D1 `batch()`
+  (no read-decide-write inside a transaction): outbox create, run-row write and trade insert
+  are single conditional statements or a batch of inserts, so they should. D1 write throughput
+  for the recorder (about 10 bar rows a second plus trades) is not measured.
+- **Time:** about 10 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
 ### 2026-12-10 — decision: Postgres only (docs only)
 - **Type:** setup
 - **Spec:** `docs/CHECKLIST.md` section 0 and 1: the main database is Postgres through

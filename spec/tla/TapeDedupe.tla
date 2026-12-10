@@ -7,7 +7,7 @@
 (*            (stream and REST backfill overlap).                          *)
 (*                                                                         *)
 (* The recorder Durable Object handles stream messages and backfill        *)
-(* responses. Every Postgres call is an await, and the DO lets other       *)
+(* responses. Every D1 call is an await, and the DO lets other       *)
 (* events in while it waits, so the two handlers interleave. Each source   *)
 (* may also hand the same trade over more than once.                       *)
 (*                                                                         *)
