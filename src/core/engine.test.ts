@@ -268,4 +268,26 @@ describe("replay engine", () => {
     expect(r.events.some((e) => e.type === "halt")).toBe(true);
     expect(r.events.filter((e) => e.type === "entry")).toHaveLength(1);
   });
+
+  // SPEC.md "Runs": replay a 6-hour, 10-pool tape in under 10 s.
+  it("replays 6 hours of 10 pools in under 10 seconds", () => {
+    const ids = [
+      "So11111111111111111111111111111111111111112", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R", "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr",
+      "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3", "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5", "ukHH6c7mMyiWCf1b9pnWe25TSpkDDt3H5pQZgZ74J82",
+      "WENWENvqqNya429ubCdR81ZmD69brwQaaBYY6p3LCpk",
+    ].map((v) => PoolId.parse(v));
+    const frames: TapeFrame[] = Array.from({ length: 21_600 }, (_, t) => ({
+      tick: t,
+      solUsd: Ratio.parse({ num: 1n, den: 5_000n }),
+      bars: ids.map((id, k) => bar(id, t, 10n ** 12n + BigInt((t * (k + 1)) % 997) * 10n ** 8n, 10n ** 12n + BigInt((t * (k + 3)) % 991) * 10n ** 8n, BigInt(1_000 + ((t * 7 + k) % 500)))),
+    }));
+    const s = strategy({ universe: { min_liquidity_usd: 0, max_pools: 10 }, risk: { max_drawdown_pct: 100, max_open_positions: 3, cooldown_ticks: 30 } });
+    const began = performance.now();
+    const r = runReplay(input(frames, presetShocks("rug_storm", frames), s));
+    const took = performance.now() - began;
+    expect(r.equity).toHaveLength(21_600);
+    expect(r.fills.length).toBeGreaterThan(0);
+    expect(took).toBeLessThan(10_000);
+  });
 });

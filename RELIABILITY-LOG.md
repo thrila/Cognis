@@ -42,6 +42,21 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — engine: incremental seen history (speed)
+- **Type:** fix
+- **Spec:** SPEC.md "Runs" (6-hour, 10-pool replay under 10 s). Not edited.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | vitest | yes | 0 | new timing test: 21,600 frames × 10 pools under rug_storm, under 10 s (passed in about 4.5 s on this machine while Stryker ran alongside); determinism and no-look-ahead properties still pass, which is the evidence the incremental history equals the old full recompute |
+- **Shown to fail on a planted bug:** the timing test failed in effect before the fix (the
+  O(n²) loop was the reason for the entry below; not timed separately).
+- **Rules bent or disabled:** none.
+- **Not verified:** timing on Cloudflare Workers (CPU limits per request differ from Node).
+- **Time:** about 10 minutes.
+- **Proposed spec changes:** none.
+
 ### 2026-12-11 — tape view, scenarios, seeded random and the replay engine
 - **Type:** feature
 - **Spec:** SPEC.md "Scenarios and shocks" MN-SC-1 to MN-SC-3, "Runs" MN-RU-1, MN-RU-2,

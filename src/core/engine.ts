@@ -63,6 +63,9 @@ export function runReplay(input: RunInput): RunResult {
   let peak = input.startCash;
   let halted = false;
   let orderSeq = 0;
+  // What the strategy has seen so far. A triggered shock starts at or after the tick that
+  // triggers it, so frames already seen never change and can be appended once.
+  const seenHistory: TapeFrame[] = [];
 
   const record = (tick: number, seen: TapeFrame, result: { world: World; events: FillEvent[] }): World => {
     for (const e of result.events) {
@@ -101,12 +104,7 @@ export function runReplay(input: RunInput): RunResult {
     world = world === null ? initWorld(toTapeTick(real), input.startCash, settings) : advance(world, toTapeTick(real));
     world = record(tick, seen, settle(world));
 
-    // history of what the strategy saw, frames 0..i only (MN-RU-2)
-    const seenHistory: TapeFrame[] = [];
-    for (let j = 0; j <= i; j += 1) {
-      const f = seenFrame(frames, j, shocks, startOf);
-      if (f !== null) seenHistory.push(f);
-    }
+    seenHistory.push(seen);
     const view = (pool: PoolId) => metricView(seenHistory, seenHistory.length - 1, pool);
     const isStale = (pool: PoolId): boolean => {
       const bar = seen.bars.find((b) => b.pool === pool);
