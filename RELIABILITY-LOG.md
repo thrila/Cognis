@@ -42,6 +42,37 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-10 — toolchain configs and lint-gate test
+- **Type:** setup
+- **Spec:** none touched. Added `package.json`, lockfile, `tsconfig.json`, `.oxlintrc.json`,
+  `lint/house-rules.js`, `stryker.config.json` and `.gitignore` from AGENTS.md, with the
+  versions in its Stack table pinned exactly, plus `@types/node` 22.20.8 (Node 22.13 is
+  installed; needed for `node:child_process` in the test). Owner confirmed: not needed.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | TS18003, no inputs on an empty tree; TS2591, `node:` modules unknown until `"types": ["node"]` was added (TypeScript 7 no longer loads `@types` by default) |
+  | oxlint | yes | 0 in src/test | the fixture `lint/fixtures/bad.ts` is refused on `!`, `as`, `any` and a floating promise |
+  | vitest | yes | 1 | first version spawned `node_modules/.bin/oxlint`, which Windows cannot run; now runs oxlint's JS entry with `process.execPath` |
+  | npm audit (prod) | yes | 0 | `--omit=dev --audit-level=high`: 0 vulnerabilities |
+  | npm audit (all) | yes | 5 moderate | dev-only, via `minimatch` and `qs` in tooling; logged, not blocking (AGENTS.md section 11) |
+  | property / model / race / crash / Stryker | no | — | no src modules yet |
+- **Shown to fail on a planted bug:** `test/lint-gate.test.ts` "refuses ..." went red with
+  `house/no-as` set to `off` in `.oxlintrc.json` (broken by hand, then restored).
+- **Rules bent or disabled:** none. `"types": ["node"]` added to the AGENTS.md tsconfig; no
+  listed option changed.
+- **Not verified:** Stryker has not run (nothing in `src` to mutate yet).
+- **Time:** about 25 minutes, of which about 15 waiting on a slow `npm install`.
+- **Proposed spec changes:** AGENTS.md section 3 could note that TypeScript 7 needs `types`
+  listed for `@types` packages.
+
+Next.js check for the web framework decision (scratch project, not in the repo): Next.js
+16.5.1 with TypeScript 7.0.2 installed and `typescript.ignoreBuildErrors: true` built a
+two-route app router project with exit 0. `next build` rewrote the project's tsconfig
+(`isolatedModules`, `esModuleInterop`, `resolveJsonModule`, `jsx`, `include`). Not checked:
+whether the build without `ignoreBuildErrors` fails on TypeScript 7, and whether the
+OpenNext Cloudflare adapter builds it.
+
 ### 2026-12-10 — spec: apply TLC findings (docs only)
 - **Type:** setup
 - **Spec:** SPEC.md: MN-TR-5 now keys trades on tx hash, pool and swap index, and requires
