@@ -12,12 +12,11 @@ Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
 
 - [ ] Confirm every "Must never" list in `SPEC.md` (AGENTS.md section 0 requires this before
       features are built on them).
-- [ ] Web framework: Next.js (on Workers via OpenNext) or Vite + React SPA served as Workers
-      static assets. The log of 2026-12-10 dropped Next.js because its build type-check uses the
-      TypeScript JS API; see the log entry for this checklist for the result of re-testing it.
-- [ ] Main database: Postgres through Hyperdrive (recommended) vs D1. See section 1.
+- [x] Web framework: Vite + React SPA, served as static assets by the same Worker that serves
+      the API (owner, 2026-12-10).
+- [x] Main database: D1, with finished tapes in R2 (owner, 2026-12-10; chosen over Postgres).
 - [ ] CoinGecko API key with WebSocket access, and the plan's monthly credits.
-- [ ] Cloudflare account id; Postgres provider (e.g. Neon) connection string.
+- [ ] Cloudflare account id; D1 database and R2 bucket created.
 - [ ] Devnet server keypair, funded from the faucet.
 
 ## 1. Platform decisions (Cloudflare)
@@ -25,15 +24,16 @@ Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
 | Concern | Choice | Why |
 | --- | --- | --- |
 | API, MCP, SSE | Hono on Workers | Native Workers framework, small, typed routes |
+| Web app | Vite + React SPA as Workers static assets | One deploy and one origin with the API; Vite never drives the TypeScript JS API |
 | Tape recorder | One Durable Object holding the CoinGecko WebSocket, kept alive by alarms | Workers are request-scoped; a DO can hold an outbound socket and state |
 | Live runs | One Durable Object per live run | Serialises each run's ticks (no check-then-act across `await`) |
 | Run limits, idempotency | One Durable Object per API key | MN-RU-3, MN-RU-4, MN-API-4, MN-NT-3 need one serialised writer per key |
-| Main store | Postgres via Hyperdrive (`postgres` driver) | Interactive transactions for repository-owned units of work; D1 only has `batch()` and a 10 GB cap |
+| Main store | D1 | Stays inside Cloudflare. No interactive transactions: every multi-table unit of work is one atomic `batch()` of conditional SQL. 10 GB cap per database, so finished tapes live in R2 |
 | Finished tapes | R2, one compressed object per tape and pool | 864k bar rows per tape-day; replay reads one object instead of 864k rows |
 | Notification delivery | Cloudflare Queues fed from the outbox table | Retries with backoff without a long-running worker |
 | Secrets | `wrangler secret` only; `.dev.vars` in `.gitignore` | Hackathon rule: no leaked keys |
 
-Because only the DAO layer knows the database, swapping Postgres for D1 later changes
+Because only the DAO layer knows the database, a later change of database touches
 `src/dao` and nothing above it.
 
 ## 2. Architecture (victorique-architecture)
@@ -65,7 +65,7 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
       `stryker.config.json`, `package.json` scripts; lockfile committed.
 - [ ] `npm run check` passes on an empty tree.
 - [ ] House lint rule enforcing the layer import graph, shown to fail on a planted bad import.
-- [ ] Wrangler config for the Worker, Durable Objects, R2 bucket, Queue and Hyperdrive binding;
+- [ ] Wrangler config for the Worker, Durable Objects, R2 bucket, Queue and D1 binding;
       `wrangler dev` starts.
 - [ ] `.gitignore` covers `.env`, `.dev.vars`, `node_modules`, Stryker reports.
 - [ ] Update `docs/mvp-spec.md` Architecture and Hosting rows for Cloudflare.
@@ -107,7 +107,7 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 ## 7. Agent API and Solana (Sun 13)
 
 - [ ] DAOs and repositories for users, api_keys, pools, tapes, scenarios, strategies, runs,
-      fills; migrations; DAO tests against a real Postgres.
+      fills; migrations; DAO tests against local D1 (Wrangler / Miniflare).
 - [ ] API keys hashed (MN-API-3); auth middleware per route (MN-API-1, MN-API-2).
 - [ ] Per-key DO for limits and idempotency; `fc.scheduler` tests (MN-RU-3, MN-RU-4, MN-API-4).
 - [ ] Hono `/api/v1` and MCP server (Streamable HTTP) over the same services; all tools in
@@ -125,7 +125,7 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 ## 9. Web app (Mon 14)
 
-- [ ] Framework set up per decision in section 0, deployed on Cloudflare.
+- [ ] Vite + React app in `web/`, built into the Worker's static assets, deployed on Cloudflare.
 - [ ] Run view and compare view first, then pools & tapes, scenario builder, strategies,
       connect-an-agent, home.
 - [ ] "Data by Coingecko API" footer on every page and a label on every chart.

@@ -80,7 +80,7 @@ One backend holds the tape recorder, the simulation engine and the API; agents a
 ```mermaid
 flowchart LR
     CG["CoinGecko API<br/>on-chain pool data"] --> REC["Tape recorder<br/>snapshot every tick"]
-    REC --> STORE["Tape store<br/>SQLite, append-only"]
+    REC --> STORE["Tape store<br/>D1 + R2, append-only"]
     STORE -- "replay or live" --> ENG["Simulation engine<br/>shadow pools, shocks"]
     AG["Agents<br/>Claude, GPT, Ollama"] --> API["MCP server + HTTP<br/>one API, bearer key"]
     API --> RM["Run manager<br/>queue, seeds, versions"]
@@ -94,11 +94,11 @@ Data flows along the top row into tapes, the engine plays a tape under a scenari
 
 | Part | Stack | Why |
 | --- | --- | --- |
-| Simulation engine, recorder, run manager | TypeScript on Node (Hono or Fastify, better-sqlite3 or Drizzle) | One language end to end; fastest to ship in 5 days |
-| MCP server | Official MCP TypeScript SDK, inside the same backend process | Shares types and the database with the engine; no second service |
-| Web app | Vite, React, TypeScript, Tailwind, TradingView Lightweight Charts | Fast to build; Vite never drives the TypeScript compiler API (Next.js's build type-check does, which AGENTS.md forbids) |
+| Simulation engine, recorder, run manager | TypeScript on Cloudflare Workers with Hono; recorder, live runs and per-key limits in Durable Objects; D1; finished tapes in R2 | One language end to end; see `docs/CHECKLIST.md` section 1 |
+| MCP server | Official MCP TypeScript SDK, inside the same Worker | Shares types and the database with the engine; no second service |
+| Web app | Vite, React, TypeScript, Tailwind, TradingView Lightweight Charts, served as static assets by the same Worker | Fast to build; one origin with the API; Vite never drives the TypeScript compiler API |
 | Solana | `@solana/web3.js`, SPL Memo, Solana wallet adapter | Memo anchoring needs no custom program |
-| Hosting | One VPS or Fly.io machine with a volume for SQLite; web app on Vercel | Recorder must run continuously |
+| Hosting | Cloudflare: one Worker for API, MCP and web app; Durable Objects; D1; R2; Queues | Recorder runs continuously in a Durable Object kept alive by alarms |
 
 ## Engineering rules
 
@@ -390,7 +390,7 @@ Every page shows the footer credit "Data by Coingecko API". Live runs push updat
 
 ## Data model
 
-Nine tables in SQLite (Postgres later if needed); tapes are the only large one.
+Nine tables in D1; tapes are the only large one, and finished tapes are also written to R2 for replay.
 
 | Table | Key fields |
 | --- | --- |
@@ -404,7 +404,7 @@ Nine tables in SQLite (Postgres later if needed); tapes are the only large one.
 | runs | id, user_id, strategy_id+version, tape_id or live, scenario_id+version, seed, settings JSON, status, report JSON, report_hash, devnet_tx |
 | fills | run_id, tick, pool_address, side, size_in, size_out, tape_price, fill_price, fee, slippage, reason |
 
-Scenarios and strategies are versioned and never edited in place: an edit creates a new version, so old runs stay reproducible. Size check: 10 pools × 86,400 one-second bars = 864,000 bar rows per tape-day, plus one row per swap; SQLite handles this, with an index on (tape_id, pool_address, tick). A `trades` table (tape_id, pool_address, ts, tx_hash, side, amount_base, amount_quote, price) holds the raw stream.
+Scenarios and strategies are versioned and never edited in place: an edit creates a new version, so old runs stay reproducible. Size check: 10 pools × 86,400 one-second bars = 864,000 bar rows per tape-day, plus one row per swap; D1 handles this within its 10 GB cap, with an index on (tape_id, pool_address, tick). A `trades` table (tape_id, pool_address, ts, tx_hash, swap_index, side, amount_base, amount_quote, price) holds the raw stream.
 
 ## Build plan, demo and risks
 
@@ -412,7 +412,7 @@ Five and a half days remain, so the plan builds the engine first and the UI last
 
 **Day by day** (Lagos time)
 
-1. **Thu 10 Dec, evening**: repo, CoinGecko key, pick 8–10 constant-product SOL pools, tape recorder running and saving to SQLite. Start recording a long tape tonight so replay data exists tomorrow.
+1. **Thu 10 Dec, evening**: repo, CoinGecko key, pick 8–10 constant-product SOL pools, tape recorder running and saving to D1. Start recording a long tape tonight so replay data exists tomorrow.
 2. **Fri 11**: shadow pools, fill model, strategy JSON schema and validator, replay runner. Done when one strategy replays end to end from the CLI.
 3. **Sat 12**: five shocks, four presets, determinism test (same inputs → same report hash), report and stress score. Fallback demo works from here.
 4. **Sun 13**: MCP server and HTTP API, API keys, devnet memo anchoring. Done when Claude or ChatGPT writes a strategy and runs it through MCP.

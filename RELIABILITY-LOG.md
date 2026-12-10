@@ -42,6 +42,112 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — model units and constant-product swap
+- **Type:** feature
+- **Spec:** SPEC.md "Shared representation decisions" and "Shadow pools and fills"
+  (MN-SP-1 to MN-SP-4). Not edited. Owner confirmed: no; the MN-SP list is still unconfirmed,
+  and the owner asked for work to continue without stopping to confirm.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | — | every unit is a branded zod schema; `swap` builds its outputs through `TokenAmount.safeParse` |
+  | property tests (fast-check) | yes | 1 (in a test) | my hand-worked boundary example was wrong: 430 in gives 300 out (30% exactly), 431 is the first refused; the code was right |
+  | reference model | yes | 0 | `swap` checked against a binary-search reference written from the "product does not fall" rule, 20,000 runs over full u64 reserves and inputs, plus 20,000 runs sized under the cap |
+  | exhaustive | yes | 0 | `PercentAsBps` over all 10,001 two-decimal percents 0..100, and all 90,000 three-decimal values refused |
+  | race test (fc.scheduler) | no | — | pure code, no `await` |
+  | crash / fault tests | no | — | no durable state |
+  | Stryker | yes | 6, then 14 | first run 94.00% (units.ts 86.05%): untested error messages, a dead `whole === undefined` branch. A units.ts-only run also showed `Tick` and `TimestampMs` bounds untested. After fixes: 98.97% overall, amm.ts 100% (57/57), units.ts 97.50%; 1 survivor, an equivalent mutant (`match?.[2]` to `match[2]` where `match` is never null at runtime) |
+  | npm audit | no | — | no new dependencies |
+- **Shown to fail on a planted bug:** amm tests: 57 of 57 Stryker mutants killed. units
+  tests: 38 killed, 1 timeout, 1 equivalent survivor.
+- **Rules bent or disabled:** none. The 90,000-value exhaustive test has a 60 s timeout
+  (Vitest's 5 s default was too short because zod builds an issue per refusal).
+- **Not verified:** that a swap returning zero output should be refused (`zero_output`);
+  SPEC.md does not say, and refusing it means dust trades never take the agent's input.
+  Shadow-pool decay, fill delay and fees (network, sandwich) are not built yet.
+- **Time:** about 40 minutes, of which about 10 waiting on Stryker.
+- **Proposed spec changes:** SPEC.md "Shadow pools and fills" could state that a swap whose
+  output rounds to zero is refused.
+
+### 2026-12-10 — decision: D1 instead of Postgres (docs and TLA+ comments)
+- **Type:** setup
+- **Spec:** `docs/CHECKLIST.md`, `docs/mvp-spec.md`, `spec/tla/*` comments and README: the
+  main store is D1 with finished tapes in R2. Replaces the Postgres decision in the entry
+  below. Owner confirmed: yes, 2026-12-10 ("okay d1 it is"). Note: D1 is SQLite underneath,
+  which the owner had ruled out minutes earlier; the latest decision wins.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | TLC 2.19 | yes | 0 | all 10 configs give the same result as before; only comments changed |
+- **Shown to fail on a planted bug:** unchanged (broken-variant configs still fail).
+- **Rules bent or disabled:** none.
+- **Not verified:** that every unit of work in the TLA+ designs fits in one D1 `batch()`
+  (no read-decide-write inside a transaction): outbox create, run-row write and trade insert
+  are single conditional statements or a batch of inserts, so they should. D1 write throughput
+  for the recorder (about 10 bar rows a second plus trades) is not measured.
+- **Time:** about 10 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
+### 2026-12-10 — decision: Postgres only (docs only)
+- **Type:** setup
+- **Spec:** `docs/CHECKLIST.md` section 0 and 1: the main database is Postgres through
+  Hyperdrive; SQLite and D1 are not used. `docs/mvp-spec.md` already says Postgres (previous
+  entry). Owner confirmed: yes, 2026-12-10.
+- **Gates and what each caught:** none ran; docs only.
+- **Shown to fail on a planted bug:** none; no tests changed.
+- **Rules bent or disabled:** none.
+- **Not verified:** which Postgres host (e.g. Neon) and Hyperdrive latency from Workers.
+- **Time:** about 3 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
+### 2026-12-10 — decision: Vite + React web app on Cloudflare (docs only)
+- **Type:** setup
+- **Spec:** `docs/CHECKLIST.md` section 0 and 1 and `docs/mvp-spec.md` Architecture table,
+  diagram, data model and build plan: web app is Vite + React served as static assets by the
+  same Worker as the API; hosting is Cloudflare; store is Postgres via Hyperdrive with
+  finished tapes in R2; the `trades` table gains `swap_index` to match MN-TR-5. Owner
+  confirmed: yes (framework choice, 2026-12-10).
+- **Gates and what each caught:** none ran; docs only.
+- **Shown to fail on a planted bug:** none; no tests changed.
+- **Rules bent or disabled:** none.
+- **Not verified:** Workers static assets serving an SPA with client-side routes alongside
+  Hono routes on the same Worker; to check when `web/` is set up.
+- **Time:** about 5 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
+### 2026-12-10 — toolchain configs and lint-gate test
+- **Type:** setup
+- **Spec:** none touched. Added `package.json`, lockfile, `tsconfig.json`, `.oxlintrc.json`,
+  `lint/house-rules.js`, `stryker.config.json` and `.gitignore` from AGENTS.md, with the
+  versions in its Stack table pinned exactly, plus `@types/node` 22.20.8 (Node 22.13 is
+  installed; needed for `node:child_process` in the test). Owner confirmed: not needed.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | TS18003, no inputs on an empty tree; TS2591, `node:` modules unknown until `"types": ["node"]` was added (TypeScript 7 no longer loads `@types` by default) |
+  | oxlint | yes | 0 in src/test | the fixture `lint/fixtures/bad.ts` is refused on `!`, `as`, `any` and a floating promise |
+  | vitest | yes | 1 | first version spawned `node_modules/.bin/oxlint`, which Windows cannot run; now runs oxlint's JS entry with `process.execPath` |
+  | npm audit (prod) | yes | 0 | `--omit=dev --audit-level=high`: 0 vulnerabilities |
+  | npm audit (all) | yes | 5 moderate | dev-only, via `minimatch` and `qs` in tooling; logged, not blocking (AGENTS.md section 11) |
+  | property / model / race / crash / Stryker | no | — | no src modules yet |
+- **Shown to fail on a planted bug:** `test/lint-gate.test.ts` "refuses ..." went red with
+  `house/no-as` set to `off` in `.oxlintrc.json` (broken by hand, then restored).
+- **Rules bent or disabled:** none. `"types": ["node"]` added to the AGENTS.md tsconfig; no
+  listed option changed.
+- **Not verified:** Stryker has not run (nothing in `src` to mutate yet).
+- **Time:** about 25 minutes, of which about 15 waiting on a slow `npm install`.
+- **Proposed spec changes:** AGENTS.md section 3 could note that TypeScript 7 needs `types`
+  listed for `@types` packages.
+
+Next.js check for the web framework decision (scratch project, not in the repo): Next.js
+16.5.1 with TypeScript 7.0.2 installed and `typescript.ignoreBuildErrors: true` built a
+two-route app router project with exit 0. `next build` rewrote the project's tsconfig
+(`isolatedModules`, `esModuleInterop`, `resolveJsonModule`, `jsx`, `include`). Not checked:
+whether the build without `ignoreBuildErrors` fails on TypeScript 7, and whether the
+OpenNext Cloudflare adapter builds it.
+
 ### 2026-12-10 — spec: apply TLC findings (docs only)
 - **Type:** setup
 - **Spec:** SPEC.md: MN-TR-5 now keys trades on tx hash, pool and swap index, and requires

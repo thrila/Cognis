@@ -1,0 +1,28 @@
+import { spawnSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+
+// The lint gate is evidence only if it fails on the code it exists to refuse
+// (AGENTS.md sections 4 and 10). These run oxlint on fixtures outside src/test.
+function lint(file: string): { code: number | null; out: string } {
+  const r = spawnSync(process.execPath, ["node_modules/oxlint/bin/oxlint", "--type-aware", "--deny-warnings", "--tsconfig", "lint/fixtures/tsconfig.json", file], {
+    encoding: "utf8",
+  });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+describe("lint gate", () => {
+  it("refuses !, as, any and a floating promise", () => {
+    const { code, out } = lint("lint/fixtures/bad.ts");
+    expect(code).not.toBe(0);
+    expect(out).toContain("house(no-bang)");
+    expect(out).toContain("house(no-as)");
+    expect(out).toContain("no-explicit-any");
+    expect(out).toContain("no-floating-promises");
+  }, 60_000);
+
+  it("accepts as const and narrowing", () => {
+    const { code, out } = lint("lint/fixtures/good.ts");
+    expect(out).not.toContain("×");
+    expect(code).toBe(0);
+  }, 60_000);
+});

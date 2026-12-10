@@ -26,8 +26,8 @@ broken variants show each invariant can fail; a check that cannot fail is not ev
 
 | Model | Rules | Design that passes | Broken variants and what TLC finds |
 | --- | --- | --- | --- |
-| `RunLimits` | MN-RU-3, MN-RU-4 | Per-key Durable Object reserves a slot and the idempotency key in one step; lease expiry asks Postgres whether the run row exists before freeing the slot | `nonatomic`: check, await, increment over-admits (MN-RU-4). `noreconcile`: a Worker crash after the Postgres write, then lease expiry, frees the key and the slot of a live run: a retry creates a second run (MN-RU-3) and admits a run over the limit (MN-RU-4) |
-| `Outbox` | MN-NT-1, MN-NT-2 | Notification and delivery rows in one transaction; delivery claimed with a lease and a fencing token; start-send and mark-sent are conditional on the token; a send times out before its lease expires | `nonatomic`: a crash between the two inserts, then an agent retry that dedupes into the orphan, returns an id with no delivery row (MN-NT-1). `unfenced`: a stale Worker records sent while another holds the lease, which then sends again (MN-NT-2) |
+| `RunLimits` | MN-RU-3, MN-RU-4 | Per-key Durable Object reserves a slot and the idempotency key in one step; lease expiry asks D1 whether the run row exists before freeing the slot | `nonatomic`: check, await, increment over-admits (MN-RU-4). `noreconcile`: a Worker crash after the D1 write, then lease expiry, frees the key and the slot of a live run: a retry creates a second run (MN-RU-3) and admits a run over the limit (MN-RU-4) |
+| `Outbox` | MN-NT-1, MN-NT-2 | Notification and delivery rows in one atomic D1 `batch()`; delivery claimed with a lease and a fencing token; start-send and mark-sent are conditional on the token; a send times out before its lease expires | `nonatomic`: a crash between the two inserts, then an agent retry that dedupes into the orphan, returns an id with no delivery row (MN-NT-1). `unfenced`: a stale Worker records sent while another holds the lease, which then sends again (MN-NT-2) |
 | `TapeDedupe` | MN-TR-5 | `INSERT ... ON CONFLICT DO NOTHING` on (tape, pool, tx hash, swap index) | `checktheninsert`: SELECT, await, INSERT from stream and backfill stores a trade twice (MN-TR-5). `txpoolkey`: deduping on (tx hash, pool), as MN-TR-5 is worded, drops the second swap of a transaction that swaps the pool twice |
 
 ## Findings
@@ -43,4 +43,4 @@ MN-TR-5, Runs "Must", Notifications "Must").
    stalled Worker; only the receiver de-duplicating on the notification id does, which the
    second half of MN-NT-2 already requires.
 3. **Run leases must reconcile.** The per-key Durable Object must never free a slot on lease
-   expiry without first checking Postgres for the run row.
+   expiry without first checking D1 for the run row.

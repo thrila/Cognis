@@ -1,0 +1,9 @@
+{
+  "testRunner": "vitest",
+  "vitest": { "related": false },
+  "mutate": ["src/**/*.ts", "!src/**/*.test.ts"],
+  "tsconfigFile": "tsconfig.stryker-none.json",
+  "reporters": ["clear-text", "html"],
+  "coverageAnalysis": "perTest",
+  "thresholds": { "high": 90, "low": 80, "break": 80 }
+}
