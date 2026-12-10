@@ -12,9 +12,8 @@ Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
 
 - [ ] Confirm every "Must never" list in `SPEC.md` (AGENTS.md section 0 requires this before
       features are built on them).
-- [ ] Web framework: Next.js (on Workers via OpenNext) or Vite + React SPA served as Workers
-      static assets. The log of 2026-12-10 dropped Next.js because its build type-check uses the
-      TypeScript JS API; see the log entry for this checklist for the result of re-testing it.
+- [x] Web framework: Vite + React SPA, served as static assets by the same Worker that serves
+      the API (owner, 2026-12-10).
 - [ ] Main database: Postgres through Hyperdrive (recommended) vs D1. See section 1.
 - [ ] CoinGecko API key with WebSocket access, and the plan's monthly credits.
 - [ ] Cloudflare account id; Postgres provider (e.g. Neon) connection string.
@@ -25,6 +24,7 @@ Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
 | Concern | Choice | Why |
 | --- | --- | --- |
 | API, MCP, SSE | Hono on Workers | Native Workers framework, small, typed routes |
+| Web app | Vite + React SPA as Workers static assets | One deploy and one origin with the API; Vite never drives the TypeScript JS API |
 | Tape recorder | One Durable Object holding the CoinGecko WebSocket, kept alive by alarms | Workers are request-scoped; a DO can hold an outbound socket and state |
 | Live runs | One Durable Object per live run | Serialises each run's ticks (no check-then-act across `await`) |
 | Run limits, idempotency | One Durable Object per API key | MN-RU-3, MN-RU-4, MN-API-4, MN-NT-3 need one serialised writer per key |
@@ -125,7 +125,7 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 ## 9. Web app (Mon 14)
 
-- [ ] Framework set up per decision in section 0, deployed on Cloudflare.
+- [ ] Vite + React app in `web/`, built into the Worker's static assets, deployed on Cloudflare.
 - [ ] Run view and compare view first, then pools & tapes, scenario builder, strategies,
       connect-an-agent, home.
 - [ ] "Data by Coingecko API" footer on every page and a label on every chart.

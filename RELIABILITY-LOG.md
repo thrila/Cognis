@@ -42,6 +42,21 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-10 — decision: Vite + React web app on Cloudflare (docs only)
+- **Type:** setup
+- **Spec:** `docs/CHECKLIST.md` section 0 and 1 and `docs/mvp-spec.md` Architecture table,
+  diagram, data model and build plan: web app is Vite + React served as static assets by the
+  same Worker as the API; hosting is Cloudflare; store is Postgres via Hyperdrive with
+  finished tapes in R2; the `trades` table gains `swap_index` to match MN-TR-5. Owner
+  confirmed: yes (framework choice, 2026-12-10).
+- **Gates and what each caught:** none ran; docs only.
+- **Shown to fail on a planted bug:** none; no tests changed.
+- **Rules bent or disabled:** none.
+- **Not verified:** Workers static assets serving an SPA with client-side routes alongside
+  Hono routes on the same Worker; to check when `web/` is set up.
+- **Time:** about 5 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
 ### 2026-12-10 — toolchain configs and lint-gate test
 - **Type:** setup
 - **Spec:** none touched. Added `package.json`, lockfile, `tsconfig.json`, `.oxlintrc.json`,
