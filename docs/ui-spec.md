@@ -1,0 +1,229 @@
+# Cognis — UI Spec
+
+Companion to `docs/mvp-spec.md`. Feature behaviour and invariants live in `SPEC.md`; this file covers look, layout and interaction only.
+
+## Design direction
+
+Cognis looks like Apple on the outside and works like Figma on the inside: a calm, product-first marketing page, then a canvas-first workspace where the market timeline is the canvas and everything else is a panel.
+
+- **From Apple:** restraint. Neutral surfaces, one accent colour, big confident headlines, short copy, pill buttons, translucent bars, and the same pattern repeated until it feels obvious.
+- **From Figma:** the workspace model. The work sits in the centre, navigation on the left, properties of the selected thing on the right, tools in a floating bottom bar, and a one-key way to hide the panels.
+- **Ours:** trading data needs density and honesty. Numbers use tabular figures, gains and losses never rely on colour alone, and every simulated result is labelled "Simulated".
+- **Icons:** Feather, everywhere, at one stroke weight.
+
+## From Apple
+
+Apple's site and Human Interface Guidelines supply the marketing page's look and three rules for the whole app: clear hierarchy, harmony between layers, and consistency.
+
+| Pattern seen | Where Cognis uses it |
+| --- | --- |
+| Slim sticky top nav, translucent so content shows through when scrolling | Marketing nav and the workspace top bar (blurred, semi-opaque) |
+| One product per section: big centred headline, one-line subline, two actions | Home page sections, one feature each |
+| Paired pill buttons: filled blue primary ("Learn more") beside an outlined secondary ("Buy") | Primary and secondary buttons app-wide |
+| Light neutral grey page, white surfaces, product imagery carries the colour | Neutral UI; the charts and shock colours carry the colour |
+| Full-bleed colour-blocked sections to change pace | One dark full-bleed band on Home for the "rug pull" demo |
+| Same module repeated down the page, a predictable rhythm | Every screen built from the same panel section and table components |
+| Multi-column link footer | Home footer, with the "Data by Coingecko API" credit |
+| HIG: once a behaviour or look is set, apply it everywhere | One component library; no one-off styles |
+| HIG materials: layered translucency creates depth between foreground and background | Floating toolbar, popovers and the inbox use a blurred glass material; panels stay flat |
+
+## From Figma
+
+Figma's UI3 redesign supplies the workspace layout; its own rule is that the work stays at the centre of the canvas and speed is a feature.
+
+| Pattern | Where Cognis uses it |
+| --- | --- |
+| Canvas-first: the work fills the centre, UI clears out of its way | The market timeline (prices, shocks, fills) is the canvas |
+| Left navigation panel: file, then pages, then layers, in one linear list | Left panel: Pools, Tapes, Scenarios, Strategies, Runs |
+| Right properties panel shows only what the selection needs | Inspector shows the selected shock, fill, pool or run |
+| Toolbar floats at the bottom centre | Run controls and shock tools in a floating bottom bar |
+| Panels fixed but resizable (floating panels were tested and reversed: they cramped the canvas) | Fixed side panels, drag to resize, widths remembered |
+| Minimize UI (Shift + \\) collapses both panels; selecting something brings the properties back temporarily | Same shortcut and behaviour |
+| Icons with labels available; a hidden control that slows people down gets shown inline instead | Icon + label in toolbars; tooltips name every icon-only control |
+| Common settings as clear inline controls (Figma went back to a plain checkbox for "Clip content") | Plain checkboxes, inputs and segmented controls; no clever widgets |
+| Marketing site: left-aligned headings with a black lead and a grey continuation, black buttons, underlined text links with an arrow | Section headings inside the app and docs pages |
+
+## Visual system
+
+All values below are Cognis tokens (CSS variables), defined once and used everywhere; the hex values are our choices in an Apple-like palette, not Apple's own specs.
+
+**Colour tokens**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--bg` | #F5F5F7 | #0B0B0C | Page and canvas background |
+| `--surface` | #FFFFFF | #161618 | Panels, cards, tables |
+| `--border` | #D2D2D7 | #2C2C2E | 1 px dividers and panel edges |
+| `--text` | #1D1D1F | #F5F5F7 | Primary text |
+| `--text-2` | #6E6E73 | #A1A1A6 | Secondary text, labels |
+| `--accent` | #0071E3 | #2997FF | Primary buttons, links, selection, focus ring |
+| `--gain` | #248A3D | #30D158 | Positive P&L (always with + sign and ↑) |
+| `--loss` | #D70015 | #FF453A | Negative P&L (always with − sign and ↓) |
+| `--warn` | #C93400 | #FF9F0A | Warnings, "Approximate" badge |
+
+**Shock colours** (used for timeline bands, chips and legend; each also has its own Feather icon so colour is never the only cue): liquidity drain orange #FF9500, price wick purple #AF52DE, rug pull red #FF3B30, fake volume yellow #FFCC00, stale feed grey #8E8E93.
+
+**Type**
+
+- Font: system stack (`-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif`), so Apple devices get San Francisco and others get Inter. Numbers: `font-variant-numeric: tabular-nums` everywhere.
+- Code and JSON: `"JetBrains Mono", ui-monospace, monospace`, 13 px.
+
+| Style | Size / line height | Weight | Used for |
+| --- | --- | --- | --- |
+| Display | 56 / 60 | 700 | Home hero only |
+| Title | 32 / 38 | 700 | Home section headings |
+| Headline | 20 / 26 | 600 | Screen titles, dialog titles |
+| Body (marketing) | 19 / 28 | 400 | Home sublines |
+| Body (app) | 14 / 20 | 400 | Panels, tables, forms |
+| Label | 12 / 16 | 500 | Panel section headers, column headers |
+| Caption | 11 / 14 | 400 | Timestamps, chart axes |
+
+**Space, shape, depth, motion**
+
+- Spacing on a 4 px grid: 4, 8, 12, 16, 24, 32, 48, 64, 96 (96 only between Home sections).
+- Radius: 6 px inputs, 10 px cards and panels, 14 px floating toolbar, 999 px pills and buttons.
+- Depth: panels are flat with a 1 px border. Only floating things (toolbar, popovers, inbox, toasts) get the glass material: 72% opaque surface, `backdrop-filter: blur(20px) saturate(180%)`, shadow `0 8px 32px rgb(0 0 0 / 0.12)`.
+- Motion: 150 ms for hovers and toggles, 250 ms ease-out for panels and popovers. Respect `prefers-reduced-motion` (no slide, fade only).
+
+**Icons**
+
+Feather icons via `react-feather` (or `lucide-react`, which keeps Feather's style and adds more icons; check maintenance status before adding either, per `AGENTS.md` section 11). 16 px in panels and tables, 20 px in the toolbar and top bar, stroke width 1.75, colour `currentColor`.
+
+| Meaning | Feather icon |
+| --- | --- |
+| Pools | `droplet` |
+| Tapes | `film` |
+| Scenarios | `zap` |
+| Strategies | `git-branch` |
+| Runs | `activity` |
+| Compare | `columns` |
+| Liquidity drain | `trending-down` on an orange chip |
+| Price wick | `bar-chart` on a purple chip |
+| Rug pull | `alert-octagon` |
+| Fake volume | `bar-chart-2` |
+| Stale feed | `wifi-off` |
+| Play / pause / step | `play`, `pause`, `skip-forward` |
+| Notifications | `bell` |
+| Agent | `cpu` |
+| API keys | `key` |
+| Devnet proof | `external-link` with `check-circle` |
+| Minimize UI | `sidebar` |
+
+## App shell and navigation
+
+Every workspace screen uses one shell: a 48 px top bar, a 260 px left navigation panel, a 300 px inspector on the right, the canvas between them, and a floating toolbar over the canvas.
+
+```
++------------------------------------------------------------------------------+
+| Cognis   Tape / Scenario / Run          feed status   bell  Connect  wallet  |  top bar 48 px
++----------------+------------------------------------------+------------------+
+| Navigation     |                 Canvas                   | Inspector        |
+|  Pools         |   price lanes, shock bands, fills,       |  selected shock, |
+|  Tapes         |   equity curve, event log                |  fill, pool or   |
+|  Scenarios     |                                          |  run             |
+|  Strategies    |            [rug pull band]               |                  |
+|  Runs          |                                          |                  |
+|                |   ( Toolbar: play, speed, shock tools )  |                  |
+| 260 px, resize |                                          | 300 px, resize   |
++----------------+------------------------------------------+------------------+
+  Shift + \ hides both side panels; the canvas then fills the window
+```
+
+The top bar holds the logo, a breadcrumb of what is open, the feed status, the notification bell, "Connect agent" and the wallet. Selecting anything on the canvas fills the inspector; nothing opens in a modal unless it is destructive.
+
+## Components
+
+Fifteen components build every screen; each has default, hover, focus, active, disabled and loading states unless noted.
+
+| Component | Spec |
+| --- | --- |
+| Button | Pill, 32 px tall in the app, 44 px on Home. Primary: `--accent` fill, white text. Secondary: 1 px `--accent` outline. Ghost: no border, for toolbars. Destructive: `--loss` text, confirm on click |
+| Icon button | 28 px square, 16 px Feather icon, tooltip with name and shortcut after 400 ms |
+| Input / Select | 32 px, 6 px radius, 1 px `--border`, focus ring 2 px `--accent` at 40%; inline error text under the field |
+| Segmented control | Apple-style pill track; used for Replay / Live, Light / Dark, chart ranges |
+| Checkbox / Toggle | Checkbox for settings in panels; toggle only for on/off that applies instantly |
+| Panel section | Figma-style: 12 px label header in sentence case with a collapse chevron and optional "+" action; 12 px padding |
+| Data table | Sticky header, sortable columns, tabular numbers right-aligned, 32 px rows, row hover, selection syncs with the inspector |
+| Metric tile | Label (12 px), value (24 px, tabular), delta with sign and arrow; used in reports |
+| Timeline chart | TradingView Lightweight Charts; shock windows as coloured bands with their icon at the top edge; fills as ▲ / ▼ markers; crosshair shows tick, price, equity |
+| Shock chip | Coloured chip with Feather icon and name; draggable along the timeline; resize handles set duration |
+| Badge | Small pill: "Simulated", "Approximate", severity (info, notable, urgent), track status |
+| JSON editor | CodeMirror 6 with validation errors from the same zod schema the server uses; errors underlined and listed in the inspector |
+| Inbox item | Icon by source, title, one-line body, time, unread dot; click opens its run or pool |
+| Command palette | ⌘K / Ctrl K: jump to any pool, run or strategy, or run an action ("Start run", "Add rug pull") |
+| Toast | Glass material, bottom right, 4 s, one action at most ("View run") |
+
+**Numbers on screen.** Amounts arrive from the API as `bigint` minor units (see `SPEC.md`, shared representation decisions). The UI formats them with a single `formatAmount(minorUnits, decimals)` helper; it never converts amounts to floating point for arithmetic, only for chart plotting.
+
+## Screens
+
+Home is the only Apple-style page; every other screen lives inside the workspace shell, changing only what the canvas and inspector show.
+
+**Home (marketing)**
+
+1. Hero on `--bg`: Display headline "Break your agent before the market does.", subline "Stress-test trading agents on live long-tail Solana markets, with rugs, wicks and drained pools on demand.", buttons "Connect an agent" (primary) and "Watch the demo" (secondary). Below: a looping, muted 10-second clip of the run view hitting a rug.
+2. Full-bleed dark band: "Same strategy. Two worlds." Calm vs Rug storm equity curves side by side, with the stress scores.
+3. Three feature tiles in one row (white cards, 10 px radius): Real pools, Injected shocks, Any agent via MCP. Icon, title, two lines, text link with →.
+4. How it works: three numbered steps with a code snippet of the MCP config to copy.
+5. Footer: link columns, "Data by Coingecko API", devnet note, "Simulated results; no real funds".
+
+**Workspace screens**
+
+| Screen | Canvas (centre) | Inspector (right) | Toolbar (bottom) |
+| --- | --- | --- | --- |
+| Pools & tapes | Pool table: pair, DEX, price, liquidity, 24h volume, approximate flag; tape list below | Selected pool: mini price chart, reserves, fee, mint addresses with Solscan links | "Record tape" (pick pools, tick length) |
+| Scenario builder | Timeline of the chosen tape, one lane per pool; shock chips dragged onto lanes | Selected shock's parameters as inputs; preset picker; JSON view toggle | Shock tools 1–5 (drain, wick, rug, fake volume, stale feed), undo, "Save scenario" |
+| Strategies | Strategy list with versions; selected one opens in the JSON editor | Validation errors and warnings; version diff; "Created by" agent name | "Validate", "Run under…" scenario picker |
+| Run view | Price chart per pool (stacked), shock bands, fill markers; equity curve under it; event log at the foot | Live: equity, open positions, last fills. Done: report tiles, behaviour checks, shock reactions, devnet proof | Play / pause, speed 1× to 50×, step one tick, jump to next shock |
+| Compare | Overlaid equity curves (up to 4, one colour each, legend with names) over shared shock bands | Metric table, best value per row highlighted; stress scores | Add / remove runs, scenario switcher |
+| Connect an agent | Three cards: Claude Desktop, Cursor, OpenAI-compatible; each a copyable config with the MCP URL and key | API keys list, create and revoke | — |
+| Studies | Study list (question, status: tuning / testing / published); a study opens on its pre-registered criteria, then tuning runs and test runs in two clearly separate groups | Frozen criteria with pass / fail; search-effort counts; "In-sample" and "Out-of-sample" badges on every number | "Run test" (enabled only once per strategy version), "Publish findings" |
+| Findings (client view) | Read-only report page in Home styling: answer paragraph first, criteria table, out-of-sample chart with the range across test tapes, "what broke it", limits of the simulation, evidence links | — (no panels; printable, PDF export) | — |
+| Inbox and notification settings | Inbox opens as a glass popover from the bell (380 px wide, newest first, filter by severity); settings is a normal page | Settings: channel × severity grid, quiet hours, Telegram link code, webhook URL and secret | — |
+
+## States, accessibility and responsiveness
+
+Every screen ships with its empty, loading and error states, meets WCAG 2.2 AA, and works by keyboard alone.
+
+**States**
+
+- Empty: one line of what goes here, one primary action ("No runs yet. Start one from a strategy."), a 48 px Feather icon in `--text-2`.
+- Loading: skeleton rows and chart outlines, never a spinner for more than 300 ms of content.
+- Error: inline in the panel that failed, with the reason and a retry; the rest of the screen keeps working.
+- Live data stale: a yellow "Feed delayed 42 s" badge in the top bar when CoinGecko updates stop.
+
+**Accessibility**
+
+- Contrast at least 4.5:1 for text and 3:1 for icons and chart lines, in both themes.
+- Gains and losses carry a sign and an arrow, not just colour; shock types carry an icon and a name.
+- Visible 2 px focus ring on every control; logical tab order: top bar, left panel, canvas, inspector, toolbar.
+- Charts get a text summary for screen readers ("Equity fell 61% during the rug at tick 302") and a data table view.
+
+**Keyboard shortcuts**
+
+| Keys | Action |
+| --- | --- |
+| Space | Play / pause run |
+| → | Step one tick |
+| N | Jump to next shock |
+| 1–5 | Pick shock tool in scenario builder |
+| Shift + \\ | Minimize UI |
+| ⌘K / Ctrl K | Command palette |
+| ⌘Enter / Ctrl Enter | Start run from the open strategy |
+
+**Screen sizes**
+
+- 1280 px and wider: full shell, both panels open.
+- 1024–1279 px: left panel collapses to icons; inspector slides over the canvas when something is selected.
+- Under 1024 px: read-only. Run view and Compare stack vertically; panels become bottom sheets. Scenario builder shows "Open on a larger screen".
+- Phones: Home, inbox, run reports and notification settings only.
+
+## Sources
+
+- [apple.com](https://www.apple.com/), reviewed 10 Dec 2026
+- [Apple Human Interface Guidelines: Design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles)
+- [Apple: Liquid Glass overview](https://developer.apple.com/documentation/technologyoverviews/liquid-glass)
+- [figma.com](https://www.figma.com/), reviewed 10 Dec 2026
+- [Figma: Our approach to designing UI3](https://www.figma.com/blog/our-approach-to-designing-ui3/)
+- [Figma Help: Navigating UI3](https://help.figma.com/hc/articles/23954856027159)
+- [Feather icons](https://feathericons.com/)

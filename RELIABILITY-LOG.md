@@ -42,4 +42,45 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
-(none yet)
+### 2026-12-10 — spec: studies and findings, network fees (docs only)
+- **Type:** setup
+- **Spec:** SPEC.md: new section "Studies and findings" (MN-SD-1 to MN-SD-7); "Shadow pools and
+  fills" now charges network fees and an optional sandwich haircut. `docs/mvp-spec.md` and
+  `docs/ui-spec.md` updated to match. Owner confirmed: no.
+- **Gates and what each caught:** none ran; no code yet. MN-SD-1 to MN-SD-3 are candidates for
+  a reference model with `fc.commands` (study state machine); MN-SD-4 and MN-SD-5 for
+  properties over generated studies.
+- **Shown to fail on a planted bug:** none; no tests exist yet.
+- **Rules bent or disabled:** none.
+- **Not verified:** nothing was run. The 5,000-lamport base fee is Solana's per-signature fee
+  as commonly documented; confirm against current Solana docs before coding.
+- **Time:** about 20 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
+### 2026-12-10 — product specs and SPEC.md feature sections (docs only)
+- **Type:** setup
+- **Spec:** SPEC.md: added shared representation decisions and nine feature sections (tape
+  recorder, shadow pools and fills, scenarios, strategies, runs, reports, agent API,
+  notifications, Solana anchoring); added `docs/mvp-spec.md` and `docs/ui-spec.md`. Owner
+  confirmed: no (every section marked "not yet").
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | no | — | no code yet |
+  | oxlint | no | — | no code yet |
+  | zod parse at boundary | no | — | specified for every boundary; nothing to run |
+  | property tests (fast-check) | no | — | each MN-* line is written to become one |
+  | reference model (fc.commands) | no | — | planned for shadow pools/fills and runs |
+  | race test (fc.scheduler) | no | — | planned for run limits (MN-RU-4, MN-API-4) and notifications (MN-NT-3) |
+  | crash / fault tests | no | — | planned for the notification outbox (MN-NT-1) |
+  | Stryker | no | — | no code yet |
+  | npm audit | no | — | no dependencies yet |
+- **Shown to fail on a planted bug:** none; no tests exist yet.
+- **Rules bent or disabled:** none. Product docs changed the web app from Next.js to Vite +
+  React because Next.js's build type-check uses the TypeScript JavaScript API (AGENTS.md,
+  Stack section).
+- **Not verified:** nothing in this change was run; the "must never" lists need the owner's
+  confirmation before features are built on them. CoinGecko endpoint fields and rate limits
+  are still to be checked against the docs.
+- **Time:** about 1 hour of spec writing; no tooling time.
+- **Proposed spec changes:** none to AGENTS.md.
