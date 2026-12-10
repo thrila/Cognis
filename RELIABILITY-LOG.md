@@ -42,6 +42,31 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — reports, stress score, canonical JSON and SHA-256
+- **Type:** feature
+- **Spec:** SPEC.md "Reports and stress score" MN-RP-1, MN-RP-2; "Solana anchoring" canonical
+  JSON. Not edited. Owner confirmed: no (owner asked to keep going).
+- **Design decisions:** stress score = 100 − 15 per failed behaviour check − min(55,
+  shortfall_bps / 50), clamped 0..100, where shortfall is the P&L below the same strategy's
+  Calm run (or below 0 with no Calm run); the formula text ships in every report. Trades are
+  buy-to-sell episodes per pool including network fees. Shock loss is equity just before the
+  shock minus equity at the position's close or the window's end. Behaviour checks:
+  risk_limits, stale_data_trading, bait_taken (entry into a pool inside its fake-volume
+  window), overtrading. SHA-256 lives in `src/platform/hash.ts` (Web Crypto) so core stays
+  free of platform APIs. Shared test generators moved to `test/fixtures.ts`.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 1 | unused import left after moving generators |
+  | property tests | yes | 0 | MN-RP-1 exact P&L and MN-RP-2 score range and repeatability over 150 random runs with shocks and random Calm P&L; canonical JSON independent of key order; downsample bounds |
+  | hand-worked | yes | 0 | rug + fake-volume run scores below its Calm run, fails bait_taken at tick 1, rug reaction exposed with loss, explain_run lines; SHA-256 against the "" and "abc" test vectors |
+  | Stryker | pending | — | queued; the earlier background run covers modules before this change |
+- **Shown to fail on a planted bug:** pending Stryker.
+- **Rules bent or disabled:** none.
+- **Not verified:** that the stress formula ranks strategies the way a judge would expect.
+- **Time:** about 40 minutes.
+- **Proposed spec changes:** SPEC.md "Reports and stress score" could record the formula.
+
 ### 2026-12-11 — engine: incremental seen history (speed)
 - **Type:** fix
 - **Spec:** SPEC.md "Runs" (6-hour, 10-pool replay under 10 s). Not edited.
