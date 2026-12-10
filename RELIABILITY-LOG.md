@@ -42,6 +42,35 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — model units and constant-product swap
+- **Type:** feature
+- **Spec:** SPEC.md "Shared representation decisions" and "Shadow pools and fills"
+  (MN-SP-1 to MN-SP-4). Not edited. Owner confirmed: no; the MN-SP list is still unconfirmed,
+  and the owner asked for work to continue without stopping to confirm.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | — | every unit is a branded zod schema; `swap` builds its outputs through `TokenAmount.safeParse` |
+  | property tests (fast-check) | yes | 1 (in a test) | my hand-worked boundary example was wrong: 430 in gives 300 out (30% exactly), 431 is the first refused; the code was right |
+  | reference model | yes | 0 | `swap` checked against a binary-search reference written from the "product does not fall" rule, 20,000 runs over full u64 reserves and inputs, plus 20,000 runs sized under the cap |
+  | exhaustive | yes | 0 | `PercentAsBps` over all 10,001 two-decimal percents 0..100, and all 90,000 three-decimal values refused |
+  | race test (fc.scheduler) | no | — | pure code, no `await` |
+  | crash / fault tests | no | — | no durable state |
+  | Stryker | yes | 6, then 14 | first run 94.00% (units.ts 86.05%): untested error messages, a dead `whole === undefined` branch. A units.ts-only run also showed `Tick` and `TimestampMs` bounds untested. After fixes: 98.97% overall, amm.ts 100% (57/57), units.ts 97.50%; 1 survivor, an equivalent mutant (`match?.[2]` to `match[2]` where `match` is never null at runtime) |
+  | npm audit | no | — | no new dependencies |
+- **Shown to fail on a planted bug:** amm tests: 57 of 57 Stryker mutants killed. units
+  tests: 38 killed, 1 timeout, 1 equivalent survivor.
+- **Rules bent or disabled:** none. The 90,000-value exhaustive test has a 60 s timeout
+  (Vitest's 5 s default was too short because zod builds an issue per refusal).
+- **Not verified:** that a swap returning zero output should be refused (`zero_output`);
+  SPEC.md does not say, and refusing it means dust trades never take the agent's input.
+  Shadow-pool decay, fill delay and fees (network, sandwich) are not built yet.
+- **Time:** about 40 minutes, of which about 10 waiting on Stryker.
+- **Proposed spec changes:** SPEC.md "Shadow pools and fills" could state that a swap whose
+  output rounds to zero is refused.
+
 ### 2026-12-10 — decision: D1 instead of Postgres (docs and TLA+ comments)
 - **Type:** setup
 - **Spec:** `docs/CHECKLIST.md`, `docs/mvp-spec.md`, `spec/tla/*` comments and README: the
