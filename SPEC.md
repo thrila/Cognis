@@ -81,8 +81,10 @@ Applies to every feature below.
 - MN-TR-3: Data that failed zod parsing is never written to the tape.
 - MN-TR-4: The projected monthly credit use never exceeds the configured budget without pools
   being dropped.
-- MN-TR-5: A trade with the same tx hash and pool is never stored twice (stream and REST
-  backfill overlap).
+- MN-TR-5: A trade with the same tx hash, pool and swap index within the transaction is
+  never stored twice (stream and REST backfill overlap), and two different swaps on one pool
+  in one transaction are both stored. (TLC: `spec/tla/TapeDedupe.tla`; a key of tx hash and
+  pool alone drops the second swap.)
 - MN-TR-6: A window with missing data is never recorded as quiet; it is a gap.
 - MN-TR-7: Never more than 100 subscriptions per channel on one socket.
 
@@ -185,6 +187,10 @@ Applies to every feature below.
 - Return the report summary directly when `wait: true` and the run ends within 60 s.
 - Replay a 6-hour, 10-pool tape in under 10 s.
 - Accept an `idempotency_key` on start; `start_batch` runs several pairs as one request.
+- Reserve a run slot and the idempotency key for an API key in one atomic step. A
+  reservation carries a lease; when the lease expires, check the store for the run row and
+  keep the slot if the run exists, before freeing anything. (TLC: `spec/tla/RunLimits.tla`;
+  freeing on expiry without the check breaks MN-RU-3 and MN-RU-4.)
 
 **Must never** (invariants)
 - MN-RU-1: The same tape, scenario version, strategy version, settings and seed always give
@@ -290,6 +296,9 @@ Applies to every feature below.
 - Write every notification to an outbox in one atomic write before delivery; retry failed
   deliveries 5 times with backoff.
 - Merge notifications with the same `dedupe_key` within 30 minutes.
+- Claim each delivery with a lease and a fencing token. Start a send and record it as sent
+  only with a conditional write on that token, and cut every send off with a timeout shorter
+  than the lease. (TLC: `spec/tla/Outbox.tla`; MN-NT-2 does not hold without all three.)
 
 **Must never** (invariants)
 - MN-NT-1: Once `notify_user` returns an id, the notification is never lost, including across

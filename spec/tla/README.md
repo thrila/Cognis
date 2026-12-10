@@ -30,7 +30,10 @@ broken variants show each invariant can fail; a check that cannot fail is not ev
 | `Outbox` | MN-NT-1, MN-NT-2 | Notification and delivery rows in one transaction; delivery claimed with a lease and a fencing token; start-send and mark-sent are conditional on the token; a send times out before its lease expires | `nonatomic`: a crash between the two inserts, then an agent retry that dedupes into the orphan, returns an id with no delivery row (MN-NT-1). `unfenced`: a stale Worker records sent while another holds the lease, which then sends again (MN-NT-2) |
 | `TapeDedupe` | MN-TR-5 | `INSERT ... ON CONFLICT DO NOTHING` on (tape, pool, tx hash, swap index) | `checktheninsert`: SELECT, await, INSERT from stream and backfill stores a trade twice (MN-TR-5). `txpoolkey`: deduping on (tx hash, pool), as MN-TR-5 is worded, drops the second swap of a transaction that swaps the pool twice |
 
-## Findings for the owner
+## Findings
+
+The owner accepted all three on 2026-12-10, and they are now in `SPEC.md` (Tape recorder
+MN-TR-5, Runs "Must", Notifications "Must").
 
 1. **MN-TR-5 as worded drops real trades.** A transaction can contain two swaps in one pool.
    The dedupe key needs the swap's position in the transaction as well. Whether CoinGecko's

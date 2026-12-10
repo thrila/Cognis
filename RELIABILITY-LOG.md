@@ -42,6 +42,23 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-10 — spec: apply TLC findings (docs only)
+- **Type:** setup
+- **Spec:** SPEC.md: MN-TR-5 now keys trades on tx hash, pool and swap index, and requires
+  two swaps in one transaction to both be kept; Runs "Must" adds the atomic per-key reserve and
+  lease expiry that checks the store first; Notifications "Must" adds lease, fencing token and
+  a send timeout shorter than the lease. Owner confirmed: yes for these three changes; the
+  rest of the "Must never" lists are still not confirmed.
+- **Gates and what each caught:** none ran; the changes come from the TLC run in the entry
+  below, and `spec/tla/check.sh` already checks each one.
+- **Shown to fail on a planted bug:** see the TLA+ entry below (broken-variant configs).
+- **Rules bent or disabled:** none.
+- **Not verified:** whether CoinGecko's `OnchainTrade` messages and REST recent trades carry a
+  swap index within the transaction. If they do not, the recorder has to derive one (e.g.
+  arrival order within a tx), and stream and backfill must derive it the same way.
+- **Time:** about 5 minutes.
+- **Proposed spec changes:** none to AGENTS.md.
+
 ### 2026-12-10 — TLA+ designs for run limits, outbox and tape dedupe
 - **Type:** setup
 - **Spec:** SPEC.md not edited. Models in `spec/tla/` check MN-RU-3, MN-RU-4, MN-NT-1,
