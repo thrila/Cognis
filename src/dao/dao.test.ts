@@ -148,6 +148,7 @@ describe("runs", () => {
     expect(noKey.map((r) => r.meta.changes)).toEqual([1, 1]);
     expect((await runs.getByIdempotencyKey("usr_a", "k"))?.id).toBe("run_1");
     expect(await runs.get("usr_b", "run_1")).toBeNull();
+    expect([await runs.exists("run_1"), await runs.exists("run_2")]).toEqual([true, false]);
     expect(await runs.countLineage("usr_a", "strat_x", "tape_1", "calm")).toBe(3);
   });
 

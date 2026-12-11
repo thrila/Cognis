@@ -42,6 +42,30 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — KeyLimits Durable Object, runs repository, Clock
+- **Type:** feature
+- **Spec:** Runs (MN-RU-3, MN-RU-4, lease rule), Agent API (MN-API-4); owner confirmed: yes (TLC findings)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint (incl. house/layers) | yes | 0 | do -> core, platform, repository only |
+  | zod parse at boundary | yes | 0 | DO requests, DO responses and the stored state are parsed |
+  | race test (fc.scheduler) | yes | 0 in code, 2 in the test | concurrent reserve/confirm/finish plus an alarm, storage and D1 answers resolving in any order, 300 runs. The first version of the test missed two planted bugs (see below) and was fixed |
+  | example tests | yes | 0 | lease expiry frees an unwritten run and adopts a written one; stale D1 answer ignored; protocol |
+  | Stryker | no | | do/ is not core; the state machine it wraps is |
+- **Shown to fail on a planted bug:**
+  (1) await between reading the count and taking the slot: first NOT caught, because the test
+  measured the object's own (lost-update) count. The test now counts what callers hold, and
+  catches it. (2) Alarm acting on the slot it read before its D1 query: NOT caught by the
+  scheduler test in 300 runs (the window is narrow, and the fake D1 read its answer late);
+  added a deterministic test of that interleaving, which catches it. Both restored.
+- **Rules bent or disabled:** none
+- **Not verified:** the class has not run inside workerd yet (Miniflare smoke test with the
+  Worker). Durable Object input/output gates are not relied on: the code is atomic without them.
+- **Time:** about 35 minutes.
+- **Proposed spec changes:** none beyond the running-lease note in the previous entry.
+
 ### 2026-12-11 — run-limit state machine (per API key)
 - **Type:** feature
 - **Spec:** Runs (MN-RU-3, MN-RU-4, the lease rule), Agent API (MN-API-4); owner confirmed: yes (TLC findings applied earlier)

@@ -81,6 +81,8 @@ export interface RunDao {
    */
   insert(row: NewRun): SqlStatement;
   get(userId: string, id: string): Promise<RunRow | null>;
+  /** Whether a row exists for this run id, any owner. Used by lease reconciliation. */
+  exists(id: string): Promise<boolean>;
   getByIdempotencyKey(userId: string, key: string): Promise<RunRow | null>;
   listRecent(userId: string, limit: number): Promise<RunRow[]>;
   /** Runs of one strategy (any version) on one tape and scenario: the over-fitting warning. */
@@ -109,6 +111,10 @@ class Runs implements RunDao {
 
   async get(userId: string, id: string): Promise<RunRow | null> {
     return parseOptionalRow("runs", Row, await this.db.prepare("SELECT * FROM runs WHERE user_id = ? AND id = ?").bind(userId, id).first());
+  }
+
+  async exists(id: string): Promise<boolean> {
+    return (await this.db.prepare("SELECT 1 AS one FROM runs WHERE id = ?").bind(id).first()) !== null;
   }
 
   async getByIdempotencyKey(userId: string, key: string): Promise<RunRow | null> {
