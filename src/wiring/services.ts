@@ -53,6 +53,8 @@ export const Bindings = z.object({
   RECORDER: z.custom<DurableObjectNamespace>(has("idFromName", "get"), "RECORDER binding (Durable Object) missing").optional(),
   /** CoinGecko Pro API key (secret). Never logged. Without it, the recorder cannot start. */
   COINGECKO_API_KEY: z.string().min(10).optional(),
+  /** "demo" for a free Demo key: REST on api.coingecko.com, trades polled (no stream). */
+  COINGECKO_PLAN: z.enum(["demo", "pro"]).default("pro"),
   /** Bearer token for POST /admin/recorder (secret). Without it, the route is closed. */
   RECORDER_ADMIN_TOKEN: z.string().min(32).optional(),
 });

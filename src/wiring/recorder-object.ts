@@ -6,7 +6,7 @@ import { Bps, PoolId } from "../model/units.js";
 import { systemClock } from "../platform/clock.js";
 import { cryptoSeed } from "../platform/entropy.js";
 import type { RecorderPool } from "../recorder/recorder.js";
-import { choosePools, RecorderSession, type RestPort, type SessionConfig, type SessionDeps, type StreamHandlers, type StreamPort } from "../recorder/session.js";
+import { choosePools, POLL_MAX_POOLS, RecorderSession, type RestPort, type SessionConfig, type SessionDeps, type StreamHandlers, type StreamPort } from "../recorder/session.js";
 import { newRecordingRepository } from "../repository/recording.js";
 import { Bindings, buildServices, has, sqlDb } from "./services.js";
 
@@ -16,7 +16,12 @@ import { Bindings, buildServices, has, sqlDb } from "./services.js";
 // eviction the next alarm resumes the same tape (the missed seconds become a gap).
 
 const STREAM_URL = "https://stream.coingecko.com/v1";
-const REST_BASE = "https://pro-api.coingecko.com/api/v3";
+/** A Demo key works only on the public host, with its own header; it has no stream. */
+const PLANS = {
+  pro: { base: "https://pro-api.coingecko.com/api/v3", header: "x-cg-pro-api-key", source: "stream" },
+  demo: { base: "https://api.coingecko.com/api/v3", header: "x-cg-demo-api-key", source: "poll" },
+} as const;
+type Plan = keyof typeof PLANS;
 const CONFIG_KEY = "recording";
 
 const Pool = z.object({
@@ -34,6 +39,8 @@ const Stored = z.object({
   startedAt: z.number().int().nonnegative(),
   monthlyBudgetTenths: z.string().regex(/^[0-9]{1,30}$/),
   pools: z.array(Pool).min(1).max(1_000),
+  /** Recordings stored before polling existed used the stream. */
+  source: z.enum(["stream", "poll"]).default("stream"),
 });
 type Stored = z.infer<typeof Stored>;
 
@@ -56,6 +63,7 @@ const configOf = (s: Stored): SessionConfig => ({
   startedAt: s.startedAt,
   monthlyBudgetTenths: BigInt(s.monthlyBudgetTenths),
   pools: s.pools,
+  source: s.source,
 });
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -91,9 +99,10 @@ const streamPort = (key: string): StreamPort => ({
   },
 });
 
-const restPort = (key: string): RestPort => ({
+const restPort = (key: string, plan: Plan): RestPort => ({
   get: async (path) => {
-    const res = await fetch(`${REST_BASE}${path}`, { headers: { accept: "application/json", "x-cg-pro-api-key": key } });
+    const { base, header } = PLANS[plan];
+    const res = await fetch(`${base}${path}`, { headers: { accept: "application/json", [header]: key } });
     if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
     const body: unknown = await res.json();
     return body;
@@ -152,7 +161,7 @@ export class RecorderObject {
       config,
       repo: newRecordingRepository(sqlDb(env.DB)),
       stream: streamPort(key),
-      rest: restPort(key),
+      rest: restPort(key, env.COINGECKO_PLAN),
       blobs: blobStore(env.TAPES),
       clock: systemClock,
       live: async (tape, frames, index) => {
@@ -202,13 +211,18 @@ export class RecorderObject {
           const key = env.COINGECKO_API_KEY;
           if (key === undefined) return Response.json({ error: "no_api_key", fix: "wrangler secret put COINGECKO_API_KEY" }, { status: 503 });
           const budget = BigInt(r.budget_credits) * 10n;
+          const plan = env.COINGECKO_PLAN;
+          const source = PLANS[plan].source;
+          // Polling costs one call per pool per poll, and the Demo plan allows 30 a minute.
+          if (source === "poll" && r.pools !== undefined && r.pools.length > POLL_MAX_POOLS)
+            return Response.json({ error: "too_many_pools", fix: `a Demo key can poll at most ${String(POLL_MAX_POOLS)} pools` }, { status: 400 });
           let pools: RecorderPool[];
           if (r.pools === undefined) {
-            const chosen = await choosePools(restPort(key), budget).catch((e: unknown) => ({ error: errorText(e) }));
+            const chosen = await choosePools(restPort(key, plan), budget).catch((e: unknown) => ({ error: errorText(e) }));
             if ("error" in chosen) return Response.json({ error: "pool_picker_failed", detail: chosen.error }, { status: 502 });
-            pools = chosen.pools;
+            pools = source === "poll" ? chosen.pools.slice(0, POLL_MAX_POOLS) : chosen.pools;
           } else pools = r.pools;
-          const stored: Stored = { tapeId: newId("tape", seededRandom(cryptoSeed())), name: r.name, startedAt: systemClock.now(), monthlyBudgetTenths: budget.toString(), pools };
+          const stored: Stored = { tapeId: newId("tape", seededRandom(cryptoSeed())), name: r.name, startedAt: systemClock.now(), monthlyBudgetTenths: budget.toString(), pools, source };
           await this.ctx.storage.put(CONFIG_KEY, stored);
           this.resumed = true;
           const s = await RecorderSession.begin(this.deps(env, key, configOf(stored)));
