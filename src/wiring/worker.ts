@@ -42,11 +42,11 @@ const Bindings = z.object({
   DEV_SIGNUP: z.string().optional(),
   /** Cognis's public host: the only host agent notifications may link to (MN-NT-4). */
   PUBLIC_HOST: z.string().min(1).default("cognis.workers.dev"),
-  /** Notification deliveries. Without it, the cron sweeper still delivers. */
   /** Telegram bot token (secret). Without it, Telegram deliveries fail and are recorded as such. */
   TELEGRAM_BOT_TOKEN: z.string().min(20).optional(),
   /** Secret token set on the Telegram bot webhook. */
   TELEGRAM_WEBHOOK_SECRET: z.string().min(16).optional(),
+  /** Notification deliveries. Without it, the cron sweeper still delivers. */
   NOTIFY_QUEUE: z.custom<Queue<DeliveryJob>>(has("send", "sendBatch"), "NOTIFY_QUEUE binding (Queue) missing").optional(),
 });
 type Bindings = z.infer<typeof Bindings>;
