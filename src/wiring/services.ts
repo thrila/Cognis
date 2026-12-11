@@ -32,10 +32,13 @@ export const has = (...methods: string[]) => (v: unknown) => typeof v === "objec
 
 export const Bindings = z.object({
   DB: z.custom<D1Database>(has("prepare", "batch"), "DB binding (D1) missing"),
-  TAPES: z.custom<R2Bucket>(has("get", "put"), "TAPES binding (R2) missing"),
+  /** Finished tapes. Optional: without R2, replay reads a finished tape's frames from D1. */
+  TAPES: z.custom<R2Bucket>(has("get", "put"), "TAPES binding (R2) missing").optional(),
   KEY_LIMITS: z.custom<DurableObjectNamespace>(has("idFromName", "get"), "KEY_LIMITS binding (Durable Object) missing"),
   /** Solana CLI keypair JSON (secret). Without it, runs are not anchored. */
   DEVNET_KEYPAIR: z.string().optional(),
+  /** Devnet JSON-RPC endpoint for anchoring; the public one blocks some networks. */
+  DEVNET_RPC_URL: z.url({ protocol: /^https$/ }).optional(),
   /** "1" only in local development: POST /api/v1/auth/dev hands out keys without a wallet. */
   DEV_SIGNUP: z.string().optional(),
   /** Cognis's public host: the only host agent notifications may link to (MN-NT-4). */
@@ -131,6 +134,9 @@ const deliveryQueue = (q: Queue<DeliveryJob> | undefined): DeliveryQueue | null 
         },
       };
 
+/** No R2: every lookup misses, so replay pages the tape's frames from D1 (MN-TR-1 keeps them). */
+const NO_BLOBS: TapeBlobs = { get: () => Promise.resolve(null) };
+
 const tapeBlobs = (bucket: R2Bucket): TapeBlobs => ({
   get: async (key) => {
     const obj = await bucket.get(key);
@@ -140,7 +146,7 @@ const tapeBlobs = (bucket: R2Bucket): TapeBlobs => ({
 
 // Importing the key is async; do it once per isolate. The text itself is never logged (MN-SOL-4).
 let signer: { source: string; signer: Promise<Signer | null> } | null = null;
-const anchorFor = async (keypair: string | undefined): Promise<ChainAnchor | null> => {
+const anchorFor = async (keypair: string | undefined, rpcUrl: string | undefined): Promise<ChainAnchor | null> => {
   if (keypair === undefined || keypair === "") return null;
   if (signer?.source !== keypair) signer = { source: keypair, signer: signerFromKeypairJson(keypair) };
   const s = await signer.signer;
@@ -148,7 +154,7 @@ const anchorFor = async (keypair: string | undefined): Promise<ChainAnchor | nul
     console.error("DEVNET_KEYPAIR is set but is not a 64-byte keypair; runs will not be anchored");
     return null;
   }
-  return newDevnetAnchor(s, (url, init) => fetch(url, init));
+  return newDevnetAnchor(s, (url, init) => fetch(url, init), rpcUrl);
 };
 
 export function buildServices(env: Bindings, anchor: ChainAnchor | null, background: (work: Promise<unknown>) => void): Services {
@@ -165,7 +171,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const auth = newAuthService(accounts, clock, random, () => randomHex(24), env.DEV_SIGNUP === "1");
   const catalog = newCatalogService(strategies, scenarios, clock, random);
   const market = newMarketService(tapes);
-  const runService = newRunService({ runs, tapes, blobs: tapeBlobs(env.TAPES), catalog, slots: runSlots(env.KEY_LIMITS), clock, random, anchor, background });
+  const runService = newRunService({ runs, tapes, blobs: env.TAPES === undefined ? NO_BLOBS : tapeBlobs(env.TAPES), catalog, slots: runSlots(env.KEY_LIMITS), clock, random, anchor, background });
   const watchRepo = newWatchRepository(db);
   const notify = newNotifyService({ notifications: newNotificationRepository(db), watches: watchRepo, gate: notifyGate(env.KEY_LIMITS), queue: deliveryQueue(env.NOTIFY_QUEUE), clock, random, ownHost: env.PUBLIC_HOST, telegramSecret: env.TELEGRAM_WEBHOOK_SECRET ?? null });
   const studies = newStudyService({ studies: newStudyRepository(db), tapes, catalog, runs: runService, clock, random, notify });
@@ -178,7 +184,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
 export const servicesFor = async (env: unknown, background: (work: Promise<unknown>) => void): Promise<Services> => {
   const parsed = Bindings.safeParse(env);
   if (!parsed.success) throw new Error(`worker bindings: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
-  return buildServices(parsed.data, await anchorFor(parsed.data.DEVNET_KEYPAIR), background);
+  return buildServices(parsed.data, await anchorFor(parsed.data.DEVNET_KEYPAIR, parsed.data.DEVNET_RPC_URL), background);
 };
 
 export const deliveryFor = (env: unknown): DeliveryService => {

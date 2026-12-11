@@ -1,4 +1,4 @@
-import type { DurableObjectState, WebSocket as CfWebSocket } from "@cloudflare/workers-types";
+import type { DurableObjectState, R2Bucket, WebSocket as CfWebSocket } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { seededRandom } from "../core/random.js";
 import { idSchema, newId } from "../model/ids.js";
@@ -100,6 +100,29 @@ const restPort = (key: string): RestPort => ({
   },
 });
 
+/**
+ * Where the finaliser writes a finished tape. Without R2 the text is kept only long enough for
+ * the finaliser's read-back check; the frames stay in D1, which replay then reads.
+ */
+const blobStore = (bucket: R2Bucket | undefined): SessionDeps["blobs"] => {
+  if (bucket === undefined) {
+    const kept = new Map<string, string>();
+    return {
+      put: (k, text) => Promise.resolve(void kept.set(k, text)),
+      get: (k) => Promise.resolve(kept.get(k) ?? null),
+    };
+  }
+  return {
+    put: async (k, text) => {
+      await bucket.put(k, text);
+    },
+    get: async (k) => {
+      const obj = await bucket.get(k);
+      return obj === null ? null : obj.text();
+    },
+  };
+};
+
 export class RecorderObject {
   private session: RecorderSession | null = null;
   private resumed = false;
@@ -130,15 +153,7 @@ export class RecorderObject {
       repo: newRecordingRepository(sqlDb(env.DB)),
       stream: streamPort(key),
       rest: restPort(key),
-      blobs: {
-        put: async (k, text) => {
-          await env.TAPES.put(k, text);
-        },
-        get: async (k) => {
-          const obj = await env.TAPES.get(k);
-          return obj === null ? null : obj.text();
-        },
-      },
+      blobs: blobStore(env.TAPES),
       clock: systemClock,
       live: async (tape, frames, index) => {
         await services.watches.onTick(tape, frames, index);
