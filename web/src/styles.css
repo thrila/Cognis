@@ -6,7 +6,8 @@
   --bg: #f5f5f7;
   --surface: #ffffff;
   --surface-2: #fbfbfd;
-  --border: #d2d2d7;
+  /* Hairlines between areas; controls use --control-border, which meets 3:1. */
+  --border: #e2e2e7;
   --text: #1d1d1f;
   --text-2: #6e6e73;
   /* #0071E3 is 4.31:1 on --bg; #0066CC is 5.11:1 (measured with ui-elements contrast.py). */
@@ -24,6 +25,10 @@
   --warn: #b33000;
   --glass: rgb(255 255 255 / 0.9);
   --shadow: 0 8px 32px rgb(0 0 0 / 0.12);
+  /* Cards sit just above the page: a soft two-layer shadow and, in dark, a faint top light. */
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04);
+  --card-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0) 48px);
+  --glow: radial-gradient(1100px 420px at 50% -240px, rgb(0 102 204 / 0.09), transparent 70%);
 
   --shock-liquidity_drain: #ff9500;
   --shock-price_wick: #af52de;
@@ -54,6 +59,9 @@
     --warn: #ff9f0a;
     --glass: rgb(22 22 24 / 0.9);
     --shadow: 0 8px 32px rgb(0 0 0 / 0.5);
+    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.5);
+    --card-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0) 64px);
+    --glow: radial-gradient(1100px 420px at 50% -240px, rgb(41 151 255 / 0.14), transparent 70%);
     color-scheme: dark;
   }
 }
@@ -77,6 +85,9 @@
   --warn: #ff9f0a;
   --glass: rgb(22 22 24 / 0.9);
   --shadow: 0 8px 32px rgb(0 0 0 / 0.5);
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.5);
+  --card-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0) 64px);
+  --glow: radial-gradient(1100px 420px at 50% -240px, rgb(41 151 255 / 0.14), transparent 70%);
   color-scheme: dark;
 }
 
@@ -109,7 +120,7 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--glow) no-repeat, var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 14px;
@@ -130,6 +141,21 @@ body {
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   box-shadow: var(--shadow);
+}
+
+/* The one card surface: every panel, table and tile uses it. */
+.card {
+  /* Positioned, so screen-reader-only text inside a scrolling table stays inside it. */
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-sheen), var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+/* Table heads read as a band, not as another row. */
+.card thead {
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
 }
 
 .sr-only {

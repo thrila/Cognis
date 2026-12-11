@@ -50,7 +50,10 @@ export function HomePage(props: { signedIn: boolean }): ReactNode {
 
       <main id="canvas">
         <section className="mx-auto max-w-4xl px-6 pt-20 pb-16 text-center sm:pt-28">
-          <h1 className="text-[40px] font-semibold leading-[44px] tracking-[-0.02em] text-balance sm:text-[56px] sm:leading-[60px]">Break your agent before the market does.</h1>
+          <h1 className="text-[40px] font-semibold leading-[44px] tracking-[-0.02em] text-balance sm:text-[56px] sm:leading-[60px]">
+            Break your agent{" "}
+            <span className="bg-gradient-to-r from-accent to-series-3 bg-clip-text text-transparent">before the market does.</span>
+          </h1>
           <p className="mx-auto mt-5 max-w-2xl text-[19px] leading-[28px] text-text-2 text-pretty">Stress-test trading agents on live long-tail Solana markets, with rugs, wicks and drained pools on demand.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Button kind="primary" size="large" href={props.signedIn ? "/app/connect" : "/app/sign-in"}>
@@ -90,7 +93,7 @@ export function HomePage(props: { signedIn: boolean }): ReactNode {
           {TILES.map((t) => {
             const Icon = t.icon;
             return (
-              <article key={t.title} className="rounded-[10px] border border-border bg-surface p-5">
+              <article key={t.title} className="card p-5">
                 <Icon aria-hidden size={24} strokeWidth={1.75} className="text-accent" />
                 <h2 className="mt-3 text-[19px] font-semibold">{t.title}</h2>
                 <p className="mt-1 text-text-2">{t.body}</p>
@@ -125,7 +128,7 @@ export function HomePage(props: { signedIn: boolean }): ReactNode {
                 </li>
               ))}
             </ol>
-            <pre tabIndex={0} aria-label="Example MCP config" className="overflow-auto rounded-[10px] border border-border bg-surface p-4 font-mono text-[13px] leading-[20px]">
+            <pre tabIndex={0} aria-label="Example MCP config" className="overflow-auto card p-4 font-mono text-[13px] leading-[20px]">
               {CONFIG}
             </pre>
           </div>

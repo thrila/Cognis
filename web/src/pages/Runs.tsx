@@ -5,12 +5,15 @@ import { Badge, Button, Empty, Failure, Loading, cx } from "../components/ui.js"
 import { ago } from "../domain/format.js";
 import { MAX_COMPARED, scenarioLabel } from "../domain/runs.js";
 import { navigate, useStartRun } from "../hooks/actions.js";
-import { useRuns, useScenarios, useStrategies, useTapes } from "../hooks/queries.js";
+import { usePolling } from "../hooks/data.js";
+import { useNames, useRuns, useScenarios, useStrategies, useTapes } from "../hooks/queries.js";
 
 // Runs: start one, see them all, pick up to four to compare.
 
 export function RunsPage(): ReactNode {
   const runs = useRuns("all");
+  const names = useNames();
+  usePolling(runs, runs.state === "ready" && runs.data.some((r) => r.status === "running"));
   const [picked, setPicked] = useState<string[]>([]);
   const toggle = (id: string): void => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= MAX_COMPARED ? p : [...p, id]));
   const now = Date.now();
@@ -19,17 +22,22 @@ export function RunsPage(): ReactNode {
     <div className="mx-auto max-w-5xl space-y-4 p-4 pb-16">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-semibold leading-[26px]">Runs</h1>
+          <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.01em]">Runs</h1>
           <p className="text-text-2">Replay a strategy on a recorded tape under a scenario.</p>
         </div>
-        <Button kind="primary" icon={Columns} disabled={picked.length < 2} onClick={() => navigate(`/app/compare?runs=${picked.join(",")}`)}>
-          Compare {picked.length >= 2 ? String(picked.length) : ""} runs
-        </Button>
+        <div className="flex items-center gap-3">
+          <span className="text-[13px] text-text-2" aria-live="polite">
+            {picked.length === 0 ? "Tick two to four finished runs to compare them." : picked.length === 1 ? "Tick one more to compare." : `${String(picked.length)} picked.`}
+          </span>
+          <Button kind="primary" icon={Columns} disabled={picked.length < 2} onClick={() => navigate(`/app/compare?runs=${picked.join(",")}`)}>
+            Compare
+          </Button>
+        </div>
       </div>
 
       <StartRun />
 
-      <section aria-labelledby="runs-h" className="overflow-hidden rounded-[10px] border border-border bg-surface">
+      <section aria-labelledby="runs-h" className="overflow-hidden card">
         <h2 id="runs-h" className="sr-only">
           Your runs
         </h2>
@@ -89,8 +97,8 @@ export function RunsPage(): ReactNode {
                         </Link>
                         <span className="ml-2 font-mono text-[11px] text-text-2">{r.id}</span>
                       </td>
-                      <td className="px-2 font-mono text-[12px]">{r.strategy}</td>
-                      <td className="px-2 font-mono text-[12px]">{r.tape}</td>
+                      <td className="px-2">{names.strategy(r.strategy)}</td>
+                      <td className="px-2">{names.tape(r.tape)}</td>
                       <td className="px-2">
                         <Badge tone={r.status === "done" ? "gain" : r.status === "failed" ? "loss" : "neutral"}>{r.status}</Badge>
                       </td>
@@ -130,13 +138,26 @@ function StartRun(): ReactNode {
     void start.run({ strategy: chosenStrategy, tape: chosenTape, scenario });
   };
   const nothing = strategies.state === "ready" && strategyList.length === 0;
+  const loading = strategies.state === "loading" || tapes.state === "loading" || scenarios.state === "loading";
+  const noTape = tapes.state === "ready" && tapeList.length === 0;
+  const failed = [strategies, tapes, scenarios].find((r) => r.state === "error");
 
   return (
-    <form onSubmit={submit} className="rounded-[10px] border border-border bg-surface p-3" aria-labelledby="start-h">
+    <form onSubmit={submit} className="card p-3" aria-labelledby="start-h">
       <h2 id="start-h" className="mb-2 text-[13px] font-semibold">
         Start a run
       </h2>
-      {nothing ? (
+      {loading ? (
+        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]" aria-busy="true" aria-label="Loading the form">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="skeleton h-8 rounded-md" />
+          ))}
+        </div>
+      ) : failed !== undefined && failed.state === "error" ? (
+        <Failure what="The run options" error={failed.error} retry={failed.retry} />
+      ) : noTape ? (
+        <p className="text-text-2">No finished tape yet. A tape is recorded market data; runs replay one. See Pools &amp; tapes.</p>
+      ) : nothing ? (
         <p className="text-text-2">
           No strategies yet. Have your agent call <code className="font-mono">create_strategy</code>, or see{" "}
           <Link to="/app/connect" className="text-accent hover:underline">
@@ -165,7 +186,7 @@ function StartRun(): ReactNode {
             <select id="start-tape" className={field} value={chosenTape} onChange={(e) => setTape(e.target.value)}>
               {tapeList.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name} ({t.id})
+                  {t.name}
                 </option>
               ))}
             </select>

@@ -33,6 +33,9 @@ export function resource<T>(fetcher: (key: string, signal: AbortSignal) => Promi
       void fetchRef.current(key, ctrl.signal).then((outcome) => {
         if (ctrl.signal.aborted) return;
         if (outcome.ok) cache.set(key, outcome.data);
+        // A key that stops working (revoked, expired) signs the person out with the reason,
+        // instead of every panel failing on its own.
+        else if (outcome.error.code === "unauthorized" && currentKey !== null) session.expire("Your key stopped working. It may have been revoked. Sign in again.");
         setState({ key, outcome });
       });
       return () => ctrl.abort();
@@ -54,14 +57,42 @@ type KeyListener = () => void;
 const keyListeners = new Set<KeyListener>();
 let currentKey = apiKey.get();
 
+let signedOutBecause: string | null = null;
+
 export const session = {
   set(key: string | null): void {
     apiKey.set(key);
     currentKey = key;
+    if (key !== null) signedOutBecause = null;
     for (const c of caches) c.clear();
     for (const l of keyListeners) l();
   },
+  /** Sign out and remember why, for the sign-in screen to say. */
+  expire(reason: string): void {
+    signedOutBecause = reason;
+    session.set(null);
+  },
 };
+
+/** Why the person was signed out, if it was not their choice. */
+export const useSignedOutBecause = (): string | null =>
+  useSyncExternalStore(
+    (l) => {
+      keyListeners.add(l);
+      return () => keyListeners.delete(l);
+    },
+    () => signedOutBecause,
+  );
+
+/** Re-fetch every `ms` while `active` (a run still running), keeping what is shown meanwhile. */
+export function usePolling(res: Resource<unknown>, active: boolean, ms = 3000): void {
+  const refresh = res.state === "ready" ? res.refresh : null;
+  useEffect(() => {
+    if (!active || refresh === null) return;
+    const id = window.setInterval(refresh, ms);
+    return () => window.clearInterval(id);
+  }, [active, refresh, ms]);
+}
 
 export const useApiKey = (): string | null =>
   useSyncExternalStore(

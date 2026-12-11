@@ -2,13 +2,13 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import { Activity, CheckCircle, Columns, ExternalLink, Pause, Play, SkipForward, XCircle, FastForward } from "lucide-react";
 import type { Report, Run, Timeline } from "../api/schemas.js";
 import { TimeChart, type Band, type Line, type Mark } from "../components/charts.js";
-import { Link } from "../components/shell.js";
 import { Badge, Button, Empty, Failure, IconButton, Loading, Metric, Section, ShockChip, Signed, cx } from "../components/ui.js";
 import { formatMicro, formatPrice, plotNumber, shortAddress, signedMicro, signedPct, tickClock } from "../domain/format.js";
 import { checkLabel, scenarioLabel } from "../domain/runs.js";
 import { equitySummary, priceSummary } from "../domain/summaries.js";
 import { usePlayback, SPEEDS, type Playback } from "../hooks/playback.js";
-import { useExplain, useRun, useTimeline } from "../hooks/queries.js";
+import { usePolling } from "../hooks/data.js";
+import { useExplain, useNames, useRun, useTimeline, type Names } from "../hooks/queries.js";
 
 // The run view (docs/ui-spec.md "Run view"): price per pool with shock bands and fills, the
 // equity curve under it, the event log at the foot; the report in the inspector; replay
@@ -18,6 +18,8 @@ const SOURCE = (tape: string): string => `Data by Coingecko API, recorded on ${t
 
 export function useRunPage(id: string): { canvas: ReactNode; inspector: ReactNode; toolbar: ReactNode; crumb: string } {
   const run = useRun(id);
+  const names = useNames();
+  usePolling(run, run.state === "ready" && run.data.status === "running");
   const timeline = useTimeline(run.state === "ready" && run.data.status === "done" ? id : null);
   const explain = useExplain(run.state === "ready" && run.data.status === "done" ? id : null);
   const t = timeline.state === "ready" ? timeline.data : null;
@@ -29,7 +31,7 @@ export function useRunPage(id: string): { canvas: ReactNode; inspector: ReactNod
   if (run.state === "loading") return { canvas: <Loading label="Loading the run" rows={8} />, inspector: <Loading label="Loading the report" />, toolbar: null, crumb: id };
   if (run.state === "error") return { canvas: <Failure what="The run" error={run.error} retry={run.retry} />, inspector: null, toolbar: null, crumb: id };
   const r = run.data;
-  const crumb = `${r.strategy} · ${scenarioLabel(r.scenario)}`;
+  const crumb = `${names.strategy(r.strategy)} · ${scenarioLabel(r.scenario)}`;
   if (r.status !== "done" || r.report === null)
     return {
       canvas: (
@@ -44,7 +46,7 @@ export function useRunPage(id: string): { canvas: ReactNode; inspector: ReactNod
 
   return {
     crumb,
-    canvas: <Canvas run={r} report={r.report} timeline={timeline} explain={explain} playback={playback} />,
+    canvas: <Canvas names={names} run={r} report={r.report} timeline={timeline} explain={explain} playback={playback} />,
     inspector: <Inspector run={r} report={r.report} />,
     toolbar: t === null ? null : <Toolbar playback={playback} first={t.first_tick} last={t.last_tick} shockStarts={shockStarts} />,
   };
@@ -73,7 +75,7 @@ function useKeys(p: Playback, shockStarts: readonly number[], enabled: boolean):
   }, [p, shockStarts, enabled]);
 }
 
-function Canvas(props: { run: Run; report: Report; timeline: ReturnType<typeof useTimeline>; explain: ReturnType<typeof useExplain>; playback: Playback }): ReactNode {
+function Canvas(props: { names: Names; run: Run; report: Report; timeline: ReturnType<typeof useTimeline>; explain: ReturnType<typeof useExplain>; playback: Playback }): ReactNode {
   const { run, report, timeline, playback } = props;
   const bandsOf = (t: Timeline, pool: string | null): Band[] =>
     t.shocks.flatMap((s) => (s.start_tick === null || s.end_tick === null || (pool !== null && !s.pools.includes(pool)) ? [] : [{ kind: s.kind, from: s.start_tick, to: s.end_tick }]));
@@ -83,9 +85,9 @@ function Canvas(props: { run: Run; report: Report; timeline: ReturnType<typeof u
   return (
     <div className="space-y-3 p-3 pb-24">
       <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-[20px] font-semibold leading-[26px]">{scenarioLabel(run.scenario)}</h1>
+        <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.01em]">{scenarioLabel(run.scenario)}</h1>
         <span className="text-text-2">
-          {run.strategy} on {run.tape}
+          {props.names.strategy(run.strategy)} on {props.names.tape(run.tape)}
         </span>
         <Badge tone="neutral">{run.status}</Badge>
         <span className="ml-auto">
@@ -140,7 +142,7 @@ function Canvas(props: { run: Run; report: Report; timeline: ReturnType<typeof u
 function EventLog(props: { explain: ReturnType<typeof useExplain>; cursor: number | null; seek: (t: number) => void }): ReactNode {
   const e = props.explain;
   return (
-    <section aria-labelledby="events" className="rounded-[10px] border border-border bg-surface">
+    <section aria-labelledby="events" className="card">
       <h2 id="events" className="px-3 pt-2 text-[13px] font-semibold">
         What happened
       </h2>
@@ -267,7 +269,7 @@ function Toolbar(props: { playback: Playback; first: number; last: number; shock
   const p = props.playback;
   const next = props.shockStarts.find((s) => s > (p.cursor ?? -1));
   return (
-    <div role="toolbar" aria-label="Replay" className="glass pointer-events-auto flex items-center gap-1 rounded-[14px] border border-border px-2 py-1.5">
+    <div role="toolbar" aria-label="Replay" className="glass pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-[16px] border border-border px-2 py-1.5">
       <IconButton icon={p.playing ? Pause : Play} label={p.playing ? "Pause" : "Play"} shortcut="Space" onClick={p.toggle} />
       <IconButton icon={SkipForward} label="Step one tick" shortcut="ArrowRight" onClick={p.step} />
       <IconButton icon={FastForward} label="Jump to next shock" shortcut="N" disabled={next === undefined} onClick={() => (next === undefined ? undefined : p.seek(next))} />
@@ -285,7 +287,7 @@ function Toolbar(props: { playback: Playback; first: number; last: number; shock
           </button>
         ))}
       </div>
-      <label className="flex items-center gap-2 px-1 text-[12px] text-text-2">
+      <label className="flex min-w-0 flex-1 basis-40 items-center gap-2 px-1 text-[12px] text-text-2">
         <span className="sr-only">Position</span>
         <input
           type="range"
@@ -293,8 +295,8 @@ function Toolbar(props: { playback: Playback; first: number; last: number; shock
           max={props.last}
           value={p.cursor ?? props.last}
           onChange={(e) => p.seek(Number(e.target.value))}
-          className="w-28 accent-[var(--accent)] sm:w-48"
-          aria-valuetext={`tick ${String(p.cursor ?? props.last)}`}
+          className="min-w-0 flex-1 accent-[var(--accent)] sm:w-48"
+          aria-valuetext={`${tickClock(p.cursor ?? props.last)}, tick ${String(p.cursor ?? props.last)}`}
         />
         <span className="w-12 tabular-nums" aria-live="off">
           {tickClock(p.cursor ?? props.last)}
@@ -305,11 +307,6 @@ function Toolbar(props: { playback: Playback; first: number; last: number; shock
           Show all
         </Button>
       )}
-      <span className="hidden px-1 sm:inline">
-        <Link to="/app/runs" className="text-[12px] text-accent hover:underline">
-          All runs
-        </Link>
-      </span>
     </div>
   );
 }

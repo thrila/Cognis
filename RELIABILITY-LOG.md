@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — web app polish: states, names, readable strategies, finish
+- **Type:** feature
+- **Spec:** docs/ui-spec.md (States, Strategies, Connect an agent, Visual system); docs/web-states.md added as the per-screen state inventory; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | unused import after removing the toolbar link |
+  | zod parse at boundary | yes | 0 | strategy detail now parsed with StrategySpec instead of `unknown` |
+  | property tests (fast-check) | yes | 0 | signedMicro now follows the shown value (−0.0009 prints 0.00) |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | no dependency change |
+- **Browser checks (built-in browser, wrangler dev, 1280 px and 375 px, light and dark):** found and fixed: pool charts blank after in-app navigation (data effect skipped the commit that built the chart); Compare printed "5.17%%" and ranked time in market; replay toolbar 469 px wide on a phone; screen-reader text in a scrolled table widened the page to 522 px; strategy ids shown where names belong; compiled strategy JSON shown to people. Client tabs work with arrow keys; every page is 375 px wide at 375 px.
+- **Shown to fail on a planted bug:** strategy sentence test compared against exact expected text; ago() date fallback tested at 29 and 31 days.
+- **Rules bent or disabled:** none
+- **Not verified:** wallet sign-in; the revoked-key sign-out and 3 s polling were not exercised live (no running run or revoked key in the test data); no Lighthouse run (chrome-devtools MCP did not connect).
+- **Time:** about 2 h
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — web app: sign-in, runs, run view, compare, library, connect
 - **Type:** feature
 - **Spec:** docs/ui-spec.md (App shell, Run view, Compare, Pools & tapes, Scenarios, Strategies, Connect an agent, Home, States and accessibility); owner confirmed: not needed

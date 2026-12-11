@@ -7,7 +7,7 @@ import { Empty, Failure, Loading, ShockChip, Signed, cx } from "../components/ui
 import { formatMicro, signedMicro, signedPct } from "../domain/format.js";
 import { bestIndex, numberOf, parseCompare, scenarioLabel, type Better } from "../domain/runs.js";
 import { equitySummary } from "../domain/summaries.js";
-import { useRun } from "../hooks/queries.js";
+import { useNames, useRun, type Names } from "../hooks/queries.js";
 
 // Compare (docs/ui-spec.md "Compare"): up to four runs, one colour each. Equity curves
 // overlaid, a metric table with the best value per row marked (by a trophy and the word
@@ -18,7 +18,8 @@ const SWATCH = ["bg-series-1", "bg-series-2", "bg-series-3", "bg-series-4"] as c
 
 interface Row {
   label: string;
-  better: Better;
+  /** null: neither direction is better, so no value is marked. */
+  better: Better | null;
   value: (r: Run) => string | null;
   show: (r: Run) => ReactNode;
 }
@@ -26,11 +27,11 @@ interface Row {
 const ROWS: readonly Row[] = [
   { label: "Net PnL", better: "higher", value: (r) => (r.report === null ? null : String(Number(r.report.net_pnl.micro) / 1e6)), show: (r) => (r.report === null ? "—" : <Signed value={r.report.net_pnl.micro} text={`${signedMicro(r.report.net_pnl.micro)} USDC`} />) },
   { label: "Net PnL %", better: "higher", value: (r) => r.report?.net_pnl_pct ?? null, show: (r) => (r.report === null ? "—" : <Signed value={r.report.net_pnl_pct} text={signedPct(r.report.net_pnl_pct)} />) },
-  { label: "Max drawdown", better: "lower", value: (r) => r.report?.max_drawdown_pct ?? null, show: (r) => (r.report === null ? "—" : `${r.report.max_drawdown_pct}%`) },
+  { label: "Max drawdown", better: "lower", value: (r) => r.report?.max_drawdown_pct ?? null, show: (r) => (r.report === null ? "—" : r.report.max_drawdown_pct) },
   { label: "Stress score", better: "higher", value: (r) => (r.report === null ? null : String(r.report.stress_score)), show: (r) => (r.report === null ? "—" : String(r.report.stress_score)) },
-  { label: "Time in market", better: "lower", value: (r) => r.report?.time_in_market_pct ?? null, show: (r) => (r.report === null ? "—" : `${r.report.time_in_market_pct}%`) },
-  { label: "Trades", better: "lower", value: () => null, show: (r) => (r.report === null ? "—" : String(r.report.trades)) },
-  { label: "Win rate", better: "higher", value: (r) => r.report?.win_rate_pct ?? null, show: (r) => (r.report === null ? "—" : `${r.report.win_rate_pct}%`) },
+  { label: "Time in market", better: null, value: () => null, show: (r) => (r.report === null ? "—" : r.report.time_in_market_pct) },
+  { label: "Trades", better: null, value: () => null, show: (r) => (r.report === null ? "—" : String(r.report.trades)) },
+  { label: "Win rate", better: "higher", value: (r) => r.report?.win_rate_pct ?? null, show: (r) => (r.report === null ? "—" : r.report.win_rate_pct) },
   {
     label: "Fees and slippage",
     better: "lower",
@@ -46,6 +47,7 @@ export function ComparePage(props: { search: string }): ReactNode {
   const c = useRun(ids[2] ?? null);
   const d = useRun(ids[3] ?? null);
   const all = [a, b, c, d].slice(0, ids.length);
+  const names = useNames();
 
   if (ids.length < 2)
     return (
@@ -62,13 +64,13 @@ export function ComparePage(props: { search: string }): ReactNode {
   for (const r of all) if (r.state === "error") return <Failure what="A run to compare" error={r.error} retry={r.retry} />;
   const runs: Run[] = all.flatMap((r) => (r.state === "ready" ? [r.data] : []));
   if (runs.length < all.length) return <Loading label="Loading the runs" rows={6} />;
-  return <Loaded runs={runs} />;
+  return <Loaded runs={runs} names={names} />;
 }
 
 const nameOf = (r: Run, i: number): string => `${String(i + 1)}. ${scenarioLabel(r.scenario)}`;
 
-function Loaded(props: { runs: readonly Run[] }): ReactNode {
-  const { runs } = props;
+function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
+  const { runs, names } = props;
   const lines: Line[] = useMemo(
     () => runs.map((r, i) => ({ name: nameOf(r, i), color: SERIES[i] ?? "--series-1", points: (r.report?.equity_curve ?? []).map((p) => ({ tick: p.tick, value: p.equity_usdc })) })),
     [runs],
@@ -80,7 +82,7 @@ function Loaded(props: { runs: readonly Run[] }): ReactNode {
   return (
     <div className="space-y-4 p-3 pb-16">
       <header>
-        <h1 className="text-[20px] font-semibold leading-[26px]">Compare {runs.length} runs</h1>
+        <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.01em]">Compare {runs.length} runs</h1>
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px]" aria-label="Runs being compared">
           {runs.map((r, i) => (
             <li key={r.id} className="flex items-center gap-1.5">
@@ -89,7 +91,7 @@ function Loaded(props: { runs: readonly Run[] }): ReactNode {
                 {nameOf(r, i)}
               </Link>
               <span className="text-text-2">
-                {r.strategy} · {r.tape}
+                {names.strategy(r.strategy)} · {names.tape(r.tape)}
               </span>
             </li>
           ))}
@@ -99,7 +101,7 @@ function Loaded(props: { runs: readonly Run[] }): ReactNode {
 
       <TimeChart title="Equity" source={`Data by Coingecko API, recorded on ${tapes.join(", ")}. Simulated.`} summary={summary} lines={lines} height={240} format={(v) => `${v.toFixed(2)}`} tableLabel="Equity in USDC per tick, one column per run" />
 
-      <section aria-labelledby="metrics-h" className="overflow-x-auto rounded-[10px] border border-border bg-surface">
+      <section aria-labelledby="metrics-h" className="overflow-x-auto card">
         <h2 id="metrics-h" className="px-3 pt-2 text-[13px] font-semibold">
           Metrics
         </h2>
@@ -122,7 +124,7 @@ function Loaded(props: { runs: readonly Run[] }): ReactNode {
           </thead>
           <tbody>
             {ROWS.map((row) => {
-              const best = bestIndex(
+              const best = row.better === null ? null : bestIndex(
                 runs.map((r) => {
                   const v = row.value(r);
                   return v === null ? null : numberOf(v);
@@ -133,7 +135,7 @@ function Loaded(props: { runs: readonly Run[] }): ReactNode {
                 <tr key={row.label} className="h-10 border-b border-border last:border-b-0">
                   <th scope="row" className="px-3 text-left font-medium">
                     {row.label}
-                    <span className="sr-only">, {row.better} is better</span>
+                    {row.better === null ? null : <span className="sr-only">, {row.better} is better</span>}
                   </th>
                   {runs.map((r, i) => (
                     <td key={r.id} className={cx("px-3 text-right tabular-nums", best === i && "bg-accent/8 font-semibold")}>
@@ -155,7 +157,7 @@ function Loaded(props: { runs: readonly Run[] }): ReactNode {
         </table>
       </section>
 
-      <section aria-labelledby="shocks-h" className="overflow-x-auto rounded-[10px] border border-border bg-surface">
+      <section aria-labelledby="shocks-h" className="overflow-x-auto card">
         <h2 id="shocks-h" className="px-3 pt-2 text-[13px] font-semibold">
           Shock reactions
         </h2>

@@ -125,7 +125,7 @@ export function Signed(props: { value: string; text?: string; className?: string
 
 export function Metric(props: { label: string; children: ReactNode; hint?: string }): ReactNode {
   return (
-    <div className="rounded-[10px] border border-border bg-surface p-3">
+    <div className="card p-3">
       <div className="text-[12px] font-medium leading-4 text-text-2">{props.label}</div>
       <div className="mt-1 text-[22px] font-semibold leading-7 tabular-nums">{props.children}</div>
       {props.hint === undefined ? null : <div className="mt-0.5 text-[11px] leading-[14px] text-text-2">{props.hint}</div>}

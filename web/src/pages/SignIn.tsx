@@ -3,6 +3,7 @@ import { KeyRound, Wallet, Wrench } from "lucide-react";
 import { Footer, Logo } from "../components/shell.js";
 import { Button } from "../components/ui.js";
 import { usePasteKey, useDevSignIn, useWalletSignIn, walletAvailable } from "../hooks/actions.js";
+import { useSignedOutBecause } from "../hooks/data.js";
 
 /** Development keys exist only on a local server with DEV_SIGNUP set; elsewhere the button would only fail. */
 const LOCAL = import.meta.env.DEV || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
@@ -16,6 +17,7 @@ export function SignInPage(): ReactNode {
   const dev = useDevSignIn();
   const [key, setKey] = useState("");
   const hasWallet = walletAvailable();
+  const because = useSignedOutBecause();
 
   const submit = (e: FormEvent): void => {
     e.preventDefault();
@@ -28,11 +30,16 @@ export function SignInPage(): ReactNode {
         <Logo to="/" />
       </header>
       <main id="canvas" className="flex flex-1 items-start justify-center px-4 py-10 sm:items-center">
-        <div className="w-full max-w-[400px] space-y-5 rounded-[14px] border border-border bg-surface p-6">
+        <div className="w-full max-w-[400px] space-y-5 card p-6">
           <div>
             <h1 className="text-[24px] font-semibold leading-[30px]">Sign in to Cognis</h1>
             <p className="mt-1 text-text-2">Your runs and keys belong to your wallet or key.</p>
           </div>
+          {because === null ? null : (
+            <p role="status" className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-[13px]">
+              {because}
+            </p>
+          )}
 
           <div className="space-y-2">
             <Button kind="primary" icon={Wallet} busy={wallet.busy} disabled={!hasWallet} onClick={() => void wallet.run()}>
