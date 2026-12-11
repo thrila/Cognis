@@ -42,6 +42,16 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — UI spec takes the six measured changes
+- **Type:** setup
+- **Spec:** docs/ui-spec.md (Colour tokens, Type, Button, Metric tile); owner confirmed: yes
+- **Gates and what each caught:** docs only; no gate applies. Values come from the measurements in docs/web-spec-audit.md.
+- **Shown to fail on a planted bug:** not applicable
+- **Rules bent or disabled:** none
+- **Not verified:** nothing new
+- **Time:** about 10 min
+- **Proposed spec changes:** none (this entry applies the ones proposed in the entry below)
+
 ### 2026-12-11 — web app checked against the UI spec; JetBrains Mono for numbers
 - **Type:** fix
 - **Spec:** docs/ui-spec.md (Visual system, Components); docs/web-spec-audit.md added; owner confirmed: no (six proposed changes listed below)

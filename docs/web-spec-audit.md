@@ -28,10 +28,10 @@ layout; docs/web-states.md covers what each screen shows in each state.
 | Reduced motion | Fade only | Transitions off under `prefers-reduced-motion` |
 | Narrow screens | No sideways scrolling | Every page 375 px wide at 375 px; wide tables scroll inside their card |
 
-## Built differently from the spec, and why (proposed spec changes)
+## Changed in the spec after this check
 
-These need the owner's yes before docs/ui-spec.md changes. Until then the code differs from
-the spec on purpose, and each reason is below.
+The owner accepted these on 2026-12-11 and docs/ui-spec.md now says them. Each was first
+built differently from the spec, for the reason given.
 
 1. **`--accent` light: #0066CC, not #0071E3.** #0071E3 on `--bg` #F5F5F7 measures 4.31:1, under
    the 4.5:1 the same spec requires for text. #0066CC measures 5.11:1.
