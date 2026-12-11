@@ -42,6 +42,29 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — recorder: credit meter, pool dropping, socket plan
+- **Type:** feature
+- **Spec:** Tape recorder (credit meter, drop the quietest pools), MN-TR-4, MN-TR-7; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | spreading a string into characters; replaced with `split("")` |
+  | property tests | yes | 0 | drop plan, 1,000 runs: the projection is over budget only once every pool is dropped, no kept pool is quieter than a dropped one, and keeping the last dropped pool would have been over budget; the meter matches a per-minute oracle for the last hour; sockets never hold more than 100 pools per channel and subscribe each pool once |
+  | example tests | yes | 0 | 0.1 credit a minute is 720 credits a month projected |
+- **Shown to fail on a planted bug:** six plants, each restored: dropping stops too early;
+  busiest pools dropped first; REST spend not counted; the window one minute too long; 101
+  pools per socket; duplicate subscriptions. The last two passed at first: fast-check's
+  default array size stayed near 10 elements whatever `maxLength` said, so no case had more
+  than 100 pools or a repeat. The generator now draws up to 450 picks from 300 pools with
+  `size: "max"`.
+- **Rules bent or disabled:** none
+- **Not verified:** the credit prices (0.1 per message, 1 per REST call) and the 30-day
+  projection follow the spec, not a measured bill. The budget comes from the plan, which the
+  owner has not given yet (checklist section 0).
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — recorder: 1-second bar builder, anchors, drift and gaps
 - **Type:** feature
 - **Spec:** Tape recorder (1 s bars, quiet carry-forward, 30 s anchors with drift and `approximate`), MN-TR-2, MN-TR-6; owner confirmed: not yet
