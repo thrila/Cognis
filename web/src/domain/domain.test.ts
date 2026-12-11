@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { base58Encode } from "./base58.js";
 import { ago, directionOf, formatMicro, formatPrice, formatUsdText, signedMicro, signedPct, tickClock } from "./format.js";
 import { bestIndex, numberOf, parseCompare } from "./runs.js";
+import { conditionText, describeStrategy } from "./strategy.js";
 import { equitySummary, priceSummary } from "./summaries.js";
 
 // The web app's pure code: what people read as numbers must be exact.
@@ -90,6 +91,8 @@ describe("ago", () => {
     expect(ago(0, 61_000)).toBe("1m ago");
     expect(ago(0, 3 * 3_600_000 + 5)).toBe("3h ago");
     expect(ago(10, 0)).toBe("just now");
+    expect(ago(0, 29 * 86_400_000)).toBe("29d ago");
+    expect(ago(0, 31 * 86_400_000)).toBe("on 1 Jan 1970");
   });
 });
 
@@ -159,5 +162,31 @@ describe("base58", () => {
         expect(/^[1-9A-HJ-NP-Za-km-z]*$/.test(s)).toBe(true);
       }),
     );
+  });
+});
+
+describe("strategy in words", () => {
+  const spec = {
+    name: "volume-breakout-v2",
+    universe: { min_liquidity_usd: 50_000, max_pools: 3 },
+    entry: { all: [{ metric: "volume_1h_change_pct", op: ">", value: 100 }, { metric: "liquidity_usd", op: ">", value: 50_000 }] },
+    size: { type: "pct_equity", value: 10, max_slippage_pct: 2 },
+    exit: { any: [{ type: "stop_loss_pct", value: 12 }, { type: "take_profit_pct", value: 30 }, { metric: "liquidity_change_pct", op: "<", value: -40 }] },
+    risk: { max_drawdown_pct: 20, max_open_positions: 2, cooldown_ticks: 8 },
+  };
+
+  it("reads like the rules the agent wrote", () => {
+    expect(describeStrategy(spec)).toEqual([
+      { title: "Trades in", lines: ["Up to 3 pools", "Liquidity at least $50,000"] },
+      { title: "Buys when all of these hold", lines: ["1-hour volume change above 100% over 60 s", "Liquidity above $50,000"] },
+      { title: "Sells when any of these happens", lines: ["Stop loss: down 12% from entry", "Take profit: up 30% from entry", "Liquidity change below −40% over 60 s"] },
+      { title: "Size", lines: ["10% of equity per trade", "Slippage limit: 2%"] },
+      { title: "Risk limits", lines: ["Drawdown limit: 20%", "At most 2 open positions", "Waits 8 s between trades"] },
+    ]);
+  });
+
+  it("falls back to the raw words for a metric it does not know", () => {
+    expect(conditionText({ metric: "new_metric", op: ">=", value: 3 })).toBe("new_metric >= 3");
+    expect(conditionText({ metric: "price_change_pct", op: "<=", value: -5, ticks: 30 })).toBe("Price change at most −5% over 30 s");
   });
 });

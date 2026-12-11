@@ -92,8 +92,10 @@ const RELATIVE = [
   { ms: 60_000, unit: "m" },
 ] as const;
 
+/** "3h ago" for the last month; older than that, the date ("on 1 Jan 1970", in UTC). */
 export function ago(then: number, now: number): string {
   const d = Math.max(0, now - then);
+  if (d >= 30 * 86_400_000) return `on ${new Date(then).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`;
   for (const r of RELATIVE) if (d >= r.ms) return `${String(Math.floor(d / r.ms))}${r.unit} ago`;
   return "just now";
 }

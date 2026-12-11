@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiError, Challenge, Envelope, IssuedKey, Pool, Run, Scenarios, StrategySummary, Tape, Timeline } from "./schemas.js";
+import { ApiError, Challenge, Envelope, IssuedKey, Pool, Run, Scenarios, StrategyDetail, StrategySummary, Tape, Timeline } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -71,7 +71,7 @@ export const api = {
   tapes: (signal?: AbortSignal) => call("/tapes", z.array(Tape), signal === undefined ? {} : { signal }),
   pools: (signal?: AbortSignal) => call("/pools", z.array(Pool), signal === undefined ? {} : { signal }),
   strategies: (signal?: AbortSignal) => call("/strategies", z.array(StrategySummary), signal === undefined ? {} : { signal }),
-  strategy: (ref: string, signal?: AbortSignal) => call(`/strategies/${encodeURIComponent(ref)}`, z.object({ strategy: z.unknown() }).loose(), signal === undefined ? {} : { signal }),
+  strategy: (ref: string, signal?: AbortSignal) => call(`/strategies/${encodeURIComponent(ref)}`, StrategyDetail, signal === undefined ? {} : { signal }),
   scenarios: (signal?: AbortSignal) => call("/scenarios", Scenarios, signal === undefined ? {} : { signal }),
   runs: (signal?: AbortSignal) => call("/runs", z.array(Run), signal === undefined ? {} : { signal }),
   run: (id: string, signal?: AbortSignal) => call(`/runs/${encodeURIComponent(id)}?detail=full`, Run, signal === undefined ? {} : { signal }),

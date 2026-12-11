@@ -124,6 +124,22 @@ export const Pool = z.object({
 });
 export type Pool = z.infer<typeof Pool>;
 
+const Condition = z.object({ metric: z.string(), op: z.string(), value: z.number(), ticks: z.number().optional() });
+const ExitRule = z.union([Condition, z.object({ type: z.string(), value: z.number() })]);
+
+/** A strategy as its agent wrote it (create_strategy's input), for showing back. */
+export const StrategySpec = z.object({
+  name: z.string(),
+  universe: z.object({ min_liquidity_usd: z.number().optional(), max_pools: z.number(), pools: z.array(z.string()).optional() }),
+  entry: z.union([z.object({ all: z.array(Condition) }), z.object({ any: z.array(Condition) })]),
+  size: z.object({ type: z.string(), value: z.number(), max_slippage_pct: z.number() }),
+  exit: z.object({ any: z.array(ExitRule) }),
+  risk: z.object({ max_drawdown_pct: z.number(), max_open_positions: z.number(), cooldown_ticks: z.number() }),
+});
+
+export const StrategyDetail = z.object({ id: z.string(), version: z.number(), name: z.string(), createdBy: z.string().optional(), spec: StrategySpec });
+export type StrategyDetail = z.infer<typeof StrategyDetail>;
+
 export const StrategySummary = z.object({ id: z.string(), version: z.number(), name: z.string() }).loose();
 export type StrategySummary = z.infer<typeof StrategySummary>;
 
