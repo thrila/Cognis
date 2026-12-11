@@ -147,7 +147,8 @@ function useChart(el: HTMLDivElement | null, lines: readonly Line[], bands: read
     bandRef.current?.setData(bandData);
     if (cursor === null) chart.timeScale().fitContent();
     else if (lastShown > 0) chart.timeScale().fitContent();
-  }, [lines, bands, marks, cursor, themeTick]);
+    // `el` and the line count rebuild the chart above; reload its data whenever that happens too.
+  }, [el, lines, bands, marks, cursor, themeTick]);
 }
 
 export function TimeChart(props: {
@@ -169,7 +170,7 @@ export function TimeChart(props: {
   const rows = props.lines[0]?.points ?? [];
   const every = Math.max(1, Math.ceil(rows.length / 60));
   return (
-    <figure className="m-0 rounded-[10px] border border-border bg-surface" aria-labelledby={`${id}-t`} aria-describedby={`${id}-s`}>
+    <figure className="m-0 card" aria-labelledby={`${id}-t`} aria-describedby={`${id}-s`}>
       <div className="flex items-center justify-between gap-2 px-3 pt-2">
         <h3 id={`${id}-t`} className="truncate text-[13px] font-semibold">
           {props.title}
