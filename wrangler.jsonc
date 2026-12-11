@@ -16,18 +16,19 @@
     "run_worker_first": ["/api/*", "/mcp", "/mcp/*", "/admin/*"]
   },
 
-  // database_id is filled in after `wrangler d1 create cognis` on the owner's account.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "cognis",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "db9ca67c-4f56-460d-b343-70998ff264f3",
       "migrations_dir": "migrations"
     }
   ],
 
-  // Finished tapes, as canonical JSON, for replay without reading D1 row by row.
-  "r2_buckets": [{ "binding": "TAPES", "bucket_name": "cognis-tapes" }],
+  // Finished tapes, as canonical JSON, for replay without reading D1 row by row. Not bound yet:
+  // R2 needs a subscription on the account. Until then replay reads finished tapes from D1.
+  // To turn it on: `wrangler r2 bucket create cognis-tapes`, then add
+  //   "r2_buckets": [{ "binding": "TAPES", "bucket_name": "cognis-tapes" }],
 
   // One KeyLimits object per API key: run slots and idempotency reservations (SPEC.md Runs,
   // spec/tla/RunLimits.tla). SQLite-backed storage gives it a transactional store of its own.
@@ -54,8 +55,8 @@
   // The delivery sweeper: re-enqueues due and abandoned deliveries every minute.
   "triggers": { "crons": ["* * * * *"] },
 
-  // The only host agent notifications may link to (MN-NT-4). Set to the deployed hostname.
-  "vars": { "PUBLIC_HOST": "cognis.workers.dev" },
+  // The only host agent notifications may link to (MN-NT-4): the deployed hostname.
+  "vars": { "PUBLIC_HOST": "cognis.thrila.dev" },
 
   "observability": { "enabled": true }
 
