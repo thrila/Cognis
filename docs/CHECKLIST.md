@@ -150,6 +150,6 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 ## 10. Ship (Tue 15)
 
-- [ ] README with setup; key scan of the repo and git history.
-- [ ] `npm audit --omit=dev --audit-level=high` passes.
+- [x] README with setup; key scan of the repo and git history.
+- [x] `npm audit --omit=dev --audit-level=high` passes.
 - [ ] Demo video; submit.

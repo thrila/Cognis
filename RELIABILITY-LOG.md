@@ -42,6 +42,24 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — README, key scan and dependency audit
+- **Type:** setup
+- **Spec:** Ship ("README with setup; key scan of the repo and git history"; `npm audit`); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | README commands run | yes | 1 | followed on this machine: `.dev.vars` with `DEV_SIGNUP=1`, `d1 migrations apply --local` (0001 to 0005), `wrangler dev`, dev key, `/api/v1/guide`, `create_watch` over HTTP, `tools/list` over MCP shows the three watch tools, `npm run replay` with the example strategy. It caught stale `workerd` processes from earlier dev servers still on port 8787, which made requests hang; they were stopped and one server started |
+  | key scan | yes | 0 | private keys, `cg_` API keys, CoinGecko keys, Telegram bot tokens, 64-number keypair arrays, AWS, OpenAI, GitHub, Slack and webhook secrets, in every tracked file and in every commit of every branch; no `.env`, `.dev.vars`, keypair or key file was ever committed; both are git-ignored |
+  | npm audit (prod) | yes | 0 | `npm audit --omit=dev --audit-level=high` reports 0 vulnerabilities |
+- **Shown to fail on a planted bug:** not applicable (no code change).
+- **Rules bent or disabled:** none
+- **Not verified:** the deploy steps in the README were not run: there is no Cloudflare account
+  id yet (checklist section 0). The full audit, including dev tools, reports 8 (3 high): `ws`
+  inside wrangler's miniflare, `qs` and `minimatch` inside Stryker. None of them is bundled
+  into the Worker; left for the tools' own updates, not forced.
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — watches: stored, fired once per tick with their notification, three tools
 - **Type:** feature
 - **Spec:** Notifications and watches ("evaluate watches on every live tick"); docs/mvp-spec.md create_watch, list_watches, delete_watch; owner confirmed: not yet (sections not confirmed)
