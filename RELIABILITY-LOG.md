@@ -42,6 +42,41 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — replay stopped reading D1 frames at the first short page
+- **Type:** bug fix
+- **Spec:** Runs (replay reads the whole tape); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | example tests | yes | 1 | a tape whose frames start at tick 2,500 (a hole longer than one 2,000-frame page) failed with "has no frames yet" before the fix and replays after it |
+  | tsc, oxlint, full check | yes | 0 | |
+- **Shown to fail on a planted bug:** the test was written first and failed on the old code.
+- **Rules bent or disabled:** none
+- **Not verified:** only reached for tapes without an R2 object (still recording, or never
+  finalised); finalised tapes are read from R2.
+- **Time:** about 10 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — diff_strategies missed an added or removed null
+- **Type:** bug fix
+- **Spec:** Strategies (`diff_strategies`); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | property tests | yes | 2 | the existing diffJson property failed in a full `npm run check` with counterexample `[[], [null]]`: canonical JSON prints a missing element and a null one the same, so the diff reported no change. After the fix the property found `[{toString: null}, {}]`: reading a missing key on a plain object returned the inherited `Object.prototype.toString`. Both fixed; the property now runs 5,000 cases and treats a missing side as a real difference |
+  | example tests | yes | 0 | added and removed null in arrays and objects, nested, and an inherited name |
+  | tsc, oxlint, full check | yes | 0 | 172 tests |
+- **Shown to fail on a planted bug:** each fix undone in turn: the new example test failed both
+  times, and the property failed for the array case.
+- **Rules bent or disabled:** none
+- **Not verified:** this is probably the unexplained single failure logged for
+  `vitest run src/core` earlier today (the test's name was not kept then), but that cannot be
+  confirmed.
+- **Process note:** the failure surfaced in the check before commit a0df178 on `feat/recorder`,
+  which was committed and pushed anyway because the command chained the commit with `;`.
+  That commit's own changes pass; the failure was this older bug. Commits are now gated on
+  the check's exit code.
+- **Time:** about 20 minutes.
 ### 2026-12-11 — recorder: 1-second bar builder, anchors, drift and gaps
 - **Type:** feature
 - **Spec:** Tape recorder (1 s bars, quiet carry-forward, 30 s anchors with drift and `approximate`), MN-TR-2, MN-TR-6; owner confirmed: not yet
