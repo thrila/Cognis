@@ -106,7 +106,7 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
       (tx hash, pool, swap index) (MN-TR-5, see `spec/tla/TapeDedupe.tla`); 1 s bars with quiet carry-forward; 30 s REST anchors with drift
       and `approximate` flag; reconnect with backoff, REST backfill, gaps recorded (MN-TR-6).
 - [x] Credit meter and pool dropping (MN-TR-4).
-- [ ] Fault-injecting fake socket and fake REST: drop, delay, duplicate, reorder.
+- [x] Fault-injecting fake socket and fake REST: drop, delay, duplicate, reorder.
 - [ ] Tape finaliser writes the tape to R2; tape rows append-only (MN-TR-1, MN-TR-2).
 - [ ] Recording a long tape on the deployed Worker by the end of Thu 10.
 

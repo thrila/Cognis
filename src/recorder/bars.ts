@@ -188,6 +188,11 @@ export class BarBuilder {
     return { tick, solUsd: this.solUsd, bars };
   }
 
+  /** Gaps that have ended, oldest first. */
+  closedGaps(): readonly Gap[] {
+    return this.gaps;
+  }
+
   /** Closed gaps, plus the open one ending at the last closed tick. */
   gapsSoFar(): Gap[] {
     const open = this.gap === null || this.lastTick === null ? [] : [{ fromTick: this.gap.fromTick, toTick: this.lastTick, reason: this.gap.reason }];

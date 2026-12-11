@@ -42,6 +42,26 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — recorder: trades, frames and gaps stored under a faulty stream
+- **Type:** feature
+- **Spec:** Tape recorder; MN-TR-1, MN-TR-2, MN-TR-3, MN-TR-5 (provisional key), MN-TR-6, MN-TR-4; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint (layer rule) | yes | 0 | `recorder` uses model, core, platform and repository only; SQL stays in `dao` |
+  | zod parse at boundary | yes | 0 | every stream frame through `parseStreamMessage`; REST pool details through `PoolDetails`; stored rows parsed on read |
+  | property tests | yes | 1 | 150 runs of the fault-injecting fake stream (`test/fake-coingecko.ts`: drops, delays, duplicates, reordering, garbage, disconnected seconds) plus REST backfill of the truth: stored trades equal the true swaps exactly once, with several swaps per transaction; one decodable frame per second in order; every down second in exactly one gap. Caught: the generator made swaps larger than a u64 of base units, which no SPL swap can be; capped |
+  | example tests | yes | 0 | a repeated trade, frame or gap keeps the first row (MN-TR-1); garbage is counted and never written; anchors from token balances and from a 50/50 USD split (flagged); the quietest pool is dropped first when over budget |
+- **Shown to fail on a planted bug:** seven plants, each restored: backfill key computed
+  differently from the stream's; stream key taken from the time; an open gap lost at the
+  end; USD reserve not halved; trade and gap conflicts that overwrite. The overwrite plant
+  passed until the first-copy test was added.
+- **Rules bent or disabled:** none
+- **Not verified:** the socket, alarms and fetch are not in this commit (the Durable Object is
+  next). Volumes are taken from pool stats as floats rounded to 6 decimals.
+- **Time:** about 1 hour.
+- **Proposed spec changes:** none beyond the open MN-TR-5 key.
+
 ### 2026-12-11 — recorder: a swap index derived the same way from stream and backfill (provisional)
 - **Type:** feature
 - **Spec:** Tape recorder, MN-TR-5; owner confirmed: not yet (the key is the open question in checklist section 0)
