@@ -84,6 +84,8 @@ export const Run = z.object({
   error: z.string().nullable(),
   report: Report.nullable(),
   warnings: z.array(z.string()),
+  /** A forward test's window; through_tick is how far its report reaches while it runs. */
+  live: z.object({ from_tick: z.number(), to_tick: z.number().nullable(), through_tick: z.number().nullable() }).nullable().default(null),
 });
 export type Run = z.infer<typeof Run>;
 
