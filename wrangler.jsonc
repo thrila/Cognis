@@ -1,0 +1,43 @@
+// Cloudflare Worker for Cognis: the HTTP API (/api/v1), the MCP endpoint (/mcp) and the web
+// app's static files, all on one origin. docs/CHECKLIST.md section 1.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cognis",
+  "main": "src/wiring/worker.ts",
+  "compatibility_date": "2026-11-30",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // The web app (web/, built by `npm run build` there). API and MCP paths reach the Worker
+  // first; every other path is a static file, with index.html for client-side routes.
+  "assets": {
+    "directory": "./web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/mcp", "/mcp/*"]
+  },
+
+  // database_id is filled in after `wrangler d1 create cognis` on the owner's account.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cognis",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Finished tapes, as canonical JSON, for replay without reading D1 row by row.
+  "r2_buckets": [{ "binding": "TAPES", "bucket_name": "cognis-tapes" }],
+
+  // One KeyLimits object per API key: run slots and idempotency reservations (SPEC.md Runs,
+  // spec/tla/RunLimits.tla). SQLite-backed storage gives it a transactional store of its own.
+  "durable_objects": {
+    "bindings": [{ "name": "KEY_LIMITS", "class_name": "KeyLimits" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["KeyLimits"] }],
+
+  "observability": { "enabled": true }
+
+  // Secrets, set with `wrangler secret put`, never in this file:
+  //   COINGECKO_API_KEY, DEVNET_KEYPAIR
+}

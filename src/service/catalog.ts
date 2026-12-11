@@ -1,3 +1,4 @@
+import { diffJson, type Change } from "../core/diff.js";
 import type { Random } from "../core/random.js";
 import { parseScenario, PRESETS, type Shock } from "../core/scenario.js";
 import { EXAMPLE_STRATEGY, parseStrategy, strategyJsonSchema, type Strategy, type StrategyIssue } from "../core/strategy.js";
@@ -40,6 +41,7 @@ export interface CatalogService {
   createStrategy(userId: string, input: unknown, createdBy: string, id: string | null): Promise<Result<{ id: string; version: number }>>;
   getStrategy(userId: string, ref: Ref): Promise<Result<SavedStrategy>>;
   listStrategies(userId: string): Promise<{ id: string; version: number; name: string; createdBy: string }[]>;
+  diffStrategies(userId: string, from: Ref, to: Ref): Promise<Result<{ from: string; to: string; changes: Change[] }>>;
   createScenario(userId: string, input: unknown, id: string | null): Promise<Result<{ id: string; version: number }>>;
   getScenario(userId: string, ref: Ref): Promise<Result<SavedScenario>>;
   listScenarios(userId: string): Promise<{ id: string; version: number; name: string }[]>;
@@ -97,6 +99,14 @@ class Catalog implements CatalogService {
 
   async listStrategies(userId: string) {
     return (await this.strategies.listLatest(userId)).map((s) => ({ id: s.id, version: s.version, name: s.name, createdBy: s.createdBy }));
+  }
+
+  async diffStrategies(userId: string, from: Ref, to: Ref): Promise<Result<{ from: string; to: string; changes: Change[] }>> {
+    const a = await this.getStrategy(userId, from);
+    if (!a.ok) return a;
+    const b = await this.getStrategy(userId, to);
+    if (!b.ok) return b;
+    return ok({ from: `${a.value.id}@${a.value.version}`, to: `${b.value.id}@${b.value.version}`, changes: diffJson(a.value.spec, b.value.spec) });
   }
 
   async createScenario(userId: string, input: unknown, id: string | null): Promise<Result<{ id: string; version: number }>> {

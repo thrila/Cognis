@@ -1,0 +1,97 @@
+import { Hono, type Context } from "hono";
+import type { AppError, ErrorCode, Result } from "../model/errors.js";
+import type { Caller } from "../service/auth.js";
+import { GUIDE } from "../service/guide.js";
+import type { Services } from "../service/services.js";
+import { jsonSafe } from "../service/views.js";
+import { handleMcp } from "./mcp.js";
+import { operation, OPERATIONS, type OpContext } from "./operations.js";
+
+// /api/v1 and /mcp. Every route that touches data authenticates first (MN-API-1); the caller
+// comes only from the key, never from the request body (MN-API-2).
+
+type Env = { Variables: { caller: Caller } };
+
+const STATUS: Record<ErrorCode, 400 | 401 | 404 | 409 | 429 | 500> = {
+  invalid_input: 400,
+  unauthorized: 401,
+  not_found: 404,
+  conflict: 409,
+  limit_reached: 429,
+  internal: 500,
+};
+
+const errorBody = (error: AppError) => ({ ok: false, error });
+
+const reply = (c: Context, r: Result<unknown>) => (r.ok ? c.json({ ok: true, data: jsonSafe(r.value) }) : c.json(errorBody(r.error), STATUS[r.error.code]));
+
+const body = async (c: Context): Promise<unknown> => {
+  const text = await c.req.text();
+  if (text.trim() === "") return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+export function newHttpApp(services: (env: unknown) => Services): Hono {
+  const app = new Hono();
+  const api = new Hono<Env>();
+
+  api.get("/health", (c) => c.json({ ok: true }));
+  api.get("/guide", (c) => c.text(GUIDE));
+  api.get("/tools", (c) => c.json({ ok: true, data: OPERATIONS.map((o) => ({ name: o.name, description: o.description })) }));
+
+  // Everything below needs a key.
+  api.use("*", async (c, next) => {
+    const auth = await services(c.env).auth.authenticate(c.req.header("authorization") ?? null);
+    if (!auth.ok) return c.json(errorBody(auth.error), 401);
+    c.set("caller", auth.value);
+    await next();
+    return undefined;
+  });
+
+  const ctx = (c: Context<Env>): OpContext => ({ services: services(c.env), caller: c.get("caller"), agent: "http" });
+  const run = async (c: Context<Env>, name: string, input: unknown) => {
+    const o = operation(name);
+    if (o === undefined) return c.json(errorBody({ code: "not_found", message: `no tool ${name}`, fix: "GET /api/v1/tools lists them" }), 404);
+    return reply(c, await o.call(ctx(c), input));
+  };
+
+  api.post("/tools/:name", async (c) => run(c, c.req.param("name"), await body(c)));
+
+  // Read routes for the web app, over the same operations.
+  api.get("/tapes", (c) => run(c, "list_tapes", {}));
+  api.get("/pools", (c) => run(c, "list_pools", {}));
+  api.get("/pools/:pool", (c) => run(c, "get_market", { pool: c.req.param("pool") }));
+  api.get("/strategies", (c) => run(c, "list_strategies", {}));
+  api.get("/strategies/:ref", (c) => run(c, "get_strategy", { strategy: c.req.param("ref") }));
+  api.get("/scenarios", (c) => run(c, "list_scenarios", {}));
+  api.get("/runs", (c) => run(c, "list_runs", {}));
+  api.post("/runs", async (c) => run(c, "start_run", await body(c)));
+  api.get("/runs/:id", (c) => run(c, "get_report", { run: c.req.param("id"), detail: c.req.query("detail") ?? "standard" }));
+  api.get("/runs/:id/explain", (c) => run(c, "explain_run", { run: c.req.param("id") }));
+  api.post("/keys", async (c) => {
+    const label = await body(c);
+    const name = typeof label === "object" && label !== null && "label" in label && typeof label.label === "string" ? label.label.slice(0, 60) : "key";
+    const issued = await services(c.env).auth.addKey(c.get("caller").userId, name);
+    return c.json({ ok: true, data: { key_id: issued.keyId, key: issued.key, note: "shown once; store it now" } });
+  });
+  api.delete("/keys/:id", async (c) => reply(c, await services(c.env).auth.revokeKey(c.get("caller").userId, c.req.param("id"))));
+
+  app.route("/api/v1", api);
+
+  app.all("/mcp", async (c) => {
+    const s = services(c.env);
+    const auth = await s.auth.authenticate(c.req.header("authorization") ?? null);
+    if (!auth.ok) return c.json(errorBody(auth.error), 401);
+    return handleMcp(c.req.raw, { services: s, caller: auth.value, agent: "mcp" });
+  });
+
+  app.onError((err, c) => {
+    console.error("unhandled", err instanceof Error ? err.message : "unknown error");
+    return c.json(errorBody({ code: "internal", message: "internal error" }), 500);
+  });
+  return app;
+}

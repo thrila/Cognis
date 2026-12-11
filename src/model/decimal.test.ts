@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { compareFractions, fractionFromNumber } from "./decimal.js";
+import { compareFractions, fractionFromNumber, fractionText } from "./decimal.js";
 
 function asText(num: bigint, den: bigint): string {
   const neg = num < 0n;
@@ -63,5 +63,23 @@ describe("compareFractions", () => {
       ),
       { numRuns: 20_000 },
     );
+  });
+});
+
+describe("fractionText", () => {
+  // Invariant: the text parses back to a value within one unit in the last place, toward zero.
+  it("truncates toward zero at the given places", () => {
+    fc.assert(
+      fc.property(fc.bigInt({ min: -(10n ** 30n), max: 10n ** 30n }), fc.bigInt({ min: 1n, max: 10n ** 20n }), fc.integer({ min: 0, max: 12 }), (num, den, places) => {
+        const text = fractionText({ num, den }, places);
+        const back = BigInt(text.replace(".", "").replace(/^-?0+(?=\d)/, (m) => (m.startsWith("-") ? "-" : "")));
+        const exact = (num * 10n ** BigInt(places)) / den; // bigint division truncates toward zero
+        return back === exact && (places === 0 ? !text.includes(".") : text.split(".")[1]?.length === places);
+      }),
+    );
+    expect(fractionText({ num: 1n, den: 3n }, 2)).toBe("0.33");
+    expect(fractionText({ num: -1n, den: 3n }, 2)).toBe("-0.33");
+    expect(fractionText({ num: -1n, den: 300n }, 2)).toBe("0.00");
+    expect(fractionText({ num: 12345n, den: 1n }, 0)).toBe("12345");
   });
 });

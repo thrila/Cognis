@@ -35,3 +35,15 @@ export function compareFractions(a: Fraction, b: Fraction): -1 | 0 | 1 {
   if (left > right) return 1;
   return 0;
 }
+
+/** a as decimal text with `places` digits after the point, rounded toward zero. Display only. */
+export function fractionText(a: Fraction, places: number): string {
+  const neg = a.num < 0n !== a.den < 0n && a.num !== 0n;
+  const num = a.num < 0n ? -a.num : a.num;
+  const den = a.den < 0n ? -a.den : a.den;
+  const scale = 10n ** BigInt(places);
+  const scaled = (num * scale) / den;
+  const whole = (scaled / scale).toString();
+  const frac = places === 0 ? "" : `.${(scaled % scale).toString().padStart(places, "0")}`;
+  return `${neg && scaled !== 0n ? "-" : ""}${whole}${frac}`;
+}

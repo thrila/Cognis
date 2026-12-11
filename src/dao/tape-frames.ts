@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { SqlDb, SqlStatement } from "./db.js";
-import { parseRows } from "./rows.js";
+import { parseOptionalRow, parseRows } from "./rows.js";
 
 // One row per tick: the canonical JSON of a TapeFrame (src/core/tape.ts), decoded above this
 // layer. The recorder writes; replay reads.
@@ -20,6 +20,8 @@ export interface TapeFrameDao {
   insert(tapeId: string, frame: FrameRow): SqlStatement;
   /** Frames with fromTick <= tick <= toTick, in tick order. */
   range(tapeId: string, fromTick: number, toTick: number): Promise<FrameRow[]>;
+  /** The frame with the highest tick, or null for an empty tape. */
+  last(tapeId: string): Promise<FrameRow | null>;
 }
 
 class TapeFrames implements TapeFrameDao {
@@ -37,6 +39,11 @@ class TapeFrames implements TapeFrameDao {
       .bind(tapeId, fromTick, toTick)
       .all();
     return parseRows("tape_frames", Row, results);
+  }
+
+  async last(tapeId: string): Promise<FrameRow | null> {
+    const row = await this.db.prepare("SELECT tick, ts, frame_json FROM tape_frames WHERE tape_id = ? ORDER BY tick DESC LIMIT 1").bind(tapeId).first();
+    return parseOptionalRow("tape_frames", Row, row);
   }
 }
 

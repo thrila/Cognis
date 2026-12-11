@@ -42,6 +42,46 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — HTTP API, MCP server, Worker wiring
+- **Type:** feature
+- **Spec:** Agent API (same operations over MCP and HTTP, zod everywhere, error codes with path and fix, guide as MCP resource, MN-API-1, MN-API-2); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | exactOptionalPropertyTypes refused `sessionIdGenerator: undefined`; a middleware path without a return |
+  | oxlint (incl. house/layers) | yes | 17 | all in the new API test: untyped JSON bodies (`any`). Now parsed with zod |
+  | zod parse at boundary | yes | 0 | every operation parses its input; Worker bindings parsed with z.custom predicates (no `as`) |
+  | example tests | yes | 0 | every data route and every tool refuses no key / unknown key; agent flow over HTTP; other user's key sees nothing; MCP initialize, tools/list (all operations), tools/call ok and error |
+  | Wrangler dry run | yes | 0 | bundle 1.6 MB (295 KB gzip), bindings DB, TAPES, KEY_LIMITS, ASSETS |
+  | workerd smoke (wrangler dev, local D1) | yes | 2 | compatibility date newer than the bundled workerd (set to 2026-11-30); the Calm scoring escape above. Health, 401 without key, list_tapes, create_strategy, MCP tools/list, list_pools, start_run calm and rug_storm through the KeyLimits Durable Object, idempotent retry: all answered correctly |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** auth middleware letting unauthenticated callers through
+  as a dummy user: "refuses data routes without a valid key" failed. Restored.
+- **Design:** one operation table (src/controller/operations.ts) is served by both MCP and
+  `POST /api/v1/tools/:name`, plus GET routes for the web app over the same operations. MCP is
+  stateless Streamable HTTP with JSON responses and the cfworker schema validator.
+  `src/wiring/worker.ts` is the only composition root; the layer rule now lists `wiring`.
+- **Rules bent or disabled:** none
+- **Not verified:** deployment to Cloudflare (needs the owner's account); remaining quota in
+  every response (SPEC.md Agent API "Must") is not implemented yet; holdout scenarios are not
+  exposed through the API yet (MN-SC-5).
+- **Time:** about 90 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — escape: Calm runs scored against 0 instead of their own Calm P&L
+- **Type:** escape
+- **Found by:** smoke test in workerd: a losing Calm run scored 98, and the same strategy
+  under Rug storm with the same P&L scored 100.
+- **Introduced in:** "services: auth, catalog, runs" (this log, same day).
+- **Should have been caught by:** a property tying the score to STRESS_FORMULA for Calm runs.
+  The run tests only checked determinism, and EXAMPLE_STRATEGY rarely loses on the generated
+  tapes, so a losing Calm run never occurred in tests.
+- **Fix and new check:** the service now passes the Calm run's own P&L as calm_pnl.
+  "scores a calm run against its own calm P&L" checks score = 100 - 15 x failed checks on an
+  always-in strategy, and asserts at least 3 of 15 runs lost. It fails on the old code. Its
+  first version required more than 10 losing runs and was flaky (7 to 10 lose); the bound is
+  now 3.
+
 ### 2026-12-11 — add @cfworker/json-schema
 - **Type:** setup
 - **Spec:** none; owner confirmed: not needed

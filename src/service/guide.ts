@@ -1,0 +1,46 @@
+import { EXAMPLE_STRATEGY } from "../core/strategy.js";
+import { STRESS_FORMULA } from "../core/report.js";
+
+// get_guide: what an agent needs to use Cognis well, in one read. Also served as an MCP
+// resource. Plain text so any client can show it.
+
+export const GUIDE = `# Cognis: stress-test Solana trading strategies before they touch money
+
+Cognis replays recorded Solana pool data (one bar per pool per second) through shadow
+constant-product pools and runs your strategy against it under adversarial scenarios.
+
+## Workflow
+1. list_tapes and list_pools: see what data exists. get_market shows one pool's latest bar.
+2. get_strategy_schema, then validate_strategy until it returns ok. Errors give the JSON path,
+   a stable code and a fix.
+3. create_strategy saves version 1. Saving again with the same id makes version 2; old
+   versions never change, so old runs stay reproducible.
+4. start_run with {strategy: "strat_x@1", tape: "tape_x", scenario: "calm"}. With wait: true
+   (the default) the summary report comes back in the same call.
+5. Rerun under "rug_storm", "liquidity_crunch" and "bad_data_day". Read the checks and
+   shock reactions; fix the strategy; save a new version; rerun; compare_runs.
+6. Test the final version on a tape recorded later than the ones you tuned on.
+
+## Units
+- Amounts are exact micro-USDC strings ("micro") plus readable text ("text").
+- Percent fields in strategies accept at most 2 decimals (12.5 is fine, 12.345 is refused).
+- Starting balance is 10,000 USDC. Ticks are 1 second.
+
+## Scenarios
+Presets: calm, rug_storm, liquidity_crunch, bad_data_day. Custom scenarios (create_scenario)
+combine shocks: liquidity_drain, price_wick, rug_pull, fake_volume, stale_feed. A shock starts
+at {start_tick} or {trigger: "first_position_opened", delay_ticks}.
+
+## Stress score
+${STRESS_FORMULA}
+
+## Example strategy
+${JSON.stringify(EXAMPLE_STRATEGY, null, 2)}
+
+## Limits
+5 runs active per API key, 500 runs per key per UTC day. Send an idempotency_key with
+start_run so a retried call never starts a second run. After 20 runs of one strategy on the
+same tape and scenario you will get a warning: results tuned that hard rarely hold.
+
+Data by Coingecko API.
+`;

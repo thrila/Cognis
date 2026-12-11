@@ -14,6 +14,7 @@ export interface TapeRepository {
   get: TapeDao["get"];
   list: TapeDao["list"];
   frames: TapeFrameDao["range"];
+  lastFrame: TapeFrameDao["last"];
 }
 
 export const newStrategyRepository = (db: SqlDb): StrategyRepository => newStrategyDao(db);
@@ -22,5 +23,5 @@ export const newScenarioRepository = (db: SqlDb): ScenarioRepository => newScena
 export const newTapeRepository = (db: SqlDb): TapeRepository => {
   const tapes = newTapeDao(db);
   const frames = newTapeFrameDao(db);
-  return { get: (id) => tapes.get(id), list: () => tapes.list(), frames: (id, from, to) => frames.range(id, from, to) };
+  return { get: (id) => tapes.get(id), list: () => tapes.list(), frames: (id, from, to) => frames.range(id, from, to), lastFrame: (id) => frames.last(id) };
 };
