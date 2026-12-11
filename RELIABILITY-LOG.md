@@ -77,6 +77,24 @@ their own entry, with **Type: escape**.
   That commit's own changes pass; the failure was this older bug. Commits are now gated on
   the check's exit code.
 - **Time:** about 20 minutes.
+### 2026-12-11 — recorder: 1-second bar builder, anchors, drift and gaps
+- **Type:** feature
+- **Spec:** Tape recorder (1 s bars, quiet carry-forward, 30 s anchors with drift and `approximate`), MN-TR-2, MN-TR-6; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint (incl. layer rule) | yes | 0 | `recorder` imports only model and core |
+  | property tests | yes | 2 | in my own oracles, not the code: a pool anchored before tick 0 cannot be stale at tick 0, and the unit oracle ignored the u64 cap. Properties: frame ticks strictly increase however ticks are closed (MN-TR-2); every disconnected second lies in exactly one gap and its bars are stale, no connected second is in a gap (MN-TR-6), 300 runs; each swap moves the reserves by exactly its amounts and never empties a side; drift equals an independent bps oracle and `approximate` is set exactly when drift > 50 bps or the anchor came from a USD split; JSON amounts convert to base units exactly like shifting the decimal point in their text, 1,000 runs |
+  | example tests | yes | 0 | nothing is emitted before an anchor and a SOL price; dropped pools stop |
+- **Shown to fail on a planted bug:** seven plants, each restored: a tick closed twice; a
+  disconnected second marked as updated (a gap recorded as quiet); a gap never opened;
+  per-tick buy and sell counts not reset; a USD-split anchor not flagged approximate; drift
+  rounded down; amounts rounded through a float.
+- **Rules bent or disabled:** none
+- **Not verified:** volumes come from `OnchainPoolStats` windows; they are not cross-checked
+  against summed trades. Stryker not run on src/recorder yet.
+- **Time:** about 45 minutes.
 - **Proposed spec changes:** none
 
 ### 2026-12-11 — handoff taken back; one branch per area from here on
