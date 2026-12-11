@@ -42,6 +42,27 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — lint: enforce the layer import graph
+- **Type:** setup
+- **Spec:** none; enforces `docs/CHECKLIST.md` section 2 (victorique-architecture). The house
+  rule `layers` reads each file's layer from its first folder under `src/` and refuses a
+  relative import into a layer not on its list (model → model; core → model, core; platform →
+  model, platform; dao → model, dao; repository → + dao; service → model, core, repository,
+  platform; controller → model, service; do and recorder are entry points with their own
+  lists). Test files and folders outside the list (wiring, worker entry) are not checked.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | oxlint | yes | 0 in src | current src already follows the graph |
+  | vitest | yes | 1 in setup | the first version of the plugin lost its regex backslashes when written from a script and failed to load; fixed |
+- **Shown to fail on a planted bug:** fixtures `lint/fixtures/layers/src/core/bad.ts` (core →
+  platform) and `.../controller/bad.ts` (controller → dao re-export) must be refused;
+  `.../service/good.ts` must pass.
+- **Rules bent or disabled:** none.
+- **Not verified:** bare-specifier or path-alias imports are not checked (none are used).
+- **Time:** about 15 minutes.
+- **Proposed spec changes:** none.
+
 ### 2026-12-11 — checklist progress and handoff to a second agent (docs only)
 - **Type:** setup
 - **Spec:** none touched. `docs/CHECKLIST.md`: 14 items ticked, progress note, MN-TR-5 key

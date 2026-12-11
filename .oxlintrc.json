@@ -23,7 +23,8 @@
     "eslint/no-eval": "error",
     "eslint/no-new-func": "error",
     "typescript/no-implied-eval": "error",
-    "house/no-dynamic-import": "error"
+    "house/no-dynamic-import": "error",
+    "house/layers": "error"
   },
   "jsPlugins": [
     "./lint/house-rules.js"

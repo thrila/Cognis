@@ -28,4 +28,14 @@ describe("lint gate", () => {
     expect(out).not.toContain("×");
     expect(code).toBe(0);
   }, 60_000);
+
+  it("refuses imports that cross a layer boundary and allows the rest", () => {
+    const core = lint("lint/fixtures/layers/src/core/bad.ts");
+    expect(core.code).not.toBe(0);
+    expect(core.out).toContain("Layer \"core\" may not import \"platform\"");
+    const controller = lint("lint/fixtures/layers/src/controller/bad.ts");
+    expect(controller.out).toContain("may not import");
+    const service = lint("lint/fixtures/layers/src/service/good.ts");
+    expect(service.code).toBe(0);
+  }, 60_000);
 });
