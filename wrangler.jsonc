@@ -58,6 +58,11 @@
   // The only host agent notifications may link to (MN-NT-4): the deployed hostname.
   "vars": { "PUBLIC_HOST": "cognis.thrila.dev" },
 
+  // Serve on that hostname. Cloudflare makes the DNS record and the certificate.
+  "routes": [{ "pattern": "cognis.thrila.dev", "custom_domain": true }],
+  // Keep cognis.thrila.workers.dev too: a fallback while DNS changes, and a host for checks.
+  "workers_dev": true,
+
   "observability": { "enabled": true }
 
   // Secrets, set with `wrangler secret put`, never in this file:
