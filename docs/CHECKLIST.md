@@ -125,8 +125,8 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
       get_strategy_schema, list_tapes, list_pools, get_market, validate_strategy,
       create_strategy, get_strategy, list_strategies, diff_strategies, list_scenarios,
       create_scenario, start_run, start_batch, get_run, get_report, list_runs, compare_runs,
-      explain_run, reset_workspace. Remaining quota on every response is done. Still open:
-      holdout scenarios through the API (MN-SC-5).
+      explain_run, reset_workspace. Remaining quota on every response; holdout scenarios
+      through the API (MN-SC-5).
 - [x] Devnet memo anchoring (MN-SOL-1, MN-SOL-2, MN-SOL-4); Sign-In With Solana (MN-SOL-3).
 - [ ] Claude writes and runs a strategy through MCP against the deployed Worker.
 

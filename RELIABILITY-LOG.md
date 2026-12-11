@@ -42,6 +42,30 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — holdout scenarios through the API
+- **Type:** feature
+- **Spec:** Scenarios (MN-SC-5), mvp-spec "Holdout scenarios"; owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | missing `seededRandom` import |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | `StartRunInput` refuses `scenario: "holdout"` with a seed |
+  | property tests (fast-check) | yes | 1 (test bug) | over random tapes: a holdout run uses a server seed, ends done with 2 or more shocks in the report, and replays to the stored hash; a running holdout row shows no seed and no report. The first version compared a summary report with a standard one; rewritten to compare hash and score. |
+- **Shown to fail on a planted bug:** three plants, each restored: replaying with seed + 1
+  (the replay no longer matched its hash); showing the seed while running; accepting a
+  caller seed for a holdout. The holdout test failed each time.
+- **Design:** the engine is deterministic and the holdout schedule is drawn from the run's
+  seed, so a caller who picks the seed could compute the shocks in advance. Holdout runs
+  therefore refuse a seed, the draw uses the seed XOR a fixed salt so it is independent of
+  any other use of the seed, and the seed is hidden until the run ends. The stored seed is
+  enough to replay the run (MN-RU-1).
+- **Rules bent or disabled:** none
+- **Not verified:** the Compare page's "stress score uses holdout runs when they exist" is a
+  web app feature and is not built yet.
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — remaining quota on every response
 - **Type:** feature
 - **Spec:** SPEC.md Agent API ("Append remaining quota to every response"), mvp-spec

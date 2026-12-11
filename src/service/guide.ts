@@ -19,7 +19,8 @@ constant-product pools and runs your strategy against it under adversarial scena
    (the default) the summary report comes back in the same call.
 5. Rerun under "rug_storm", "liquidity_crunch" and "bad_data_day". Read the checks and
    shock reactions; fix the strategy; save a new version; rerun; compare_runs.
-6. Test the final version on a tape recorded later than the ones you tuned on.
+6. Test the final version on a tape recorded later than the ones you tuned on, and with
+   scenario "holdout": a hidden shock schedule you cannot tune against.
 
 ## Units
 - Amounts are exact micro-USDC strings ("micro") plus readable text ("text").
@@ -30,6 +31,8 @@ constant-product pools and runs your strategy against it under adversarial scena
 Presets: calm, rug_storm, liquidity_crunch, bad_data_day. Custom scenarios (create_scenario)
 combine shocks: liquidity_drain, price_wick, rug_pull, fake_volume, stale_feed. A shock starts
 at {start_tick} or {trigger: "first_position_opened", delay_ticks}.
+"holdout" draws 2 to 3 hidden shocks from a seed the server picks; the report shows them
+once the run ends. A holdout run refuses a seed.
 
 ## Stress score
 ${STRESS_FORMULA}

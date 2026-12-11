@@ -57,7 +57,7 @@ const same = <W extends z.ZodObject>(name: string, description: string, wire: W,
   op(name, description, wire, wire, run);
 
 const strategyRef = z.string().describe('strategy id, optionally with a version: "strat_ab12cd34ef@2" (latest if omitted)');
-const scenarioRef = z.string().describe('a preset (calm, rug_storm, liquidity_crunch, bad_data_day) or "scn_ab12cd34ef@1"');
+const scenarioRef = z.string().describe('a preset (calm, rug_storm, liquidity_crunch, bad_data_day), "holdout" (hidden shocks, shown in the report once the run ends; no seed allowed) or "scn_ab12cd34ef@1"');
 const runId = z.string().describe("run id, e.g. run_ab12cd34ef");
 
 const StartWire = z.strictObject({
@@ -113,7 +113,7 @@ export const OPERATIONS: readonly Operation[] = [
     (ctx, i) => ctx.services.catalog.diffStrategies(ctx.caller.userId, i.from, i.to),
   ),
   same("list_scenarios", "Presets and your saved scenarios.", Empty, async (ctx) =>
-    ok({ presets: ctx.services.catalog.presets(), saved: await ctx.services.catalog.listScenarios(ctx.caller.userId) }),
+    ok({ presets: ctx.services.catalog.presets(), holdout: "hidden shocks; start_run with scenario \"holdout\" and no seed", saved: await ctx.services.catalog.listScenarios(ctx.caller.userId) }),
   ),
   same(
     "create_scenario",

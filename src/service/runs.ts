@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { runReplay, type RunInput, type RunResult } from "../core/engine.js";
 import type { Quota, ReserveOutcome } from "../core/limits.js";
-import type { Random } from "../core/random.js";
+import { seededRandom, type Random } from "../core/random.js";
 import { buildReport, canonicalJson, explain, type Report } from "../core/report.js";
-import { presetShocks, PRESETS, type Preset, type Shock } from "../core/scenario.js";
+import { holdoutShocks, presetShocks, PRESETS, type Preset, type Shock } from "../core/scenario.js";
 import type { FillSettings } from "../core/shadow.js";
 import { decodeFrame } from "../core/tape-codec.js";
 import type { TapeFrame } from "../core/tape.js";
@@ -50,9 +50,17 @@ const SettingsInput = z
   })
   .default({ delay_ticks: 1, decay_pct: Bps.parse(5_000), priority_fee_lamports: 0, sandwich: false });
 
+/**
+ * A holdout run draws a hidden shock schedule from its seed (MN-SC-5). The seed is the
+ * server's: with a seed of its own, a caller could compute the schedule in advance.
+ */
+export const HOLDOUT = "holdout";
+/** Keeps the holdout draw independent of any other use of the run's seed. */
+const HOLDOUT_SALT = 0x686f6c646f7574n; // "holdout"
+
 export const StartRunInput = z.strictObject({
   strategy: versionedRef("strat"),
-  scenario: z.union([z.enum(PRESETS), versionedRef("scn")]).default("calm"),
+  scenario: z.union([z.enum(PRESETS), z.literal(HOLDOUT), versionedRef("scn")]).default("calm"),
   tape: idSchema("tape"),
   seed: z
     .string()
@@ -63,7 +71,7 @@ export const StartRunInput = z.strictObject({
   idempotency_key: z.string().min(1).max(200).optional(),
   settings: SettingsInput,
   wait: z.boolean().default(true),
-});
+}).refine((i) => i.scenario !== HOLDOUT || i.seed === undefined, { message: "holdout runs pick their own seed, so the shocks stay hidden until the run ends", path: ["seed"] });
 export type StartRunInput = z.output<typeof StartRunInput>;
 
 export interface RunView {
@@ -72,7 +80,7 @@ export interface RunView {
   strategy: string;
   scenario: string;
   tape: string;
-  seed: string;
+  seed: string | null;
   created_at: number;
   finished_at: number | null;
   report_hash: string | null;
@@ -190,7 +198,8 @@ class Runs implements RunService {
     return ok(frames);
   }
 
-  private async shocksFor(userId: string, scenario: string | Ref, frames: readonly TapeFrame[]): Promise<Result<{ shocks: Shock[]; key: string; id: string | null; version: number | null; preset: string | null }>> {
+  private async shocksFor(userId: string, scenario: string | Ref, frames: readonly TapeFrame[], seed: bigint): Promise<Result<{ shocks: Shock[]; key: string; id: string | null; version: number | null; preset: string | null }>> {
+    if (scenario === HOLDOUT) return ok({ shocks: holdoutShocks(frames, seededRandom(seed ^ HOLDOUT_SALT)), key: HOLDOUT, id: null, version: null, preset: HOLDOUT });
     if (typeof scenario === "string") {
       if (!isPreset(scenario)) return fail(appError("invalid_input", `unknown preset ${scenario}`, { path: "scenario" }));
       return ok({ shocks: presetShocks(scenario, frames), key: scenario, id: null, version: null, preset: scenario });
@@ -207,7 +216,7 @@ class Runs implements RunService {
     const frames = await this.loadFrames(row.tapeId);
     if (!frames.ok) return frames;
     const scenario: string | Ref = row.preset ?? { id: row.scenarioId ?? "", version: row.scenarioVersion };
-    const shocks = await this.shocksFor(row.userId, scenario, frames.value);
+    const shocks = await this.shocksFor(row.userId, scenario, frames.value, BigInt(row.seed));
     if (!shocks.ok) return shocks;
     const settings = StoredSettings.safeParse(parseJson(row.settingsJson));
     if (!settings.success) return fail(appError("internal", `run ${row.id} has damaged settings`));
@@ -230,7 +239,8 @@ class Runs implements RunService {
       strategy: `${row.strategyId}@${row.strategyVersion}`,
       scenario: row.preset ?? `${row.scenarioId ?? ""}@${row.scenarioVersion ?? ""}`,
       tape: row.tapeId,
-      seed: row.seed,
+      // MN-SC-5: a holdout's seed would reveal its shocks, so it is shown only once the run ends.
+      seed: row.preset === HOLDOUT && row.status === "running" ? null : row.seed,
       created_at: row.createdAt,
       finished_at: row.finishedAt,
       report_hash: row.reportHash,
@@ -267,12 +277,11 @@ class Runs implements RunService {
     if (!strategy.ok) return strategy;
     const frames = await this.loadFrames(input.tape);
     if (!frames.ok) return frames;
-    const scenario = await this.shocksFor(userId, input.scenario, frames.value);
-    if (!scenario.ok) return scenario;
-
     const random = this.random();
     const runId = newId("run", random);
     const seed = input.seed ?? random.nextU64();
+    const scenario = await this.shocksFor(userId, input.scenario, frames.value, seed);
+    if (!scenario.ok) return scenario;
     const stored: StoredSettings = {
       delay_ticks: input.settings.delay_ticks,
       decay_bps: input.settings.decay_pct,
@@ -338,7 +347,7 @@ class Runs implements RunService {
       const lineage = await this.runs.countLineage(userId, strategy.value.id, input.tape, scenario.value.key);
       const warnings =
         lineage > LINEAGE_WARNING_AT
-          ? [`this strategy has run ${lineage} times on this tape and scenario; results tuned this hard rarely hold on new data (test on a later tape)`]
+          ? [`this strategy has run ${lineage} times on this tape and scenario; results tuned this hard rarely hold on new data (test on a later tape, or with scenario "holdout")`]
           : [];
       return ok(this.toView(row, warnings, input.wait ? reportView(report, "summary", run) : null));
     } catch (e) {

@@ -186,6 +186,40 @@ describe("strategies and runs", () => {
     expect(losingRuns).toBeGreaterThanOrEqual(3); // the property was exercised on losing runs (about half lose)
   });
 
+  // MN-SC-5: a holdout's shocks are hidden until the run ends, and the caller cannot choose
+  // the seed that would let it compute them.
+  it("runs holdouts on a server seed, hides that seed while running and replays them exactly", async () => {
+    expect(StartRunInput.safeParse({ strategy: "strat_aaaaaaaaaa@1", tape: TAPE, scenario: "holdout", seed: "7" }).success).toBe(false);
+    expect(StartRunInput.safeParse({ strategy: "strat_aaaaaaaaaa@1", tape: TAPE, scenario: "holdout" }).success).toBe(true);
+    await fc.assert(
+      fc.asyncProperty(tapeArb, async (frames) => {
+        w = await world(frames);
+        const u = await w.auth.createUser(null, "u");
+        const s = value(await w.catalog.createStrategy(u.userId, ALWAYS_IN, "test", null));
+        const r = value(await w.runs.start({ userId: u.userId, keyId: u.keyId }, StartRunInput.parse({ strategy: s.id, tape: TAPE, scenario: "holdout" })));
+        expect(r.scenario).toBe("holdout");
+        expect(r.status).toBe("done");
+        expect(r.seed).not.toBeNull();
+        // Once done, the report reveals the schedule, and a fresh replay matches the stored hash.
+        const again = value(await w.runs.get(u.userId, r.id, "standard"));
+        expect(again.report?.shocks.length ?? 0).toBeGreaterThanOrEqual(2);
+        expect(again.report_hash).toBe(r.report_hash);
+        expect(again.report?.stress_score).toBe(r.report?.stress_score);
+
+        // A holdout row that is still running shows no seed.
+        const runRepo = newRunRepository(w.db);
+        await runRepo.create({ id: "run_bbbbbbbbbb", userId: u.userId, strategyId: s.id, strategyVersion: 1, scenarioId: null, scenarioVersion: null, preset: "holdout", tapeId: TAPE, seed: "5", settingsJson: "{}", idempotencyKey: null, createdAt: 0 });
+        const running = value(await w.runs.get(u.userId, "run_bbbbbbbbbb", "summary"));
+        expect(running.status).toBe("running");
+        expect(running.seed).toBeNull();
+        expect(running.report).toBeNull();
+        w.db.close();
+        w = await world([]);
+      }),
+      { numRuns: 10 },
+    );
+  });
+
   // MN-RU-1: same tape, scenario, strategy version, settings and seed give the same report hash,
   // in a fresh database with different ids.
   it("gives the same report hash for the same inputs", async () => {
