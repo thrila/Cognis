@@ -62,7 +62,6 @@ built differently from the spec, for the reason given.
 | Wallet in the top bar | Top bar | Wallet only on sign-in |
 | Shock icon at the top edge of each band | Timeline chart | Icons are in the legend and chips |
 | Sticky, sortable table headers; row selection fills the inspector | Data table | Plain tables |
-| Scenario builder (drag chips onto lanes) | Scenarios | List of presets only |
 | CodeMirror JSON editor with validation | Strategies | Read-only rules, JSON toggle |
 | Command palette | Everywhere | — |
 | Toasts | Everywhere | Inline messages instead |
@@ -70,5 +69,6 @@ built differently from the spec, for the reason given.
 | Pool inspector (mini chart, reserves, Solscan links) | Pools & tapes | Table only |
 | "Record tape" toolbar | Pools & tapes | Tapes come from the recorder CLI |
 | Home demo clip and link-column footer | Home | Illustration and one-line footer |
-| Chart data-table view for screen readers | Run view, Compare | Text summaries only |
 | Studies, Findings, notification settings | Screens | Not started |
+| Scenario builder: editing a saved scenario (next version), presets as a starting point, chips that change pool by dragging between lanes | Scenarios | New scenarios only; pool is changed in the inspector |
+| Scenario builder: "Open on a larger screen" under 1024 px | Screen sizes | It works on small screens instead (lanes scroll) |

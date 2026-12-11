@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — web scenario builder
+- **Type:** feature
+- **Spec:** docs/ui-spec.md (Scenario builder screen, Shock chip, keyboard shortcuts 1–5); SPEC.md "Scenarios and shocks" (saved through the existing create_scenario, so MN-SC-4 versioning is the server's); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a newline written into a string literal by a scripted edit |
+  | oxlint | yes | 2 | unused imports after switching to scenario names |
+  | zod parse at boundary | yes | 0 | create_scenario reply parsed as {id, version}; the server parses the scenario with ScenarioInput |
+  | property tests (fast-check) | yes | 0 | new contract test: drafts the builder calls clean pass the server's parseScenario, and drafts the server refuses always show an issue (3000 runs each) |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | no dependency change |
+- **Browser checks (built-in browser, 1440 px and 375 px, light and dark):** placed fake volume and rug pull with keys and clicks, dragged and resized chips, undo, Alt+arrow resize, out-of-range multiplier and fall (field marked invalid, Save disabled), saved, then started a run with the saved scenario: shocks landed at the drawn ticks (3:09, 4:10). Found and fixed: quick arrow presses moved a chip once (the handler used the position from the last render); saved scenarios showed as ids in the run view, runs list and compare.
+- **Shown to fail on a planted bug:** dropping the "fall longer than the shock" check failed both contract properties; a moveTo that ignores the shock's length passed at first (resize hid it), so a moveTo-only assertion was added and then failed; a wrong field name for the multiplier issue failed the field test.
+- **Rules bent or disabled:** none
+- **Not verified:** the server refusing a save (local checks match it, so it could not be triggered from the UI); touch dragging on a real phone; editing a saved scenario (not built).
+- **Time:** about 2 h
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — UI spec takes the six measured changes
 - **Type:** setup
 - **Spec:** docs/ui-spec.md (Colour tokens, Type, Button, Metric tile); owner confirmed: yes
