@@ -42,6 +42,24 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — tape frame codec
+- **Type:** feature
+- **Spec:** Shared representation (bigints as decimal strings, no floats); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | test passed an unbranded Ratio as a fallback frame; removed the fallback |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | this is the boundary: every stored frame is parsed on read |
+  | property tests (fast-check) | yes | 0 | decode(encode(f)) = f and encoding is canonical, over random tapes; every truncation of an encoded frame is refused |
+  | Stryker | no | | queued with the next core run |
+- **Shown to fail on a planted bug:** strictObject -> object (extra keys accepted), and a
+  digit regex that allows leading zeros: "refuses damaged frames" failed for both. Restored.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing beyond the above.
+- **Time:** about 10 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — KeyLimits Durable Object, runs repository, Clock
 - **Type:** feature
 - **Spec:** Runs (MN-RU-3, MN-RU-4, lease rule), Agent API (MN-API-4); owner confirmed: yes (TLC findings)
