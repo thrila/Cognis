@@ -18,6 +18,8 @@ import { newCatalogService } from "../service/catalog.js";
 import { newMarketService } from "../service/market.js";
 import { newRunService } from "../service/runs.js";
 import { newStudyService } from "../service/studies.js";
+import { newNotifyService } from "../service/notify.js";
+import { newNotificationRepository } from "../repository/notifications.js";
 import { newStudyRepository } from "../repository/studies.js";
 import type { Services } from "../service/services.js";
 import { newHttpApp } from "./http.js";
@@ -53,7 +55,19 @@ beforeEach(async () => {
       background: () => undefined,
     }),
   };
-  services = { ...base, studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random }) };
+  services = {
+    ...base,
+    studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random }),
+    notify: newNotifyService({
+      notifications: newNotificationRepository(db),
+      gate: { admit: (_k, id, dedupeKey, urgent) => limits.admitNotification(id, dedupeKey, urgent) },
+      queue: null,
+      clock,
+      random,
+      ownHost: "cognis.example",
+      telegramSecret: "telegram-secret-0123456789",
+    }),
+  };
   app = newHttpApp(() => Promise.resolve(services));
   const frames = fc.sample(tapeArb, { numRuns: 1, seed: 3 })[0] ?? [];
   await newTapeDao(db).insert({ id: TAPE, name: "fixture", poolAddresses: [], tickSeconds: 1, startedAt: 0, endedAt: 1, status: "done", r2Key: null }).run();
@@ -128,6 +142,33 @@ describe("HTTP API", () => {
     expect((await call(`/api/v1/runs/${id}`, { key: other.key })).status).toBe(404);
     expect((await call(`/api/v1/strategies/${sid}`, { key: other.key })).status).toBe(404);
     expect(Data(z.array(z.unknown())).parse((await call("/api/v1/runs", { key: other.key })).json).data).toEqual([]);
+  });
+});
+
+describe("notifications over HTTP", () => {
+  it("notifies, lists the inbox, marks read, and links Telegram only with the bot secret", async () => {
+    const { key } = await services.auth.createUser(null, "n");
+    const sent = await call("/api/v1/tools/notify_user", { method: "POST", key, body: { title: "BONK/SOL broke out", severity: "notable", dedupe_key: "bonk" } });
+    expect(sent.status).toBe(200);
+    const id = Data(z.object({ id: z.string(), merged: z.boolean() })).parse(sent.json).data.id;
+    const inbox = Data(z.array(z.object({ id: z.string(), read: z.boolean(), label: z.string() }))).parse((await call("/api/v1/inbox", { key })).json).data;
+    expect(inbox.map((n) => [n.id, n.read])).toEqual([[id, false]]);
+    expect(inbox[0]?.label).toContain("Simulated");
+    expect((await call(`/api/v1/inbox/${id}/read`, { method: "POST", key })).status).toBe(200);
+    expect((await call("/api/v1/inbox?since=x", { key })).status).toBe(400);
+    expect((await call("/api/v1/inbox")).status).toBe(401);
+    expect((await call("/api/v1/tools/notify_user", { method: "POST", key, body: { title: "go to evil.example" } })).status).toBe(400);
+
+    const code = Data(z.object({ code: z.string() })).parse((await call("/api/v1/channels/telegram", { method: "POST", key })).json).data.code;
+    const update = { message: { chat: { id: 42 }, text: `/start ${code}` } };
+    expect((await call("/api/v1/telegram/webhook", { method: "POST", body: update, headers: { "x-telegram-bot-api-secret-token": "wrong" } })).status).toBe(200);
+    expect(Data(z.array(z.unknown())).parse((await call("/api/v1/channels", { key })).json).data).toEqual([]);
+    await call("/api/v1/telegram/webhook", { method: "POST", body: update, headers: { "x-telegram-bot-api-secret-token": "telegram-secret-0123456789" } });
+    expect(Data(z.array(z.object({ kind: z.string() }))).parse((await call("/api/v1/channels", { key })).json).data.map((c) => c.kind)).toEqual(["telegram"]);
+    expect((await call("/api/v1/channels/webhook", { method: "PUT", key, body: { url: "http://insecure.example/x" } })).status).toBe(400);
+    expect(Data(z.object({ secret: z.string() })).parse((await call("/api/v1/channels/webhook", { method: "PUT", key, body: { url: "https://hooks.example.org/x" } })).json).data.secret).toMatch(/^whsec_/);
+    expect((await call("/api/v1/channels/telegram", { method: "DELETE", key })).status).toBe(200);
+    expect((await call("/api/v1/channels/sms", { method: "DELETE", key })).status).toBe(400);
   });
 });
 

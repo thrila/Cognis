@@ -5,6 +5,7 @@ import type { Caller } from "../service/auth.js";
 import { GUIDE } from "../service/guide.js";
 import { DETAILS, StartRunInput } from "../service/runs.js";
 import type { Services } from "../service/services.js";
+import { NotifyInput } from "../service/notify.js";
 import { CreateStudyInput } from "../service/studies.js";
 
 // Every agent operation, defined once. The HTTP API (POST /api/v1/tools/:name) and the MCP
@@ -204,6 +205,25 @@ export const OPERATIONS: readonly Operation[] = [
     z.strictObject({ study: studyRef, recommendation: z.string().describe("your interpretation; cite only this study's run ids") }),
     z.strictObject({ study: versionedRef("study"), recommendation: z.string().max(5_000) }),
     (ctx, i) => ctx.services.studies.publish(ctx.caller.userId, i.study, i.recommendation),
+  ),
+  op(
+    "notify_user",
+    "Notify your user (inbox, and Telegram or webhook per their settings). Plain text; links only through `links`. 20 an hour per key, 5 urgent; the same dedupe_key within 30 minutes merges.",
+    z.strictObject({
+      title: z.string().describe("at most 80 characters"),
+      body: z.string().optional().describe("at most 500 characters, plain text, no outside links"),
+      severity: z.enum(["info", "notable", "urgent"]).optional(),
+      links: z.strictObject({ run: z.string().optional(), strategy: z.string().optional(), pool: z.string().optional() }).optional(),
+      dedupe_key: z.string().optional(),
+    }),
+    NotifyInput,
+    (ctx, i) => ctx.services.notify.notify(ctx.caller, ctx.agent, i),
+  ),
+  same(
+    "list_notifications",
+    "Notifications this key has sent, newest first, with each delivery's status.",
+    z.strictObject({ since: z.number().int().min(0).optional().describe("UTC ms"), limit: z.number().int().min(1).max(200).optional() }),
+    (ctx, i) => withResult(ctx.services.notify.sentBy(ctx.caller.keyId, i.since ?? 0, i.limit ?? 50)),
   ),
   op("get_findings", "Published findings by id.", z.strictObject({ findings: z.string().describe("fnd_ id") }), z.strictObject({ findings: idSchema("fnd") }), (ctx, i) =>
     ctx.services.studies.getFindings(ctx.caller.userId, i.findings),

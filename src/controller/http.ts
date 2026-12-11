@@ -4,6 +4,7 @@ import type { AppError, ErrorCode, Result } from "../model/errors.js";
 import type { Caller } from "../service/auth.js";
 import { GUIDE } from "../service/guide.js";
 import type { Services } from "../service/services.js";
+import { WebhookInput } from "../service/notify.js";
 import { jsonSafe } from "../service/views.js";
 import { handleMcp } from "./mcp.js";
 import { inputError, operation, OPERATIONS, type OpContext } from "./operations.js";
@@ -77,6 +78,19 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   // findings body alone: no key, no user, no other study.
   api.get("/share/:id", async (c) => reply(c, await (await servicesFor(c.env, backgroundOf(c))).studies.shared(c.req.param("id"))));
 
+  // Telegram's bot webhook: links a chat when the user sends "/start CODE". Telegram retries
+  // on errors, so it always gets 200; the service checks the secret token header.
+  const TelegramUpdate = z.object({ message: z.object({ chat: z.object({ id: z.number().int() }), text: z.string().max(200) }).optional() });
+  api.post("/telegram/webhook", async (c) => {
+    const update = TelegramUpdate.safeParse(await body(c));
+    const message = update.success ? update.data.message : undefined;
+    if (message !== undefined) {
+      const s = await servicesFor(c.env, backgroundOf(c));
+      await s.notify.telegramStart(c.req.header("x-telegram-bot-api-secret-token") ?? null, String(message.chat.id), message.text);
+    }
+    return c.json({ ok: true });
+  });
+
   // Everything below needs a key.
   api.use("*", async (c, next) => {
     const services = await servicesFor(c.env, backgroundOf(c));
@@ -121,6 +135,27 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     return send(c, { ok: true, value: { key_id: issued.keyId, key: issued.key, note: "shown once; store it now" } });
   });
   api.delete("/keys/:id", async (c) => send(c, await c.get("services").auth.revokeKey(c.get("caller").userId, c.req.param("id"))));
+
+  // The in-app inbox and notification settings.
+  const Since = z.object({ since: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(200).default(50) });
+  api.get("/inbox", async (c) => {
+    const q = Since.safeParse(c.req.query());
+    if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
+    return send(c, { ok: true, value: await c.get("services").notify.inbox(c.get("caller").userId, q.data.since, q.data.limit) });
+  });
+  api.post("/inbox/:id/read", async (c) => send(c, await c.get("services").notify.markRead(c.get("caller").userId, c.req.param("id"))));
+  api.get("/channels", async (c) => send(c, { ok: true, value: await c.get("services").notify.channels(c.get("caller").userId) }));
+  api.put("/channels/webhook", async (c) => {
+    const input = WebhookInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, { ok: true, value: await c.get("services").notify.setWebhook(c.get("caller").userId, input.data.url, input.data.min_severity) });
+  });
+  api.post("/channels/telegram", async (c) => send(c, { ok: true, value: await c.get("services").notify.telegramCode(c.get("caller").userId) }));
+  api.delete("/channels/:kind", async (c) => {
+    const kind = z.enum(["telegram", "webhook"]).safeParse(c.req.param("kind"));
+    if (!kind.success) return send(c, { ok: false, error: inputError(kind.error) });
+    return send(c, await c.get("services").notify.removeChannel(c.get("caller").userId, kind.data));
+  });
 
   app.route("/api/v1", api);
 

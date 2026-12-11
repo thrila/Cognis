@@ -42,6 +42,29 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — notification outbox, notify_user and channel settings
+- **Type:** feature
+- **Spec:** Notifications and watches (MN-NT-1, MN-NT-3, MN-NT-4); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 3 | a control-character regex (rewritten as a char-code loop); a pointless `void`; spreading a string |
+  | zod parse at boundary | yes | 0 | strict notify input (title ≤ 80, body ≤ 500, plain text, structured links only); public https webhook URLs without credentials; Telegram updates; every new table read through a row schema |
+  | crash tests | yes | 0 | the outbox batch failed after 0, 1 and 2 of its 3 statements: no rows at all each time, no id returned, and the retry wrote the notification with both deliveries (MN-NT-1) |
+  | example tests | yes | 1 (test bug) | queue down: the rows stay pending; dedupe merge keeps one id, counts ×2 and adds no delivery; urgent limit drops the 6th and stores nothing; foreign links refused before admission; routing by each channel's minimum severity; a key lists only what it sent; Telegram links only with the bot secret and a fresh unused code; HTTP inbox, read, channels and the bot webhook. My first limit test miscounted the admitted calls (19, not 20). |
+- **Shown to fail on a planted bug:** four plants, each restored: the outbox written as two
+  writes (crash test failed); no link check; no Telegram secret check; no severity routing.
+- **Design:** admit in the KeyLimits DO, then one D1 batch (notification upsert plus one
+  delivery row per channel, both conflict-safe), then return the id, then hand off to the
+  Queue. A crash after admission is repaired by the retry: a merge into an id whose row is
+  missing creates it. If the queue hand-off fails the rows wait for the sweeper.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing is delivered yet (next commit). Quiet hours and per-agent mute
+  from the mvp spec are not built.
+- **Time:** about 60 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — notification admission: rate limits, dedupe and the link check
 - **Type:** feature
 - **Spec:** Notifications and watches (MN-NT-3, MN-NT-4); owner confirmed: not yet (section not confirmed)

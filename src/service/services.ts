@@ -1,6 +1,7 @@
 import type { AuthService } from "./auth.js";
 import type { CatalogService } from "./catalog.js";
 import type { MarketService } from "./market.js";
+import type { NotifyService } from "./notify.js";
 import type { RunService } from "./runs.js";
 import type { StudyService } from "./studies.js";
 
@@ -11,4 +12,5 @@ export interface Services {
   market: MarketService;
   runs: RunService;
   studies: StudyService;
+  notify: NotifyService;
 }

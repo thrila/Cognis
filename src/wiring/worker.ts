@@ -1,4 +1,4 @@
-import type { D1Database, DurableObjectNamespace, ExecutionContext, R2Bucket } from "@cloudflare/workers-types";
+import type { D1Database, DurableObjectNamespace, ExecutionContext, Queue, R2Bucket } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { newHttpApp } from "../controller/http.js";
 import { seededRandom } from "../core/random.js";
@@ -10,6 +10,7 @@ import { newDevnetAnchor, signerFromKeypairJson, type ChainAnchor, type Signer }
 import { newAccountRepository } from "../repository/accounts.js";
 import { newScenarioRepository, newStrategyRepository, newTapeRepository } from "../repository/catalog.js";
 import { newRunRepository } from "../repository/runs.js";
+import { newNotificationRepository } from "../repository/notifications.js";
 import { newStudyRepository } from "../repository/studies.js";
 import { newAuthService } from "../service/auth.js";
 import { newCatalogService } from "../service/catalog.js";
@@ -17,6 +18,7 @@ import { newMarketService } from "../service/market.js";
 import { newRunService, type RunSlots, type TapeBlobs } from "../service/runs.js";
 import type { Services } from "../service/services.js";
 import { newStudyService } from "../service/studies.js";
+import { newNotifyService, type DeliveryJob, type DeliveryQueue, type NotifyGate } from "../service/notify.js";
 
 // The one wiring point (victorique-architecture): bindings in, services out. Construction runs
 // bottom-up (DAOs inside repositories, repositories into services); calls run top-down.
@@ -33,6 +35,12 @@ const Bindings = z.object({
   DEVNET_KEYPAIR: z.string().optional(),
   /** "1" only in local development: POST /api/v1/auth/dev hands out keys without a wallet. */
   DEV_SIGNUP: z.string().optional(),
+  /** Cognis's public host: the only host agent notifications may link to (MN-NT-4). */
+  PUBLIC_HOST: z.string().min(1).default("cognis.workers.dev"),
+  /** Notification deliveries. Without it, the cron sweeper still delivers. */
+  /** Secret token set on the Telegram bot webhook. */
+  TELEGRAM_WEBHOOK_SECRET: z.string().min(16).optional(),
+  NOTIFY_QUEUE: z.custom<Queue<DeliveryJob>>(has("send", "sendBatch"), "NOTIFY_QUEUE binding (Queue) missing").optional(),
 });
 type Bindings = z.infer<typeof Bindings>;
 
@@ -81,6 +89,37 @@ const runSlots = (ns: DurableObjectNamespace): RunSlots => {
   };
 };
 
+const notifyGate = (ns: DurableObjectNamespace): NotifyGate => ({
+  admit: async (keyId, id, dedupeKey, urgent) => {
+    const stub = ns.get(ns.idFromName(keyId));
+    const res = await stub.fetch("https://key-limits/", { method: "POST", body: JSON.stringify({ op: "notify", id, dedupeKey, urgent }) });
+    const r = LimitResponse.parse(await res.json());
+    switch (r.kind) {
+      case "new":
+      case "merged":
+      case "rate_limit":
+        return r;
+      case "reserved":
+      case "duplicate":
+      case "concurrent_limit":
+      case "daily_limit":
+      case "confirmed":
+      case "ok":
+      case "quota":
+        throw new Error("KeyLimits answered notify with " + r.kind);
+    }
+  },
+});
+
+const deliveryQueue = (q: Queue<DeliveryJob> | undefined): DeliveryQueue | null =>
+  q === undefined
+    ? null
+    : {
+        send: async (jobs) => {
+          await q.sendBatch(jobs.map((body) => ({ body })));
+        },
+      };
+
 const tapeBlobs = (bucket: R2Bucket): TapeBlobs => ({
   get: async (key) => {
     const obj = await bucket.get(key);
@@ -117,7 +156,8 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const market = newMarketService(tapes);
   const runService = newRunService({ runs, tapes, blobs: tapeBlobs(env.TAPES), catalog, slots: runSlots(env.KEY_LIMITS), clock, random, anchor, background });
   const studies = newStudyService({ studies: newStudyRepository(db), tapes, catalog, runs: runService, clock, random });
-  return { auth, catalog, market, runs: runService, studies };
+  const notify = newNotifyService({ notifications: newNotificationRepository(db), gate: notifyGate(env.KEY_LIMITS), queue: deliveryQueue(env.NOTIFY_QUEUE), clock, random, ownHost: env.PUBLIC_HOST, telegramSecret: env.TELEGRAM_WEBHOOK_SECRET ?? null });
+  return { auth, catalog, market, runs: runService, studies, notify };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the
