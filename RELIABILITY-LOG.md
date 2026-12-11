@@ -42,6 +42,35 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — D1 schema, SqlDb interface and DAOs
+- **Type:** feature
+- **Spec:** Shared representation, Strategies (MN-ST-4), Runs (MN-RU-3), Reports (MN-RP-3),
+  Agent API (MN-API-1/2/3), Tape recorder (MN-TR-5 key); owner confirmed: not needed (no change)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint (incl. house/layers) | yes | 0 | |
+  | zod parse at boundary | yes | 0 | every row read is parsed by its table's schema |
+  | property tests (fast-check) | yes | 2 | versions 1..n with old versions unchanged; id round-trip per prefix. Both failures were in the test adapter, not the DAOs: node:sqlite refused numbered `?1` parameters ("column index out of range"), and the adapter threw synchronously where D1 rejects |
+  | crash / fault tests | yes | 0 | batch() with an injected crash after k of n statements leaves none applied (fast-check over n, k) |
+  | reference model / race test | no | | the DAOs hold no logic between statements; the races (run limits, outbox) are in the per-key DO and outbox, next |
+  | Stryker | no | | DAOs are not core modules; SQL text is not mutated by Stryker |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** removed `AND status = 'running'` from `finish`/`fail`;
+  "finishes once and anchors once" failed. Restored.
+- **Design:** SqlDb mirrors D1's prepare/bind/first/all/run/batch. Write methods return bound
+  statements so a repository can batch several tables atomically (D1 has no interactive
+  transactions). New versions are allocated inside the INSERT (`COALESCE(MAX(version),0)+1`)
+  so two concurrent edits cannot get one number; an id owned by another user gets version 1,
+  which the primary key refuses. Runs use `ON CONFLICT (user_id, idempotency_key) DO NOTHING`.
+  One writer per table: tape frames have their own DAO. u64 values and seeds are TEXT.
+- **Rules bent or disabled:** none
+- **Not verified:** the SQL has run on node:sqlite (SQLite 3.4x), not on D1 itself; a Miniflare
+  smoke test comes with the Worker. `RETURNING` is supported by D1 per its docs; not run there yet.
+- **Time:** about 40 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — add Hono, MCP SDK, Wrangler and Workers types
 - **Type:** setup
 - **Spec:** none touched; owner confirmed: not needed (stack chosen by owner: Cloudflare + Hono)
