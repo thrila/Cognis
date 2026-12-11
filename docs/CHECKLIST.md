@@ -101,13 +101,15 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 - [x] zod schemas for CoinGecko WebSocket messages and REST pool details (MN-TR-3). (From the docs;
       not yet checked against live messages.)
-- [ ] Pool picker: 8–10 constant-product Solana pools.
-- [ ] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
+- [x] Pool picker: 8–10 constant-product Solana pools. (Dex list provisional; not run live.)
+- [x] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
       (tx hash, pool, swap index) (MN-TR-5, see `spec/tla/TapeDedupe.tla`); 1 s bars with quiet carry-forward; 30 s REST anchors with drift
       and `approximate` flag; reconnect with backoff, REST backfill, gaps recorded (MN-TR-6).
-- [ ] Credit meter and pool dropping (MN-TR-4).
-- [ ] Fault-injecting fake socket and fake REST: drop, delay, duplicate, reorder.
-- [ ] Tape finaliser writes the tape to R2; tape rows append-only (MN-TR-1, MN-TR-2).
+      (Tested against the fake stream and on local `wrangler dev` without a key; not yet run
+      against CoinGecko.)
+- [x] Credit meter and pool dropping (MN-TR-4).
+- [x] Fault-injecting fake socket and fake REST: drop, delay, duplicate, reorder.
+- [x] Tape finaliser writes the tape to R2; tape rows append-only (MN-TR-1, MN-TR-2).
 - [ ] Recording a long tape on the deployed Worker by the end of Thu 10.
 
 ## 6. Scenarios, reports (Sat 12)
@@ -147,9 +149,12 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 ## 9. Web app (Mon 14)
 
 - [ ] Vite + React app in `web/`, built into the Worker's static assets, deployed on Cloudflare.
+      Built and served by the Worker (checked on `wrangler dev`); not deployed yet.
 - [ ] Run view and compare view first, then pools & tapes, scenario builder, strategies,
       connect-an-agent, home.
-- [ ] "Data by Coingecko API" footer on every page and a label on every chart.
+      Done except the scenario builder: Scenarios lists presets and saved ones but cannot place
+      shocks yet. States per screen: docs/web-states.md (3 gaps left).
+- [x] "Data by Coingecko API" footer on every page and a label on every chart.
 - [ ] Live forward-test mode streaming one message per tick.
 
 ## 10. Ship (Tue 15)

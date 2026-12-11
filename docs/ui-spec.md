@@ -56,17 +56,20 @@ All values below are Cognis tokens (CSS variables), defined once and used everyw
 | `--border` | #D2D2D7 | #2C2C2E | 1 px dividers and panel edges |
 | `--text` | #1D1D1F | #F5F5F7 | Primary text |
 | `--text-2` | #6E6E73 | #A1A1A6 | Secondary text, labels |
-| `--accent` | #0071E3 | #2997FF | Primary buttons, links, selection, focus ring |
-| `--gain` | #248A3D | #30D158 | Positive P&L (always with + sign and ↑) |
+| `--accent` | #0066CC | #2997FF | Primary buttons, links, selection, focus ring |
+| `--gain` | #1E7D36 | #30D158 | Positive P&L (always with + sign and ↑) |
 | `--loss` | #D70015 | #FF453A | Negative P&L (always with − sign and ↓) |
 | `--warn` | #C93400 | #FF9F0A | Warnings, "Approximate" badge |
+
+Light `--accent` and `--gain` are a shade darker than Apple's #0071E3 and #248A3D, which measure 4.31:1 and 4.04:1 on `--bg`, under the 4.5:1 text minimum below; #0066CC and #1E7D36 measure 5.11:1 and 5.20:1. Text on a dark-mode `--accent` fill is black (6.96:1), not white (3.02:1).
 
 **Shock colours** (used for timeline bands, chips and legend; each also has its own Feather icon so colour is never the only cue): liquidity drain orange #FF9500, price wick purple #AF52DE, rug pull red #FF3B30, fake volume yellow #FFCC00, stale feed grey #8E8E93.
 
 **Type**
 
-- Font: system stack (`-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif`), so Apple devices get San Francisco and others get Inter. Numbers: `font-variant-numeric: tabular-nums` everywhere.
+- Font: system stack (`-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif`), so Apple devices get San Francisco and others get Inter. Numbers (amounts, percentages, counts, ids, clocks, chart axes): JetBrains Mono with `font-variant-numeric: tabular-nums slashed-zero`, at 0.93 em of the text around them so they look the same size as the words beside them.
 - Code and JSON: `"JetBrains Mono", ui-monospace, monospace`, 13 px.
+- JetBrains Mono is bundled with the app (`@fontsource-variable/jetbrains-mono`), never fetched from a third party; the browser downloads only the scripts a page uses (latin: 40 kB).
 
 | Style | Size / line height | Weight | Used for |
 | --- | --- | --- | --- |
@@ -137,14 +140,14 @@ Fifteen components build every screen; each has default, hover, focus, active, d
 
 | Component | Spec |
 | --- | --- |
-| Button | Pill, 32 px tall in the app, 44 px on Home. Primary: `--accent` fill, white text. Secondary: 1 px `--accent` outline. Ghost: no border, for toolbars. Destructive: `--loss` text, confirm on click |
+| Button | Pill, 32 px tall in the app, 44 px on Home. Primary: `--accent` fill, white text (black in dark mode). Secondary: 1 px `--accent` outline. Ghost: no border, for toolbars. Destructive: `--loss` text, confirm on click |
 | Icon button | 28 px square, 16 px Feather icon, tooltip with name and shortcut after 400 ms |
 | Input / Select | 32 px, 6 px radius, 1 px `--border`, focus ring 2 px `--accent` at 40%; inline error text under the field |
 | Segmented control | Apple-style pill track; used for Replay / Live, Light / Dark, chart ranges |
 | Checkbox / Toggle | Checkbox for settings in panels; toggle only for on/off that applies instantly |
 | Panel section | Figma-style: 12 px label header in sentence case with a collapse chevron and optional "+" action; 12 px padding |
 | Data table | Sticky header, sortable columns, tabular numbers right-aligned, 32 px rows, row hover, selection syncs with the inspector |
-| Metric tile | Label (12 px), value (24 px, tabular), delta with sign and arrow; used in reports |
+| Metric tile | Label (12 px), value (20 px JetBrains Mono, one line), delta with sign and arrow; used in reports |
 | Timeline chart | TradingView Lightweight Charts; shock windows as coloured bands with their icon at the top edge; fills as ▲ / ▼ markers; crosshair shows tick, price, equity |
 | Shock chip | Coloured chip with Feather icon and name; draggable along the timeline; resize handles set duration |
 | Badge | Small pill: "Simulated", "Approximate", severity (info, notable, urgent), track status |

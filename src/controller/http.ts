@@ -129,6 +129,7 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   api.post("/runs", async (c) => run(c, "start_run", await body(c)));
   api.get("/runs/:id", (c) => run(c, "get_report", { run: c.req.param("id"), detail: c.req.query("detail") ?? "standard" }));
   api.get("/runs/:id/explain", (c) => run(c, "explain_run", { run: c.req.param("id") }));
+  api.get("/runs/:id/timeline", (c) => run(c, "get_timeline", { run: c.req.param("id") }));
   api.post("/keys", async (c) => {
     const label = await body(c);
     const name = typeof label === "object" && label !== null && "label" in label && typeof label.label === "string" ? label.label.slice(0, 60) : "key";
