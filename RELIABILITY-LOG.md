@@ -42,6 +42,24 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — golden report hashes, and a correction to the refactor commit
+- **Type:** setup
+- **Spec:** Runs (MN-RU-1); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | example tests | yes | 0 | four fixed synthetic tapes under each preset replay to recorded report hashes |
+- **Shown to fail on a planted bug:** pools ordered least liquid first: the golden test failed.
+  Restored.
+- **Correction:** commit 77dbdd6 ("share the universe selection") says the fixed report hashes
+  pass as before. No fixed-hash test existed then, so that claim was not checked when it was
+  made. This entry adds the test and checks the claim after the fact: the same four hashes
+  come out on the engine and strategy files from before 77dbdd6 and after it.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing further.
+- **Time:** about 10 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — live inbox over SSE and the findings-published notice
 - **Type:** feature
 - **Spec:** Notifications (in-app inbox "pushed live over server-sent events"); Studies ("notify the user when they are published"); owner confirmed: not yet (sections not confirmed)
