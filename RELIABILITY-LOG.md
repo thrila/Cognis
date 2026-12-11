@@ -42,6 +42,22 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — Stryker rerun on the newer core modules
+- **Type:** setup
+- **Spec:** reliability spec (mutation testing on core); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | Stryker | yes | 0 new escapes | `--mutate random, scenario, limits, tape-codec, diff`; 465 killed, 15 timed out, 92 survived, 6 no coverage; 83.77% overall (break threshold 80). Per file: diff 98.00, limits 92.08, tape-codec 88.89, random 83.87 (was 70.97), scenario 79.12 (was 69.97). |
+- **Shown to fail on a planted bug:** Stryker is the planted-bug run: each killed mutant is
+  a planted bug that a test caught.
+- **Rules bent or disabled:** none
+- **Not verified:** scenario.ts survivors are mostly in the holdout generator's ranges
+  (which bounds a random draw may take) and message text; they are not checked one by one.
+  The run took 40 minutes while other tests shared the machine.
+- **Time:** 40 minutes of machine time, about 5 minutes of mine.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — sign in with Solana
 - **Type:** feature
 - **Spec:** Solana sign-in (MN-SOL-3), API keys (MN-API-1, MN-API-3); owner confirmed: not yet (section not confirmed)
