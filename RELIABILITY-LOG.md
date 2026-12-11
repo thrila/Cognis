@@ -42,6 +42,26 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — recorder: Durable Object and admin route
+- **Type:** feature
+- **Spec:** Tape recorder ("Recorder DO" item); owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 1 | five unused imports left in `wiring/services.ts` after moving the bindings and service construction out of `worker.ts` (moved so the Recorder object can build services without an import cycle) |
+  | property tests | yes | 0 | `sameSecret` accepts exactly the expected secret and never an empty one |
+  | wrangler dry-run | yes | 0 | bundles; both Durable Objects bound, v2 migration adds `Recorder` |
+  | local `wrangler dev` | yes | 0 | `/admin/recorder`: 401 without or with a wrong token, 405 on GET, status `recording:false`, 400 on a bad op, 503 `no_api_key` on start, 409 on stop while idle |
+- **Shown to fail on a planted bug:** `sameSecret` accepting an empty secret, and ignoring the
+  differing bytes; both failed the property. Restored.
+- **Rules bent or disabled:** none
+- **Not verified:** the outgoing WebSocket (fetch with `Upgrade`), the REST calls, alarms
+  every second and resume after eviction have not run against CoinGecko: no API key yet. The
+  404 for a deploy without `RECORDER_ADMIN_TOKEN` was not exercised live. Local dev had a
+  stale `wrangler dev` tree of my own still holding port 8787; killed it.
+- **Time:** about 45 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — recorder: live session (sockets, clock, anchors, backfill, budget)
 - **Type:** feature
 - **Spec:** Tape recorder ("Recorder DO" item), MN-TR-2, MN-TR-4, MN-TR-5, MN-TR-6, MN-TR-7; owner confirmed: not yet

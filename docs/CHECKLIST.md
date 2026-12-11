@@ -101,10 +101,12 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 - [x] zod schemas for CoinGecko WebSocket messages and REST pool details (MN-TR-3). (From the docs;
       not yet checked against live messages.)
-- [ ] Pool picker: 8–10 constant-product Solana pools.
-- [ ] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
+- [x] Pool picker: 8–10 constant-product Solana pools. (Dex list provisional; not run live.)
+- [x] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
       (tx hash, pool, swap index) (MN-TR-5, see `spec/tla/TapeDedupe.tla`); 1 s bars with quiet carry-forward; 30 s REST anchors with drift
       and `approximate` flag; reconnect with backoff, REST backfill, gaps recorded (MN-TR-6).
+      (Tested against the fake stream and on local `wrangler dev` without a key; not yet run
+      against CoinGecko.)
 - [x] Credit meter and pool dropping (MN-TR-4).
 - [x] Fault-injecting fake socket and fake REST: drop, delay, duplicate, reorder.
 - [x] Tape finaliser writes the tape to R2; tape rows append-only (MN-TR-1, MN-TR-2).
