@@ -42,6 +42,27 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — recorder: exact tests for pool stats, anchors and pool choice
+- **Type:** setup
+- **Spec:** none touched; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | an unreadable anchor is refused and leaves the pool as it was |
+  | property tests (fast-check) | no | | 23 example tests in src/recorder/sources.test.ts, values pinned exactly |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | yes | | src/recorder before: 61.24 % overall (recorder.ts 47.35, session.ts 51.9). After, on recorder.ts and session.ts: 66.27 % (recorder.ts 68.16, session.ts 65.17), still under the 80 break threshold. Survivors left: session socket and backoff logic, the history cap, anchor cadence, REST trades, stop and backfill |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** the Stryker rerun killed mutants that survived before, in pool stats (h1/h24 volume = bvo + svo), the uneven anchor split and the u64 overflow check.
+- **Rules bent or disabled:** none
+- **Not verified:** a trade with zero amounts is accepted and stored; the tests note it and do not change it (whether to refuse it is a recorder decision). One full check showed 2 failures while Stryker ran in parallel; two reruns passed 233/233, so it was treated as load.
+- **Time:** about 1 h, plus 22 min of Stryker.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — landing page says what Cognis is, Apple-style
 - **Type:** feature
 - **Spec:** docs/ui-spec.md "Home (marketing)" rewritten; owner confirmed: yes (owner asked for a page a crypto trader understands at a glance, framed around testing their strategy with their agent, in Apple's style without the AI-made look)
@@ -334,6 +355,7 @@ their own entry, with **Type: escape**.
   That commit's own changes pass; the failure was this older bug. Commits are now gated on
   the check's exit code.
 - **Time:** about 20 minutes.
+
 ### 2026-12-11 — recorder: credit meter, pool dropping, socket plan
 - **Type:** feature
 - **Spec:** Tape recorder (credit meter, drop the quietest pools), MN-TR-4, MN-TR-7; owner confirmed: not yet
