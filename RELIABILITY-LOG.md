@@ -42,6 +42,25 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — handoff taken back; one branch per area from here on
+- **Type:** setup
+- **Spec:** none (process); owner confirmed: yes (owner asked for both, 2026-12-11)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | none | no | 0 | docs only |
+- **Shown to fail on a planted bug:** not applicable.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing.
+- **Process note:** the owner asked me to build the recorder and web app myself, since no
+  second agent joined. They also said committing every area to one branch was wrong, and
+  that I should merge finished branches without waiting to be told. From here: one branch per
+  area (`feat/recorder`, `feat/web`, `docs/...`), each merged with `--no-ff` into
+  `chore/cloudflare-foundation` after `npm run check` passes. `main` is untouched. Commits
+  already pushed to the foundation branch are not rewritten (that would need a force-push).
+- **Time:** about 5 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — zod schemas for CoinGecko stream messages and pool details
 - **Type:** feature
 - **Spec:** Tape recorder ("Parse every CoinGecko message and response with zod before use"), MN-TR-3; owner confirmed: not yet
