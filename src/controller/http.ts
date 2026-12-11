@@ -1,11 +1,12 @@
 import { Hono, type Context } from "hono";
+import { z } from "zod";
 import type { AppError, ErrorCode, Result } from "../model/errors.js";
 import type { Caller } from "../service/auth.js";
 import { GUIDE } from "../service/guide.js";
 import type { Services } from "../service/services.js";
 import { jsonSafe } from "../service/views.js";
 import { handleMcp } from "./mcp.js";
-import { operation, OPERATIONS, type OpContext } from "./operations.js";
+import { inputError, operation, OPERATIONS, type OpContext } from "./operations.js";
 
 // /api/v1 and /mcp. Every route that touches data authenticates first (MN-API-1); the caller
 // comes only from the key, never from the request body (MN-API-2).
@@ -54,6 +55,23 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   api.get("/health", (c) => c.json({ ok: true }));
   api.get("/guide", (c) => c.text(GUIDE));
   api.get("/tools", (c) => c.json({ ok: true, data: OPERATIONS.map((o) => ({ name: o.name, description: o.description })) }));
+
+  // Getting a key. Sign-In With Solana: the wallet signs a text challenge, never a transaction.
+  const SiwsChallenge = z.strictObject({ address: z.string().min(32).max(44) });
+  const SiwsVerify = z.strictObject({ nonce: z.string().regex(/^[0-9a-f]{32}$/), signature: z.string().min(64).max(100) });
+  api.post("/auth/siws/challenge", async (c) => {
+    const input = SiwsChallenge.safeParse(await body(c));
+    if (!input.success) return c.json(errorBody(inputError(input.error)), 400);
+    const s = await servicesFor(c.env, backgroundOf(c));
+    return reply(c, await s.auth.challenge(input.data.address, new URL(c.req.url).host));
+  });
+  api.post("/auth/siws/verify", async (c) => {
+    const input = SiwsVerify.safeParse(await body(c));
+    if (!input.success) return c.json(errorBody(inputError(input.error)), 400);
+    const s = await servicesFor(c.env, backgroundOf(c));
+    return reply(c, await s.auth.signIn(input.data.nonce, input.data.signature));
+  });
+  api.post("/auth/dev", async (c) => reply(c, await (await servicesFor(c.env, backgroundOf(c))).auth.devKey()));
 
   // Everything below needs a key.
   api.use("*", async (c, next) => {

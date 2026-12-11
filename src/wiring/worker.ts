@@ -29,6 +29,8 @@ const Bindings = z.object({
   KEY_LIMITS: z.custom<DurableObjectNamespace>(has("idFromName", "get"), "KEY_LIMITS binding (Durable Object) missing"),
   /** Solana CLI keypair JSON (secret). Without it, runs are not anchored. */
   DEVNET_KEYPAIR: z.string().optional(),
+  /** "1" only in local development: POST /api/v1/auth/dev hands out keys without a wallet. */
+  DEV_SIGNUP: z.string().optional(),
 });
 type Bindings = z.infer<typeof Bindings>;
 
@@ -91,7 +93,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const tapes = newTapeRepository(db);
   const runs = newRunRepository(db);
 
-  const auth = newAuthService(accounts, clock, random, () => randomHex(24));
+  const auth = newAuthService(accounts, clock, random, () => randomHex(24), env.DEV_SIGNUP === "1");
   const catalog = newCatalogService(strategies, scenarios, clock, random);
   const market = newMarketService(tapes);
   const runService = newRunService({ runs, tapes, blobs: tapeBlobs(env.TAPES), catalog, slots: runSlots(env.KEY_LIMITS), clock, random, anchor, background });

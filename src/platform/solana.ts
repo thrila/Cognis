@@ -121,3 +121,14 @@ export function newDevnetAnchor(signer: Signer, fetchFn: FetchLike, rpcUrl: stri
     },
   };
 }
+
+/** Ed25519 check of `signature` over `message` by the 32-byte public key `publicKey`. */
+export async function verifyEd25519(publicKey: Uint8Array<ArrayBuffer>, message: Uint8Array<ArrayBuffer>, signature: Uint8Array<ArrayBuffer>): Promise<boolean> {
+  if (publicKey.length !== 32 || signature.length !== 64) return false;
+  try {
+    const key = await crypto.subtle.importKey("raw", publicKey, "Ed25519", false, ["verify"]);
+    return await crypto.subtle.verify("Ed25519", key, signature, message);
+  } catch {
+    return false;
+  }
+}

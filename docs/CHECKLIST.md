@@ -127,7 +127,7 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
       create_scenario, start_run, start_batch, get_run, get_report, list_runs, compare_runs,
       explain_run, reset_workspace. Still open: remaining quota on every response; holdout
       scenarios through the API (MN-SC-5).
-- [ ] Devnet memo anchoring (MN-SOL-1, MN-SOL-2, MN-SOL-4); Sign-In With Solana (MN-SOL-3).
+- [x] Devnet memo anchoring (MN-SOL-1, MN-SOL-2, MN-SOL-4); Sign-In With Solana (MN-SOL-3).
 - [ ] Claude writes and runs a strategy through MCP against the deployed Worker.
 
 ## 8. Studies, notifications (Sun 13 – Mon 14)

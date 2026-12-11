@@ -42,6 +42,29 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — sign in with Solana
+- **Type:** feature
+- **Spec:** Solana sign-in (MN-SOL-3), API keys (MN-API-1, MN-API-3); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a literal newline had slipped into the `siwsMessage` join string |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | challenge and verify bodies (strict); challenge rows read back from D1 |
+  | example tests | yes | 0 | a real Ed25519 wallet (WebCrypto) signs the challenge and gets a key that authenticates; the same wallet returns as the same user with a new key; reused nonce, expired challenge, another wallet's signature, a signature over other text, junk signatures and unknown nonces are refused; failed attempts do not burn the challenge; the message says it is not a transaction; bad addresses and domains (including a newline injection) are refused; dev keys only with DEV_SIGNUP=1 |
+- **Shown to fail on a planted bug:** three plants, each restored: skipping the consume step
+  (reused-nonce and expiry tests failed); dropping the expiry condition from the consume SQL
+  (expiry test failed); ignoring the signature check (wrong-signature test failed).
+- **Design:** the challenge is stored with its exact message, and the signature is checked
+  against that stored text, so the server never rebuilds it. Consuming is one conditional
+  UPDATE (unused and unexpired), so two concurrent sign-ins with one nonce cannot both
+  succeed. The signature is verified before consuming, so junk cannot burn a challenge.
+- **Rules bent or disabled:** none
+- **Not verified:** no real wallet (Phantom, Solflare) has signed this message format yet;
+  that needs the web app. The routes are not covered by an HTTP-level test, only the service.
+- **Time:** about 35 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — devnet memo anchoring without a Solana SDK
 - **Type:** feature
 - **Spec:** Solana anchoring (MN-SOL-1, MN-SOL-2, MN-SOL-4); owner confirmed: not yet (section not confirmed)
