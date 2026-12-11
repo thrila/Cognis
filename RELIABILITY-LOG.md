@@ -42,6 +42,30 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — run-limit state machine (per API key)
+- **Type:** feature
+- **Spec:** Runs (MN-RU-3, MN-RU-4, the lease rule), Agent API (MN-API-4); owner confirmed: yes (TLC findings applied earlier)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | reference model (fc.commands) | yes | 0 | model of spec/tla/RunLimits.tla: reserve, write ok/fail, crash before/after write, lease expiry with store check, finish; checks ConcurrentLimit, IdempotentStart and "every executing run holds a slot" after every command, 400 runs |
+  | property / example tests | yes | 0 | concurrent and daily limits, UTC day reset, key kept on finish and freed on release, alarm time |
+  | race test (fc.scheduler) | no | | the state machine is synchronous; the race test belongs to the Durable Object wrapper (next commit) |
+  | Stryker | no | | queued with the next core run |
+- **Shown to fail on a planted bug:** (1) expiry frees the slot without the store check:
+  counterexample `[reserve(null), crashAfterWrite, expire]`, the same trace TLC found;
+  (2) `>=` changed to `>` in the concurrent check: the limits example failed. Both restored.
+- **Rules bent or disabled:** none
+- **Not verified:** running-slot leases. The TLA+ model has no timeout on a running run; here
+  a running slot past its run lease is treated as ended so a lost "finish" cannot hold a slot
+  forever. That is safe for MN-RU-4 only if the run lease is longer than the longest run; the
+  service must enforce that bound. Not model-checked.
+- **Time:** about 25 minutes.
+- **Proposed spec changes:** add "a running run holds its slot for at most N minutes" to Runs
+  so the running-lease timeout above is part of the spec.
+
 ### 2026-12-11 — D1 schema, SqlDb interface and DAOs
 - **Type:** feature
 - **Spec:** Shared representation, Strategies (MN-ST-4), Runs (MN-RU-3), Reports (MN-RP-3),
