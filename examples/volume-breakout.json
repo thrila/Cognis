@@ -1,0 +1,48 @@
+{
+  "name": "volume-breakout-v2",
+  "universe": {
+    "min_liquidity_usd": 50000,
+    "max_pools": 3
+  },
+  "entry": {
+    "all": [
+      {
+        "metric": "volume_1h_change_pct",
+        "op": ">",
+        "value": 100
+      },
+      {
+        "metric": "liquidity_usd",
+        "op": ">",
+        "value": 50000
+      }
+    ]
+  },
+  "size": {
+    "type": "pct_equity",
+    "value": 10,
+    "max_slippage_pct": 2
+  },
+  "exit": {
+    "any": [
+      {
+        "type": "stop_loss_pct",
+        "value": 12
+      },
+      {
+        "type": "take_profit_pct",
+        "value": 30
+      },
+      {
+        "metric": "liquidity_change_pct",
+        "op": "<",
+        "value": -40
+      }
+    ]
+  },
+  "risk": {
+    "max_drawdown_pct": 20,
+    "max_open_positions": 2,
+    "cooldown_ticks": 8
+  }
+}

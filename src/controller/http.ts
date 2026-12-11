@@ -1,0 +1,198 @@
+import { Hono, type Context } from "hono";
+import { streamSSE } from "hono/streaming";
+import { z } from "zod";
+import type { AppError, ErrorCode, Result } from "../model/errors.js";
+import type { Caller } from "../service/auth.js";
+import { GUIDE } from "../service/guide.js";
+import type { Services } from "../service/services.js";
+import { WebhookInput } from "../service/notify.js";
+import { jsonSafe } from "../service/views.js";
+import { handleMcp } from "./mcp.js";
+import { inputError, operation, OPERATIONS, type OpContext } from "./operations.js";
+
+// /api/v1 and /mcp. Every route that touches data authenticates first (MN-API-1); the caller
+// comes only from the key, never from the request body (MN-API-2).
+
+type Env = { Variables: { caller: Caller; services: Services } };
+
+export type ServicesFor = (env: unknown, background: (work: Promise<unknown>) => void) => Promise<Services>;
+
+/** The request's waitUntil, or a no-op catch when there is none (tests, Node). */
+const backgroundOf = (c: Context) => (work: Promise<unknown>) => {
+  const settled = work.catch(() => undefined);
+  try {
+    c.executionCtx.waitUntil(settled);
+  } catch {
+    // no execution context: the promise still runs to completion
+  }
+};
+
+const STATUS: Record<ErrorCode, 400 | 401 | 404 | 409 | 429 | 500> = {
+  invalid_input: 400,
+  unauthorized: 401,
+  not_found: 404,
+  conflict: 409,
+  limit_reached: 429,
+  internal: 500,
+};
+
+const errorBody = (error: AppError) => ({ ok: false, error });
+
+const reply = (c: Context, r: Result<unknown>) => (r.ok ? c.json({ ok: true, data: jsonSafe(r.value) }) : c.json(errorBody(r.error), STATUS[r.error.code]));
+
+const body = async (c: Context): Promise<unknown> => {
+  const text = await c.req.text();
+  if (text.trim() === "") return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+export function newHttpApp(servicesFor: ServicesFor): Hono {
+  const app = new Hono();
+  const api = new Hono<Env>();
+
+  api.get("/health", (c) => c.json({ ok: true }));
+  api.get("/guide", (c) => c.text(GUIDE));
+  api.get("/tools", (c) => c.json({ ok: true, data: OPERATIONS.map((o) => ({ name: o.name, description: o.description })) }));
+
+  // Getting a key. Sign-In With Solana: the wallet signs a text challenge, never a transaction.
+  const SiwsChallenge = z.strictObject({ address: z.string().min(32).max(44) });
+  const SiwsVerify = z.strictObject({ nonce: z.string().regex(/^[0-9a-f]{32}$/), signature: z.string().min(64).max(100) });
+  api.post("/auth/siws/challenge", async (c) => {
+    const input = SiwsChallenge.safeParse(await body(c));
+    if (!input.success) return c.json(errorBody(inputError(input.error)), 400);
+    const s = await servicesFor(c.env, backgroundOf(c));
+    return reply(c, await s.auth.challenge(input.data.address, new URL(c.req.url).host));
+  });
+  api.post("/auth/siws/verify", async (c) => {
+    const input = SiwsVerify.safeParse(await body(c));
+    if (!input.success) return c.json(errorBody(inputError(input.error)), 400);
+    const s = await servicesFor(c.env, backgroundOf(c));
+    return reply(c, await s.auth.signIn(input.data.nonce, input.data.signature));
+  });
+  api.post("/auth/dev", async (c) => reply(c, await (await servicesFor(c.env, backgroundOf(c))).auth.devKey()));
+
+  // MN-SD-7: the public share link. GET only, by an unguessable id, and the reply is the
+  // findings body alone: no key, no user, no other study.
+  api.get("/share/:id", async (c) => reply(c, await (await servicesFor(c.env, backgroundOf(c))).studies.shared(c.req.param("id"))));
+
+  // Telegram's bot webhook: links a chat when the user sends "/start CODE". Telegram retries
+  // on errors, so it always gets 200; the service checks the secret token header.
+  const TelegramUpdate = z.object({ message: z.object({ chat: z.object({ id: z.number().int() }), text: z.string().max(200) }).optional() });
+  api.post("/telegram/webhook", async (c) => {
+    const update = TelegramUpdate.safeParse(await body(c));
+    const message = update.success ? update.data.message : undefined;
+    if (message !== undefined) {
+      const s = await servicesFor(c.env, backgroundOf(c));
+      await s.notify.telegramStart(c.req.header("x-telegram-bot-api-secret-token") ?? null, String(message.chat.id), message.text);
+    }
+    return c.json({ ok: true });
+  });
+
+  // Everything below needs a key.
+  api.use("*", async (c, next) => {
+    const services = await servicesFor(c.env, backgroundOf(c));
+    const auth = await services.auth.authenticate(c.req.header("authorization") ?? null);
+    if (!auth.ok) return c.json(errorBody(auth.error), 401);
+    c.set("caller", auth.value);
+    c.set("services", services);
+    await next();
+    return undefined;
+  });
+
+  const ctx = (c: Context<Env>): OpContext => ({ services: c.get("services"), caller: c.get("caller"), agent: "http" });
+  // Every keyed response carries the key's remaining quota, read after the call so it
+  // reflects a run the call just started.
+  const send = async (c: Context<Env>, r: Result<unknown>) => {
+    const quota = await c.get("services").runs.quota(c.get("caller").keyId);
+    return r.ok ? c.json({ ok: true, data: jsonSafe(r.value), quota }) : c.json({ ...errorBody(r.error), quota }, STATUS[r.error.code]);
+  };
+  const run = async (c: Context<Env>, name: string, input: unknown) => {
+    const o = operation(name);
+    if (o === undefined) return send(c, { ok: false, error: { code: "not_found", message: `no tool ${name}`, fix: "GET /api/v1/tools lists them" } });
+    return send(c, await o.call(ctx(c), input));
+  };
+
+  api.post("/tools/:name", async (c) => run(c, c.req.param("name"), await body(c)));
+
+  // Read routes for the web app, over the same operations.
+  api.get("/tapes", (c) => run(c, "list_tapes", {}));
+  api.get("/pools", (c) => run(c, "list_pools", {}));
+  api.get("/pools/:pool", (c) => run(c, "get_market", { pool: c.req.param("pool") }));
+  api.get("/strategies", (c) => run(c, "list_strategies", {}));
+  api.get("/strategies/:ref", (c) => run(c, "get_strategy", { strategy: c.req.param("ref") }));
+  api.get("/scenarios", (c) => run(c, "list_scenarios", {}));
+  api.get("/runs", (c) => run(c, "list_runs", {}));
+  api.post("/runs", async (c) => run(c, "start_run", await body(c)));
+  api.get("/runs/:id", (c) => run(c, "get_report", { run: c.req.param("id"), detail: c.req.query("detail") ?? "standard" }));
+  api.get("/runs/:id/explain", (c) => run(c, "explain_run", { run: c.req.param("id") }));
+  api.post("/keys", async (c) => {
+    const label = await body(c);
+    const name = typeof label === "object" && label !== null && "label" in label && typeof label.label === "string" ? label.label.slice(0, 60) : "key";
+    const issued = await c.get("services").auth.addKey(c.get("caller").userId, name);
+    return send(c, { ok: true, value: { key_id: issued.keyId, key: issued.key, note: "shown once; store it now" } });
+  });
+  api.delete("/keys/:id", async (c) => send(c, await c.get("services").auth.revokeKey(c.get("caller").userId, c.req.param("id"))));
+
+  // The in-app inbox and notification settings.
+  const Since = z.object({ since: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(200).default(50) });
+  api.get("/inbox", async (c) => {
+    const q = Since.safeParse(c.req.query());
+    if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
+    return send(c, { ok: true, value: await c.get("services").notify.inbox(c.get("caller").userId, q.data.since, q.data.limit) });
+  });
+  // Live inbox over server-sent events. Workers cannot hold a socket open forever, so the
+  // stream polls for up to `max_s` seconds and ends; EventSource reconnects with Last-Event-ID
+  // (the newest created_at it saw), so nothing is missed or repeated across reconnects.
+  const StreamQuery = z.object({ since: z.coerce.number().int().min(0).default(0), max_s: z.coerce.number().int().min(0).max(55).default(55) });
+  const POLL_MS = 3_000;
+  api.get("/inbox/stream", async (c) => {
+    const q = StreamQuery.safeParse(c.req.query());
+    if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
+    const resumeAt = /^[0-9]{1,15}$/.test(c.req.header("last-event-id") ?? "") ? Number(c.req.header("last-event-id")) : null;
+    const userId = c.get("caller").userId;
+    const notify = c.get("services").notify;
+    return streamSSE(c, async (stream) => {
+      let since = resumeAt === null ? q.data.since : resumeAt + 1;
+      const rounds = Math.max(1, Math.floor((q.data.max_s * 1000) / POLL_MS));
+      for (let round = 0; round < rounds && !stream.aborted; round += 1) {
+        const items = (await notify.inbox(userId, since, 50)).reverse();
+        for (const n of items) await stream.writeSSE({ event: "notification", id: String(n.created_at), data: JSON.stringify(n) });
+        const last = items.at(-1);
+        if (last !== undefined) since = last.created_at + 1;
+        if (round + 1 < rounds) await stream.sleep(POLL_MS);
+      }
+    });
+  });
+  api.post("/inbox/:id/read", async (c) => send(c, await c.get("services").notify.markRead(c.get("caller").userId, c.req.param("id"))));
+  api.get("/channels", async (c) => send(c, { ok: true, value: await c.get("services").notify.channels(c.get("caller").userId) }));
+  api.put("/channels/webhook", async (c) => {
+    const input = WebhookInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, { ok: true, value: await c.get("services").notify.setWebhook(c.get("caller").userId, input.data.url, input.data.min_severity) });
+  });
+  api.post("/channels/telegram", async (c) => send(c, { ok: true, value: await c.get("services").notify.telegramCode(c.get("caller").userId) }));
+  api.delete("/channels/:kind", async (c) => {
+    const kind = z.enum(["telegram", "webhook"]).safeParse(c.req.param("kind"));
+    if (!kind.success) return send(c, { ok: false, error: inputError(kind.error) });
+    return send(c, await c.get("services").notify.removeChannel(c.get("caller").userId, kind.data));
+  });
+
+  app.route("/api/v1", api);
+
+  app.all("/mcp", async (c) => {
+    const s = await servicesFor(c.env, backgroundOf(c));
+    const auth = await s.auth.authenticate(c.req.header("authorization") ?? null);
+    if (!auth.ok) return c.json(errorBody(auth.error), 401);
+    return handleMcp(c.req.raw, { services: s, caller: auth.value, agent: "mcp" });
+  });
+
+  app.onError((err, c) => {
+    console.error("unhandled", err instanceof Error ? err.message : "unknown error");
+    return c.json(errorBody({ code: "internal", message: "internal error" }), 500);
+  });
+  return app;
+}

@@ -12,6 +12,9 @@ const LAYERS = {
   controller: ["model", "service", "controller"],
   do: ["model", "core", "repository", "platform", "service", "do"],
   recorder: ["model", "core", "platform", "repository", "recorder"],
+  cli: ["model", "core", "platform", "cli"],
+  // The single composition root may build anything.
+  wiring: ["model", "core", "platform", "dao", "repository", "service", "controller", "do", "recorder", "wiring"],
 };
 
 const layerOf = (path) => {

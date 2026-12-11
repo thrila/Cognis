@@ -81,10 +81,14 @@ export interface RunDao {
    */
   insert(row: NewRun): SqlStatement;
   get(userId: string, id: string): Promise<RunRow | null>;
+  /** Whether a row exists for this run id, any owner. Used by lease reconciliation. */
+  exists(id: string): Promise<boolean>;
   getByIdempotencyKey(userId: string, key: string): Promise<RunRow | null>;
   listRecent(userId: string, limit: number): Promise<RunRow[]>;
   /** Runs of one strategy (any version) on one tape and scenario: the over-fitting warning. */
   countLineage(userId: string, strategyId: string, tapeId: string, scenarioKey: string): Promise<number>;
+  /** Every run of a strategy by this user, archived ones included (search effort, MN-SD-6). */
+  countByStrategy(userId: string, strategyId: string): Promise<number>;
   /** Only a running run can finish; a finished report is never overwritten (MN-RP-3). */
   finish(id: string, reportJson: string, reportHash: string, at: number): SqlStatement;
   fail(id: string, error: string, at: number): SqlStatement;
@@ -111,6 +115,10 @@ class Runs implements RunDao {
     return parseOptionalRow("runs", Row, await this.db.prepare("SELECT * FROM runs WHERE user_id = ? AND id = ?").bind(userId, id).first());
   }
 
+  async exists(id: string): Promise<boolean> {
+    return (await this.db.prepare("SELECT 1 AS one FROM runs WHERE id = ?").bind(id).first()) !== null;
+  }
+
   async getByIdempotencyKey(userId: string, key: string): Promise<RunRow | null> {
     const row = await this.db.prepare("SELECT * FROM runs WHERE user_id = ? AND idempotency_key = ?").bind(userId, key).first();
     return parseOptionalRow("runs", Row, row);
@@ -132,6 +140,11 @@ class Runs implements RunDao {
       )
       .bind(userId, strategyId, tapeId, scenarioKey)
       .first();
+    return parseRow("runs", Count, row).n;
+  }
+
+  async countByStrategy(userId: string, strategyId: string): Promise<number> {
+    const row = await this.db.prepare("SELECT COUNT(*) AS n FROM runs WHERE user_id = ? AND strategy_id = ?").bind(userId, strategyId).first();
     return parseRow("runs", Count, row).n;
   }
 

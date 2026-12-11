@@ -148,6 +148,7 @@ describe("runs", () => {
     expect(noKey.map((r) => r.meta.changes)).toEqual([1, 1]);
     expect((await runs.getByIdempotencyKey("usr_a", "k"))?.id).toBe("run_1");
     expect(await runs.get("usr_b", "run_1")).toBeNull();
+    expect([await runs.exists("run_1"), await runs.exists("run_2")]).toEqual([true, false]);
     expect(await runs.countLineage("usr_a", "strat_x", "tape_1", "calm")).toBe(3);
   });
 
@@ -181,6 +182,8 @@ describe("tapes", () => {
     await db.batch([3, 1, 2].map((t) => frames.insert("tape_1", { tick: t, ts: t * 1000, frameJson: `f${t}` })));
     expect((await frames.insert("tape_1", { tick: 2, ts: 0, frameJson: "other" }).run()).meta.changes).toBe(0);
     expect((await frames.range("tape_1", 2, 9)).map((f) => f.frameJson)).toEqual(["f2", "f3"]);
+    expect((await frames.last("tape_1"))?.frameJson).toBe("f3");
+    expect(await frames.last("tape_none")).toBeNull();
     expect((await tapes.finish("tape_1", 5, "r2/tape_1").run()).meta.changes).toBe(1);
     expect((await tapes.finish("tape_1", 6, null).run()).meta.changes).toBe(0);
     expect(await tapes.get("tape_1")).toMatchObject({ status: "done", endedAt: 5, r2Key: "r2/tape_1", poolAddresses: ["P1", "P2"] });

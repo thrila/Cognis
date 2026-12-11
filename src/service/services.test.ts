@@ -1,0 +1,244 @@
+import fc from "fast-check";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { tapeArb } from "../../test/fixtures.js";
+import { sqliteDb, type TestDb } from "../../test/sqlite-db.js";
+import { seededRandom } from "../core/random.js";
+import { EXAMPLE_STRATEGY } from "../core/strategy.js";
+import { encodeFrame } from "../core/tape-codec.js";
+import type { TapeFrame } from "../core/tape.js";
+import { newTapeFrameDao } from "../dao/tape-frames.js";
+import { newTapeDao } from "../dao/tapes.js";
+import { newKeyLimits } from "../do/key-limits.js";
+import type { Result } from "../model/errors.js";
+import { fixedClock } from "../platform/clock.js";
+import { newAccountRepository } from "../repository/accounts.js";
+import { newScenarioRepository, newStrategyRepository, newTapeRepository } from "../repository/catalog.js";
+import { newRunRepository } from "../repository/runs.js";
+import { newAuthService, type AuthService } from "./auth.js";
+import { newCatalogService, type CatalogService } from "./catalog.js";
+import { newRunService, StartRunInput, type RunService, type RunSlots } from "./runs.js";
+
+const TAPE = "tape_aaaaaaaaaa";
+
+// Enters on every tick it can, so it pays fees and usually loses under Calm.
+const ALWAYS_IN = {
+  name: "always-in",
+  universe: { max_pools: 2 },
+  entry: { all: [{ metric: "liquidity_usd", op: ">", value: 0 }] },
+  size: { type: "pct_equity", value: 20, max_slippage_pct: 50 },
+  exit: { any: [{ type: "max_hold_ticks", value: 2 }] },
+  risk: { max_drawdown_pct: 90, max_open_positions: 2, cooldown_ticks: 0 },
+};
+
+const value = <T>(r: Result<T>): T => {
+  if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
+  return r.value;
+};
+
+const memorySlots = (clock: ReturnType<typeof fixedClock>, runs: { exists(id: string): Promise<boolean> }): RunSlots => {
+  const perKey = new Map<string, ReturnType<typeof newKeyLimits>>();
+  const of = (keyId: string) => {
+    let l = perKey.get(keyId);
+    if (l === undefined) {
+      l = newKeyLimits({ load: () => Promise.resolve(undefined), save: () => Promise.resolve(), setAlarm: () => Promise.resolve() }, clock, (id) => runs.exists(id));
+      perKey.set(keyId, l);
+    }
+    return l;
+  };
+  return {
+    reserve: (k, r, i) => of(k).reserve(r, i),
+    confirm: (k, r) => of(k).confirm(r),
+    release: (k, r) => of(k).release(r),
+    finish: (k, r) => of(k).finish(r),
+    quota: (k) => of(k).quota(),
+  };
+};
+
+interface World {
+  db: TestDb;
+  auth: AuthService;
+  catalog: CatalogService;
+  runs: RunService;
+  memos: string[];
+  settle(): Promise<unknown>;
+}
+
+const world = async (frames: readonly TapeFrame[], seed = 1n): Promise<World> => {
+  const db = sqliteDb();
+  const clock = fixedClock(1_700_000_000_000);
+  let n = seed;
+  const random = () => seededRandom(n++);
+  let secrets = 0;
+  const secret = () => (secrets++).toString(16).padStart(48, "0");
+  const runRepo = newRunRepository(db);
+  const auth = newAuthService(newAccountRepository(db), clock, random, secret);
+  const catalog = newCatalogService(newStrategyRepository(db), newScenarioRepository(db), clock, random);
+  const memos: string[] = [];
+  const pending: Promise<unknown>[] = [];
+  const runs = newRunService({
+    runs: runRepo,
+    tapes: newTapeRepository(db),
+    blobs: { get: () => Promise.resolve(null) },
+    catalog,
+    slots: memorySlots(clock, runRepo),
+    clock,
+    random,
+    anchor: { anchor: (memo) => Promise.resolve(`sig${memos.push(memo)}`) },
+    background: (work) => pending.push(work),
+  });
+  const tapes = newTapeDao(db);
+  const frameDao = newTapeFrameDao(db);
+  await tapes.insert({ id: TAPE, name: "t", poolAddresses: [], tickSeconds: 1, startedAt: 0, endedAt: 1, status: "done", r2Key: null }).run();
+  await db.batch(frames.map((f) => frameDao.insert(TAPE, { tick: f.tick, ts: f.tick * 1000, frameJson: encodeFrame(f) })));
+  return { db, auth, catalog, runs, memos, settle: () => Promise.all(pending) };
+};
+
+let w: World;
+afterEach(() => w.db.close());
+
+describe("auth", () => {
+  beforeEach(async () => {
+    w = await world([]);
+  });
+
+  // MN-API-1 and MN-API-3.
+  it("accepts only active keys and stores only their hash", async () => {
+    const a = await w.auth.createUser(null, "laptop");
+    expect(value(await w.auth.authenticate(`Bearer ${a.key}`))).toEqual({ userId: a.userId, keyId: a.keyId });
+    for (const header of [null, "", a.key, `Bearer ${a.key} x`, `Basic ${a.key}`, `Bearer ${a.key.slice(0, -1)}${a.key.endsWith("f") ? "e" : "f"}`, "Bearer cg_short"]) {
+      expect((await w.auth.authenticate(header)).ok, String(header)).toBe(false);
+    }
+    const rows = await w.db.prepare("SELECT * FROM api_keys").all();
+    expect(JSON.stringify(rows.results)).not.toContain(a.key.slice(3));
+    const second = await w.auth.addKey(a.userId, "ci");
+    expect(value(await w.auth.revokeKey(a.userId, a.keyId))).toBe(true);
+    expect((await w.auth.authenticate(`Bearer ${a.key}`)).ok).toBe(false);
+    expect((await w.auth.authenticate(`Bearer ${second.key}`)).ok).toBe(true);
+    expect((await w.auth.revokeKey(a.userId, a.keyId)).ok).toBe(false);
+  });
+});
+
+describe("strategies and runs", () => {
+  const start = (strategy: string, extra: object = {}) => StartRunInput.parse({ strategy, tape: TAPE, seed: "42", ...extra });
+
+  // MN-ST-2, MN-API-2, MN-RU-3.
+  it("refuses invalid strategies, keeps users apart and dedupes starts", async () => {
+    const frames = fc.sample(tapeArb, { numRuns: 1, seed: 7 })[0] ?? [];
+    w = await world(frames);
+    const a = await w.auth.createUser(null, "a");
+    const b = await w.auth.createUser(null, "b");
+    const bad = await w.catalog.createStrategy(a.userId, { ...EXAMPLE_STRATEGY, size: { type: "pct_equity", value: 10, max_slippage_pct: 200 } }, "test", null);
+    expect(bad.ok ? "saved" : bad.error.code).toBe("invalid_input");
+    expect(await w.catalog.listStrategies(a.userId)).toEqual([]);
+
+    const s = value(await w.catalog.createStrategy(a.userId, EXAMPLE_STRATEGY, "test", null));
+    expect(s.version).toBe(1);
+    expect((await w.catalog.getStrategy(b.userId, { id: s.id, version: null })).ok).toBe(false);
+    expect((await w.catalog.createStrategy(b.userId, EXAMPLE_STRATEGY, "test", s.id)).ok).toBe(false);
+    expect((await w.runs.start({ userId: b.userId, keyId: b.keyId }, start(s.id))).ok).toBe(false);
+
+    const callerA = { userId: a.userId, keyId: a.keyId };
+    const first = value(await w.runs.start(callerA, start(`${s.id}@1`, { idempotency_key: "once" })));
+    const again = value(await w.runs.start(callerA, start(`${s.id}@1`, { idempotency_key: "once" })));
+    expect(first.status).toBe("done");
+    // MN-SOL-1: the memo carries exactly the stored report hash, and the signature is kept.
+    await w.settle();
+    const anchored = value(await w.runs.get(a.userId, first.id, "summary"));
+    expect(w.memos).toHaveLength(1);
+    expect(w.memos[0]).toContain(`report_sha256=${first.report_hash ?? "missing"} `);
+    expect(w.memos[0]).toContain(`run=${first.id} `);
+    expect(anchored.devnet_tx).toBe("sig1");
+    expect(anchored.devnet_url).toBe("https://explorer.solana.com/tx/sig1?cluster=devnet");
+    expect(again.id).toBe(first.id);
+    expect(again.warnings).toHaveLength(1);
+    expect((await w.runs.get(b.userId, first.id, "summary")).ok).toBe(false);
+    expect((await w.runs.list(a.userId, 10)).map((r) => r.id)).toEqual([first.id]);
+
+    const full = value(await w.runs.get(a.userId, first.id, "full")).report;
+    expect(full?.detail).toBe("full");
+    expect(full !== null && "equity_curve" in full ? full.equity_curve.length : 0).toBeGreaterThan(0);
+    expect(value(await w.runs.explain(a.userId, first.id)).at(-1)).toContain("stress score");
+    expect(value(await w.runs.compare(a.userId, [first.id])).map((r) => r.id)).toEqual([first.id]);
+    expect(await w.runs.resetWorkspace(a.userId)).toBe(1);
+    expect(await w.runs.list(a.userId, 10)).toEqual([]);
+  });
+
+  // STRESS_FORMULA: a Calm run is compared with itself, so a losing Calm run with every check
+  // passed scores 100, and its score is 100 minus 15 per failed check.
+  it("scores a calm run against its own calm P&L", async () => {
+    let losingRuns = 15;
+    await fc.assert(
+      fc.asyncProperty(tapeArb, async (frames) => {
+        w = await world(frames);
+        const u = await w.auth.createUser(null, "u");
+        const s = value(await w.catalog.createStrategy(u.userId, ALWAYS_IN, "test", null));
+        const r = value(await w.runs.start({ userId: u.userId, keyId: u.keyId }, start(s.id)));
+        const report = r.report;
+        if (report !== null && !report.net_pnl.micro.startsWith("-")) losingRuns -= 1;
+        w.db.close();
+        w = await world([]);
+        if (report === null) return false;
+        const failed = report.checks.filter((c) => !c.passed).length;
+        return report.stress_score === Math.max(0, 100 - 15 * failed);
+      }),
+      { numRuns: 15 },
+    );
+    expect(losingRuns).toBeGreaterThanOrEqual(3); // the property was exercised on losing runs (about half lose)
+  });
+
+  // MN-SC-5: a holdout's shocks are hidden until the run ends, and the caller cannot choose
+  // the seed that would let it compute them.
+  it("runs holdouts on a server seed, hides that seed while running and replays them exactly", async () => {
+    expect(StartRunInput.safeParse({ strategy: "strat_aaaaaaaaaa@1", tape: TAPE, scenario: "holdout", seed: "7" }).success).toBe(false);
+    expect(StartRunInput.safeParse({ strategy: "strat_aaaaaaaaaa@1", tape: TAPE, scenario: "holdout" }).success).toBe(true);
+    await fc.assert(
+      fc.asyncProperty(tapeArb, async (frames) => {
+        w = await world(frames);
+        const u = await w.auth.createUser(null, "u");
+        const s = value(await w.catalog.createStrategy(u.userId, ALWAYS_IN, "test", null));
+        const r = value(await w.runs.start({ userId: u.userId, keyId: u.keyId }, StartRunInput.parse({ strategy: s.id, tape: TAPE, scenario: "holdout" })));
+        expect(r.scenario).toBe("holdout");
+        expect(r.status).toBe("done");
+        expect(r.seed).not.toBeNull();
+        // Once done, the report reveals the schedule, and a fresh replay matches the stored hash.
+        const again = value(await w.runs.get(u.userId, r.id, "standard"));
+        expect(again.report?.shocks.length ?? 0).toBeGreaterThanOrEqual(2);
+        expect(again.report_hash).toBe(r.report_hash);
+        expect(again.report?.stress_score).toBe(r.report?.stress_score);
+
+        // A holdout row that is still running shows no seed.
+        const runRepo = newRunRepository(w.db);
+        await runRepo.create({ id: "run_bbbbbbbbbb", userId: u.userId, strategyId: s.id, strategyVersion: 1, scenarioId: null, scenarioVersion: null, preset: "holdout", tapeId: TAPE, seed: "5", settingsJson: "{}", idempotencyKey: null, createdAt: 0 });
+        const running = value(await w.runs.get(u.userId, "run_bbbbbbbbbb", "summary"));
+        expect(running.status).toBe("running");
+        expect(running.seed).toBeNull();
+        expect(running.report).toBeNull();
+        w.db.close();
+        w = await world([]);
+      }),
+      { numRuns: 10 },
+    );
+  });
+
+  // MN-RU-1: same tape, scenario, strategy version, settings and seed give the same report hash,
+  // in a fresh database with different ids.
+  it("gives the same report hash for the same inputs", async () => {
+    await fc.assert(
+      fc.asyncProperty(tapeArb, fc.constantFrom("calm", "rug_storm", "liquidity_crunch", "bad_data_day"), fc.integer({ min: 0, max: 3 }), async (frames, scenario, delay) => {
+        const hashes: (string | null)[] = [];
+        for (const seed of [1n, 99n]) {
+          w = await world(frames, seed);
+          const u = await w.auth.createUser(null, "u");
+          const s = value(await w.catalog.createStrategy(u.userId, EXAMPLE_STRATEGY, "test", null));
+          const r = value(await w.runs.start({ userId: u.userId, keyId: u.keyId }, start(s.id, { scenario, settings: { delay_ticks: delay } })));
+          hashes.push(r.report_hash);
+          expect(value(await w.runs.get(u.userId, r.id, "standard")).report).not.toBeNull();
+          w.db.close();
+        }
+        w = await world([]);
+        return hashes[0] !== null && hashes[0] === hashes[1];
+      }),
+      { numRuns: 15 },
+    );
+  });
+});

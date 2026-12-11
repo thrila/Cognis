@@ -42,6 +42,569 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — zod schemas for CoinGecko stream messages and pool details
+- **Type:** feature
+- **Spec:** Tape recorder ("Parse every CoinGecko message and response with zod before use"), MN-TR-3; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | property tests | yes | 2 | in my own test: valid trades (bare, wrapped, with unknown extra fields) parse to the same values; each required field missing or set to a value wrong for its type is rejected, 1,000 runs; arbitrary JSON and strings never throw and never yield a trade the schema would refuse, 2,000 runs. The first version of the required-field test skipped any value the schema accepted, so it used the code under test as its own oracle and two plants passed; the second version counted `"1"` as invalid for string fields, which it is not. Fixed to per-type bad values |
+  | example tests | yes | 0 | candles, pool stats with a missing window, control replies (code 3000, confirm_subscription), non-JSON and arrays; REST prices and reserves stay decimal strings, and a number, `1e5`, `-1`, empty, padded or `NaN` reserve is refused |
+- **Shown to fail on a planted bug:** eight plants, each restored: `vo` optional; negative
+  amounts allowed; fractional trade time; partial trade schema; any string accepted as a
+  decimal; a pool-stats window optional (each made a test fail; the first two only after the
+  oracle fix above).
+- **Rules bent or disabled:** none
+- **Not verified:** field names come from CoinGecko's docs, not from live messages: the
+  WebSocket needs the paid key (checklist section 0). Whether data arrives bare or wrapped in
+  `{ identifier, message }` is not documented, so both are accepted.
+- **Time:** about 40 minutes.
+- **Proposed spec changes:** none (MN-TR-5 is raised in its own entry).
+
+### 2026-12-11 — MN-TR-5 cannot be checked as written: the stream has no swap index
+- **Type:** spec question
+- **Spec:** Tape recorder, MN-TR-5; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | reading the provider's docs | yes | 1 | CoinGecko's `OnchainTrade` payload (docs.coingecko.com/websocket/onchaintrade, read 2026-12-11) has `c, n, pa, tx, txf, bn, ty, to, toq, vo, pc, pu, t` and no swap, log or event index. The REST "Trades by Pool Address" response has a trade `id` like `eth_<block>_<tx>_<N>_<ts>`; reading `N` as the event log index is a guess from the docs' example, not documented |
+- **Shown to fail on a planted bug:** not applicable (no code).
+- **Rules bent or disabled:** none
+- **Not verified:** whether the REST `id`'s fourth part is really a log index, and whether
+  two swaps on one pool in one Solana transaction ever reach the stream as two messages.
+  Both need the paid key.
+- **Time:** about 15 minutes.
+- **Proposed spec changes:** MN-TR-5 keys on (tx hash, pool, swap index), and
+  `spec/tla/TapeDedupe.tla` checks that key, but the stream cannot supply the index, so a
+  streamed trade and its REST backfill copy cannot be matched on it. Options for the owner:
+  (a) key on (tx hash, pool, side, base amount, quote amount): stream and backfill copies
+  match, but two identical swaps on one pool in one transaction collapse into one;
+  (b) never mix sources for one window: stream trades are stored as they come, backfill
+  fills only windows the stream recorded as gaps, and each REST trade is keyed by its `id`;
+  the overlap at a gap's edges is decided by block number;
+  (c) keep the rule and use REST only, polling instead of streaming. Recommended: (b). It
+  keeps both swaps of one transaction and never needs to match a streamed trade to a REST
+  one. The TLA+ model would need its key changed to (source window, id) and rechecked.
+
+### 2026-12-11 — README, key scan and dependency audit
+- **Type:** setup
+- **Spec:** Ship ("README with setup; key scan of the repo and git history"; `npm audit`); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | README commands run | yes | 1 | followed on this machine: `.dev.vars` with `DEV_SIGNUP=1`, `d1 migrations apply --local` (0001 to 0005), `wrangler dev`, dev key, `/api/v1/guide`, `create_watch` over HTTP, `tools/list` over MCP shows the three watch tools, `npm run replay` with the example strategy. It caught stale `workerd` processes from earlier dev servers still on port 8787, which made requests hang; they were stopped and one server started |
+  | key scan | yes | 0 | private keys, `cg_` API keys, CoinGecko keys, Telegram bot tokens, 64-number keypair arrays, AWS, OpenAI, GitHub, Slack and webhook secrets, in every tracked file and in every commit of every branch; no `.env`, `.dev.vars`, keypair or key file was ever committed; both are git-ignored |
+  | npm audit (prod) | yes | 0 | `npm audit --omit=dev --audit-level=high` reports 0 vulnerabilities |
+- **Shown to fail on a planted bug:** not applicable (no code change).
+- **Rules bent or disabled:** none
+- **Not verified:** the deploy steps in the README were not run: there is no Cloudflare account
+  id yet (checklist section 0). The full audit, including dev tools, reports 8 (3 high): `ws`
+  inside wrangler's miniflare, `qs` and `minimatch` inside Stryker. None of them is bundled
+  into the Worker; left for the tools' own updates, not forced.
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — watches: stored, fired once per tick with their notification, three tools
+- **Type:** feature
+- **Spec:** Notifications and watches ("evaluate watches on every live tick"); docs/mvp-spec.md create_watch, list_watches, delete_watch; owner confirmed: not yet (sections not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | tool input through `WatchInput`; stored `spec_json` parsed and compiled again on every read, and a row that no longer parses is skipped |
+  | property tests | yes | 0 | 2 to 5 evaluators race on six ticks under fc.scheduler with every repository call a scheduling point, cooldown 0 to 3, 150 runs: never two firings on one tick or inside a cooldown window, in any order the ticks are evaluated; every firing has its notification and delivery; nothing is logged for a lost race |
+  | crash tests | yes | 0 | the firing batch (claim, notification, delivery) failed after 0, 1 and 2 statements: no notification, no delivery, no recorded firing each time, and the same tick fires on the next try |
+  | example tests | yes | 0 | fires at ticks 0, 4, 8 with cooldown 3; a new tape starts its own cooldown; no firing when conditions fail, after expiry or after delete; 25 creates at once leave exactly 20; HTTP create, list, delete, another workspace gets 404, a bad condition is reported at `conditions.all[0].ticks` |
+- **Shown to fail on a planted bug:** six plants, each restored: claim without the cooldown
+  check (race test failed); notification insert without the fire_id guard (race test failed);
+  delivery insert without the guard (race test failed, after it was changed to assert nothing
+  is logged: the foreign key had turned the bad insert into a logged error rather than a
+  duplicate, so the first version of the test passed); no 20-watch cap (cap test failed);
+  cooldown that ignores the tape (new-tape case failed); claim, notification and deliveries
+  written one by one instead of in one batch (crash test failed).
+- **Rules bent or disabled:** none
+- **Not verified:** nothing calls `WatchService.onTick` yet: the recorder (section 5) does not
+  exist, so "on every live tick" holds only once the recorder calls it per frame. Firing is
+  at most once per tick; a tick whose firing batch fails is not retried, because the next
+  tick is evaluated instead. Stryker not run on the new files.
+- **Process note:** running Prettier with no project config reformatted 86 files; all of it
+  was reverted before commit and the edits reapplied by hand. The project has no formatter.
+- **Time:** about 1 hour.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — watch rules: compile, evaluate on one tick, cooldown
+- **Type:** feature
+- **Spec:** Notifications and watches ("evaluate watches on every live tick"; docs/mvp-spec.md create_watch fields); owner confirmed: not yet (sections not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | `wantsEntry` now takes only the entry part of a strategy |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | `WatchInput` reuses the strategy universe and entry schemas, strict |
+  | property tests | yes | 0 | hits equal an independent oracle (filter, rank by liquidity, cap, test each condition) on random tapes and conditions, 300 runs; hits at tick i are the same with every later frame removed, 300 runs; firing whenever allowed leaves gaps of exactly cooldown + 1 |
+  | example tests | yes | 0 | a parse error in a condition is reported under `conditions`, not `entry` |
+- **Shown to fail on a planted bug:** four plants, each restored: no universe filter (oracle
+  test failed); metrics read at the last frame instead of the current one (oracle and
+  no-later-frame tests failed); cooldown compared with `<` (cooldown test failed); issue paths
+  left as `entry` (path test failed).
+- **Rules bent or disabled:** none
+- **Not verified:** Stryker not run on core/watch.ts yet. One run of `vitest run src/core` right
+  after this change reported 1 failed test out of 83; the output was filtered and the test's
+  name was not kept. 17 reruns of src/core passed, and the watch properties passed at 20,000
+  runs each. Cause unknown: possibly a timeout under load or a rare counterexample in an
+  older test. Watch for it.
+- **Time:** about 20 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — golden report hashes, and a correction to the refactor commit
+- **Type:** setup
+- **Spec:** Runs (MN-RU-1); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | example tests | yes | 0 | four fixed synthetic tapes under each preset replay to recorded report hashes |
+- **Shown to fail on a planted bug:** pools ordered least liquid first: the golden test failed.
+  Restored.
+- **Correction:** commit 77dbdd6 ("share the universe selection") says the fixed report hashes
+  pass as before. No fixed-hash test existed then, so that claim was not checked when it was
+  made. This entry adds the test and checks the claim after the fact: the same four hashes
+  come out on the engine and strategy files from before 77dbdd6 and after it.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing further.
+- **Time:** about 10 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — live inbox over SSE and the findings-published notice
+- **Type:** feature
+- **Spec:** Notifications (in-app inbox "pushed live over server-sent events"); Studies ("notify the user when they are published"); owner confirmed: not yet (sections not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | `expect.stringContaining` is typed `any`; replaced with a plain `toContain` |
+  | zod parse at boundary | yes | 0 | stream query (`since`, `max_s` ≤ 55) and Last-Event-ID (digits only) |
+  | example tests | yes | 0 | the stream is `text/event-stream` and sends the notification; resuming with the last event id sends nothing again; publishing findings notifies the owner with the share path |
+- **Shown to fail on a planted bug:** ignoring Last-Event-ID (resume test failed); skipping the
+  findings notice (studies test failed). Both restored.
+- **Design:** a Worker cannot hold a stream open indefinitely, so the stream polls D1 every
+  3 s for up to 55 s and ends; EventSource reconnects with Last-Event-ID, the newest
+  created_at it saw.
+- **Rules bent or disabled:** none
+- **Not verified:** two notifications created in the same millisecond, one before and one
+  after a poll, would lose the second; more than 50 new items between polls sends only the
+  newest 50. A dedupe merge (count +1) is not pushed as an event. Not run against a browser.
+- **Time:** about 20 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — fenced notification delivery: queue, sweeper, webhooks and Telegram
+- **Type:** feature
+- **Spec:** Notifications and watches (MN-NT-1, MN-NT-2, MN-NT-5), spec/tla/Outbox.tla (Fenced); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | queue messages parsed before use (a bad message is acked and dropped); claim and delivery rows through row schemas |
+  | race test (fc.scheduler) | yes | 2 (test bugs) | 2 to 4 workers race on one delivery while the clock jumps past leases and sends are cut at their deadline: no receipt after "sent", every receipt carries the notification id. First version: spreading the repository dropped its methods; then late workers ran after the scheduler stopped and hung. |
+  | example tests | yes | 0 | the TLA+ counterexample made deterministic (A mid-send loses its lease, B sends and records, A's late copy is cut off); backoff 5 s to 2 min and "failed" after 6 attempts; last_error has URLs and bot tokens redacted; the sweeper re-queues due rows and leases that ran out; webhook bodies carry `X-Cognis-Signature: sha256=…` matching an HMAC over the exact body, RFC 4231 vector 2 passes, and a missing or empty secret refuses before any request (MN-NT-5) |
+  | wrangler dry-run | yes | 0 | bundle builds; Queue, cron and PUBLIC_HOST bindings resolve |
+- **Shown to fail on a planted bug:** the unfenced design (no token check on begin and sent):
+  at first the race test missed it, because each database call resolved at once so nothing
+  could interleave between a send and recording it. Every repository call is now a scheduling
+  point (D1 calls take time), and the race test fails on it. The untimed design (no deadline,
+  no lease margin): the race test did not find it even at 3000 runs; the deterministic
+  counterexample test fails on it. Both restored.
+- **Design:** delivery rows carry a fencing token; claim, begin-send, sent and failed are each
+  one conditional UPDATE, as in Outbox.tla. A send must be able to finish 40 s before its 60 s
+  lease ends. Queue retries follow the row's backoff; a cron every minute re-queues anything
+  due, so a lost queue message cannot lose a notification.
+- **Rules bent or disabled:** none
+- **Not verified:** no real Queue, Telegram bot or webhook receiver has been exercised; the
+  queue consumer and cron handler are covered by the dry-run bundle and typecheck only.
+- **Time:** about 70 minutes, 25 of them on the two test weaknesses.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — notification outbox, notify_user and channel settings
+- **Type:** feature
+- **Spec:** Notifications and watches (MN-NT-1, MN-NT-3, MN-NT-4); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 3 | a control-character regex (rewritten as a char-code loop); a pointless `void`; spreading a string |
+  | zod parse at boundary | yes | 0 | strict notify input (title ≤ 80, body ≤ 500, plain text, structured links only); public https webhook URLs without credentials; Telegram updates; every new table read through a row schema |
+  | crash tests | yes | 0 | the outbox batch failed after 0, 1 and 2 of its 3 statements: no rows at all each time, no id returned, and the retry wrote the notification with both deliveries (MN-NT-1) |
+  | example tests | yes | 1 (test bug) | queue down: the rows stay pending; dedupe merge keeps one id, counts ×2 and adds no delivery; urgent limit drops the 6th and stores nothing; foreign links refused before admission; routing by each channel's minimum severity; a key lists only what it sent; Telegram links only with the bot secret and a fresh unused code; HTTP inbox, read, channels and the bot webhook. My first limit test miscounted the admitted calls (19, not 20). |
+- **Shown to fail on a planted bug:** four plants, each restored: the outbox written as two
+  writes (crash test failed); no link check; no Telegram secret check; no severity routing.
+- **Design:** admit in the KeyLimits DO, then one D1 batch (notification upsert plus one
+  delivery row per channel, both conflict-safe), then return the id, then hand off to the
+  Queue. A crash after admission is repaired by the retry: a merge into an id whose row is
+  missing creates it. If the queue hand-off fails the rows wait for the sweeper.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing is delivered yet (next commit). Quiet hours and per-agent mute
+  from the mvp spec are not built.
+- **Time:** about 60 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — notification admission: rate limits, dedupe and the link check
+- **Type:** feature
+- **Spec:** Notifications and watches (MN-NT-3, MN-NT-4); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | `reserve` dropped the new notify state (it built the next state field by field); the DO reserve adapter accepted the new answer kinds |
+  | oxlint | yes | 1 | the reserve adapter's switch was not exhaustive |
+  | zod parse at boundary | yes | 0 | the DO's notify request and answers; stored state without a notify part loads with an empty one instead of failing and resetting the run limits |
+  | property tests (fast-check) | yes | 1 (weak test) | admission against a reference model that keeps the full history. The first generator rarely reached 20 an hour, and a planted half-hour window survived it; waits now come in bursts, calls are longer, and the test asserts both limits were reached |
+  | race test (fc.scheduler) | yes | 0 | concurrent notify calls interleaved with run starts on one KeyLimits object: at most 5 urgent and 20 in all, one id per dedupe key, and the saved state keeps every admitted send and every reserved slot |
+  | example tests | yes | 0 | a refused call leaves no dedupe entry; Cognis links pass; other URLs, `www.` and bare domains are flagged, including `cognis.example.evil.io` |
+- **Shown to fail on a planted bug:** a state read before an await in the DO (race test
+  failed); a half-hour sliding window (property failed after the generator fix); a link check
+  using `includes` (example failed). All restored.
+- **Design:** admission runs in the per-key KeyLimits Durable Object, which already serialises
+  that key's run limits, so the counts hold under concurrent calls with no extra locking.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing is stored or delivered yet; that is the outbox, next.
+- **Time:** about 40 minutes, 10 of them making the property reach its limits.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — studies and findings
+- **Type:** feature
+- **Spec:** Studies and findings (MN-SD-1 to MN-SD-7); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 3 | the test method's result type needed a name; RunReads lacked the new count; the API test's services lacked `studies` |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | strict study input (structured criteria; overlapping tapes and impossible `min_tapes` refused); stored study JSON parsed back through `Stored`; all three new tables read through row schemas |
+  | property tests (fast-check) | yes | 0 | core/findings.ts: ranges cite a real run with that value and worst <= median <= best in the metric's direction; criteria tape counts match a brute-force count; tuning runs never change the out-of-sample results, criteria, answer or "what broke it" (MN-SD-5); every run id in the findings is in the evidence and effort and limits are always present (MN-SD-4, MN-SD-6) |
+  | example tests | yes | 0 | over SQLite: bad tape splits and unknown strategies refused; a change saves version 2 and leaves version 1 as it was (MN-SD-1); tuning on a test tape or with another strategy refused (MN-SD-2); a second run_study_test returns the same 4 runs and starts none (MN-SD-3); a recommendation citing a run outside the study refused; search effort counts a run made outside the study; the share reply has no user id, key id or key and the route refuses writes without a key (MN-SD-7); another user sees neither the study nor its findings |
+- **Shown to fail on a planted bug:** eight plants, each restored. Core: out-of-sample built
+  from all runs; a tape passing when any run passes; the median index off by one. Service:
+  no tuning-tape check; no idempotency key on test runs; no foreign-citation check; the share
+  reply including the stored row; no "test tapes are later" check. A test failed for each.
+- **Design:** a study version is an immutable row, so MN-SD-1 holds by construction. Each test
+  run's idempotency key is derived from (study version, strategy version, tape, scenario),
+  so a strategy version cannot be tested twice; a run found under that key must match those
+  inputs or it is refused. Findings use replays checked against each run's stored hash.
+- **Rules bent or disabled:** none
+- **Not verified:** the "findings published" notification (needs the outbox) and the share
+  page in the web app are not built. A run started outside the study on a test tape cannot
+  be prevented; it does show in the search-effort count.
+- **Time:** about 75 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — holdout scenarios through the API
+- **Type:** feature
+- **Spec:** Scenarios (MN-SC-5), mvp-spec "Holdout scenarios"; owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | missing `seededRandom` import |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | `StartRunInput` refuses `scenario: "holdout"` with a seed |
+  | property tests (fast-check) | yes | 1 (test bug) | over random tapes: a holdout run uses a server seed, ends done with 2 or more shocks in the report, and replays to the stored hash; a running holdout row shows no seed and no report. The first version compared a summary report with a standard one; rewritten to compare hash and score. |
+- **Shown to fail on a planted bug:** three plants, each restored: replaying with seed + 1
+  (the replay no longer matched its hash); showing the seed while running; accepting a
+  caller seed for a holdout. The holdout test failed each time.
+- **Design:** the engine is deterministic and the holdout schedule is drawn from the run's
+  seed, so a caller who picks the seed could compute the shocks in advance. Holdout runs
+  therefore refuse a seed, the draw uses the seed XOR a fixed salt so it is independent of
+  any other use of the seed, and the seed is hidden until the run ends. The stored seed is
+  enough to replay the run (MN-RU-1).
+- **Rules bent or disabled:** none
+- **Not verified:** the Compare page's "stress score uses holdout runs when they exist" is a
+  web app feature and is not built yet.
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — remaining quota on every response
+- **Type:** feature
+- **Spec:** SPEC.md Agent API ("Append remaining quota to every response"), mvp-spec
+  (`runs_left_today`, `concurrent_free`); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 3 | missing imports; the reserve adapter had to refuse the new `quota` answer kind |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | the DO's quota answer is parsed by `LimitResponse` |
+  | property tests (fast-check) | yes | 0 | random reserve/finish/wait sequences under random limits: a reserve succeeds exactly when both quota numbers are above zero, and then each drops by one |
+  | example tests | yes | 1 (test bug) | HTTP success, error and unknown-tool responses carry the quota read after the call; MCP tool results carry it as the last content item. The first version expected a response sent before the run to show 499; it correctly shows 500. |
+- **Shown to fail on a planted bug:** quota that ignores the UTC day rollover (property test
+  failed); quota read before the call instead of after (HTTP test failed). Both restored.
+- **Design:** the quota is computed from the same state reserve decides on, in core, so it
+  cannot drift from the real limits. It costs one Durable Object call per keyed response.
+- **Rules bent or disabled:** none
+- **Not verified:** the extra DO round trip has not been timed on workerd.
+- **Time:** about 25 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — Stryker rerun on the newer core modules
+- **Type:** setup
+- **Spec:** reliability spec (mutation testing on core); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | Stryker | yes | 0 new escapes | `--mutate random, scenario, limits, tape-codec, diff`; 465 killed, 15 timed out, 92 survived, 6 no coverage; 83.77% overall (break threshold 80). Per file: diff 98.00, limits 92.08, tape-codec 88.89, random 83.87 (was 70.97), scenario 79.12 (was 69.97). |
+- **Shown to fail on a planted bug:** Stryker is the planted-bug run: each killed mutant is
+  a planted bug that a test caught.
+- **Rules bent or disabled:** none
+- **Not verified:** scenario.ts survivors are mostly in the holdout generator's ranges
+  (which bounds a random draw may take) and message text; they are not checked one by one.
+  The run took 40 minutes while other tests shared the machine.
+- **Time:** 40 minutes of machine time, about 5 minutes of mine.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — sign in with Solana
+- **Type:** feature
+- **Spec:** Solana sign-in (MN-SOL-3), API keys (MN-API-1, MN-API-3); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a literal newline had slipped into the `siwsMessage` join string |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | challenge and verify bodies (strict); challenge rows read back from D1 |
+  | example tests | yes | 0 | a real Ed25519 wallet (WebCrypto) signs the challenge and gets a key that authenticates; the same wallet returns as the same user with a new key; reused nonce, expired challenge, another wallet's signature, a signature over other text, junk signatures and unknown nonces are refused; failed attempts do not burn the challenge; the message says it is not a transaction; bad addresses and domains (including a newline injection) are refused; dev keys only with DEV_SIGNUP=1 |
+- **Shown to fail on a planted bug:** three plants, each restored: skipping the consume step
+  (reused-nonce and expiry tests failed); dropping the expiry condition from the consume SQL
+  (expiry test failed); ignoring the signature check (wrong-signature test failed).
+- **Design:** the challenge is stored with its exact message, and the signature is checked
+  against that stored text, so the server never rebuilds it. Consuming is one conditional
+  UPDATE (unused and unexpired), so two concurrent sign-ins with one nonce cannot both
+  succeed. The signature is verified before consuming, so junk cannot burn a challenge.
+- **Rules bent or disabled:** none
+- **Not verified:** no real wallet (Phantom, Solflare) has signed this message format yet;
+  that needs the web app. The routes are not covered by an HTTP-level test, only the service.
+- **Time:** about 35 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — devnet memo anchoring without a Solana SDK
+- **Type:** feature
+- **Spec:** Solana anchoring (MN-SOL-1, MN-SOL-2, MN-SOL-4); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | WebCrypto needs `Uint8Array<ArrayBuffer>`; byte types tightened |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | keypair JSON (64 bytes), both RPC responses |
+  | property tests (fast-check) | yes | 0 | base58 round-trips any bytes incl. leading zeros; compact-u16 decodes back for 0..65535 |
+  | example tests | yes | 0 | base58 matches Bitcoin vectors; compact-u16 matches Solana shortvec boundaries; the sent transaction has one signature that verifies (Ed25519) over a message laid out as header, [payer, memo program], blockhash, one memo instruction; mainnet/testnet/look-alike hosts refused before any request; bad keypairs give null without echo; RPC errors surface |
+  | service test (MN-SOL-1) | yes | 0 | the memo carries the stored report_sha256 and run id; the signature is stored once and shown with an explorer link |
+- **Shown to fail on a planted bug:** memo built with the seed in place of the report hash:
+  the run test failed. Restored.
+- **Design:** no @solana/web3.js: a memo transaction is one legacy message with one
+  instruction, so base58, shortvec, the message layout and an Ed25519 signature via WebCrypto
+  are about 120 lines, with nothing to audit beyond them. Anchoring runs after the response
+  through the request's waitUntil, so a slow devnet never delays a run. Services are now
+  built per request to get that hook. Without `DEVNET_KEYPAIR` runs are simply not anchored.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing has been sent to the real devnet yet (needs the owner's funded
+  keypair). Whether devnet accepts this exact byte layout is checked only against the
+  documented format, not against a real node.
+- **Time:** about 50 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — CLI replay and synthetic tapes
+- **Type:** feature
+- **Spec:** Runs (MN-RU-1: same inputs, same report hash, from the CLI too); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | also builds the CLI to dist/ with tsconfig.build.json |
+  | oxlint (incl. house/layers) | yes | 0 | new `cli` layer: model, core, platform only |
+  | zod parse at boundary | yes | 0 | strategy, scenario and every tape line are parsed |
+  | property tests (fast-check) | yes | 0 | synthetic tapes: same seed same tape, ticks 0..n-1, every frame survives the codec |
+  | example tests | yes | 0 | tape file replay twice gives the same hash; readable output; 11 bad-input cases exit non-zero with a reason |
+  | manual run | yes | 1 | `npm run replay -- --strategy examples/volume-breakout.json --synthetic 42` made no trades: the synthetic SOL price was 1/5000 micro-USDC per lamport ($0.0002/SOL) instead of 1/5 ($200), so every pool looked 1000x too small for the liquidity filter. Fixed before commit |
+- **Shown to fail on a planted bug:** not done for the CLI; the determinism it relies on is
+  covered by the run-service property.
+- **Rules bent or disabled:** none
+- **Not verified:** the test fixtures (`test/fixtures.ts`) also use 1/5000 for solUsd. Only
+  the network fee depends on it, so tests stay consistent, but those fees are 1000x smaller
+  than real ones. Left as is (fixtures are shared); noted for the recorder contract.
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — escape: custom fake_volume multiplier read as a percent
+- **Type:** escape
+- **Found by:** a test written to kill Stryker survivors in scenario.ts (see the Stryker entry below).
+- **Introduced in:** "scenarios, presets and holdouts" (core, 2026-12-11).
+- **Should have been caught by:** an exact-output test of parseScenario for every shock type.
+  The existing tests only checked that parsing succeeds or fails; presets and the engine tests
+  build `multiplierBps` directly, so the conversion never ran with a checked result.
+  Effect: an agent's `multiplier: 12.5` became 1,250 bps (x0.125), so fake volume shrank the
+  volume the strategy saw instead of inflating it.
+- **Fix and new check:** multiplier is a factor, so bps = factor x 10,000. "converts every
+  shock type exactly" now pins every field of every shock type.
+
+### 2026-12-11 — Stryker: full core run, and tests for random.ts and scenario.ts
+- **Type:** fix
+- **Spec:** Scenarios (MN-SC-*), Shared representation (randomness); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | Stryker | yes | | run of decimal, strategy, tape, random, scenario, engine, shadow (123 minutes, 1,382 mutants): all files 82.99% (break threshold 80, passed). engine 88.42, shadow 98.65, decimal 98.36, strategy 81.21, tape 81.72, random 70.97, scenario 69.97 |
+  | property tests (fast-check) | yes | 1 | new: holdout shocks within their documented bounds; seeded int() stays in range and reaches both ends |
+  | example tests | yes | 1 | exact parse of every shock type (found the escape above); every parse error path; fake volume and stale feed frames exactly; SplitMix64 reference outputs for seed 0 (matched); int() refuses non-integer and unsafe bounds |
+  | tsc / oxlint | yes | 1 | non-exhaustive switch over shock kinds in the new test |
+- **Shown to fail on a planted bug:** the escape itself (the old conversion fails the new test).
+- **Rules bent or disabled:** none
+- **Not verified:** the Stryker rerun of random.ts and scenario.ts with these tests is running;
+  its scores go in the next entry.
+- **Time:** about 30 minutes, plus the 2-hour Stryker run in the background.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — HTTP API, MCP server, Worker wiring
+- **Type:** feature
+- **Spec:** Agent API (same operations over MCP and HTTP, zod everywhere, error codes with path and fix, guide as MCP resource, MN-API-1, MN-API-2); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | exactOptionalPropertyTypes refused `sessionIdGenerator: undefined`; a middleware path without a return |
+  | oxlint (incl. house/layers) | yes | 17 | all in the new API test: untyped JSON bodies (`any`). Now parsed with zod |
+  | zod parse at boundary | yes | 0 | every operation parses its input; Worker bindings parsed with z.custom predicates (no `as`) |
+  | example tests | yes | 0 | every data route and every tool refuses no key / unknown key; agent flow over HTTP; other user's key sees nothing; MCP initialize, tools/list (all operations), tools/call ok and error |
+  | Wrangler dry run | yes | 0 | bundle 1.6 MB (295 KB gzip), bindings DB, TAPES, KEY_LIMITS, ASSETS |
+  | workerd smoke (wrangler dev, local D1) | yes | 2 | compatibility date newer than the bundled workerd (set to 2026-11-30); the Calm scoring escape above. Health, 401 without key, list_tapes, create_strategy, MCP tools/list, list_pools, start_run calm and rug_storm through the KeyLimits Durable Object, idempotent retry: all answered correctly |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** auth middleware letting unauthenticated callers through
+  as a dummy user: "refuses data routes without a valid key" failed. Restored.
+- **Design:** one operation table (src/controller/operations.ts) is served by both MCP and
+  `POST /api/v1/tools/:name`, plus GET routes for the web app over the same operations. MCP is
+  stateless Streamable HTTP with JSON responses and the cfworker schema validator.
+  `src/wiring/worker.ts` is the only composition root; the layer rule now lists `wiring`.
+- **Rules bent or disabled:** none
+- **Not verified:** deployment to Cloudflare (needs the owner's account); remaining quota in
+  every response (SPEC.md Agent API "Must") is not implemented yet; holdout scenarios are not
+  exposed through the API yet (MN-SC-5).
+- **Time:** about 90 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — escape: Calm runs scored against 0 instead of their own Calm P&L
+- **Type:** escape
+- **Found by:** smoke test in workerd: a losing Calm run scored 98, and the same strategy
+  under Rug storm with the same P&L scored 100.
+- **Introduced in:** "services: auth, catalog, runs" (this log, same day).
+- **Should have been caught by:** a property tying the score to STRESS_FORMULA for Calm runs.
+  The run tests only checked determinism, and EXAMPLE_STRATEGY rarely loses on the generated
+  tapes, so a losing Calm run never occurred in tests.
+- **Fix and new check:** the service now passes the Calm run's own P&L as calm_pnl.
+  "scores a calm run against its own calm P&L" checks score = 100 - 15 x failed checks on an
+  always-in strategy, and asserts at least 3 of 15 runs lost. It fails on the old code. Its
+  first version required more than 10 losing runs and was flaky (7 to 10 lose); the bound is
+  now 3.
+
+### 2026-12-11 — add @cfworker/json-schema
+- **Type:** setup
+- **Spec:** none; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | npm audit | yes | 0 | `--omit=dev --audit-level=high`: 0 vulnerabilities |
+- **Dependencies:** @cfworker/json-schema 4.1.6 (released 2026-11-04, five weeks old; maintained,
+  last release 2026-12-04). The MCP SDK's default validator is Ajv, which compiles schemas
+  with `new Function`; Workers forbid that, and our lint bans it (MN-ST-1). The SDK ships a
+  Workers-safe provider that needs this package.
+- **Rules bent or disabled:** none
+- **Not verified:** used from the MCP controller in the next commit.
+- **Time:** 5 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — services: auth, catalog, runs; repositories for accounts and catalog
+- **Type:** feature
+- **Spec:** Strategies (MN-ST-2, MN-ST-4), Runs (MN-RU-1, MN-RU-3), Reports (detail levels, lineage warning), Agent API (MN-API-1/2/3); owner confirmed: not needed (no change)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint (incl. house/layers) | yes | 0 | service imported a DAO type on first draft; moved the re-export to the repository before lint ran |
+  | zod parse at boundary | yes | 0 | StartRunInput, stored settings, stored strategies and scenarios re-parsed on read |
+  | property tests (fast-check) | yes | 0 | MN-RU-1: same inputs in two fresh databases with different ids give the same report hash, over random tapes x 4 presets x delay 0..3 (15 runs) |
+  | example tests | yes | 1 (test bug) | auth: missing/malformed/wrong/revoked keys refused, no key text in api_keys; isolation between users; invalid strategy never saved; idempotent start; full report, explain, compare, reset. The test bug: a "changed" key equal to the original |
+  | race test | no | | the race (run limits) is covered by the KeyLimits tests; the service only calls it |
+  | Stryker | no | | services are not core |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** report hash computed over the report plus a random value:
+  both run tests failed (hash differs; stored hash no longer matches the replay). Restored.
+- **Design notes:** get_report replays the stored inputs and checks the result against the
+  stored hash, so every detail level (including the equity curve) is available without
+  storing large blobs. Replays run inline in the request, which needs the Workers paid plan's
+  higher CPU limit (`limits.cpu_ms`); noted for the owner.
+- **Rules bent or disabled:** none
+- **Not verified:** CPU time of a 6 h x 10 pool replay inside workerd (Node takes about 4.5 s).
+- **Time:** about 60 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — tape frame codec
+- **Type:** feature
+- **Spec:** Shared representation (bigints as decimal strings, no floats); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | test passed an unbranded Ratio as a fallback frame; removed the fallback |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | this is the boundary: every stored frame is parsed on read |
+  | property tests (fast-check) | yes | 0 | decode(encode(f)) = f and encoding is canonical, over random tapes; every truncation of an encoded frame is refused |
+  | Stryker | no | | queued with the next core run |
+- **Shown to fail on a planted bug:** strictObject -> object (extra keys accepted), and a
+  digit regex that allows leading zeros: "refuses damaged frames" failed for both. Restored.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing beyond the above.
+- **Time:** about 10 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — KeyLimits Durable Object, runs repository, Clock
+- **Type:** feature
+- **Spec:** Runs (MN-RU-3, MN-RU-4, lease rule), Agent API (MN-API-4); owner confirmed: yes (TLC findings)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint (incl. house/layers) | yes | 0 | do -> core, platform, repository only |
+  | zod parse at boundary | yes | 0 | DO requests, DO responses and the stored state are parsed |
+  | race test (fc.scheduler) | yes | 0 in code, 2 in the test | concurrent reserve/confirm/finish plus an alarm, storage and D1 answers resolving in any order, 300 runs. The first version of the test missed two planted bugs (see below) and was fixed |
+  | example tests | yes | 0 | lease expiry frees an unwritten run and adopts a written one; stale D1 answer ignored; protocol |
+  | Stryker | no | | do/ is not core; the state machine it wraps is |
+- **Shown to fail on a planted bug:**
+  (1) await between reading the count and taking the slot: first NOT caught, because the test
+  measured the object's own (lost-update) count. The test now counts what callers hold, and
+  catches it. (2) Alarm acting on the slot it read before its D1 query: NOT caught by the
+  scheduler test in 300 runs (the window is narrow, and the fake D1 read its answer late);
+  added a deterministic test of that interleaving, which catches it. Both restored.
+- **Rules bent or disabled:** none
+- **Not verified:** the class has not run inside workerd yet (Miniflare smoke test with the
+  Worker). Durable Object input/output gates are not relied on: the code is atomic without them.
+- **Time:** about 35 minutes.
+- **Proposed spec changes:** none beyond the running-lease note in the previous entry.
+
+### 2026-12-11 — run-limit state machine (per API key)
+- **Type:** feature
+- **Spec:** Runs (MN-RU-3, MN-RU-4, the lease rule), Agent API (MN-API-4); owner confirmed: yes (TLC findings applied earlier)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | reference model (fc.commands) | yes | 0 | model of spec/tla/RunLimits.tla: reserve, write ok/fail, crash before/after write, lease expiry with store check, finish; checks ConcurrentLimit, IdempotentStart and "every executing run holds a slot" after every command, 400 runs |
+  | property / example tests | yes | 0 | concurrent and daily limits, UTC day reset, key kept on finish and freed on release, alarm time |
+  | race test (fc.scheduler) | no | | the state machine is synchronous; the race test belongs to the Durable Object wrapper (next commit) |
+  | Stryker | no | | queued with the next core run |
+- **Shown to fail on a planted bug:** (1) expiry frees the slot without the store check:
+  counterexample `[reserve(null), crashAfterWrite, expire]`, the same trace TLC found;
+  (2) `>=` changed to `>` in the concurrent check: the limits example failed. Both restored.
+- **Rules bent or disabled:** none
+- **Not verified:** running-slot leases. The TLA+ model has no timeout on a running run; here
+  a running slot past its run lease is treated as ended so a lost "finish" cannot hold a slot
+  forever. That is safe for MN-RU-4 only if the run lease is longer than the longest run; the
+  service must enforce that bound. Not model-checked.
+- **Time:** about 25 minutes.
+- **Proposed spec changes:** add "a running run holds its slot for at most N minutes" to Runs
+  so the running-lease timeout above is part of the spec.
+
 ### 2026-12-11 — D1 schema, SqlDb interface and DAOs
 - **Type:** feature
 - **Spec:** Shared representation, Strategies (MN-ST-4), Runs (MN-RU-3), Reports (MN-RP-3),

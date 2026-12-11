@@ -7,7 +7,9 @@
     "lint": "oxlint --type-aware --deny-warnings src test",
     "test": "vitest run",
     "mutate": "stryker run",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "build:cli": "tsc -p tsconfig.build.json",
+    "replay": "npm run build:cli --silent && node dist/cli/bin.js"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261125.1",
@@ -22,6 +24,7 @@
     "wrangler": "4.168.0"
   },
   "dependencies": {
+    "@cfworker/json-schema": "4.1.6",
     "@modelcontextprotocol/sdk": "1.32.2",
     "hono": "4.13.23",
     "zod": "4.6.7"

@@ -10,7 +10,7 @@ export interface IdSource {
   int(min: number, max: number): number;
 }
 
-export const ID_PREFIXES = ["usr", "key", "tape", "scn", "strat", "run", "study", "ntf"] as const;
+export const ID_PREFIXES = ["usr", "key", "tape", "scn", "strat", "run", "study", "fnd", "ntf", "watch"] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 
 export const newId = (prefix: IdPrefix, random: IdSource): string => {

@@ -18,12 +18,17 @@ Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
 - [ ] CoinGecko API key with WebSocket access, and the plan's monthly credits.
 - [ ] Cloudflare account id; D1 database and R2 bucket created.
 - [ ] Devnet server keypair, funded from the faucet.
+- [ ] MN-TR-5 trade dedupe key: CoinGecko's stream has no swap index, so (tx hash, pool,
+      swap index) cannot match a streamed trade to its REST backfill copy. Options and a
+      recommendation are in RELIABILITY-LOG.md (2026-12-11, "MN-TR-5 cannot be checked").
 
 ## Progress (2026-12-11)
 
-Done on branch `chore/cloudflare-foundation`: toolchain, TLA+ designs (`spec/tla/`), and the
+Done on branch `chore/cloudflare-foundation`: toolchain, TLA+ designs (`spec/tla/`), the
 pure core in `src/core` (AMM, shadow pools, strategy format, tape metrics, scenarios and
-shocks, presets, holdouts, seeded random, replay engine, reports). Work is split between two
+shocks, presets, holdouts, seeded random, replay engine, reports, run limits), the D1 schema
+and DAOs, the KeyLimits Durable Object, services, and the HTTP + MCP API in one Worker
+(runs locally under `wrangler dev`). Work is split between two
 agents; see `docs/HANDOFF.md` for who owns what.
 
 ## 1. Platform decisions (Cloudflare)
@@ -61,19 +66,19 @@ model     branded types, zod schemas, sentinel errors. Leaf package.
 platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfaces + real impls.
 ```
 
-- [ ] Constructors return interfaces; concrete classes are not exported.
-- [ ] One wiring point: `src/wiring/store.ts` builds DAOs and repositories, `src/wiring/services.ts`
-      builds services bottom-up.
-- [ ] Layer boundaries checked by a tool (house lint rule on import paths), not by review.
+- [x] Constructors return interfaces; concrete classes are not exported (the Durable Object class is the one exception: Cloudflare must import it).
+- [x] One wiring point: `src/wiring/worker.ts` parses the bindings and builds DAOs, repositories
+      and services bottom-up.
+- [x] Layer boundaries checked by a tool (house lint rule on import paths), not by review.
 
 ## 3. Foundation
 
 - [x] Toolchain configs from AGENTS.md: `tsconfig.json`, `.oxlintrc.json`, `lint/house-rules.js`,
       `stryker.config.json`, `package.json` scripts; lockfile committed.
 - [x] `npm run check` passes (lint-gate test proves the lint rules fire).
-- [ ] House lint rule enforcing the layer import graph, shown to fail on a planted bad import.
-- [ ] Wrangler config for the Worker, Durable Objects, R2 bucket, Queue and D1 binding;
-      `wrangler dev` starts.
+- [x] House lint rule enforcing the layer import graph, shown to fail on a planted bad import.
+- [x] Wrangler config for the Worker, Durable Objects, R2 bucket and D1 binding; `wrangler dev`
+      starts and serves the API, MCP and runs on local D1. (Queue binding comes with notifications.)
 - [x] `.gitignore` covers `.env`, `.dev.vars`, `node_modules`, Stryker reports.
 - [x] Update `docs/mvp-spec.md` Architecture and Hosting rows for Cloudflare.
 
@@ -89,11 +94,13 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
       export. Property: no input executes code (MN-ST-1); invalid never runs (MN-ST-2).
 - [x] `core/engine`: replay loop over ticks; no look-ahead (MN-RU-2); deterministic given seed
       (MN-RU-1). Replay of 6 h × 10 pools under 10 s.
-- [ ] CLI replay of one strategy end to end against a fixture tape.
+- [x] CLI replay of one strategy end to end against a tape file or a seeded synthetic tape
+      (`npm run replay -- --strategy examples/volume-breakout.json --synthetic 42`).
 
 ## 5. Tape recorder (start Thu 10, finish Fri 11)
 
-- [ ] zod schemas for CoinGecko WebSocket messages and REST pool details (MN-TR-3).
+- [x] zod schemas for CoinGecko WebSocket messages and REST pool details (MN-TR-3). (From the docs;
+      not yet checked against live messages.)
 - [ ] Pool picker: 8–10 constant-product Solana pools.
 - [ ] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
       (tx hash, pool, swap index) (MN-TR-5, see `spec/tla/TapeDedupe.tla`); 1 s bars with quiet carry-forward; 30 s REST anchors with drift
@@ -107,28 +114,35 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 - [x] Five shocks and the "first position opened" trigger; MN-SC-1 to MN-SC-3 properties.
 - [x] Four presets and hidden holdout schedules (generation in core; hiding them from the API until the run ends, MN-SC-5, is API work).
-- [ ] Versioned scenarios and strategies (MN-SC-4, MN-ST-4).
+- [x] Versioned scenarios and strategies (MN-SC-4, MN-ST-4).
 - [x] Report: metrics, behaviour checks, shock reactions, stress score (MN-RP-1, MN-RP-2).
-- [ ] Determinism test: same inputs, same report hash.
+- [x] Determinism test: same inputs, same report hash (fresh databases, different ids).
 
 ## 7. Agent API and Solana (Sun 13)
 
-- [ ] DAOs and repositories for users, api_keys, pools, tapes, scenarios, strategies, runs,
-      fills; migrations; DAO tests against local D1 (Wrangler / Miniflare).
-- [ ] API keys hashed (MN-API-3); auth middleware per route (MN-API-1, MN-API-2).
-- [ ] Per-key DO for limits and idempotency; `fc.scheduler` tests (MN-RU-3, MN-RU-4, MN-API-4).
-- [ ] Hono `/api/v1` and MCP server (Streamable HTTP) over the same services; all tools in
-      `docs/mvp-spec.md` Agent interface and Agent experience.
-- [ ] Devnet memo anchoring (MN-SOL-1, MN-SOL-2, MN-SOL-4); Sign-In With Solana (MN-SOL-3).
+- [x] DAOs and repositories for users, api_keys, tapes, frames, scenarios, strategies, runs;
+      migration; DAO tests on node:sqlite, smoke on local D1 via `wrangler dev`. (Fills are
+      replayed from the run's inputs instead of stored; pools come from tape frames.)
+- [x] API keys hashed (MN-API-3); auth middleware per route (MN-API-1, MN-API-2).
+- [x] Per-key DO for limits and idempotency; `fc.scheduler` tests (MN-RU-3, MN-RU-4, MN-API-4).
+- [x] Hono `/api/v1` and MCP server (Streamable HTTP) over the same services. Tools: get_guide,
+      get_strategy_schema, list_tapes, list_pools, get_market, validate_strategy,
+      create_strategy, get_strategy, list_strategies, diff_strategies, list_scenarios,
+      create_scenario, start_run, start_batch, get_run, get_report, list_runs, compare_runs,
+      explain_run, reset_workspace. Remaining quota on every response; holdout scenarios
+      through the API (MN-SC-5).
+- [x] Devnet memo anchoring (MN-SOL-1, MN-SOL-2, MN-SOL-4); Sign-In With Solana (MN-SOL-3).
 - [ ] Claude writes and runs a strategy through MCP against the deployed Worker.
 
 ## 8. Studies, notifications (Sun 13 – Mon 14)
 
-- [ ] Studies with frozen criteria and tape split (MN-SD-1 to MN-SD-3); findings
-      (MN-SD-4 to MN-SD-6); read-only share link (MN-SD-7).
-- [ ] Outbox written atomically (MN-NT-1), Queue delivery with retries (MN-NT-2), rate limits
+- [x] Studies with frozen criteria and tape split (MN-SD-1 to MN-SD-3); findings
+      (MN-SD-4 to MN-SD-6); read-only share link (MN-SD-7). (The share page in the web app
+      and the "findings published" notification wait for sections 9 and 8's outbox.)
+- [x] Outbox written atomically (MN-NT-1), Queue delivery with retries (MN-NT-2), rate limits
       (MN-NT-3), link check (MN-NT-4), signed webhooks (MN-NT-5); crash test at every write.
-- [ ] In-app inbox over SSE, Telegram bot, webhooks, watches on live ticks.
+- [x] In-app inbox over SSE, Telegram bot, webhooks, watches on live ticks. (Watches fire
+      from `WatchService.onTick`; the recorder in section 5 must call it for each new frame.)
 
 ## 9. Web app (Mon 14)
 
@@ -140,6 +154,6 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 ## 10. Ship (Tue 15)
 
-- [ ] README with setup; key scan of the repo and git history.
-- [ ] `npm audit --omit=dev --audit-level=high` passes.
+- [x] README with setup; key scan of the repo and git history.
+- [x] `npm audit --omit=dev --audit-level=high` passes.
 - [ ] Demo video; submit.
