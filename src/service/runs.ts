@@ -11,6 +11,7 @@ import { appError, fail, ok, type Result } from "../model/errors.js";
 import { idSchema, newId, versionedRef } from "../model/ids.js";
 import { Bps, PercentAsBps, U64_MAX } from "../model/units.js";
 import type { Clock } from "../platform/clock.js";
+import { explorerUrl, type ChainAnchor } from "../platform/solana.js";
 import { sha256Hex } from "../platform/hash.js";
 import type { TapeRepository } from "../repository/catalog.js";
 import type { RunRepository, RunRow } from "../repository/runs.js";
@@ -75,6 +76,7 @@ export interface RunView {
   finished_at: number | null;
   report_hash: string | null;
   devnet_tx: string | null;
+  devnet_url: string | null;
   error: string | null;
   report: ReportView | null;
   warnings: string[];
@@ -120,20 +122,47 @@ export interface RunService {
   resetWorkspace(userId: string): Promise<number>;
 }
 
+/** The memo written to devnet: enough to find and re-check the run (MN-SOL-1). */
+export const anchorMemo = (row: RunRow): string =>
+  `cognis:v1 run=${row.id} report_sha256=${row.reportHash ?? ""} tape=${row.tapeId} scenario=${row.preset ?? `${row.scenarioId ?? ""}@${row.scenarioVersion ?? ""}`} strategy=${row.strategyId}@${row.strategyVersion} seed=${row.seed}`;
+
 const REUSED = "idempotency_key already used: this is the earlier run";
 
 const label = (pool: string): string => `${pool.slice(0, 4)}…${pool.slice(-4)}`;
 
 class Runs implements RunService {
-  constructor(
-    private readonly runs: RunRepository,
-    private readonly tapes: TapeRepository,
-    private readonly blobs: TapeBlobs,
-    private readonly catalog: CatalogService,
-    private readonly slots: RunSlots,
-    private readonly clock: Clock,
-    private readonly random: () => Random,
-  ) {}
+  private readonly runs: RunRepository;
+  private readonly tapes: TapeRepository;
+  private readonly blobs: TapeBlobs;
+  private readonly catalog: CatalogService;
+  private readonly slots: RunSlots;
+  private readonly clock: Clock;
+  private readonly random: () => Random;
+  private readonly anchor: ChainAnchor | null;
+  private readonly background: (work: Promise<unknown>) => void;
+
+  constructor(d: RunDeps) {
+    this.runs = d.runs;
+    this.tapes = d.tapes;
+    this.blobs = d.blobs;
+    this.catalog = d.catalog;
+    this.slots = d.slots;
+    this.clock = d.clock;
+    this.random = d.random;
+    this.anchor = d.anchor;
+    this.background = d.background;
+  }
+
+  /** Writes the run's report hash and inputs to devnet once (MN-SOL-1: the stored hash). */
+  private async anchorRun(row: RunRow): Promise<void> {
+    if (this.anchor === null || row.reportHash === null) return;
+    try {
+      const signature = await this.anchor.anchor(anchorMemo(row));
+      await this.runs.anchor(row.id, signature);
+    } catch (e) {
+      console.error(`devnet anchor failed for ${row.id}: ${e instanceof Error ? e.message.slice(0, 200) : "unknown error"}`);
+    }
+  }
 
   private async loadFrames(tapeId: string): Promise<Result<TapeFrame[]>> {
     const tape = await this.tapes.get(tapeId);
@@ -203,6 +232,7 @@ class Runs implements RunService {
       finished_at: row.finishedAt,
       report_hash: row.reportHash,
       devnet_tx: row.devnetTx,
+      devnet_url: row.devnetTx === null ? null : explorerUrl(row.devnetTx),
       error: row.error,
       report,
       warnings,
@@ -301,6 +331,7 @@ class Runs implements RunService {
       await this.runs.complete(runId, reportJson, await sha256Hex(reportJson), this.clock.now());
       const row = await this.runs.get(userId, runId);
       if (row === null) return fail(appError("internal", "run row vanished"));
+      this.background(this.anchorRun(row));
       const lineage = await this.runs.countLineage(userId, strategy.value.id, input.tape, scenario.value.key);
       const warnings =
         lineage > LINEAGE_WARNING_AT
@@ -351,14 +382,20 @@ class Runs implements RunService {
   }
 }
 
-export const newRunService = (
-  runs: RunRepository,
-  tapes: TapeRepository,
-  blobs: TapeBlobs,
-  catalog: CatalogService,
-  slots: RunSlots,
-  clock: Clock,
-  random: () => Random,
-): RunService => new Runs(runs, tapes, blobs, catalog, slots, clock, random);
+export interface RunDeps {
+  runs: RunRepository;
+  tapes: TapeRepository;
+  blobs: TapeBlobs;
+  catalog: CatalogService;
+  slots: RunSlots;
+  clock: Clock;
+  random: () => Random;
+  /** Devnet anchoring, or null when no keypair is configured. */
+  anchor: ChainAnchor | null;
+  /** Keeps work alive after the response (the Worker's waitUntil). */
+  background: (work: Promise<unknown>) => void;
+}
+
+export const newRunService = (deps: RunDeps): RunService => new Runs(deps);
 
 export { DETAILS };

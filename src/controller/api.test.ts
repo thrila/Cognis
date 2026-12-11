@@ -39,17 +39,19 @@ beforeEach(async () => {
     auth: newAuthService(newAccountRepository(db), clock, random, () => (k++).toString(16).padStart(48, "a")),
     catalog,
     market: newMarketService(newTapeRepository(db)),
-    runs: newRunService(
+    runs: newRunService({
       runs,
-      newTapeRepository(db),
-      { get: () => Promise.resolve(null) },
+      tapes: newTapeRepository(db),
+      blobs: { get: () => Promise.resolve(null) },
       catalog,
-      { reserve: (_k, r, i) => limits.reserve(r, i), confirm: (_k, r) => limits.confirm(r), release: (_k, r) => limits.release(r), finish: (_k, r) => limits.finish(r) },
+      slots: { reserve: (_k, r, i) => limits.reserve(r, i), confirm: (_k, r) => limits.confirm(r), release: (_k, r) => limits.release(r), finish: (_k, r) => limits.finish(r) },
       clock,
       random,
-    ),
+      anchor: null,
+      background: () => undefined,
+    }),
   };
-  app = newHttpApp(() => services);
+  app = newHttpApp(() => Promise.resolve(services));
   const frames = fc.sample(tapeArb, { numRuns: 1, seed: 3 })[0] ?? [];
   await newTapeDao(db).insert({ id: TAPE, name: "fixture", poolAddresses: [], tickSeconds: 1, startedAt: 0, endedAt: 1, status: "done", r2Key: null }).run();
   const fd = newTapeFrameDao(db);

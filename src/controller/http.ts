@@ -10,7 +10,19 @@ import { operation, OPERATIONS, type OpContext } from "./operations.js";
 // /api/v1 and /mcp. Every route that touches data authenticates first (MN-API-1); the caller
 // comes only from the key, never from the request body (MN-API-2).
 
-type Env = { Variables: { caller: Caller } };
+type Env = { Variables: { caller: Caller; services: Services } };
+
+export type ServicesFor = (env: unknown, background: (work: Promise<unknown>) => void) => Promise<Services>;
+
+/** The request's waitUntil, or a no-op catch when there is none (tests, Node). */
+const backgroundOf = (c: Context) => (work: Promise<unknown>) => {
+  const settled = work.catch(() => undefined);
+  try {
+    c.executionCtx.waitUntil(settled);
+  } catch {
+    // no execution context: the promise still runs to completion
+  }
+};
 
 const STATUS: Record<ErrorCode, 400 | 401 | 404 | 409 | 429 | 500> = {
   invalid_input: 400,
@@ -35,7 +47,7 @@ const body = async (c: Context): Promise<unknown> => {
   }
 };
 
-export function newHttpApp(services: (env: unknown) => Services): Hono {
+export function newHttpApp(servicesFor: ServicesFor): Hono {
   const app = new Hono();
   const api = new Hono<Env>();
 
@@ -45,14 +57,16 @@ export function newHttpApp(services: (env: unknown) => Services): Hono {
 
   // Everything below needs a key.
   api.use("*", async (c, next) => {
-    const auth = await services(c.env).auth.authenticate(c.req.header("authorization") ?? null);
+    const services = await servicesFor(c.env, backgroundOf(c));
+    const auth = await services.auth.authenticate(c.req.header("authorization") ?? null);
     if (!auth.ok) return c.json(errorBody(auth.error), 401);
     c.set("caller", auth.value);
+    c.set("services", services);
     await next();
     return undefined;
   });
 
-  const ctx = (c: Context<Env>): OpContext => ({ services: services(c.env), caller: c.get("caller"), agent: "http" });
+  const ctx = (c: Context<Env>): OpContext => ({ services: c.get("services"), caller: c.get("caller"), agent: "http" });
   const run = async (c: Context<Env>, name: string, input: unknown) => {
     const o = operation(name);
     if (o === undefined) return c.json(errorBody({ code: "not_found", message: `no tool ${name}`, fix: "GET /api/v1/tools lists them" }), 404);
@@ -75,15 +89,15 @@ export function newHttpApp(services: (env: unknown) => Services): Hono {
   api.post("/keys", async (c) => {
     const label = await body(c);
     const name = typeof label === "object" && label !== null && "label" in label && typeof label.label === "string" ? label.label.slice(0, 60) : "key";
-    const issued = await services(c.env).auth.addKey(c.get("caller").userId, name);
+    const issued = await c.get("services").auth.addKey(c.get("caller").userId, name);
     return c.json({ ok: true, data: { key_id: issued.keyId, key: issued.key, note: "shown once; store it now" } });
   });
-  api.delete("/keys/:id", async (c) => reply(c, await services(c.env).auth.revokeKey(c.get("caller").userId, c.req.param("id"))));
+  api.delete("/keys/:id", async (c) => reply(c, await c.get("services").auth.revokeKey(c.get("caller").userId, c.req.param("id"))));
 
   app.route("/api/v1", api);
 
   app.all("/mcp", async (c) => {
-    const s = services(c.env);
+    const s = await servicesFor(c.env, backgroundOf(c));
     const auth = await s.auth.authenticate(c.req.header("authorization") ?? null);
     if (!auth.ok) return c.json(errorBody(auth.error), 401);
     return handleMcp(c.req.raw, { services: s, caller: auth.value, agent: "mcp" });

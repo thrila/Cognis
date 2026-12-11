@@ -42,6 +42,32 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — devnet memo anchoring without a Solana SDK
+- **Type:** feature
+- **Spec:** Solana anchoring (MN-SOL-1, MN-SOL-2, MN-SOL-4); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | WebCrypto needs `Uint8Array<ArrayBuffer>`; byte types tightened |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | keypair JSON (64 bytes), both RPC responses |
+  | property tests (fast-check) | yes | 0 | base58 round-trips any bytes incl. leading zeros; compact-u16 decodes back for 0..65535 |
+  | example tests | yes | 0 | base58 matches Bitcoin vectors; compact-u16 matches Solana shortvec boundaries; the sent transaction has one signature that verifies (Ed25519) over a message laid out as header, [payer, memo program], blockhash, one memo instruction; mainnet/testnet/look-alike hosts refused before any request; bad keypairs give null without echo; RPC errors surface |
+  | service test (MN-SOL-1) | yes | 0 | the memo carries the stored report_sha256 and run id; the signature is stored once and shown with an explorer link |
+- **Shown to fail on a planted bug:** memo built with the seed in place of the report hash:
+  the run test failed. Restored.
+- **Design:** no @solana/web3.js: a memo transaction is one legacy message with one
+  instruction, so base58, shortvec, the message layout and an Ed25519 signature via WebCrypto
+  are about 120 lines, with nothing to audit beyond them. Anchoring runs after the response
+  through the request's waitUntil, so a slow devnet never delays a run. Services are now
+  built per request to get that hook. Without `DEVNET_KEYPAIR` runs are simply not anchored.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing has been sent to the real devnet yet (needs the owner's funded
+  keypair). Whether devnet accepts this exact byte layout is checked only against the
+  documented format, not against a real node.
+- **Time:** about 50 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — CLI replay and synthetic tapes
 - **Type:** feature
 - **Spec:** Runs (MN-RU-1: same inputs, same report hash, from the CLI too); owner confirmed: not needed

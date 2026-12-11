@@ -6,6 +6,7 @@ import type { SqlDb } from "../dao/db.js";
 import { LimitResponse, type LimitRequest } from "../do/key-limits.js";
 import { systemClock } from "../platform/clock.js";
 import { cryptoSeed, randomHex } from "../platform/entropy.js";
+import { newDevnetAnchor, signerFromKeypairJson, type ChainAnchor, type Signer } from "../platform/solana.js";
 import { newAccountRepository } from "../repository/accounts.js";
 import { newScenarioRepository, newStrategyRepository, newTapeRepository } from "../repository/catalog.js";
 import { newRunRepository } from "../repository/runs.js";
@@ -26,6 +27,8 @@ const Bindings = z.object({
   DB: z.custom<D1Database>(has("prepare", "batch"), "DB binding (D1) missing"),
   TAPES: z.custom<R2Bucket>(has("get", "put"), "TAPES binding (R2) missing"),
   KEY_LIMITS: z.custom<DurableObjectNamespace>(has("idFromName", "get"), "KEY_LIMITS binding (Durable Object) missing"),
+  /** Solana CLI keypair JSON (secret). Without it, runs are not anchored. */
+  DEVNET_KEYPAIR: z.string().optional(),
 });
 type Bindings = z.infer<typeof Bindings>;
 
@@ -64,7 +67,20 @@ const tapeBlobs = (bucket: R2Bucket): TapeBlobs => ({
   },
 });
 
-export function buildServices(env: Bindings): Services {
+// Importing the key is async; do it once per isolate. The text itself is never logged (MN-SOL-4).
+let signer: { source: string; signer: Promise<Signer | null> } | null = null;
+const anchorFor = async (keypair: string | undefined): Promise<ChainAnchor | null> => {
+  if (keypair === undefined || keypair === "") return null;
+  if (signer?.source !== keypair) signer = { source: keypair, signer: signerFromKeypairJson(keypair) };
+  const s = await signer.signer;
+  if (s === null) {
+    console.error("DEVNET_KEYPAIR is set but is not a 64-byte keypair; runs will not be anchored");
+    return null;
+  }
+  return newDevnetAnchor(s, (url, init) => fetch(url, init));
+};
+
+export function buildServices(env: Bindings, anchor: ChainAnchor | null, background: (work: Promise<unknown>) => void): Services {
   const db = sqlDb(env.DB);
   const clock = systemClock;
   const random = () => seededRandom(cryptoSeed());
@@ -78,22 +94,16 @@ export function buildServices(env: Bindings): Services {
   const auth = newAuthService(accounts, clock, random, () => randomHex(24));
   const catalog = newCatalogService(strategies, scenarios, clock, random);
   const market = newMarketService(tapes);
-  const runService = newRunService(runs, tapes, tapeBlobs(env.TAPES), catalog, runSlots(env.KEY_LIMITS), clock, random);
+  const runService = newRunService({ runs, tapes, blobs: tapeBlobs(env.TAPES), catalog, slots: runSlots(env.KEY_LIMITS), clock, random, anchor, background });
   return { auth, catalog, market, runs: runService };
 }
 
-const cache = new WeakMap<object, Services>();
-
-const servicesFor = (env: unknown): Services => {
-  if (typeof env === "object" && env !== null) {
-    const hit = cache.get(env);
-    if (hit !== undefined) return hit;
-  }
+// Services are cheap objects over the bindings; build them per request so each gets the
+// request's waitUntil.
+const servicesFor = async (env: unknown, background: (work: Promise<unknown>) => void): Promise<Services> => {
   const parsed = Bindings.safeParse(env);
   if (!parsed.success) throw new Error(`worker bindings: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
-  const built = buildServices(parsed.data);
-  if (typeof env === "object" && env !== null) cache.set(env, built);
-  return built;
+  return buildServices(parsed.data, await anchorFor(parsed.data.DEVNET_KEYPAIR), background);
 };
 
 const app = newHttpApp(servicesFor);

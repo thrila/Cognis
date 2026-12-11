@@ -58,6 +58,8 @@ interface World {
   auth: AuthService;
   catalog: CatalogService;
   runs: RunService;
+  memos: string[];
+  settle(): Promise<unknown>;
 }
 
 const world = async (frames: readonly TapeFrame[], seed = 1n): Promise<World> => {
@@ -70,12 +72,24 @@ const world = async (frames: readonly TapeFrame[], seed = 1n): Promise<World> =>
   const runRepo = newRunRepository(db);
   const auth = newAuthService(newAccountRepository(db), clock, random, secret);
   const catalog = newCatalogService(newStrategyRepository(db), newScenarioRepository(db), clock, random);
-  const runs = newRunService(runRepo, newTapeRepository(db), { get: () => Promise.resolve(null) }, catalog, memorySlots(clock, runRepo), clock, random);
+  const memos: string[] = [];
+  const pending: Promise<unknown>[] = [];
+  const runs = newRunService({
+    runs: runRepo,
+    tapes: newTapeRepository(db),
+    blobs: { get: () => Promise.resolve(null) },
+    catalog,
+    slots: memorySlots(clock, runRepo),
+    clock,
+    random,
+    anchor: { anchor: (memo) => Promise.resolve(`sig${memos.push(memo)}`) },
+    background: (work) => pending.push(work),
+  });
   const tapes = newTapeDao(db);
   const frameDao = newTapeFrameDao(db);
   await tapes.insert({ id: TAPE, name: "t", poolAddresses: [], tickSeconds: 1, startedAt: 0, endedAt: 1, status: "done", r2Key: null }).run();
   await db.batch(frames.map((f) => frameDao.insert(TAPE, { tick: f.tick, ts: f.tick * 1000, frameJson: encodeFrame(f) })));
-  return { db, auth, catalog, runs };
+  return { db, auth, catalog, runs, memos, settle: () => Promise.all(pending) };
 };
 
 let w: World;
@@ -126,6 +140,14 @@ describe("strategies and runs", () => {
     const first = value(await w.runs.start(callerA, start(`${s.id}@1`, { idempotency_key: "once" })));
     const again = value(await w.runs.start(callerA, start(`${s.id}@1`, { idempotency_key: "once" })));
     expect(first.status).toBe("done");
+    // MN-SOL-1: the memo carries exactly the stored report hash, and the signature is kept.
+    await w.settle();
+    const anchored = value(await w.runs.get(a.userId, first.id, "summary"));
+    expect(w.memos).toHaveLength(1);
+    expect(w.memos[0]).toContain(`report_sha256=${first.report_hash ?? "missing"} `);
+    expect(w.memos[0]).toContain(`run=${first.id} `);
+    expect(anchored.devnet_tx).toBe("sig1");
+    expect(anchored.devnet_url).toBe("https://explorer.solana.com/tx/sig1?cluster=devnet");
     expect(again.id).toBe(first.id);
     expect(again.warnings).toHaveLength(1);
     expect((await w.runs.get(b.userId, first.id, "summary")).ok).toBe(false);
