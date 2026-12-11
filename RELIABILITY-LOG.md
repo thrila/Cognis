@@ -42,6 +42,25 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — recorder: pool picker and REST trade/top-pool schemas
+- **Type:** feature
+- **Spec:** Tape recorder ("Pool picker: 8–10 constant-product Solana pools"), MN-TR-3, MN-TR-4; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 0 | 2,000 runs of up to 60 random candidates and budgets: only eligible pools, at most 10, within budget, one per base token, a SOL-quoted pool first; the same choice whatever order the API lists pools in |
+  | example tests | yes | 0 | 14 eligible pools fill exactly ten, busiest first, with Raydium's default 25 bps fee |
+- **Shown to fail on a planted bug:** no one-per-base check, no budget check, no busiest-first
+  sort; each failed a test. All restored.
+- **Rules bent or disabled:** none
+- **Not verified:** the constant-product dex list (`raydium`, `pumpswap`) and Raydium's 25 bps
+  default come from the dexes' docs, not from live CoinGecko data; the REST trade and top-pool
+  schemas are from docs.coingecko.com (read 2026-12-11), not checked against live responses
+  (no API key yet). The credit estimate assumes about three stream messages per trade.
+- **Time:** about 25 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — recorder: tape finaliser to R2
 - **Type:** feature
 - **Spec:** Tape recorder ("Tape finaliser writes the tape to R2; tape rows append-only"), MN-TR-1; owner confirmed: not yet
