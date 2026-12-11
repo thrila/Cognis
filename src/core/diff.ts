@@ -17,12 +17,24 @@ export function diffJson(before: unknown, after: unknown, path = ""): Change[] {
   if (canonicalJson(before) === canonicalJson(after)) return [];
   if (Array.isArray(before) && Array.isArray(after)) {
     const out: Change[] = [];
-    for (let i = 0; i < Math.max(before.length, after.length); i += 1) out.push(...diffJson(before[i], after[i], join(path, i)));
+    for (let i = 0; i < Math.max(before.length, after.length); i += 1) {
+      // A missing element is a change even when the other side is null: canonical JSON
+      // would print both as null.
+      if (i >= before.length || i >= after.length) out.push({ path: join(path, i), before: before[i], after: after[i] });
+      else out.push(...diffJson(before[i], after[i], join(path, i)));
+    }
     return out;
   }
   if (isRecord(before) && isRecord(after)) {
     const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
-    return keys.flatMap((k) => diffJson(before[k], after[k], join(path, k)));
+    // Own keys only: before["toString"] on a plain object is inherited, not data.
+    const own = (o: Record<string, unknown>, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
+    return keys.flatMap((k) => {
+      const b = own(before, k);
+      const a = own(after, k);
+      if (b !== undefined && a !== undefined) return diffJson(b, a, join(path, k));
+      return b === undefined && a === undefined ? [] : [{ path: join(path, k), before: b, after: a }];
+    });
   }
   return [{ path, before, after }];
 }
