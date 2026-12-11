@@ -53,7 +53,7 @@ function chartOptions(): NonNullable<Parameters<typeof createChart>[1]> {
   const border = token("--border");
   return {
     autoSize: true,
-    layout: { background: { type: ColorType.Solid, color: token("--surface") }, textColor: text2, fontSize: 11, fontFamily: getComputedStyle(document.body).fontFamily },
+    layout: { background: { type: ColorType.Solid, color: token("--surface") }, textColor: text2, fontSize: 11, fontFamily: token("--font-mono") || getComputedStyle(document.body).fontFamily },
     grid: { vertLines: { visible: false }, horzLines: { color: border } },
     rightPriceScale: { borderColor: border },
     timeScale: { borderColor: border, tickMarkFormatter: (t: Time) => tickClock(timeOf(t)), fixLeftEdge: true, fixRightEdge: true },
@@ -204,13 +204,13 @@ export function TimeChart(props: {
                 .filter((_, i) => i % every === 0 || i === rows.length - 1)
                 .map((r) => (
                   <tr key={r.tick} className="border-t border-border">
-                    <td className="py-1 tabular-nums">
+                    <td className="py-1 num">
                       {r.tick} <span className="text-text-2">({tickClock(r.tick)})</span>
                     </td>
                     {props.lines.map((l) => {
                       const v = l.points.find((p) => p.tick === r.tick)?.value;
                       return (
-                        <td key={l.name} className="py-1 text-right tabular-nums">
+                        <td key={l.name} className="py-1 text-right num">
                           {v === undefined ? "—" : props.format(v)}
                         </td>
                       );

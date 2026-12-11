@@ -19,7 +19,7 @@ export function PoolsPage(): ReactNode {
   return (
     <div className="space-y-4 p-3 pb-16">
       <header>
-        <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.01em]">Pools & tapes</h1>
+        <h1 className="text-[20px] font-semibold leading-[26px]">Pools & tapes</h1>
         <p className="text-text-2">Long-tail Solana pools, recorded second by second from CoinGecko.</p>
       </header>
 
@@ -61,7 +61,7 @@ export function PoolsPage(): ReactNode {
               </thead>
               <tbody>
                 {pools.data.map((p) => (
-                  <tr key={`${p.tape}:${p.pool}`} className="h-10 border-b border-border last:border-b-0">
+                  <tr key={`${p.tape}:${p.pool}`} className="h-8 border-b border-border last:border-b-0">
                     <th scope="row" className="px-3 text-left font-normal">
                       <a href={`https://solscan.io/account/${p.pool}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[13px] text-accent hover:underline">
                         {shortAddress(p.pool)}
@@ -74,13 +74,13 @@ export function PoolsPage(): ReactNode {
                         </span>
                       ) : null}
                     </th>
-                    <td className="px-3 text-right tabular-nums">{formatPrice(p.price_usd)}</td>
-                    <td className="px-3 text-right tabular-nums">{formatUsdText(p.liquidity_usd, 0)}</td>
-                    <td className="px-3 text-right tabular-nums">{formatUsdText(p.volume_24h_usd, 0)}</td>
-                    <td className="px-3 text-right tabular-nums">
+                    <td className="px-3 text-right num">{formatPrice(p.price_usd)}</td>
+                    <td className="px-3 text-right num">{formatUsdText(p.liquidity_usd, 0)}</td>
+                    <td className="px-3 text-right num">{formatUsdText(p.volume_24h_usd, 0)}</td>
+                    <td className="px-3 text-right num">
                       {p.buys} / {p.sells}
                     </td>
-                    <td className="px-3 text-right tabular-nums">{(p.fee_bps / 100).toFixed(2)}%</td>
+                    <td className="px-3 text-right num">{(p.fee_bps / 100).toFixed(2)}%</td>
                     <td className="px-3 font-mono text-[12px]">{p.tape}</td>
                   </tr>
                 ))}
@@ -121,7 +121,7 @@ export function ScenariosPage(): ReactNode {
   return (
     <div className="space-y-4 p-3 pb-16">
       <header>
-        <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.01em]">Scenarios</h1>
+        <h1 className="text-[20px] font-semibold leading-[26px]">Scenarios</h1>
         <p className="text-text-2">A scenario is a list of shocks played over a tape. Agents save their own with save_scenario.</p>
       </header>
       {scenarios.state === "loading" ? <Loading label="Loading scenarios" /> : null}
@@ -174,7 +174,7 @@ export function useStrategiesPage(): { canvas: ReactNode; inspector: ReactNode }
   const canvas = (
     <div className="space-y-4 p-3 pb-16">
       <header>
-        <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.01em]">Strategies</h1>
+        <h1 className="text-[20px] font-semibold leading-[26px]">Strategies</h1>
         <p className="text-text-2">Rules your agent wrote with create_strategy. Each change is a new version.</p>
       </header>
       {list.state === "loading" ? <Loading label="Loading strategies" /> : null}
@@ -195,7 +195,7 @@ export function useStrategiesPage(): { canvas: ReactNode; inspector: ReactNode }
             const on = r === ref;
             return (
               <li key={r} className="border-b border-border last:border-b-0">
-                <button type="button" aria-pressed={on} onClick={() => setChosen(r)} className={`flex h-11 w-full items-center gap-3 px-3 text-left hover:bg-text/4 ${on ? "bg-accent/8" : ""}`}>
+                <button type="button" aria-pressed={on} onClick={() => setChosen(r)} className={`flex h-8 w-full items-center gap-3 px-3 text-left hover:bg-text/4 ${on ? "bg-accent/8" : ""}`}>
                   <span className="font-medium">{s.name}</span>
                   <span className="font-mono text-[12px] text-text-2">{r}</span>
                 </button>
@@ -226,7 +226,7 @@ function StrategyRules(props: { spec: StrategySpec; createdBy: string | undefine
   return (
     <div className="space-y-4">
       {json ? (
-        <pre tabIndex={0} aria-label="Strategy JSON" className="max-h-[70vh] overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-[12px] leading-[18px]">
+        <pre tabIndex={0} aria-label="Strategy JSON" className="max-h-[70vh] overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-[13px] leading-[20px]">
           {JSON.stringify(props.spec, null, 2)}
         </pre>
       ) : (

@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — web app checked against the UI spec; JetBrains Mono for numbers
+- **Type:** fix
+- **Spec:** docs/ui-spec.md (Visual system, Components); docs/web-spec-audit.md added; owner confirmed: no (six proposed changes listed below)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | | no boundary changed |
+  | property tests (fast-check) | yes | 0 | 227 tests pass |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | new dependency @fontsource-variable/jetbrains-mono 5.3.0 (Fontsource, actively maintained; bundles the font so nothing is fetched from a third party) |
+- **Browser checks (built-in browser, 1440, 1280 and 375 px, light and dark, getComputedStyle):** shell sizes, type styles, radii, glass and flat panels match the spec. Found and fixed: the earlier "gloss" (sheen, glow, card shadows) broke the spec's flat panels, so it was removed; the unprefixed backdrop-filter was dropped by the minifier when a -webkit- copy was written by hand; an unlayered `.num` rule overrode Tailwind sizes and shrank metric values to 12 px; a 24 px monospaced metric wrapped in the 300 px inspector.
+- **Shown to fail on a planted bug:** not applicable (styles only; checked in the browser)
+- **Rules bent or disabled:** none
+- **Not verified:** no Lighthouse run (chrome-devtools MCP did not connect); Windows high-contrast mode.
+- **Time:** about 1.5 h
+- **Proposed spec changes:** accent #0066CC and gain #1E7D36 in light mode (the spec values fail 4.5:1); black text on the dark-mode primary button; numbers in JetBrains Mono at 0.93 em; metric tile value 20 px; bundled font files. Details in docs/web-spec-audit.md.
+
 ### 2026-12-11 — web app polish: states, names, readable strategies, finish
 - **Type:** feature
 - **Spec:** docs/ui-spec.md (States, Strategies, Connect an agent, Visual system); docs/web-states.md added as the per-screen state inventory; owner confirmed: not needed

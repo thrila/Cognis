@@ -50,7 +50,7 @@ export function HomePage(props: { signedIn: boolean }): ReactNode {
 
       <main id="canvas">
         <section className="mx-auto max-w-4xl px-6 pt-20 pb-16 text-center sm:pt-28">
-          <h1 className="text-[40px] font-semibold leading-[44px] tracking-[-0.02em] text-balance sm:text-[56px] sm:leading-[60px]">
+          <h1 className="text-[40px] font-bold leading-[44px] tracking-[-0.02em] text-balance sm:text-[56px] sm:leading-[60px]">
             Break your agent{" "}
             <span className="bg-gradient-to-r from-accent to-series-3 bg-clip-text text-transparent">before the market does.</span>
           </h1>
@@ -68,7 +68,7 @@ export function HomePage(props: { signedIn: boolean }): ReactNode {
         <section aria-labelledby="worlds-h" className="bg-[#0B0B0C] px-6 py-16 text-[#F5F5F7]">
           <div className="mx-auto grid max-w-5xl items-center gap-10 md:grid-cols-2">
             <div>
-              <h2 id="worlds-h" className="text-[32px] font-semibold leading-[38px]">
+              <h2 id="worlds-h" className="text-[32px] font-bold leading-[38px]">
                 Same strategy. Two worlds.
               </h2>
               <p className="mt-3 text-[17px] leading-[26px] text-[#C7C7CC]">
@@ -107,7 +107,7 @@ export function HomePage(props: { signedIn: boolean }): ReactNode {
         </section>
 
         <section id="how" aria-labelledby="how-h" className="mx-auto max-w-5xl scroll-mt-16 px-6 pb-20">
-          <h2 id="how-h" className="text-[32px] font-semibold leading-[38px]">
+          <h2 id="how-h" className="text-[32px] font-bold leading-[38px]">
             How it works
           </h2>
           <div className="mt-6 grid gap-8 md:grid-cols-2">

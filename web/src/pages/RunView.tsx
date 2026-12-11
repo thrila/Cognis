@@ -85,7 +85,7 @@ function Canvas(props: { names: Names; run: Run; report: Report; timeline: Retur
   return (
     <div className="space-y-3 p-3 pb-24">
       <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.01em]">{scenarioLabel(run.scenario)}</h1>
+        <h1 className="text-[20px] font-semibold leading-[26px]">{scenarioLabel(run.scenario)}</h1>
         <span className="text-text-2">
           {props.names.strategy(run.strategy)} on {props.names.tape(run.tape)}
         </span>
@@ -160,7 +160,7 @@ function EventLog(props: { explain: ReturnType<typeof useExplain>; cursor: numbe
                   <p className="px-2 py-1">{line}</p>
                 ) : (
                   <button type="button" onClick={() => props.seek(tick)} className={cx("flex w-full gap-3 rounded-md px-2 py-1 text-left hover:bg-text/6", past && "text-text-2")}>
-                    <span className="w-14 shrink-0 tabular-nums text-text-2">{tickClock(tick)}</span>
+                    <span className="w-14 shrink-0 num text-text-2">{tickClock(tick)}</span>
                     <span>{m?.[2]}</span>
                   </button>
                 )}
@@ -238,11 +238,11 @@ function Inspector(props: { run: Run; report: Report }): ReactNode {
         <Section title="Costs" id="costs">
           <dl className="grid grid-cols-[1fr_auto] gap-y-1">
             <dt className="text-text-2">Pool fees</dt>
-            <dd className="text-right tabular-nums">{r.fees.pool.text}</dd>
+            <dd className="text-right num">{r.fees.pool.text}</dd>
             <dt className="text-text-2">Slippage</dt>
-            <dd className="text-right tabular-nums">{r.fees.slippage.text}</dd>
+            <dd className="text-right num">{r.fees.slippage.text}</dd>
             <dt className="text-text-2">Network</dt>
-            <dd className="text-right tabular-nums">{r.fees.network.text}</dd>
+            <dd className="text-right num">{r.fees.network.text}</dd>
           </dl>
         </Section>
       )}
@@ -269,7 +269,7 @@ function Toolbar(props: { playback: Playback; first: number; last: number; shock
   const p = props.playback;
   const next = props.shockStarts.find((s) => s > (p.cursor ?? -1));
   return (
-    <div role="toolbar" aria-label="Replay" className="glass pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-[16px] border border-border px-2 py-1.5">
+    <div role="toolbar" aria-label="Replay" className="glass pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-[14px] border border-border px-2 py-1.5">
       <IconButton icon={p.playing ? Pause : Play} label={p.playing ? "Pause" : "Play"} shortcut="Space" onClick={p.toggle} />
       <IconButton icon={SkipForward} label="Step one tick" shortcut="ArrowRight" onClick={p.step} />
       <IconButton icon={FastForward} label="Jump to next shock" shortcut="N" disabled={next === undefined} onClick={() => (next === undefined ? undefined : p.seek(next))} />
@@ -281,7 +281,7 @@ function Toolbar(props: { playback: Playback; first: number; last: number; shock
             role="radio"
             aria-checked={p.speed === s}
             onClick={() => p.setSpeed(s)}
-            className={cx("h-7 min-w-9 rounded-full px-2 text-[12px] tabular-nums", p.speed === s ? "bg-surface font-semibold shadow-sm" : "text-text-2 hover:text-text")}
+            className={cx("h-7 min-w-9 rounded-full px-2 text-[12px] num", p.speed === s ? "bg-surface font-semibold shadow-sm" : "text-text-2 hover:text-text")}
           >
             {s}×
           </button>
@@ -298,7 +298,7 @@ function Toolbar(props: { playback: Playback; first: number; last: number; shock
           className="min-w-0 flex-1 accent-[var(--accent)] sm:w-48"
           aria-valuetext={`${tickClock(p.cursor ?? props.last)}, tick ${String(p.cursor ?? props.last)}`}
         />
-        <span className="w-12 tabular-nums" aria-live="off">
+        <span className="w-12 num" aria-live="off">
           {tickClock(p.cursor ?? props.last)}
         </span>
       </label>

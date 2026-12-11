@@ -1,5 +1,5 @@
-import { useId, type MouseEvent, type ReactNode } from "react";
-import { AlertOctagon, AlertTriangle, BarChart, BarChart2, RotateCw, TrendingDown, WifiOff, type LucideIcon } from "lucide-react";
+import { useId, useState, type MouseEvent, type ReactNode } from "react";
+import { AlertOctagon, ChevronDown, AlertTriangle, BarChart, BarChart2, RotateCw, TrendingDown, WifiOff, type LucideIcon } from "lucide-react";
 import type { ApiError } from "../api/schemas.js";
 import { arrowOf, directionOf } from "../domain/format.js";
 import { SHOCK_LABEL, type ShockKind } from "../domain/runs.js";
@@ -84,11 +84,11 @@ export function IconButton(props: { icon: LucideIcon; label: string; shortcut?: 
       disabled={props.disabled}
       onClick={props.onClick}
       className={cx(
-        "inline-flex size-8 items-center justify-center rounded-lg text-text transition-colors duration-150 hover:bg-text/8 active:bg-text/12 disabled:opacity-40",
+        "inline-flex size-7 items-center justify-center rounded-md text-text transition-colors duration-150 hover:bg-text/8 active:bg-text/12 disabled:opacity-40",
         props.pressed === true && "bg-accent/15 text-accent",
       )}
     >
-      <Icon aria-hidden size={18} strokeWidth={1.75} />
+      <Icon aria-hidden size={20} strokeWidth={1.75} />
     </button>
   );
 }
@@ -115,7 +115,7 @@ export function Signed(props: { value: string; text?: string; className?: string
   const d = directionOf(props.value);
   const word = d === "up" ? "gain" : d === "down" ? "loss" : "no change";
   return (
-    <span className={cx(d === "up" ? "text-gain" : d === "down" ? "text-loss" : "text-text", "tabular-nums", props.className)}>
+    <span className={cx(d === "up" ? "text-gain" : d === "down" ? "text-loss" : "text-text", "num", props.className)}>
       <span aria-hidden>{arrowOf(d)} </span>
       {props.text ?? props.value}
       <span className="sr-only"> ({word})</span>
@@ -127,7 +127,7 @@ export function Metric(props: { label: string; children: ReactNode; hint?: strin
   return (
     <div className="card p-3">
       <div className="text-[12px] font-medium leading-4 text-text-2">{props.label}</div>
-      <div className="mt-1 text-[22px] font-semibold leading-7 tabular-nums">{props.children}</div>
+      <div className="mt-1 whitespace-nowrap text-[20px] font-semibold leading-7 num">{props.children}</div>
       {props.hint === undefined ? null : <div className="mt-0.5 text-[11px] leading-[14px] text-text-2">{props.hint}</div>}
     </div>
   );
@@ -136,15 +136,21 @@ export function Metric(props: { label: string; children: ReactNode; hint?: strin
 export function Section(props: { title: string; children: ReactNode; action?: ReactNode; id?: string }): ReactNode {
   const auto = useId();
   const id = props.id ?? auto;
+  const [open, setOpen] = useState(true);
   return (
-    <section aria-labelledby={id} className="border-b border-border px-3 py-3 last:border-b-0">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 id={id} className="text-[12px] font-semibold leading-4 text-text-2">
-          {props.title}
+    <section aria-labelledby={id} className="border-b border-border p-3 last:border-b-0">
+      <div className={cx("flex items-center justify-between gap-2", open && "mb-2")}>
+        <h2 id={id} className="text-[12px] font-medium leading-4 text-text-2">
+          <button type="button" aria-expanded={open} aria-controls={`${id}-body`} onClick={() => setOpen((o) => !o)} className="-ml-1 inline-flex items-center gap-1 rounded px-1 hover:text-text">
+            <ChevronDown aria-hidden size={14} strokeWidth={1.75} className={cx("transition-transform duration-150", !open && "-rotate-90")} />
+            {props.title}
+          </button>
         </h2>
         {props.action}
       </div>
-      {props.children}
+      <div id={`${id}-body`} hidden={!open}>
+        {props.children}
+      </div>
     </section>
   );
 }
