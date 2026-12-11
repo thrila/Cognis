@@ -135,7 +135,7 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 - [x] Studies with frozen criteria and tape split (MN-SD-1 to MN-SD-3); findings
       (MN-SD-4 to MN-SD-6); read-only share link (MN-SD-7). (The share page in the web app
       and the "findings published" notification wait for sections 9 and 8's outbox.)
-- [ ] Outbox written atomically (MN-NT-1), Queue delivery with retries (MN-NT-2), rate limits
+- [x] Outbox written atomically (MN-NT-1), Queue delivery with retries (MN-NT-2), rate limits
       (MN-NT-3), link check (MN-NT-4), signed webhooks (MN-NT-5); crash test at every write.
 - [ ] In-app inbox over SSE, Telegram bot, webhooks, watches on live ticks.
 

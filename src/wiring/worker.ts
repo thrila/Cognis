@@ -1,4 +1,4 @@
-import type { D1Database, DurableObjectNamespace, ExecutionContext, Queue, R2Bucket } from "@cloudflare/workers-types";
+import type { D1Database, DurableObjectNamespace, ExecutionContext, MessageBatch, Queue, R2Bucket, ScheduledController } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { newHttpApp } from "../controller/http.js";
 import { seededRandom } from "../core/random.js";
@@ -19,6 +19,9 @@ import { newRunService, type RunSlots, type TapeBlobs } from "../service/runs.js
 import type { Services } from "../service/services.js";
 import { newStudyService } from "../service/studies.js";
 import { newNotifyService, type DeliveryJob, type DeliveryQueue, type NotifyGate } from "../service/notify.js";
+import { newDeliveryService, type DeliveryService } from "../service/delivery.js";
+import { newTelegramSender, newWebhookSender, type FetchFn } from "../platform/senders.js";
+import { idSchema } from "../model/ids.js";
 
 // The one wiring point (victorique-architecture): bindings in, services out. Construction runs
 // bottom-up (DAOs inside repositories, repositories into services); calls run top-down.
@@ -38,6 +41,8 @@ const Bindings = z.object({
   /** Cognis's public host: the only host agent notifications may link to (MN-NT-4). */
   PUBLIC_HOST: z.string().min(1).default("cognis.workers.dev"),
   /** Notification deliveries. Without it, the cron sweeper still delivers. */
+  /** Telegram bot token (secret). Without it, Telegram deliveries fail and are recorded as such. */
+  TELEGRAM_BOT_TOKEN: z.string().min(20).optional(),
   /** Secret token set on the Telegram bot webhook. */
   TELEGRAM_WEBHOOK_SECRET: z.string().min(16).optional(),
   NOTIFY_QUEUE: z.custom<Queue<DeliveryJob>>(has("send", "sendBatch"), "NOTIFY_QUEUE binding (Queue) missing").optional(),
@@ -170,8 +175,47 @@ const servicesFor = async (env: unknown, background: (work: Promise<unknown>) =>
 
 const app = newHttpApp(servicesFor);
 
+const deliveryFor = (env: unknown): DeliveryService => {
+  const parsed = Bindings.safeParse(env);
+  if (!parsed.success) throw new Error(`worker bindings: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
+  const e = parsed.data;
+  const fetchFn: FetchFn = async (url, init) => {
+    const res = await fetch(url, init);
+    return { ok: res.ok, status: res.status };
+  };
+  const now = () => systemClock.now();
+  const senders = { webhook: newWebhookSender(fetchFn, now), ...(e.TELEGRAM_BOT_TOKEN === undefined ? {} : { telegram: newTelegramSender(e.TELEGRAM_BOT_TOKEN, fetchFn, now) }) };
+  return newDeliveryService({ notifications: newNotificationRepository(sqlDb(e.DB)), senders, queue: deliveryQueue(e.NOTIFY_QUEUE), clock: systemClock });
+};
+
+const QueueJob = z.object({ notification_id: idSchema("ntf"), channel: z.enum(["telegram", "webhook"]) });
+
 export default {
   fetch(request: Request, env: unknown, ctx: ExecutionContext): Response | Promise<Response> {
     return app.fetch(request, env, ctx);
+  },
+
+  // Notification deliveries. Queues deliver at least once; the fenced claim makes a second
+  // delivery of a sent message impossible (MN-NT-2).
+  async queue(batch: MessageBatch<unknown>, env: unknown): Promise<void> {
+    const delivery = deliveryFor(env);
+    const worker = `q-${randomHex(6)}`;
+    for (const msg of batch.messages) {
+      const job = QueueJob.safeParse(msg.body);
+      if (!job.success) {
+        msg.ack();
+        continue;
+      }
+      const out = await delivery.deliver(job.data, worker);
+      if (out.kind === "retry") msg.retry({ delaySeconds: Math.max(1, Math.ceil(out.afterMs / 1000)) });
+      else msg.ack();
+    }
+  },
+
+  // Every minute: anything pending and due, or claimed by a worker that died, goes back to the
+  // queue, so a notification survives a lost queue message (MN-NT-1).
+  async scheduled(_controller: ScheduledController, env: unknown, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(deliveryFor(env).sweep(`cron-${randomHex(6)}`));
+    return Promise.resolve();
   },
 };

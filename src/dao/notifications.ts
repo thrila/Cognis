@@ -56,6 +56,8 @@ export interface NotificationDao {
   /** Inserts the notification, or, when the id exists (a dedupe merge), counts one more. */
   upsert(row: Omit<NotificationRow, "count" | "readAt">): SqlStatement;
   get(userId: string, id: string): Promise<NotificationRow | null>;
+  /** For delivery workers only: they hold an id from the outbox, not a caller. */
+  getForDelivery(id: string): Promise<NotificationRow | null>;
   /** What one key has sent, newest first. */
   listByKey(keyId: string, since: number, limit: number): Promise<NotificationRow[]>;
   /** The user's inbox, newest first. */
@@ -78,6 +80,10 @@ class Notifications implements NotificationDao {
 
   async get(userId: string, id: string): Promise<NotificationRow | null> {
     return parseOptionalRow("notifications", Row, await this.db.prepare("SELECT * FROM notifications WHERE user_id = ? AND id = ?").bind(userId, id).first());
+  }
+
+  async getForDelivery(id: string): Promise<NotificationRow | null> {
+    return parseOptionalRow("notifications", Row, await this.db.prepare("SELECT * FROM notifications WHERE id = ?").bind(id).first());
   }
 
   async listByKey(keyId: string, since: number, limit: number): Promise<NotificationRow[]> {

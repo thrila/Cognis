@@ -36,8 +36,21 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["KeyLimits"] }],
 
+  // Notification deliveries (SPEC.md Notifications, spec/tla/Outbox.tla). Retries are driven
+  // by the delivery rows' backoff; the queue's own retry limit is a backstop.
+  "queues": {
+    "producers": [{ "binding": "NOTIFY_QUEUE", "queue": "cognis-notify" }],
+    "consumers": [{ "queue": "cognis-notify", "max_batch_size": 10, "max_retries": 20 }]
+  },
+
+  // The delivery sweeper: re-enqueues due and abandoned deliveries every minute.
+  "triggers": { "crons": ["* * * * *"] },
+
+  // The only host agent notifications may link to (MN-NT-4). Set to the deployed hostname.
+  "vars": { "PUBLIC_HOST": "cognis.workers.dev" },
+
   "observability": { "enabled": true }
 
   // Secrets, set with `wrangler secret put`, never in this file:
-  //   COINGECKO_API_KEY, DEVNET_KEYPAIR
+  //   COINGECKO_API_KEY, DEVNET_KEYPAIR, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET
 }

@@ -17,6 +17,7 @@ export type NewNotification = Omit<NotificationRow, "count" | "readAt">;
 export interface NotificationRepository {
   record(n: NewNotification, channels: readonly Channel[], now: number): Promise<void>;
   get: NotificationDao["get"];
+  getForDelivery: NotificationDao["getForDelivery"];
   listByKey: NotificationDao["listByKey"];
   listByUser: NotificationDao["listByUser"];
   markRead(userId: string, id: string, at: number): Promise<boolean>;
@@ -56,6 +57,7 @@ class Notifications implements NotificationRepository {
   }
 
   get: NotificationDao["get"] = (userId, id) => this.notifications.get(userId, id);
+  getForDelivery: NotificationDao["getForDelivery"] = (id) => this.notifications.getForDelivery(id);
   listByKey: NotificationDao["listByKey"] = (keyId, since, limit) => this.notifications.listByKey(keyId, since, limit);
   listByUser: NotificationDao["listByUser"] = (userId, since, limit) => this.notifications.listByUser(userId, since, limit);
   deliveriesOf: DeliveryDao["listFor"] = (id) => this.deliveries.listFor(id);

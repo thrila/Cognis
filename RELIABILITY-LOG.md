@@ -42,6 +42,34 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — fenced notification delivery: queue, sweeper, webhooks and Telegram
+- **Type:** feature
+- **Spec:** Notifications and watches (MN-NT-1, MN-NT-2, MN-NT-5), spec/tla/Outbox.tla (Fenced); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | queue messages parsed before use (a bad message is acked and dropped); claim and delivery rows through row schemas |
+  | race test (fc.scheduler) | yes | 2 (test bugs) | 2 to 4 workers race on one delivery while the clock jumps past leases and sends are cut at their deadline: no receipt after "sent", every receipt carries the notification id. First version: spreading the repository dropped its methods; then late workers ran after the scheduler stopped and hung. |
+  | example tests | yes | 0 | the TLA+ counterexample made deterministic (A mid-send loses its lease, B sends and records, A's late copy is cut off); backoff 5 s to 2 min and "failed" after 6 attempts; last_error has URLs and bot tokens redacted; the sweeper re-queues due rows and leases that ran out; webhook bodies carry `X-Cognis-Signature: sha256=…` matching an HMAC over the exact body, RFC 4231 vector 2 passes, and a missing or empty secret refuses before any request (MN-NT-5) |
+  | wrangler dry-run | yes | 0 | bundle builds; Queue, cron and PUBLIC_HOST bindings resolve |
+- **Shown to fail on a planted bug:** the unfenced design (no token check on begin and sent):
+  at first the race test missed it, because each database call resolved at once so nothing
+  could interleave between a send and recording it. Every repository call is now a scheduling
+  point (D1 calls take time), and the race test fails on it. The untimed design (no deadline,
+  no lease margin): the race test did not find it even at 3000 runs; the deterministic
+  counterexample test fails on it. Both restored.
+- **Design:** delivery rows carry a fencing token; claim, begin-send, sent and failed are each
+  one conditional UPDATE, as in Outbox.tla. A send must be able to finish 40 s before its 60 s
+  lease ends. Queue retries follow the row's backoff; a cron every minute re-queues anything
+  due, so a lost queue message cannot lose a notification.
+- **Rules bent or disabled:** none
+- **Not verified:** no real Queue, Telegram bot or webhook receiver has been exercised; the
+  queue consumer and cron handler are covered by the dry-run bundle and typecheck only.
+- **Time:** about 70 minutes, 25 of them on the two test weaknesses.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — notification outbox, notify_user and channel settings
 - **Type:** feature
 - **Spec:** Notifications and watches (MN-NT-1, MN-NT-3, MN-NT-4); owner confirmed: not yet (section not confirmed)
