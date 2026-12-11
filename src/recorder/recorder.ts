@@ -240,7 +240,7 @@ export function anchorFrom(p: RecorderPool, d: PoolDetails): Anchor | null {
     const reserveQuote = fractionToUnits(quoteBal, p.quoteDecimals);
     return reserveBase === null || reserveQuote === null || reserveBase === 0n || reserveQuote === 0n ? null : { reserveBase, reserveQuote, quoteUsd, fromUsdSplit: false };
   }
-  const reserveUsd = decimalFraction(a.reserve_in_usd);
+  const reserveUsd = a.reserve_in_usd === null ? null : decimalFraction(a.reserve_in_usd);
   if (reserveUsd === null) return null;
   // Half the USD reserve on each side, divided by that side's USD price.
   const half: Fraction = { num: reserveUsd.num, den: reserveUsd.den * 2n };

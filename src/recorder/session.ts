@@ -408,8 +408,8 @@ export function restTrades(t: PoolTrades, since: number, until: number): RestTra
   return out;
 }
 
-const wholeOf = (text: string): number => {
-  const f = decimalFraction(text);
+const wholeOf = (text: string | null): number => {
+  const f = text === null ? null : decimalFraction(text);
   return f === null ? 0 : Number(f.num / f.den);
 };
 
@@ -451,7 +451,10 @@ export async function choosePools(rest: RestPort, monthlyBudgetTenths: bigint): 
   const candidates: Candidate[] = [];
   for (let page = 1; page <= TOP_POOL_PAGES; page += 1) {
     const parsed = TopPools.safeParse(await rest.get(`/onchain/networks/solana/pools?include=base_token,quote_token&page=${String(page)}`));
-    if (!parsed.success) return { error: `top pools page ${String(page)} did not parse` };
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return { error: `top pools page ${String(page)} did not parse${issue === undefined ? "" : `: ${issue.path.join(".")} ${issue.message}`}` };
+    }
     candidates.push(...candidatesOf(parsed.data));
   }
   const picked = pickPools(candidates, monthlyBudgetTenths);
