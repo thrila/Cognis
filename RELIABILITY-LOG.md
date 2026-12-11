@@ -42,6 +42,31 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — MN-TR-5 cannot be checked as written: the stream has no swap index
+- **Type:** spec question
+- **Spec:** Tape recorder, MN-TR-5; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | reading the provider's docs | yes | 1 | CoinGecko's `OnchainTrade` payload (docs.coingecko.com/websocket/onchaintrade, read 2026-12-11) has `c, n, pa, tx, txf, bn, ty, to, toq, vo, pc, pu, t` and no swap, log or event index. The REST "Trades by Pool Address" response has a trade `id` like `eth_<block>_<tx>_<N>_<ts>`; reading `N` as the event log index is a guess from the docs' example, not documented |
+- **Shown to fail on a planted bug:** not applicable (no code).
+- **Rules bent or disabled:** none
+- **Not verified:** whether the REST `id`'s fourth part is really a log index, and whether
+  two swaps on one pool in one Solana transaction ever reach the stream as two messages.
+  Both need the paid key.
+- **Time:** about 15 minutes.
+- **Proposed spec changes:** MN-TR-5 keys on (tx hash, pool, swap index), and
+  `spec/tla/TapeDedupe.tla` checks that key, but the stream cannot supply the index, so a
+  streamed trade and its REST backfill copy cannot be matched on it. Options for the owner:
+  (a) key on (tx hash, pool, side, base amount, quote amount): stream and backfill copies
+  match, but two identical swaps on one pool in one transaction collapse into one;
+  (b) never mix sources for one window: stream trades are stored as they come, backfill
+  fills only windows the stream recorded as gaps, and each REST trade is keyed by its `id`;
+  the overlap at a gap's edges is decided by block number;
+  (c) keep the rule and use REST only, polling instead of streaming. Recommended: (b). It
+  keeps both swaps of one transaction and never needs to match a streamed trade to a REST
+  one. The TLA+ model would need its key changed to (source window, id) and rechecked.
+
 ### 2026-12-11 — README, key scan and dependency audit
 - **Type:** setup
 - **Spec:** Ship ("README with setup; key scan of the repo and git history"; `npm audit`); owner confirmed: not needed

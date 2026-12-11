@@ -18,6 +18,9 @@ Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
 - [ ] CoinGecko API key with WebSocket access, and the plan's monthly credits.
 - [ ] Cloudflare account id; D1 database and R2 bucket created.
 - [ ] Devnet server keypair, funded from the faucet.
+- [ ] MN-TR-5 trade dedupe key: CoinGecko's stream has no swap index, so (tx hash, pool,
+      swap index) cannot match a streamed trade to its REST backfill copy. Options and a
+      recommendation are in RELIABILITY-LOG.md (2026-12-11, "MN-TR-5 cannot be checked").
 
 ## Progress (2026-12-11)
 
