@@ -43,6 +43,17 @@ export const useStartRun = (): Action<[{ strategy: string; tape: string; scenari
     }, []),
   );
 
+/** Save a drawn scenario, then show it in the Scenarios list. */
+export const useSaveScenario = (): Action<[unknown]> =>
+  useAction(
+    useCallback(async (scenario: unknown) => {
+      const r = await api.createScenario(scenario);
+      if (!r.ok) return r.error;
+      router.go(`/app/scenarios?saved=${encodeURIComponent(`${r.data.id}@${String(r.data.version)}`)}`);
+      return null;
+    }, []),
+  );
+
 export const useDevSignIn = (): Action<[]> =>
   useAction(
     useCallback(async () => {

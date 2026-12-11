@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { Droplet, ExternalLink, GitBranch, Zap } from "lucide-react";
+import { Droplet, ExternalLink, GitBranch, Plus, Zap } from "lucide-react";
 import { Link } from "../components/shell.js";
-import { Badge, Empty, Failure, Loading, Section } from "../components/ui.js";
+import { Badge, Button, Empty, Failure, Loading, Section } from "../components/ui.js";
 import { ago, formatPrice, formatUsdText, shortAddress, tickClock } from "../domain/format.js";
 import { PRESET_BLURB, scenarioLabel } from "../domain/runs.js";
 import { describeStrategy, type StrategySpec } from "../domain/strategy.js";
@@ -116,14 +116,29 @@ export function PoolsPage(): ReactNode {
   );
 }
 
-export function ScenariosPage(): ReactNode {
+export function ScenariosPage(props: { search: string }): ReactNode {
   const scenarios = useScenarios("all");
+  const saved = new URLSearchParams(props.search).get("saved");
   return (
     <div className="space-y-4 p-3 pb-16">
-      <header>
-        <h1 className="text-[20px] font-semibold leading-[26px]">Scenarios</h1>
-        <p className="text-text-2">A scenario is a list of shocks played over a tape. Agents save their own with save_scenario.</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-[20px] font-semibold leading-[26px]">Scenarios</h1>
+          <p className="text-text-2">A scenario is a list of shocks played over a tape. Draw one here, or have your agent call create_scenario.</p>
+        </div>
+        <Button kind="primary" icon={Plus} href="/app/scenarios/new">
+          New scenario
+        </Button>
       </header>
+      {saved === null ? null : (
+        <p role="status" className="rounded-[10px] border border-gain/40 bg-gain/6 px-3 py-2">
+          Saved as <span className="font-mono text-[13px]">{saved}</span>. Pick it under Scenario when you{" "}
+          <Link to="/app/runs" className="text-accent hover:underline">
+            start a run
+          </Link>
+          .
+        </p>
+      )}
       {scenarios.state === "loading" ? <Loading label="Loading scenarios" /> : null}
       {scenarios.state === "error" ? <Failure what="Scenarios" error={scenarios.error} retry={scenarios.retry} /> : null}
       {scenarios.state === "ready" ? (

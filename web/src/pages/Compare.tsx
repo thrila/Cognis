@@ -5,7 +5,7 @@ import { TimeChart, type Line } from "../components/charts.js";
 import { Link } from "../components/shell.js";
 import { Empty, Failure, Loading, ShockChip, Signed, cx } from "../components/ui.js";
 import { formatMicro, signedMicro, signedPct } from "../domain/format.js";
-import { bestIndex, numberOf, parseCompare, scenarioLabel, type Better } from "../domain/runs.js";
+import { bestIndex, numberOf, parseCompare, type Better } from "../domain/runs.js";
 import { equitySummary } from "../domain/summaries.js";
 import { useNames, useRun, type Names } from "../hooks/queries.js";
 
@@ -67,13 +67,15 @@ export function ComparePage(props: { search: string }): ReactNode {
   return <Loaded runs={runs} names={names} />;
 }
 
-const nameOf = (r: Run, i: number): string => `${String(i + 1)}. ${scenarioLabel(r.scenario)}`;
+const nameOf = (r: Run, i: number, names: Names): string => `${String(i + 1)}. ${names.scenario(r.scenario)}`;
 
 function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
   const { runs, names } = props;
+  // Names arrive after the runs (the scenario list loads on its own); redraw only when one changes.
+  const labels = runs.map((r, i) => nameOf(r, i, names)).join("\n");
   const lines: Line[] = useMemo(
-    () => runs.map((r, i) => ({ name: nameOf(r, i), color: SERIES[i] ?? "--series-1", points: (r.report?.equity_curve ?? []).map((p) => ({ tick: p.tick, value: p.equity_usdc })) })),
-    [runs],
+    () => runs.map((r, i) => ({ name: labels.split("\n")[i] ?? r.id, color: SERIES[i] ?? "--series-1", points: (r.report?.equity_curve ?? []).map((p) => ({ tick: p.tick, value: p.equity_usdc })) })),
+    [runs, labels],
   );
   const summary = lines.map((l) => equitySummary(l.name, l.points, [])).join(" ");
   const kinds = [...new Set(runs.flatMap((r) => (r.report?.shocks ?? []).map((s) => s.kind)))];
@@ -88,7 +90,7 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
             <li key={r.id} className="flex items-center gap-1.5">
               <span aria-hidden className={cx("inline-block size-2.5 rounded-full", SWATCH[i])} />
               <Link to={`/app/runs/${r.id}`} className="font-medium text-accent hover:underline">
-                {nameOf(r, i)}
+                {nameOf(r, i, names)}
               </Link>
               <span className="text-text-2">
                 {names.strategy(r.strategy)} · {names.tape(r.tape)}
@@ -116,7 +118,7 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
                 <th key={r.id} scope="col" className="px-3 py-2 text-right font-medium">
                   <span className="inline-flex items-center gap-1.5">
                     <span aria-hidden className={cx("inline-block size-2 rounded-full", SWATCH[i])} />
-                    {nameOf(r, i)}
+                    {nameOf(r, i, names)}
                   </span>
                 </th>
               ))}
@@ -173,7 +175,7 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
                 </th>
                 {runs.map((r, i) => (
                   <th key={r.id} scope="col" className="px-3 py-2 text-right font-medium">
-                    {nameOf(r, i)}
+                    {nameOf(r, i, names)}
                   </th>
                 ))}
               </tr>

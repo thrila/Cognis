@@ -150,10 +150,11 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 - [ ] Vite + React app in `web/`, built into the Worker's static assets, deployed on Cloudflare.
       Built and served by the Worker (checked on `wrangler dev`); not deployed yet.
-- [ ] Run view and compare view first, then pools & tapes, scenario builder, strategies,
+- [x] Run view and compare view first, then pools & tapes, scenario builder, strategies,
       connect-an-agent, home.
-      Done except the scenario builder: Scenarios lists presets and saved ones but cannot place
-      shocks yet. States per screen: docs/web-states.md (3 gaps left).
+      Scenario builder draws new scenarios (lanes, drag, keys 1–5, undo, save through
+      create_scenario); editing a saved one is not built. States per screen:
+      docs/web-states.md (3 gaps left). Spec check: docs/web-spec-audit.md.
 - [x] "Data by Coingecko API" footer on every page and a label on every chart.
 - [ ] Live forward-test mode streaming one message per tick.
 
