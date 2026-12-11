@@ -17,6 +17,27 @@ const LAYERS = {
   wiring: ["model", "core", "platform", "dao", "repository", "service", "controller", "do", "recorder", "wiring"],
 };
 
+// The web app (web/src) has its own layers (victorique-architecture, frontend): render
+// (components, pages) never reaches the API; orchestration (hooks) is the only bridge to it;
+// pure code (domain) and the adapters (api, platform) import nothing above themselves.
+const WEB_LAYERS = {
+  domain: ["domain"],
+  api: ["api"],
+  platform: ["platform"],
+  hooks: ["hooks", "api", "domain", "platform"],
+  components: ["components", "domain", "platform"],
+  pages: ["pages", "components", "hooks", "domain", "platform"],
+};
+
+const isWeb = (path) => /[\\/]web[\\/]src[\\/]/.test(path);
+
+// A type is not a dependency: `import type` (or an import whose every name is a type) is
+// erased at build time, so wire types may be shared across layers.
+const typeOnly = (node) =>
+  node.importKind === "type" ||
+  node.exportKind === "type" ||
+  (Array.isArray(node.specifiers) && node.specifiers.length > 0 && node.specifiers.every((s) => s.importKind === "type" || s.exportKind === "type"));
+
 const layerOf = (path) => {
   const m = /[\\/]src[\\/]([^\\/]+)[\\/]/.exec(path);
   return m ? m[1] : null;
@@ -51,12 +72,13 @@ export default {
       create(context) {
         const file = context.filename ?? context.getFilename();
         const from = layerOf(file);
-        if (from === null || !(from in LAYERS) || /\.test\.ts$/.test(file)) return {};
+        const table = isWeb(file) ? WEB_LAYERS : LAYERS;
+        if (from === null || !(from in table) || /\.test\.tsx?$/.test(file)) return {};
         const check = (node, source) => {
-          if (typeof source !== "string" || !source.startsWith(".")) return;
+          if (typeof source !== "string" || !source.startsWith(".") || typeOnly(node)) return;
           const to = layerOf(resolve(file, source) + "/x");
-          if (to === null || LAYERS[from].includes(to)) return;
-          context.report({ node, message: `Layer "${from}" may not import "${to}". Allowed: ${LAYERS[from].join(", ")}. See docs/CHECKLIST.md section 2.` });
+          if (to === null || table[from].includes(to)) return;
+          context.report({ node, message: `Layer "${from}" may not import "${to}". Allowed: ${table[from].join(", ")}. See docs/CHECKLIST.md section 2.` });
         };
         return {
           ImportDeclaration(node) { check(node, node.source.value); },
