@@ -185,7 +185,9 @@ class Runs implements RunService {
 
   private report(input: RunInput, calm: RunInput, calmIsSame: boolean): { run: RunResult; report: Report } {
     const run = runReplay(input);
-    const calmPnl = calmIsSame ? null : buildReport(calm, runReplay(calm), null).netPnl;
+    // STRESS_FORMULA: calm_pnl is this strategy's P&L under Calm. For a Calm run that is its own
+    // P&L, so its shortfall is 0 and only failed checks cost points.
+    const calmPnl = buildReport(calm, calmIsSame ? run : runReplay(calm), null).netPnl;
     return { run, report: buildReport(input, run, calmPnl) };
   }
 

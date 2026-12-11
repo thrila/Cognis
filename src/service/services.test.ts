@@ -20,6 +20,16 @@ import { newRunService, StartRunInput, type RunService, type RunSlots } from "./
 
 const TAPE = "tape_aaaaaaaaaa";
 
+// Enters on every tick it can, so it pays fees and usually loses under Calm.
+const ALWAYS_IN = {
+  name: "always-in",
+  universe: { max_pools: 2 },
+  entry: { all: [{ metric: "liquidity_usd", op: ">", value: 0 }] },
+  size: { type: "pct_equity", value: 20, max_slippage_pct: 50 },
+  exit: { any: [{ type: "max_hold_ticks", value: 2 }] },
+  risk: { max_drawdown_pct: 90, max_open_positions: 2, cooldown_ticks: 0 },
+};
+
 const value = <T>(r: Result<T>): T => {
   if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
   return r.value;
@@ -128,6 +138,29 @@ describe("strategies and runs", () => {
     expect(value(await w.runs.compare(a.userId, [first.id])).map((r) => r.id)).toEqual([first.id]);
     expect(await w.runs.resetWorkspace(a.userId)).toBe(1);
     expect(await w.runs.list(a.userId, 10)).toEqual([]);
+  });
+
+  // STRESS_FORMULA: a Calm run is compared with itself, so a losing Calm run with every check
+  // passed scores 100, and its score is 100 minus 15 per failed check.
+  it("scores a calm run against its own calm P&L", async () => {
+    let losingRuns = 15;
+    await fc.assert(
+      fc.asyncProperty(tapeArb, async (frames) => {
+        w = await world(frames);
+        const u = await w.auth.createUser(null, "u");
+        const s = value(await w.catalog.createStrategy(u.userId, ALWAYS_IN, "test", null));
+        const r = value(await w.runs.start({ userId: u.userId, keyId: u.keyId }, start(s.id)));
+        const report = r.report;
+        if (report !== null && !report.net_pnl.micro.startsWith("-")) losingRuns -= 1;
+        w.db.close();
+        w = await world([]);
+        if (report === null) return false;
+        const failed = report.checks.filter((c) => !c.passed).length;
+        return report.stress_score === Math.max(0, 100 - 15 * failed);
+      }),
+      { numRuns: 15 },
+    );
+    expect(losingRuns).toBeGreaterThanOrEqual(3); // the property was exercised on losing runs (about half lose)
   });
 
   // MN-RU-1: same tape, scenario, strategy version, settings and seed give the same report hash,
