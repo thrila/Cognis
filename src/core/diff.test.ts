@@ -12,10 +12,23 @@ describe("diffJson", () => {
         return (
           (d.length === 0) === equal &&
           diffJson(a, a).length === 0 &&
-          d.every((c) => canonicalJson(c.before) !== canonicalJson(c.after))
+          // A missing side is a difference even against null, which prints the same.
+          d.every((c) => c.before === undefined || c.after === undefined || canonicalJson(c.before) !== canonicalJson(c.after))
         );
       }),
+      { numRuns: 5_000 },
     );
+  });
+
+  // Found by the property above (counterexample [[], [null]]): a missing element and a null
+  // one print the same in canonical JSON, so the diff used to report no change.
+  it("reports an added or removed null", () => {
+    expect(diffJson([], [null])).toEqual([{ path: "[0]", before: undefined, after: null }]);
+    expect(diffJson([null], [])).toEqual([{ path: "[0]", before: null, after: undefined }]);
+    expect(diffJson({}, { a: null })).toEqual([{ path: "a", before: undefined, after: null }]);
+    expect(diffJson({ a: { b: null } }, { a: {} })).toEqual([{ path: "a.b", before: null, after: undefined }]);
+    // Found next: an inherited name such as toString is not a value on the other side.
+    expect(diffJson({ toString: null }, {})).toEqual([{ path: "toString", before: null, after: undefined }]);
   });
 
   it("names the changed paths", () => {
