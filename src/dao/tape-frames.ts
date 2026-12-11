@@ -1,0 +1,43 @@
+import { z } from "zod";
+import type { SqlDb, SqlStatement } from "./db.js";
+import { parseRows } from "./rows.js";
+
+// One row per tick: the canonical JSON of a TapeFrame (src/core/tape.ts), decoded above this
+// layer. The recorder writes; replay reads.
+
+export interface FrameRow {
+  tick: number;
+  ts: number;
+  frameJson: string;
+}
+
+const Row = z
+  .object({ tick: z.number().int(), ts: z.number().int(), frame_json: z.string() })
+  .transform((r): FrameRow => ({ tick: r.tick, ts: r.ts, frameJson: r.frame_json }));
+
+export interface TapeFrameDao {
+  /** Idempotent: a frame already stored for (tape, tick) is kept as it was. */
+  insert(tapeId: string, frame: FrameRow): SqlStatement;
+  /** Frames with fromTick <= tick <= toTick, in tick order. */
+  range(tapeId: string, fromTick: number, toTick: number): Promise<FrameRow[]>;
+}
+
+class TapeFrames implements TapeFrameDao {
+  constructor(private readonly db: SqlDb) {}
+
+  insert(tapeId: string, f: FrameRow): SqlStatement {
+    return this.db
+      .prepare("INSERT INTO tape_frames (tape_id, tick, ts, frame_json) VALUES (?, ?, ?, ?) ON CONFLICT (tape_id, tick) DO NOTHING")
+      .bind(tapeId, f.tick, f.ts, f.frameJson);
+  }
+
+  async range(tapeId: string, fromTick: number, toTick: number): Promise<FrameRow[]> {
+    const { results } = await this.db
+      .prepare("SELECT tick, ts, frame_json FROM tape_frames WHERE tape_id = ? AND tick BETWEEN ? AND ? ORDER BY tick")
+      .bind(tapeId, fromTick, toTick)
+      .all();
+    return parseRows("tape_frames", Row, results);
+  }
+}
+
+export const newTapeFrameDao = (db: SqlDb): TapeFrameDao => new TapeFrames(db);

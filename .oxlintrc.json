@@ -1,7 +1,13 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "eslint", "oxc"],
-  "options": { "typeAware": true },
+  "plugins": [
+    "typescript",
+    "eslint",
+    "oxc"
+  ],
+  "options": {
+    "typeAware": true
+  },
   "rules": {
     "typescript/no-non-null-assertion": "error",
     "typescript/no-explicit-any": "error",
@@ -13,7 +19,14 @@
     "typescript/no-unsafe-member-access": "error",
     "typescript/no-unsafe-return": "error",
     "house/no-bang": "error",
-    "house/no-as": "error"
+    "house/no-as": "error",
+    "eslint/no-eval": "error",
+    "eslint/no-new-func": "error",
+    "typescript/no-implied-eval": "error",
+    "house/no-dynamic-import": "error",
+    "house/layers": "error"
   },
-  "jsPlugins": ["./lint/house-rules.js"]
+  "jsPlugins": [
+    "./lint/house-rules.js"
+  ]
 }

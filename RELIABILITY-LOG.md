@@ -42,6 +42,236 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — D1 schema, SqlDb interface and DAOs
+- **Type:** feature
+- **Spec:** Shared representation, Strategies (MN-ST-4), Runs (MN-RU-3), Reports (MN-RP-3),
+  Agent API (MN-API-1/2/3), Tape recorder (MN-TR-5 key); owner confirmed: not needed (no change)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint (incl. house/layers) | yes | 0 | |
+  | zod parse at boundary | yes | 0 | every row read is parsed by its table's schema |
+  | property tests (fast-check) | yes | 2 | versions 1..n with old versions unchanged; id round-trip per prefix. Both failures were in the test adapter, not the DAOs: node:sqlite refused numbered `?1` parameters ("column index out of range"), and the adapter threw synchronously where D1 rejects |
+  | crash / fault tests | yes | 0 | batch() with an injected crash after k of n statements leaves none applied (fast-check over n, k) |
+  | reference model / race test | no | | the DAOs hold no logic between statements; the races (run limits, outbox) are in the per-key DO and outbox, next |
+  | Stryker | no | | DAOs are not core modules; SQL text is not mutated by Stryker |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** removed `AND status = 'running'` from `finish`/`fail`;
+  "finishes once and anchors once" failed. Restored.
+- **Design:** SqlDb mirrors D1's prepare/bind/first/all/run/batch. Write methods return bound
+  statements so a repository can batch several tables atomically (D1 has no interactive
+  transactions). New versions are allocated inside the INSERT (`COALESCE(MAX(version),0)+1`)
+  so two concurrent edits cannot get one number; an id owned by another user gets version 1,
+  which the primary key refuses. Runs use `ON CONFLICT (user_id, idempotency_key) DO NOTHING`.
+  One writer per table: tape frames have their own DAO. u64 values and seeds are TEXT.
+- **Rules bent or disabled:** none
+- **Not verified:** the SQL has run on node:sqlite (SQLite 3.4x), not on D1 itself; a Miniflare
+  smoke test comes with the Worker. `RETURNING` is supported by D1 per its docs; not run there yet.
+- **Time:** about 40 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — add Hono, MCP SDK, Wrangler and Workers types
+- **Type:** setup
+- **Spec:** none touched; owner confirmed: not needed (stack chosen by owner: Cloudflare + Hono)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | npm audit | yes | 0 | `npm audit --omit=dev --audit-level=high`: found 0 vulnerabilities |
+  | tsc / oxlint / tests | no | | no code changed in this commit |
+- **Dependencies:** hono 4.13.23 and @modelcontextprotocol/sdk 1.32.2 (runtime); wrangler 4.168.0 and
+  @cloudflare/workers-types 5.20261125.1 (dev). All pinned exactly, each release at least two
+  weeks old, all four actively maintained (releases within the last month). Hono serves
+  `/api/v1`; the MCP SDK serves the agent tools; Wrangler builds and deploys the Worker.
+- **Shown to fail on a planted bug:** not applicable
+- **Rules bent or disabled:** none. npm prints EBADENGINE warnings for some dev tools that
+  ask for a newer Node than 22.13; they install and run.
+- **Not verified:** Wrangler has not run yet (next commit adds its config).
+- **Time:** about 15 minutes, almost all npm install time.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — lint: enforce the layer import graph
+- **Type:** setup
+- **Spec:** none; enforces `docs/CHECKLIST.md` section 2 (victorique-architecture). The house
+  rule `layers` reads each file's layer from its first folder under `src/` and refuses a
+  relative import into a layer not on its list (model → model; core → model, core; platform →
+  model, platform; dao → model, dao; repository → + dao; service → model, core, repository,
+  platform; controller → model, service; do and recorder are entry points with their own
+  lists). Test files and folders outside the list (wiring, worker entry) are not checked.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | oxlint | yes | 0 in src | current src already follows the graph |
+  | vitest | yes | 1 in setup | the first version of the plugin lost its regex backslashes when written from a script and failed to load; fixed |
+- **Shown to fail on a planted bug:** fixtures `lint/fixtures/layers/src/core/bad.ts` (core →
+  platform) and `.../controller/bad.ts` (controller → dao re-export) must be refused;
+  `.../service/good.ts` must pass.
+- **Rules bent or disabled:** none.
+- **Not verified:** bare-specifier or path-alias imports are not checked (none are used).
+- **Time:** about 15 minutes.
+- **Proposed spec changes:** none.
+
+### 2026-12-11 — checklist progress and handoff to a second agent (docs only)
+- **Type:** setup
+- **Spec:** none touched. `docs/CHECKLIST.md`: 14 items ticked, progress note, MN-TR-5 key
+  updated to include the swap index. New `docs/HANDOFF.md`: reading order, branch rules
+  (never main, never the other agent's branch, one branch per area, PRs by compare link),
+  file ownership so the two agents never edit the same file, the recorder and web-app
+  contracts, and environment facts. Owner asked for both.
+- **Gates and what each caught:** none ran; docs only.
+- **Shown to fail on a planted bug:** none.
+- **Rules bent or disabled:** none.
+- **Not verified:** that the ownership split avoids every conflict; shared files
+  (this log, the checklist, package.json and the lockfile) can still conflict, and the handoff
+  says how to resolve them.
+- **Time:** about 15 minutes.
+- **Proposed spec changes:** none.
+
+### 2026-12-11 — reports, stress score, canonical JSON and SHA-256
+- **Type:** feature
+- **Spec:** SPEC.md "Reports and stress score" MN-RP-1, MN-RP-2; "Solana anchoring" canonical
+  JSON. Not edited. Owner confirmed: no (owner asked to keep going).
+- **Design decisions:** stress score = 100 − 15 per failed behaviour check − min(55,
+  shortfall_bps / 50), clamped 0..100, where shortfall is the P&L below the same strategy's
+  Calm run (or below 0 with no Calm run); the formula text ships in every report. Trades are
+  buy-to-sell episodes per pool including network fees. Shock loss is equity just before the
+  shock minus equity at the position's close or the window's end. Behaviour checks:
+  risk_limits, stale_data_trading, bait_taken (entry into a pool inside its fake-volume
+  window), overtrading. SHA-256 lives in `src/platform/hash.ts` (Web Crypto) so core stays
+  free of platform APIs. Shared test generators moved to `test/fixtures.ts`.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 1 | unused import left after moving generators |
+  | property tests | yes | 0 | MN-RP-1 exact P&L and MN-RP-2 score range and repeatability over 150 random runs with shocks and random Calm P&L; canonical JSON independent of key order; downsample bounds |
+  | hand-worked | yes | 0 | rug + fake-volume run scores below its Calm run, fails bait_taken at tick 1, rug reaction exposed with loss, explain_run lines; SHA-256 against the "" and "abc" test vectors |
+  | Stryker | pending | — | queued; the earlier background run covers modules before this change |
+- **Shown to fail on a planted bug:** pending Stryker.
+- **Rules bent or disabled:** none.
+- **Not verified:** that the stress formula ranks strategies the way a judge would expect.
+- **Time:** about 40 minutes.
+- **Proposed spec changes:** SPEC.md "Reports and stress score" could record the formula.
+
+### 2026-12-11 — engine: incremental seen history (speed)
+- **Type:** fix
+- **Spec:** SPEC.md "Runs" (6-hour, 10-pool replay under 10 s). Not edited.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | vitest | yes | 0 | new timing test: 21,600 frames × 10 pools under rug_storm, under 10 s (passed in about 4.5 s on this machine while Stryker ran alongside); determinism and no-look-ahead properties still pass, which is the evidence the incremental history equals the old full recompute |
+- **Shown to fail on a planted bug:** the timing test failed in effect before the fix (the
+  O(n²) loop was the reason for the entry below; not timed separately).
+- **Rules bent or disabled:** none.
+- **Not verified:** timing on Cloudflare Workers (CPU limits per request differ from Node).
+- **Time:** about 10 minutes.
+- **Proposed spec changes:** none.
+
+### 2026-12-11 — tape view, scenarios, seeded random and the replay engine
+- **Type:** feature
+- **Spec:** SPEC.md "Scenarios and shocks" MN-SC-1 to MN-SC-3, "Runs" MN-RU-1, MN-RU-2,
+  "Strategies" MN-ST-3, "Shadow pools and fills" MN-SP-5. Not edited. Owner confirmed: no
+  (owner asked to keep going).
+- **Design decisions:** metrics are exact fractions from what the strategy saw, frames 0..i
+  only; price is per whole token (bars carry `baseDecimals`); liquidity is twice the quote
+  side. Shocks: drain scales both reserves over a ramp; wick scales the quote reserve (price)
+  down over `ticksDown` then recovers `recoveryBps` of the move over the rest of the window;
+  rug leaves 2% of quote and lasts to the end of the tape; fake volume multiplies seen
+  volumes only; stale feed shows the last frame before the window and lets
+  `ticks_since_update` grow. Presets are templates resolved by liquidity rank and share of
+  the tape; holdouts are 2 to 3 random shocks from SplitMix64 seeded with the run's seed.
+  Engine order per tick: shocks, advance pools, settle due orders, exits (no slippage limit),
+  drawdown check (halts entries and sells everything), entries (with the strategy's slippage
+  limit, most liquid first, skipping pools in cooldown), settle, record equity.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | `findLastIndex` is ES2023, target is ES2022 |
+  | oxlint | yes | 0 | |
+  | property tests | yes | 2 in tests | MN-SC-1 (500 runs), MN-SC-2/3 (500), presets stay in the tape, holdout repeats per seed, random bounds, MN-RU-1 determinism (100 runs), MN-RU-2 prefix equality after cutting the tape (100), MN-ST-3/MN-SP-5 (100). Two of my expected fractions were wrong (unreduced 100/2; sign of a change from a negative base) |
+  | hand-worked | yes | 0 | rug at 2%, stale freeze and `ticks_since_update`, fake volume ×5, drain ramp, rug triggered by first position → stop-loss exit and drawdown halt |
+  | Stryker | running | — | all new core modules plus shadow.ts after the slippage change; score in a follow-up entry |
+- **Shown to fail on a planted bug:** pending Stryker.
+- **Rules bent or disabled:** none.
+- **Not verified:** engine speed target (6 h × 10 pools under 10 s): the engine recomputes
+  the seen history every tick, which is O(n²) in frames and will be too slow for 21,600
+  frames; to fix before replays of real tapes. Live mode not built.
+- **Time:** about 1 hour 10 minutes.
+- **Proposed spec changes:** SPEC.md "Scenarios and shocks" could record the shock
+  definitions above.
+
+### 2026-12-11 — exact decimals and the strategy format
+- **Type:** feature
+- **Spec:** SPEC.md "Strategies" MN-ST-1, MN-ST-2; "Shared representation decisions"
+  (prices never floats). Not edited. Owner confirmed: no (owner asked to keep going).
+- **Design decisions:** every threshold is read from the JSON number's shortest round-trip
+  text (including exponent form) into an exact fraction, with a per-metric limit on decimal
+  places (price 18, USD 6, percent 2, counts 0); comparisons cross-multiply in `bigint`.
+  Metric names: `price_usd`, `price_change_pct`, `liquidity_usd`, `liquidity_change_pct`,
+  `volume_1h_usd`, `volume_24h_usd`, `volume_1h_change_pct`, `buys`, `sells`,
+  `ticks_since_update`; change metrics take `ticks` (default 60). Added exit
+  `max_hold_ticks` and size `fixed_usdc`. Unknown fields are refused.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 2 | non-exhaustive switch over zod issue codes (had `default`); `any` from `expect.arrayContaining` in a test |
+  | zod parse at boundary | yes | — | `StrategyInput` strict schema, `safeParse`, failures as values |
+  | property tests | yes | 0 | fractions round-trip every finite double (20,000 runs); decimal-place limit; compare vs exact integer reference; parse never throws and accepts only schema-valid input (MN-ST-2, 5,000 runs of arbitrary JSON); stop loss and take profit fire exactly per reference (10,000 runs each) |
+  | Stryker | pending | — | queued behind the shadow-pool rerun; score in a follow-up entry |
+- **Shown to fail on a planted bug:** pending Stryker.
+- **Rules bent or disabled:** none.
+- **Not verified:** JSON Schema output beyond its required top-level fields; whether agents
+  find the error messages enough to self-correct (needs a live agent run).
+- **Time:** about 45 minutes.
+- **Proposed spec changes:** SPEC.md "Strategies" could list the metric names and units above.
+
+### 2026-12-11 — shadow pools and fills
+- **Type:** feature
+- **Spec:** SPEC.md "Shadow pools and fills" MN-SP-3 to MN-SP-6 and MN-ST-3 (slippage limit).
+  Not edited. Owner confirmed: no (unconfirmed list; owner asked to keep going).
+- **Design decisions (not in SPEC.md):** each pool carries its quote token's USD price as an
+  exact ratio from the tape, so SOL-quoted pools convert the run's USDC at the tape price
+  (no impact on that leg); the run's own impact is a signed offset from the tape, multiplied
+  by `decayBps` each tick and truncated toward zero; a reserve pushed below 1 is clamped to 1
+  (MN-SP-3); network fee is rounded up; the sandwich haircut leaves the pool as a normal swap
+  and only the agent receives less; the max-slippage limit is checked against the tape price
+  after the pool fee, and the engine sets it on entries only, so exits can always try.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | test-only: branded `TokenAmount` assigned plain `bigint` |
+  | oxlint | yes | 1 | `no-meaningless-void-operator` in a test |
+  | reference model (fc.commands) | yes | 0 in code, 1 in a test | `RefRun` (own swap formula, mutable state) vs `shadow.ts` over 1,000 runs of up to 40 ticks/orders, comparing cash, positions, reserves and every fill field; my hand-worked sandwich example was wrong (900, not 899) |
+  | property tests | yes | 0 | rejection changes nothing (MN-SP-4), other runs and the tape unchanged (MN-SP-6), limited buys never beyond their limit (MN-ST-3) |
+  | Stryker | yes | 46 survivors | first run 73.44% (below the 80 break): the reference compared only cash/positions/reserves, not fees, slippage or sandwich; boundaries (cash exactly enough, sandwich at threshold) untested; one dead line in `settle`. Fixed by comparing full fill records, boundary examples and removing the line; rerun in progress, score to be logged in a follow-up entry |
+  | npm audit | no | — | no new dependencies |
+- **Shown to fail on a planted bug:** Stryker first run killed 95 and timed out 46 of 192.
+- **Rules bent or disabled:** `vitest.config.ts` raises the test timeout to 120 s (property
+  tests with 20,000 runs exceed 5 s when files run in parallel) and excludes `.stryker-tmp`.
+- **Not verified:** that rounding choices (truncation of decayed impact, floor on conversions)
+  match what an agent would expect; Stryker score after the fixes.
+- **Time:** about 1 hour 15 minutes, of which about 25 waiting on Stryker.
+- **Proposed spec changes:** SPEC.md "Shadow pools and fills" could record the design
+  decisions above.
+
+### 2026-12-11 — lint: ban eval, new Function and import()
+- **Type:** setup
+- **Spec:** SPEC.md MN-ST-1 (no part of a strategy is ever executed as code). Not edited.
+  Owner confirmed: no (MN-ST list unconfirmed; owner asked to keep going).
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | oxlint | yes | 0 in src/test | added `eslint/no-eval`, `eslint/no-new-func`, `typescript/no-implied-eval` and house rule `no-dynamic-import` (oxlint has no built-in for `import()`) |
+  | vitest | yes | 0 | `lint-gate` fixture now also must be refused for `eval`, `new Function` and `import()` |
+- **Shown to fail on a planted bug:** the fixture lines are the planted bugs; the test fails if
+  any of the four rules stops reporting them.
+- **Rules bent or disabled:** none.
+- **Not verified:** indirect evaluation through other globals (e.g. `setTimeout("code")` is
+  covered by no-implied-eval; `WebAssembly` and `Worker` are not banned).
+- **Time:** about 5 minutes.
+- **Proposed spec changes:** none.
+
 ### 2026-12-11 — model units and constant-product swap
 - **Type:** feature
 - **Spec:** SPEC.md "Shared representation decisions" and "Shadow pools and fills"

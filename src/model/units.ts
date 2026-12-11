@@ -50,3 +50,16 @@ export const PercentAsBps = z.number().transform((value, ctx) => {
   }
   return parsed.data;
 });
+
+/** A positive exact ratio, e.g. micro-USDC per quote base unit. */
+export const Ratio = z
+  .object({ num: z.bigint().min(1n), den: z.bigint().min(1n) })
+  .brand<"Ratio">();
+export type Ratio = z.infer<typeof Ratio>;
+
+/** A pool's on-chain address (base58). */
+export const PoolId = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/).brand<"PoolId">();
+export type PoolId = z.infer<typeof PoolId>;
+
+/** Solana base fee per signature, in lamports (SPEC.md "Shadow pools and fills"). */
+export const BASE_FEE_LAMPORTS = 5_000n;
