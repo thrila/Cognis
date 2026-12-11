@@ -99,7 +99,8 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 ## 5. Tape recorder (start Thu 10, finish Fri 11)
 
-- [ ] zod schemas for CoinGecko WebSocket messages and REST pool details (MN-TR-3).
+- [x] zod schemas for CoinGecko WebSocket messages and REST pool details (MN-TR-3). (From the docs;
+      not yet checked against live messages.)
 - [ ] Pool picker: 8–10 constant-product Solana pools.
 - [ ] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
       (tx hash, pool, swap index) (MN-TR-5, see `spec/tla/TapeDedupe.tla`); 1 s bars with quiet carry-forward; 30 s REST anchors with drift

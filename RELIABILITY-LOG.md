@@ -42,6 +42,27 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — zod schemas for CoinGecko stream messages and pool details
+- **Type:** feature
+- **Spec:** Tape recorder ("Parse every CoinGecko message and response with zod before use"), MN-TR-3; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | property tests | yes | 2 | in my own test: valid trades (bare, wrapped, with unknown extra fields) parse to the same values; each required field missing or set to a value wrong for its type is rejected, 1,000 runs; arbitrary JSON and strings never throw and never yield a trade the schema would refuse, 2,000 runs. The first version of the required-field test skipped any value the schema accepted, so it used the code under test as its own oracle and two plants passed; the second version counted `"1"` as invalid for string fields, which it is not. Fixed to per-type bad values |
+  | example tests | yes | 0 | candles, pool stats with a missing window, control replies (code 3000, confirm_subscription), non-JSON and arrays; REST prices and reserves stay decimal strings, and a number, `1e5`, `-1`, empty, padded or `NaN` reserve is refused |
+- **Shown to fail on a planted bug:** eight plants, each restored: `vo` optional; negative
+  amounts allowed; fractional trade time; partial trade schema; any string accepted as a
+  decimal; a pool-stats window optional (each made a test fail; the first two only after the
+  oracle fix above).
+- **Rules bent or disabled:** none
+- **Not verified:** field names come from CoinGecko's docs, not from live messages: the
+  WebSocket needs the paid key (checklist section 0). Whether data arrives bare or wrapped in
+  `{ identifier, message }` is not documented, so both are accepted.
+- **Time:** about 40 minutes.
+- **Proposed spec changes:** none (MN-TR-5 is raised in its own entry).
+
 ### 2026-12-11 — MN-TR-5 cannot be checked as written: the stream has no swap index
 - **Type:** spec question
 - **Spec:** Tape recorder, MN-TR-5; owner confirmed: not yet
