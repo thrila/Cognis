@@ -17,7 +17,8 @@ export function newMcpServer(ctx: OpContext): McpServer {
     server.registerTool(op.name, { description: op.description, inputSchema: op.wire }, async (args: unknown) => {
       const agent = server.server.getClientVersion()?.name ?? ctx.agent;
       const r = await op.call({ ...ctx, agent }, args);
-      return r.ok ? { content: text(jsonSafe(r.value)) } : { isError: true, content: text({ error: r.error }) };
+      const quota = text({ quota: await ctx.services.runs.quota(ctx.caller.keyId) });
+      return r.ok ? { content: [...text(jsonSafe(r.value)), ...quota] } : { isError: true, content: [...text({ error: r.error }), ...quota] };
     });
   }
   server.registerResource("guide", "cognis://guide", { mimeType: "text/markdown", description: "How to use Cognis" }, (uri) =>

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { runReplay, type RunInput, type RunResult } from "../core/engine.js";
-import type { ReserveOutcome } from "../core/limits.js";
+import type { Quota, ReserveOutcome } from "../core/limits.js";
 import type { Random } from "../core/random.js";
 import { buildReport, canonicalJson, explain, type Report } from "../core/report.js";
 import { presetShocks, PRESETS, type Preset, type Shock } from "../core/scenario.js";
@@ -33,6 +33,7 @@ export interface RunSlots {
   confirm(keyId: string, runId: string): Promise<boolean>;
   release(keyId: string, runId: string): Promise<void>;
   finish(keyId: string, runId: string): Promise<void>;
+  quota(keyId: string): Promise<Quota>;
 }
 
 /** Finished tapes in R2, one canonical JSON frame per line. */
@@ -120,6 +121,8 @@ export interface RunService {
   compare(userId: string, runIds: string[]): Promise<Result<RunView[]>>;
   explain(userId: string, runId: string): Promise<Result<string[]>>;
   resetWorkspace(userId: string): Promise<number>;
+  /** What this key may still start; appended to every response. */
+  quota(keyId: string): Promise<Quota>;
 }
 
 /** The memo written to devnet: enough to find and re-check the run (MN-SOL-1). */
@@ -379,6 +382,10 @@ class Runs implements RunService {
 
   resetWorkspace(userId: string): Promise<number> {
     return this.runs.archiveAll(userId);
+  }
+
+  quota(keyId: string): Promise<Quota> {
+    return this.slots.quota(keyId);
   }
 }
 

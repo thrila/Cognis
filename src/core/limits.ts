@@ -90,4 +90,15 @@ export function settleExpired(s: LimitState, slot: Slot, rowExists: boolean, now
   return rowExists ? confirm(s, slot.runId, now, runLeaseMs) : release(s, slot.runId);
 }
 
+/** What the key may still start (SPEC.md "Append remaining quota to every response"). */
+export interface Quota {
+  runs_left_today: number;
+  concurrent_free: number;
+}
+
+export function quota(s: LimitState, now: number, concurrentLimit: number, dailyLimit: number): Quota {
+  const startedToday = Math.floor(now / DAY_MS) === s.day ? s.startedToday : 0;
+  return { runs_left_today: Math.max(0, dailyLimit - startedToday), concurrent_free: Math.max(0, concurrentLimit - s.slots.length) };
+}
+
 export const nextAlarm = (s: LimitState): number | null => (s.slots.length === 0 ? null : Math.min(...s.slots.map((x) => x.leaseUntil)));

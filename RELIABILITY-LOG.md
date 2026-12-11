@@ -42,6 +42,27 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — remaining quota on every response
+- **Type:** feature
+- **Spec:** SPEC.md Agent API ("Append remaining quota to every response"), mvp-spec
+  (`runs_left_today`, `concurrent_free`); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 3 | missing imports; the reserve adapter had to refuse the new `quota` answer kind |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | the DO's quota answer is parsed by `LimitResponse` |
+  | property tests (fast-check) | yes | 0 | random reserve/finish/wait sequences under random limits: a reserve succeeds exactly when both quota numbers are above zero, and then each drops by one |
+  | example tests | yes | 1 (test bug) | HTTP success, error and unknown-tool responses carry the quota read after the call; MCP tool results carry it as the last content item. The first version expected a response sent before the run to show 499; it correctly shows 500. |
+- **Shown to fail on a planted bug:** quota that ignores the UTC day rollover (property test
+  failed); quota read before the call instead of after (HTTP test failed). Both restored.
+- **Design:** the quota is computed from the same state reserve decides on, in core, so it
+  cannot drift from the real limits. It costs one Durable Object call per keyed response.
+- **Rules bent or disabled:** none
+- **Not verified:** the extra DO round trip has not been timed on workerd.
+- **Time:** about 25 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — Stryker rerun on the newer core modules
 - **Type:** setup
 - **Spec:** reliability spec (mutation testing on core); owner confirmed: not needed

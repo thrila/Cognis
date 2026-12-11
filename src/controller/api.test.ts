@@ -44,7 +44,7 @@ beforeEach(async () => {
       tapes: newTapeRepository(db),
       blobs: { get: () => Promise.resolve(null) },
       catalog,
-      slots: { reserve: (_k, r, i) => limits.reserve(r, i), confirm: (_k, r) => limits.confirm(r), release: (_k, r) => limits.release(r), finish: (_k, r) => limits.finish(r) },
+      slots: { reserve: (_k, r, i) => limits.reserve(r, i), confirm: (_k, r) => limits.confirm(r), release: (_k, r) => limits.release(r), finish: (_k, r) => limits.finish(r), quota: () => limits.quota() },
       clock,
       random,
       anchor: null,
@@ -74,6 +74,7 @@ const ErrorPath = z.object({ error: z.object({ path: z.string() }) });
 const Rpc = <T extends z.ZodType>(result: T) => z.object({ result });
 const ToolText = Rpc(z.object({ content: z.array(z.object({ text: z.string() })).min(1), isError: z.boolean().optional() }));
 const textOf = (json: unknown): string => ToolText.parse(json).result.content[0]?.text ?? "";
+const Quota = z.object({ quota: z.strictObject({ runs_left_today: z.number().int(), concurrent_free: z.number().int() }) });
 
 describe("HTTP API", () => {
   // MN-API-1: every data route refuses a request without a valid key and reads nothing.
@@ -108,6 +109,11 @@ describe("HTTP API", () => {
     expect((await call("/api/v1/tools/nope", { method: "POST", key })).status).toBe(404);
     expect((await call("/api/v1/tools/start_run", { method: "POST", key, body: { strategy: sid, tape: TAPE, extra: 1 } })).status).toBe(400);
     expect((await call("/api/v1/tools/get_run", { method: "POST", key, body: "not an object" })).status).toBe(400);
+    // Every keyed response, success or error, carries the quota, read after the call.
+    expect(Quota.parse(bad.json).quota).toEqual({ runs_left_today: 500, concurrent_free: 5 });
+    for (const r of [run, await call("/api/v1/tools/nope", { method: "POST", key }), await call("/api/v1/tapes", { key })]) {
+      expect(Quota.parse(r.json).quota).toEqual({ runs_left_today: 499, concurrent_free: 5 });
+    }
     const pools = await call("/api/v1/pools", { key });
     expect(Data(z.array(z.unknown())).parse(pools.json).data.length).toBeGreaterThan(0);
 
@@ -136,5 +142,9 @@ describe("MCP", () => {
     expect(z.object({ ok: z.boolean() }).parse(JSON.parse(textOf(invalid.json))).ok).toBe(false);
     const missing = await rpc(key, 5, "tools/call", { name: "get_run", arguments: { run: "run_aaaaaaaaaa" } });
     expect(ToolText.parse(missing.json).result.isError).toBe(true);
+    for (const r of [guide, missing]) {
+      const last = ToolText.parse(r.json).result.content.at(-1)?.text ?? "";
+      expect(Quota.parse(JSON.parse(last)).quota).toEqual({ runs_left_today: 500, concurrent_free: 5 });
+    }
   });
 });

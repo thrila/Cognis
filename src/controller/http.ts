@@ -85,10 +85,16 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   });
 
   const ctx = (c: Context<Env>): OpContext => ({ services: c.get("services"), caller: c.get("caller"), agent: "http" });
+  // Every keyed response carries the key's remaining quota, read after the call so it
+  // reflects a run the call just started.
+  const send = async (c: Context<Env>, r: Result<unknown>) => {
+    const quota = await c.get("services").runs.quota(c.get("caller").keyId);
+    return r.ok ? c.json({ ok: true, data: jsonSafe(r.value), quota }) : c.json({ ...errorBody(r.error), quota }, STATUS[r.error.code]);
+  };
   const run = async (c: Context<Env>, name: string, input: unknown) => {
     const o = operation(name);
-    if (o === undefined) return c.json(errorBody({ code: "not_found", message: `no tool ${name}`, fix: "GET /api/v1/tools lists them" }), 404);
-    return reply(c, await o.call(ctx(c), input));
+    if (o === undefined) return send(c, { ok: false, error: { code: "not_found", message: `no tool ${name}`, fix: "GET /api/v1/tools lists them" } });
+    return send(c, await o.call(ctx(c), input));
   };
 
   api.post("/tools/:name", async (c) => run(c, c.req.param("name"), await body(c)));
@@ -108,9 +114,9 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     const label = await body(c);
     const name = typeof label === "object" && label !== null && "label" in label && typeof label.label === "string" ? label.label.slice(0, 60) : "key";
     const issued = await c.get("services").auth.addKey(c.get("caller").userId, name);
-    return c.json({ ok: true, data: { key_id: issued.keyId, key: issued.key, note: "shown once; store it now" } });
+    return send(c, { ok: true, value: { key_id: issued.keyId, key: issued.key, note: "shown once; store it now" } });
   });
-  api.delete("/keys/:id", async (c) => reply(c, await c.get("services").auth.revokeKey(c.get("caller").userId, c.req.param("id"))));
+  api.delete("/keys/:id", async (c) => send(c, await c.get("services").auth.revokeKey(c.get("caller").userId, c.req.param("id"))));
 
   app.route("/api/v1", api);
 

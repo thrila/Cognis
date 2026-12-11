@@ -50,6 +50,7 @@ const memorySlots = (clock: ReturnType<typeof fixedClock>, runs: { exists(id: st
     confirm: (k, r) => of(k).confirm(r),
     release: (k, r) => of(k).release(r),
     finish: (k, r) => of(k).finish(r),
+    quota: (k) => of(k).quota(),
   };
 };
 

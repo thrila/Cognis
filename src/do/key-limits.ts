@@ -8,10 +8,12 @@ import {
   expired,
   finish,
   nextAlarm,
+  quota,
   release,
   reserve,
   settleExpired,
   type LimitState,
+  type Quota,
   type ReserveOutcome,
 } from "../core/limits.js";
 import { systemClock, type Clock } from "../platform/clock.js";
@@ -39,6 +41,7 @@ export interface KeyLimits {
   release(runId: string): Promise<void>;
   finish(runId: string): Promise<void>;
   alarm(): Promise<void>;
+  quota(): Promise<Quota>;
   snapshot(): Promise<LimitState>;
 }
 
@@ -111,6 +114,10 @@ class Limits implements KeyLimits {
     await this.store.setAlarm(nextAlarm(box.state));
   }
 
+  async quota(): Promise<Quota> {
+    return quota((await this.box()).state, this.clock.now(), this.config.concurrentLimit, this.config.dailyLimit);
+  }
+
   async snapshot(): Promise<LimitState> {
     return (await this.box()).state;
   }
@@ -126,6 +133,7 @@ export const LimitRequest = z.discriminatedUnion("op", [
   z.object({ op: z.literal("confirm"), runId: z.string().min(1) }),
   z.object({ op: z.literal("release"), runId: z.string().min(1) }),
   z.object({ op: z.literal("finish"), runId: z.string().min(1) }),
+  z.object({ op: z.literal("quota") }),
 ]);
 export type LimitRequest = z.infer<typeof LimitRequest>;
 
@@ -136,6 +144,7 @@ export const LimitResponse = z.union([
   z.object({ kind: z.literal("daily_limit"), startedToday: z.number().int() }),
   z.object({ kind: z.literal("confirmed"), held: z.boolean() }),
   z.object({ kind: z.literal("ok") }),
+  z.object({ kind: z.literal("quota"), runs_left_today: z.number().int(), concurrent_free: z.number().int() }),
 ]);
 export type LimitResponse = z.infer<typeof LimitResponse>;
 
@@ -154,6 +163,8 @@ export const handleLimitRequest = async (limits: KeyLimits, body: unknown): Prom
     case "finish":
       await limits.finish(r.runId);
       return { kind: "ok" };
+    case "quota":
+      return { kind: "quota", ...(await limits.quota()) };
   }
 };
 

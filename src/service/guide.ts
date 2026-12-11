@@ -38,7 +38,8 @@ ${STRESS_FORMULA}
 ${JSON.stringify(EXAMPLE_STRATEGY, null, 2)}
 
 ## Limits
-5 runs active per API key, 500 runs per key per UTC day. Send an idempotency_key with
+5 runs active per API key, 500 runs per key per UTC day. Every response carries
+\`quota: { runs_left_today, concurrent_free }\` (over MCP, as the last content item). Send an idempotency_key with
 start_run so a retried call never starts a second run. After 20 runs of one strategy on the
 same tape and scenario you will get a warning: results tuned that hard rarely hold.
 

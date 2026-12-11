@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { confirm, DAY_MS, emptyLimits, expired, finish, nextAlarm, release, reserve, settleExpired, type LimitState } from "./limits.js";
+import { confirm, DAY_MS, emptyLimits, expired, finish, nextAlarm, quota, release, reserve, settleExpired, type LimitState } from "./limits.js";
 
 // Reference model of spec/tla/RunLimits.tla. Each request moves through the same states as
 // the TLA+ model; the real state machine runs alongside, and after every command we check
@@ -103,6 +103,44 @@ describe("run limits (RunLimits.tla, reference model)", () => {
         fc.modelRun(() => ({ model: {}, real: w }), cmds);
       }),
       { numRuns: 400 },
+    );
+  });
+});
+
+describe("remaining quota", () => {
+  // The quota shown to a caller must predict what reserve will do: a reserve with no reused
+  // key succeeds exactly when both numbers are above zero, and then each drops by one.
+  it("predicts reserve's answer and counts down with it", () => {
+    const step = fc.oneof(
+      fc.record({ op: fc.constant("reserve" as const) }),
+      fc.record({ op: fc.constant("finish" as const), pick: fc.nat() }),
+      fc.record({ op: fc.constant("wait" as const), ms: fc.integer({ min: 0, max: DAY_MS }) }),
+    );
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 4 }), fc.integer({ min: 1, max: 6 }), fc.array(step, { maxLength: 40 }), (concurrentLimit, dailyLimit, steps) => {
+        let s = emptyLimits();
+        let now = 0;
+        let n = 0;
+        for (const st of steps) {
+          const q = quota(s, now, concurrentLimit, dailyLimit);
+          expect(q.concurrent_free).toBeGreaterThanOrEqual(0);
+          expect(q.runs_left_today).toBeGreaterThanOrEqual(0);
+          if (st.op === "reserve") {
+            const r = reserve(s, { runId: `r${n++}`, idempotencyKey: null, now, leaseMs: LEASE, concurrentLimit, dailyLimit });
+            expect(r.outcome.kind === "reserved").toBe(q.concurrent_free > 0 && q.runs_left_today > 0);
+            s = r.state;
+            if (r.outcome.kind === "reserved") {
+              const after = quota(s, now, concurrentLimit, dailyLimit);
+              expect(after).toEqual({ concurrent_free: q.concurrent_free - 1, runs_left_today: q.runs_left_today - 1 });
+            }
+          } else if (st.op === "finish") {
+            const slot = s.slots[st.pick % Math.max(1, s.slots.length)];
+            if (slot !== undefined) s = finish(s, slot.runId);
+          } else {
+            now += st.ms;
+          }
+        }
+      }),
     );
   });
 });
