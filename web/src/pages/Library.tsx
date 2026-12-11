@@ -1,0 +1,222 @@
+import { useState, type ReactNode } from "react";
+import { Droplet, ExternalLink, GitBranch, Zap } from "lucide-react";
+import { Link } from "../components/shell.js";
+import { Badge, Empty, Failure, Loading, Section } from "../components/ui.js";
+import { ago, formatPrice, formatUsdText, shortAddress, tickClock } from "../domain/format.js";
+import { PRESET_BLURB, scenarioLabel } from "../domain/runs.js";
+import { usePools, useScenarios, useStrategies, useStrategy, useTapes } from "../hooks/queries.js";
+
+// The reference screens: pools and tapes, scenarios, strategies. Read-only here; agents write
+// strategies and scenarios through MCP, and the recorder writes tapes.
+
+const th = "px-3 py-2 font-medium";
+
+export function PoolsPage(): ReactNode {
+  const pools = usePools("all");
+  const tapes = useTapes("all");
+  const now = Date.now();
+  return (
+    <div className="space-y-4 p-3 pb-16">
+      <header>
+        <h1 className="text-[20px] font-semibold leading-[26px]">Pools & tapes</h1>
+        <p className="text-text-2">Long-tail Solana pools, recorded second by second from CoinGecko.</p>
+      </header>
+
+      <section aria-labelledby="pools-h" className="overflow-hidden rounded-[10px] border border-border bg-surface">
+        <h2 id="pools-h" className="px-3 pt-2 text-[13px] font-semibold">
+          Pools on the latest tape
+        </h2>
+        {pools.state === "loading" ? <Loading label="Loading pools" /> : null}
+        {pools.state === "error" ? <Failure what="Pools" error={pools.error} retry={pools.retry} /> : null}
+        {pools.state === "ready" && pools.data.length === 0 ? <Empty icon={Droplet} title="No pools yet.">Pools appear once a tape is recorded.</Empty> : null}
+        {pools.state === "ready" && pools.data.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-[14px]">
+              <caption className="sr-only">Pools with their last recorded price, liquidity, volume and fee.</caption>
+              <thead className="border-b border-border text-[12px] text-text-2">
+                <tr>
+                  <th scope="col" className={`${th} text-left`}>
+                    Pool
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Price
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Liquidity
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    24h volume
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Buys / sells
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Fee
+                  </th>
+                  <th scope="col" className={`${th} text-left`}>
+                    Tape
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {pools.data.map((p) => (
+                  <tr key={`${p.tape}:${p.pool}`} className="h-10 border-b border-border last:border-b-0">
+                    <th scope="row" className="px-3 text-left font-normal">
+                      <a href={`https://solscan.io/account/${p.pool}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[13px] text-accent hover:underline">
+                        {shortAddress(p.pool)}
+                        <ExternalLink aria-hidden size={12} />
+                        <span className="sr-only">(opens Solscan in a new tab)</span>
+                      </a>
+                      {p.stale_ticks > 0 ? (
+                        <span className="ml-2">
+                          <Badge tone="warn">stale {tickClock(p.stale_ticks)}</Badge>
+                        </span>
+                      ) : null}
+                    </th>
+                    <td className="px-3 text-right tabular-nums">{formatPrice(p.price_usd)}</td>
+                    <td className="px-3 text-right tabular-nums">{formatUsdText(p.liquidity_usd, 0)}</td>
+                    <td className="px-3 text-right tabular-nums">{formatUsdText(p.volume_24h_usd, 0)}</td>
+                    <td className="px-3 text-right tabular-nums">
+                      {p.buys} / {p.sells}
+                    </td>
+                    <td className="px-3 text-right tabular-nums">{(p.fee_bps / 100).toFixed(2)}%</td>
+                    <td className="px-3 font-mono text-[12px]">{p.tape}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </section>
+
+      <section aria-labelledby="tapes-h" className="overflow-hidden rounded-[10px] border border-border bg-surface">
+        <h2 id="tapes-h" className="px-3 pt-2 text-[13px] font-semibold">
+          Tapes
+        </h2>
+        {tapes.state === "loading" ? <Loading label="Loading tapes" /> : null}
+        {tapes.state === "error" ? <Failure what="Tapes" error={tapes.error} retry={tapes.retry} /> : null}
+        {tapes.state === "ready" && tapes.data.length === 0 ? <p className="px-3 py-3 text-text-2">No tapes yet.</p> : null}
+        {tapes.state === "ready" && tapes.data.length > 0 ? (
+          <ul className="divide-y divide-border">
+            {tapes.data.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                <span className="font-medium">{t.name}</span>
+                <span className="font-mono text-[12px] text-text-2">{t.id}</span>
+                <Badge tone={t.status === "done" ? "gain" : "neutral"}>{t.status}</Badge>
+                <span className="text-[13px] text-text-2">
+                  {t.pools.length} pools · {t.last_tick === null ? "no ticks yet" : `${tickClock(t.last_tick + 1)} long`} · {ago(t.started_at, now)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+    </div>
+  );
+}
+
+export function ScenariosPage(): ReactNode {
+  const scenarios = useScenarios("all");
+  return (
+    <div className="space-y-4 p-3 pb-16">
+      <header>
+        <h1 className="text-[20px] font-semibold leading-[26px]">Scenarios</h1>
+        <p className="text-text-2">A scenario is a list of shocks played over a tape. Agents save their own with save_scenario.</p>
+      </header>
+      {scenarios.state === "loading" ? <Loading label="Loading scenarios" /> : null}
+      {scenarios.state === "error" ? <Failure what="Scenarios" error={scenarios.error} retry={scenarios.retry} /> : null}
+      {scenarios.state === "ready" ? (
+        <>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Preset scenarios">
+            {[...scenarios.data.presets, "holdout"].map((p) => (
+              <li key={p} className="rounded-[10px] border border-border bg-surface p-3">
+                <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+                  <Zap aria-hidden size={16} strokeWidth={1.75} className="text-accent" />
+                  {scenarioLabel(p)}
+                </h2>
+                <p className="mt-1 text-[13px] text-text-2">{PRESET_BLURB[p] ?? ""}</p>
+              </li>
+            ))}
+          </ul>
+          <section aria-labelledby="saved-h" className="rounded-[10px] border border-border bg-surface">
+            <h2 id="saved-h" className="px-3 pt-2 text-[13px] font-semibold">
+              Yours
+            </h2>
+            {scenarios.data.saved.length === 0 ? (
+              <p className="px-3 py-3 text-text-2">None saved yet.</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {scenarios.data.saved.map((s) => (
+                  <li key={`${s.id}@${String(s.version)}`} className="flex items-center gap-3 px-3 py-2">
+                    <span className="font-medium">{s.name}</span>
+                    <span className="font-mono text-[12px] text-text-2">
+                      {s.id}@{s.version}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+export function useStrategiesPage(): { canvas: ReactNode; inspector: ReactNode } {
+  const list = useStrategies("all");
+  const [chosen, setChosen] = useState<string | null>(null);
+  const first = list.state === "ready" ? list.data[0] : undefined;
+  const ref = chosen ?? (first === undefined ? null : `${first.id}@${String(first.version)}`);
+  const detail = useStrategy(ref);
+
+  const canvas = (
+    <div className="space-y-4 p-3 pb-16">
+      <header>
+        <h1 className="text-[20px] font-semibold leading-[26px]">Strategies</h1>
+        <p className="text-text-2">Rules your agent wrote with create_strategy. Each change is a new version.</p>
+      </header>
+      {list.state === "loading" ? <Loading label="Loading strategies" /> : null}
+      {list.state === "error" ? <Failure what="Strategies" error={list.error} retry={list.retry} /> : null}
+      {list.state === "ready" && list.data.length === 0 ? (
+        <Empty icon={GitBranch} title="No strategies yet.">
+          Have your agent call create_strategy. See{" "}
+          <Link to="/app/connect" className="text-accent hover:underline">
+            Connect an agent
+          </Link>
+          .
+        </Empty>
+      ) : null}
+      {list.state === "ready" && list.data.length > 0 ? (
+        <ul className="overflow-hidden rounded-[10px] border border-border bg-surface" aria-label="Your strategies">
+          {list.data.map((s) => {
+            const r = `${s.id}@${String(s.version)}`;
+            const on = r === ref;
+            return (
+              <li key={r} className="border-b border-border last:border-b-0">
+                <button type="button" aria-pressed={on} onClick={() => setChosen(r)} className={`flex h-11 w-full items-center gap-3 px-3 text-left hover:bg-text/4 ${on ? "bg-accent/8" : ""}`}>
+                  <span className="font-medium">{s.name}</span>
+                  <span className="font-mono text-[12px] text-text-2">{r}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+
+  const inspector = (
+    <Section title={ref === null ? "Strategy" : `Strategy ${ref}`}>
+      {ref === null ? <p className="text-text-2">Pick a strategy.</p> : null}
+      {ref !== null && detail.state === "loading" ? <Loading label="Loading the strategy" /> : null}
+      {detail.state === "error" ? <Failure what="The strategy" error={detail.error} retry={detail.retry} /> : null}
+      {ref !== null && detail.state === "ready" ? (
+        <pre tabIndex={0} aria-label="Strategy JSON" className="max-h-[70vh] overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-[12px] leading-[18px]">
+          {JSON.stringify(detail.data.strategy, null, 2)}
+        </pre>
+      ) : null}
+    </Section>
+  );
+  return { canvas, inspector };
+}

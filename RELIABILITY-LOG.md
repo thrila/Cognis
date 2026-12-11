@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — web app: sign-in, runs, run view, compare, library, connect
+- **Type:** feature
+- **Spec:** docs/ui-spec.md (App shell, Run view, Compare, Pools & tapes, Scenarios, Strategies, Connect an agent, Home, States and accessibility); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 3 | TS4111 index access in App.tsx; chart options type; zod 4 `z.function()` not a schema |
+  | oxlint | yes | 1 | unbound-method on router.subscribe; web layers now linted (house/layers with WEB_LAYERS) |
+  | zod parse at boundary | yes | 1 | Envelope required `error`, which successful replies omit: every sign-in failed with "unexpected shape" (found in the browser) |
+  | property tests (fast-check) | yes | 1 | formatMicro("-999") printed "−0.00"; sign now follows the shown value |
+  | reference model (fc.commands) | no | | no stateful web logic beyond playback |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | not run on web/src |
+  | npm audit | yes | 0 | web: 0 vulnerabilities |
+- **Shown to fail on a planted bug:** bestIndex flipped to pick the lowest for "higher": 2 tests failed; a components→api import planted in ui.tsx: house(layers) error.
+- **Browser checks (built-in browser against wrangler dev):** dev sign-in, start run from the form, run view (rug band, fill markers, replay toolbar), console clean. Fixed from what was seen: striped shock bands (histogram → solid area), see-through toolbar, chart wheel trapping page scroll, markers re-created every frame, selects named by value not label.
+- **Rules bent or disabled:** none
+- **Not verified:** wallet sign-in (no wallet in the test browser); Compare, Connect, Library pages and dark theme only partly seen; chrome-devtools MCP did not connect (CONNECT_TIMEOUT), so no Lighthouse/a11y audit yet.
+- **Time:** about 3 h
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — get_timeline: a finished run's prices and shock windows
 - **Type:** feature
 - **Spec:** Web app run view ("price chart per pool, shock bands") in docs/ui-spec.md; MN-SC-5; owner confirmed: not yet

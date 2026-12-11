@@ -1,0 +1,102 @@
+import { useState, type FormEvent, type ReactNode } from "react";
+import { KeyRound, Wallet, Wrench } from "lucide-react";
+import { Footer, Logo } from "../components/shell.js";
+import { Button } from "../components/ui.js";
+import { usePasteKey, useDevSignIn, useWalletSignIn, walletAvailable } from "../hooks/actions.js";
+
+/** Development keys exist only on a local server with DEV_SIGNUP set; elsewhere the button would only fail. */
+const LOCAL = import.meta.env.DEV || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+
+// Sign in: with a Solana wallet (sign-in with Solana), by pasting an API key, or on a
+// development server with a throwaway key. A key is kept in this browser only.
+
+export function SignInPage(): ReactNode {
+  const wallet = useWalletSignIn();
+  const paste = usePasteKey();
+  const dev = useDevSignIn();
+  const [key, setKey] = useState("");
+  const hasWallet = walletAvailable();
+
+  const submit = (e: FormEvent): void => {
+    e.preventDefault();
+    void paste.run(key);
+  };
+
+  return (
+    <div className="flex min-h-full flex-col bg-bg">
+      <header className="flex h-12 items-center px-4">
+        <Logo to="/" />
+      </header>
+      <main id="canvas" className="flex flex-1 items-start justify-center px-4 py-10 sm:items-center">
+        <div className="w-full max-w-[400px] space-y-5 rounded-[14px] border border-border bg-surface p-6">
+          <div>
+            <h1 className="text-[24px] font-semibold leading-[30px]">Sign in to Cognis</h1>
+            <p className="mt-1 text-text-2">Your runs and keys belong to your wallet or key.</p>
+          </div>
+
+          <div className="space-y-2">
+            <Button kind="primary" icon={Wallet} busy={wallet.busy} disabled={!hasWallet} onClick={() => void wallet.run()}>
+              Sign in with a Solana wallet
+            </Button>
+            {hasWallet ? null : <p className="text-[13px] text-text-2">No Solana wallet found in this browser. Install Phantom, or use a key below.</p>}
+            {wallet.error === null ? null : (
+              <p role="alert" className="text-[13px] text-loss">
+                {wallet.error.message} {wallet.error.fix ?? ""}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 text-[12px] text-text-2" aria-hidden>
+            <span className="h-px flex-1 bg-border" />
+            or
+            <span className="h-px flex-1 bg-border" />
+          </div>
+
+          <form onSubmit={submit} className="space-y-2" noValidate>
+            <label htmlFor="api-key" className="block text-[13px] font-medium">
+              API key
+            </label>
+            <input
+              id="api-key"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="cg_…"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              aria-invalid={paste.error !== null}
+              aria-describedby={paste.error === null ? "api-key-hint" : "api-key-error"}
+              className="h-9 w-full rounded-md border border-control-border bg-surface px-2 font-mono text-[14px]"
+            />
+            {paste.error === null ? (
+              <p id="api-key-hint" className="text-[12px] text-text-2">
+                Kept in this browser only. Your agent uses the same key.
+              </p>
+            ) : (
+              <p id="api-key-error" role="alert" className="text-[13px] text-loss">
+                {paste.error.message} {paste.error.fix ?? ""}
+              </p>
+            )}
+            <Button type="submit" icon={KeyRound} busy={paste.busy} disabled={key.trim() === ""}>
+              Sign in with key
+            </Button>
+          </form>
+
+          {LOCAL ? (
+            <div className="border-t border-border pt-4">
+              <Button kind="ghost" icon={Wrench} busy={dev.busy} onClick={() => void dev.run()}>
+                Use a development key
+              </Button>
+              {dev.error === null ? null : (
+                <p role="alert" className="mt-1 text-[13px] text-loss">
+                  {dev.error.message} {dev.error.fix ?? ""}
+                </p>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </main>
+      <Footer />
+    </div>
+  );
+}
