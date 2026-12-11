@@ -53,6 +53,8 @@ const Claimed = z.object({ token: z.number().int() });
 export interface DeliveryDao {
   /** A merge must not re-deliver: an existing row is left as it is. */
   insert(notificationId: string, channel: Channel, nextAt: number): SqlStatement;
+  /** Inserts only if the notification is the watch's current firing (see migrations/0005). */
+  insertForWatch(notificationId: string, channel: Channel, nextAt: number, watchId: string): SqlStatement;
   get(notificationId: string, channel: Channel): Promise<DeliveryRow | null>;
   listFor(notificationId: string): Promise<DeliveryRow[]>;
   /** Pending rows that are due, and claims whose lease ran out. */
@@ -73,6 +75,16 @@ class Deliveries implements DeliveryDao {
     return this.db
       .prepare("INSERT INTO deliveries (notification_id, channel, status, next_at) VALUES (?, ?, 'pending', ?) ON CONFLICT (notification_id, channel) DO NOTHING")
       .bind(notificationId, channel, nextAt);
+  }
+
+  insertForWatch(notificationId: string, channel: Channel, nextAt: number, watchId: string): SqlStatement {
+    return this.db
+      .prepare(
+        `INSERT INTO deliveries (notification_id, channel, status, next_at)
+         SELECT ?, ?, 'pending', ? WHERE EXISTS (SELECT 1 FROM watches WHERE id = ? AND fire_id = ?)
+         ON CONFLICT (notification_id, channel) DO NOTHING`,
+      )
+      .bind(notificationId, channel, nextAt, watchId, notificationId);
   }
 
   async get(notificationId: string, channel: Channel): Promise<DeliveryRow | null> {

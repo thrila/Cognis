@@ -18,6 +18,8 @@ import { newMarketService } from "../service/market.js";
 import { newRunService, type RunSlots, type TapeBlobs } from "../service/runs.js";
 import type { Services } from "../service/services.js";
 import { newStudyService } from "../service/studies.js";
+import { newWatchService } from "../service/watches.js";
+import { newWatchRepository } from "../repository/watches.js";
 import { newNotifyService, type DeliveryJob, type DeliveryQueue, type NotifyGate } from "../service/notify.js";
 import { newDeliveryService, type DeliveryService } from "../service/delivery.js";
 import { newTelegramSender, newWebhookSender, type FetchFn } from "../platform/senders.js";
@@ -160,9 +162,11 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const catalog = newCatalogService(strategies, scenarios, clock, random);
   const market = newMarketService(tapes);
   const runService = newRunService({ runs, tapes, blobs: tapeBlobs(env.TAPES), catalog, slots: runSlots(env.KEY_LIMITS), clock, random, anchor, background });
-  const notify = newNotifyService({ notifications: newNotificationRepository(db), gate: notifyGate(env.KEY_LIMITS), queue: deliveryQueue(env.NOTIFY_QUEUE), clock, random, ownHost: env.PUBLIC_HOST, telegramSecret: env.TELEGRAM_WEBHOOK_SECRET ?? null });
+  const watchRepo = newWatchRepository(db);
+  const notify = newNotifyService({ notifications: newNotificationRepository(db), watches: watchRepo, gate: notifyGate(env.KEY_LIMITS), queue: deliveryQueue(env.NOTIFY_QUEUE), clock, random, ownHost: env.PUBLIC_HOST, telegramSecret: env.TELEGRAM_WEBHOOK_SECRET ?? null });
   const studies = newStudyService({ studies: newStudyRepository(db), tapes, catalog, runs: runService, clock, random, notify });
-  return { auth, catalog, market, runs: runService, studies, notify };
+  const watches = newWatchService({ watches: watchRepo, notify, clock, random });
+  return { auth, catalog, market, runs: runService, studies, notify, watches };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the

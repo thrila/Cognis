@@ -55,6 +55,8 @@ const Row = z
 export interface NotificationDao {
   /** Inserts the notification, or, when the id exists (a dedupe merge), counts one more. */
   upsert(row: Omit<NotificationRow, "count" | "readAt">): SqlStatement;
+  /** Inserts only if the watch's current firing is this notification (see migrations/0005). */
+  insertForWatch(row: Omit<NotificationRow, "count" | "readAt">, watchId: string): SqlStatement;
   get(userId: string, id: string): Promise<NotificationRow | null>;
   /** For delivery workers only: they hold an id from the outbox, not a caller. */
   getForDelivery(id: string): Promise<NotificationRow | null>;
@@ -76,6 +78,17 @@ class Notifications implements NotificationDao {
          ON CONFLICT (id) DO UPDATE SET count = count + 1`,
       )
       .bind(r.id, r.userId, r.keyId, r.source, r.agentName, r.severity, r.title, r.body, r.linksJson, r.dedupeKey, r.createdAt);
+  }
+
+  insertForWatch(r: Omit<NotificationRow, "count" | "readAt">, watchId: string): SqlStatement {
+    return this.db
+      .prepare(
+        `INSERT INTO notifications (id, user_id, key_id, source, agent_name, severity, title, body, links_json, dedupe_key, count, created_at, read_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NULL
+         WHERE EXISTS (SELECT 1 FROM watches WHERE id = ? AND fire_id = ?)
+         ON CONFLICT (id) DO NOTHING`,
+      )
+      .bind(r.id, r.userId, r.keyId, r.source, r.agentName, r.severity, r.title, r.body, r.linksJson, r.dedupeKey, r.createdAt, watchId, r.id);
   }
 
   async get(userId: string, id: string): Promise<NotificationRow | null> {

@@ -20,6 +20,8 @@ import { newRunService } from "../service/runs.js";
 import { newStudyService } from "../service/studies.js";
 import { newNotifyService } from "../service/notify.js";
 import { newNotificationRepository } from "../repository/notifications.js";
+import { newWatchRepository } from "../repository/watches.js";
+import { newWatchService } from "../service/watches.js";
 import { newStudyRepository } from "../repository/studies.js";
 import type { Services } from "../service/services.js";
 import { newHttpApp } from "./http.js";
@@ -55,18 +57,21 @@ beforeEach(async () => {
       background: () => undefined,
     }),
   };
+  const notify = newNotifyService({
+    notifications: newNotificationRepository(db),
+    watches: newWatchRepository(db),
+    gate: { admit: (_k, id, dedupeKey, urgent) => limits.admitNotification(id, dedupeKey, urgent) },
+    queue: null,
+    clock,
+    random,
+    ownHost: "cognis.example",
+    telegramSecret: "telegram-secret-0123456789",
+  });
   services = {
     ...base,
     studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random, notify: null }),
-    notify: newNotifyService({
-      notifications: newNotificationRepository(db),
-      gate: { admit: (_k, id, dedupeKey, urgent) => limits.admitNotification(id, dedupeKey, urgent) },
-      queue: null,
-      clock,
-      random,
-      ownHost: "cognis.example",
-      telegramSecret: "telegram-secret-0123456789",
-    }),
+    notify,
+    watches: newWatchService({ watches: newWatchRepository(db), notify, clock, random }),
   };
   app = newHttpApp(() => Promise.resolve(services));
   const frames = fc.sample(tapeArb, { numRuns: 1, seed: 3 })[0] ?? [];
@@ -142,6 +147,24 @@ describe("HTTP API", () => {
     expect((await call(`/api/v1/runs/${id}`, { key: other.key })).status).toBe(404);
     expect((await call(`/api/v1/strategies/${sid}`, { key: other.key })).status).toBe(404);
     expect(Data(z.array(z.unknown())).parse((await call("/api/v1/runs", { key: other.key })).json).data).toEqual([]);
+  });
+});
+
+describe("watches over HTTP", () => {
+  it("creates, lists and deletes a watch, and refuses another workspace's", async () => {
+    const { key } = await services.auth.createUser(null, "w");
+    const other = await services.auth.createUser(null, "o");
+    const body = { name: "volume doubles", universe: { min_liquidity_usd: 50_000, max_pools: 3 }, conditions: { all: [{ metric: "volume_1h_change_pct", op: ">", value: 100 }] } };
+    const made = await call("/api/v1/tools/create_watch", { method: "POST", key, body });
+    expect(made.status).toBe(200);
+    const id = Data(z.object({ id: z.string(), cooldown_ticks: z.number(), severity: z.string() })).parse(made.json).data;
+    expect([id.cooldown_ticks, id.severity]).toEqual([60, "info"]);
+    const listed = Data(z.array(z.object({ id: z.string(), last_fired: z.null() }))).parse((await call("/api/v1/tools/list_watches", { method: "POST", key, body: {} })).json).data;
+    expect(listed.map((w) => w.id)).toEqual([id.id]);
+    expect((await call("/api/v1/tools/delete_watch", { method: "POST", key: other.key, body: { watch: id.id } })).status).toBe(404);
+    expect((await call("/api/v1/tools/delete_watch", { method: "POST", key, body: { watch: id.id } })).status).toBe(200);
+    const bad = await call("/api/v1/tools/create_watch", { method: "POST", key, body: { ...body, conditions: { all: [{ metric: "volume_1h_change_pct", op: ">", value: 100, ticks: 0 }] } } });
+    expect([bad.status, ErrorPath.parse(bad.json).error.path]).toEqual([400, "conditions.all[0].ticks"]);
   });
 });
 

@@ -42,6 +42,35 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — watches: stored, fired once per tick with their notification, three tools
+- **Type:** feature
+- **Spec:** Notifications and watches ("evaluate watches on every live tick"); docs/mvp-spec.md create_watch, list_watches, delete_watch; owner confirmed: not yet (sections not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | tool input through `WatchInput`; stored `spec_json` parsed and compiled again on every read, and a row that no longer parses is skipped |
+  | property tests | yes | 0 | 2 to 5 evaluators race on six ticks under fc.scheduler with every repository call a scheduling point, cooldown 0 to 3, 150 runs: never two firings on one tick or inside a cooldown window, in any order the ticks are evaluated; every firing has its notification and delivery; nothing is logged for a lost race |
+  | crash tests | yes | 0 | the firing batch (claim, notification, delivery) failed after 0, 1 and 2 statements: no notification, no delivery, no recorded firing each time, and the same tick fires on the next try |
+  | example tests | yes | 0 | fires at ticks 0, 4, 8 with cooldown 3; a new tape starts its own cooldown; no firing when conditions fail, after expiry or after delete; 25 creates at once leave exactly 20; HTTP create, list, delete, another workspace gets 404, a bad condition is reported at `conditions.all[0].ticks` |
+- **Shown to fail on a planted bug:** six plants, each restored: claim without the cooldown
+  check (race test failed); notification insert without the fire_id guard (race test failed);
+  delivery insert without the guard (race test failed, after it was changed to assert nothing
+  is logged: the foreign key had turned the bad insert into a logged error rather than a
+  duplicate, so the first version of the test passed); no 20-watch cap (cap test failed);
+  cooldown that ignores the tape (new-tape case failed); claim, notification and deliveries
+  written one by one instead of in one batch (crash test failed).
+- **Rules bent or disabled:** none
+- **Not verified:** nothing calls `WatchService.onTick` yet: the recorder (section 5) does not
+  exist, so "on every live tick" holds only once the recorder calls it per frame. Firing is
+  at most once per tick; a tick whose firing batch fails is not retried, because the next
+  tick is evaluated instead. Stryker not run on the new files.
+- **Process note:** running Prettier with no project config reformatted 86 files; all of it
+  was reverted before commit and the edits reapplied by hand. The project has no formatter.
+- **Time:** about 1 hour.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — watch rules: compile, evaluate on one tick, cooldown
 - **Type:** feature
 - **Spec:** Notifications and watches ("evaluate watches on every live tick"; docs/mvp-spec.md create_watch fields); owner confirmed: not yet (sections not confirmed)

@@ -6,6 +6,7 @@ import { idSchema, newId } from "../model/ids.js";
 import type { Clock } from "../platform/clock.js";
 import { randomHex } from "../platform/entropy.js";
 import type { Channel, ChannelRow, DeliveryRow, NotificationRepository, NotificationRow } from "../repository/notifications.js";
+import type { WatchRepository } from "../repository/watches.js";
 
 // notify_user and the user's notification settings (SPEC.md "Notifications and watches").
 // The order matters for MN-NT-1: admit (rate limits, dedupe) -> one atomic outbox write ->
@@ -86,6 +87,12 @@ export interface NotifyService {
   notify(caller: { userId: string; keyId: string }, agent: string, input: NotifyInput): Promise<Result<{ id: string; merged: boolean }>>;
   /** Cognis's own events (run finished, findings published): not rate limited, never agent text. */
   system(userId: string, n: { source: "system" | "run" | "watch"; severity: Severity; title: string; body: string; links: NotifyInput["links"] }): Promise<string>;
+  /**
+   * A watch fired at (tape, tick): claims the firing and writes its notification in one batch.
+   * Returns the notification id, or null when the watch was not claimable (cooling down,
+   * expired, deleted, or already fired on this tick by another evaluator).
+   */
+  fromWatch(w: { id: string; userId: string; severity: Severity }, tape: string, tick: number, n: { title: string; body: string; links: NotifyInput["links"] }): Promise<string | null>;
   /** list_notifications: what this key has sent, with delivery status. */
   sentBy(keyId: string, since: number, limit: number): Promise<NotificationView[]>;
   inbox(userId: string, since: number, limit: number): Promise<NotificationView[]>;
@@ -101,6 +108,7 @@ export interface NotifyService {
 
 export interface NotifyDeps {
   notifications: NotificationRepository;
+  watches: Pick<WatchRepository, "fire">;
   gate: NotifyGate;
   queue: DeliveryQueue | null;
   clock: Clock;
@@ -184,6 +192,16 @@ class Notify implements NotifyService {
       channels,
       now,
     );
+    await this.handOff(id, channels);
+    return id;
+  }
+
+  async fromWatch(w: { id: string; userId: string; severity: Severity }, tape: string, tick: number, n: { title: string; body: string; links: NotifyInput["links"] }): Promise<string | null> {
+    const id = newId("ntf", this.d.random());
+    const now = this.d.clock.now();
+    const channels = await this.route(w.userId, w.severity);
+    const row = { id, userId: w.userId, keyId: null, source: "watch" as const, agentName: null, severity: w.severity, title: n.title.slice(0, 80), body: n.body.slice(0, 500), linksJson: JSON.stringify(n.links), dedupeKey: null, createdAt: now };
+    if (!(await this.d.watches.fire(w.id, tape, tick, row, channels))) return null;
     await this.handOff(id, channels);
     return id;
   }

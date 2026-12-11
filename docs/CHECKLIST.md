@@ -137,7 +137,8 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
       and the "findings published" notification wait for sections 9 and 8's outbox.)
 - [x] Outbox written atomically (MN-NT-1), Queue delivery with retries (MN-NT-2), rate limits
       (MN-NT-3), link check (MN-NT-4), signed webhooks (MN-NT-5); crash test at every write.
-- [ ] In-app inbox over SSE, Telegram bot, webhooks, watches on live ticks.
+- [x] In-app inbox over SSE, Telegram bot, webhooks, watches on live ticks. (Watches fire
+      from `WatchService.onTick`; the recorder in section 5 must call it for each new frame.)
 
 ## 9. Web app (Mon 14)
 

@@ -52,6 +52,12 @@ ${JSON.stringify(EXAMPLE_STRATEGY, null, 2)}
    what broke it, search effort and evidence. Cite only the study's run ids. The share link
    is read-only and shows the findings alone.
 
+## Notifications and watches
+notify_user tells your user something (20 an hour per key, 5 urgent; links only through
+\`links\`). create_watch leaves a standing question checked on every live tick, with the
+same universe and conditions as a strategy entry; when it holds your user is notified, then
+it stays quiet for cooldown_ticks. At most 20 watches per workspace.
+
 ## Limits
 5 runs active per API key, 500 runs per key per UTC day. Every response carries
 \`quota: { runs_left_today, concurrent_free }\` (over MCP, as the last content item). Send an idempotency_key with

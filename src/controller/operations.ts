@@ -7,6 +7,7 @@ import { DETAILS, StartRunInput } from "../service/runs.js";
 import type { Services } from "../service/services.js";
 import { NotifyInput } from "../service/notify.js";
 import { CreateStudyInput } from "../service/studies.js";
+import { WatchInput } from "../service/watches.js";
 
 // Every agent operation, defined once. The HTTP API (POST /api/v1/tools/:name) and the MCP
 // server register the same table, so "the same operations over MCP and /api/v1" holds by
@@ -224,6 +225,16 @@ export const OPERATIONS: readonly Operation[] = [
     "Notifications this key has sent, newest first, with each delivery's status.",
     z.strictObject({ since: z.number().int().min(0).optional().describe("UTC ms"), limit: z.number().int().min(1).max(200).optional() }),
     (ctx, i) => withResult(ctx.services.notify.sentBy(ctx.caller.keyId, i.since ?? 0, i.limit ?? 50)),
+  ),
+  same(
+    "create_watch",
+    "Leave a standing question checked on every live tick, e.g. any pool over $50k liquidity whose 1h volume doubles. Same universe and conditions as a strategy entry. When it holds you are notified (source watch), then it stays quiet for cooldown_ticks. At most 20 per workspace.",
+    WatchInput,
+    (ctx, i) => ctx.services.watches.create(ctx.caller.userId, i),
+  ),
+  same("list_watches", "Your watches and when each last fired.", z.strictObject({}), async (ctx) => ok(await ctx.services.watches.list(ctx.caller.userId))),
+  op("delete_watch", "Delete a watch.", z.strictObject({ watch: z.string().describe("watch_ id") }), z.strictObject({ watch: idSchema("watch") }), (ctx, i) =>
+    ctx.services.watches.remove(ctx.caller.userId, i.watch),
   ),
   op("get_findings", "Published findings by id.", z.strictObject({ findings: z.string().describe("fnd_ id") }), z.strictObject({ findings: idSchema("fnd") }), (ctx, i) =>
     ctx.services.studies.getFindings(ctx.caller.userId, i.findings),
