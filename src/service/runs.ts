@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { runReplay, type RunInput, type RunResult } from "../core/engine.js";
+import type { RunMetrics } from "../core/findings.js";
 import type { Quota, ReserveOutcome } from "../core/limits.js";
 import { seededRandom, type Random } from "../core/random.js";
 import { buildReport, canonicalJson, explain, type Report } from "../core/report.js";
@@ -71,6 +72,8 @@ export const StartRunInput = z.strictObject({
   idempotency_key: z.string().min(1).max(200).optional(),
   settings: SettingsInput,
   wait: z.boolean().default(true),
+  /** A tuning run inside a study; the study service checks the tape and strategy. */
+  study: versionedRef("study").optional(),
 }).refine((i) => i.scenario !== HOLDOUT || i.seed === undefined, { message: "holdout runs pick their own seed, so the shocks stay hidden until the run ends", path: ["seed"] });
 export type StartRunInput = z.output<typeof StartRunInput>;
 
@@ -131,6 +134,10 @@ export interface RunService {
   resetWorkspace(userId: string): Promise<number>;
   /** What this key may still start; appended to every response. */
   quota(keyId: string): Promise<Quota>;
+  /** A finished run's numbers from a replay checked against its stored hash (MN-SD-4). */
+  measured(userId: string, runId: string): Promise<Result<Omit<RunMetrics, "role">>>;
+  /** Every run of a strategy by this user, archived ones included. */
+  countByStrategy(userId: string, strategyId: string): Promise<number>;
 }
 
 /** The memo written to devnet: enough to find and re-check the run (MN-SOL-1). */
@@ -395,6 +402,33 @@ class Runs implements RunService {
 
   quota(keyId: string): Promise<Quota> {
     return this.slots.quota(keyId);
+  }
+
+  countByStrategy(userId: string, strategyId: string): Promise<number> {
+    return this.runs.countByStrategy(userId, strategyId);
+  }
+
+  async measured(userId: string, runId: string): Promise<Result<Omit<RunMetrics, "role">>> {
+    const row = await this.runs.get(userId, runId);
+    if (row === null) return fail(appError("not_found", `no run ${runId}`));
+    if (row.reportHash === null) return fail(appError("conflict", `run ${runId} has not finished`));
+    const rebuilt = await this.inputOf(row);
+    if (!rebuilt.ok) return rebuilt;
+    const { report } = this.report(rebuilt.value.input, rebuilt.value.calm, row.preset === "calm");
+    if ((await sha256Hex(canonicalJson(report))) !== row.reportHash) return fail(appError("internal", `run ${row.id} no longer replays to its stored report`));
+    return ok({
+      runId: row.id,
+      reportHash: row.reportHash,
+      devnetTx: row.devnetTx,
+      strategy: `${row.strategyId}@${row.strategyVersion}`,
+      tapeId: row.tapeId,
+      scenario: row.preset ?? `${row.scenarioId ?? ""}@${row.scenarioVersion ?? ""}`,
+      netPnl: report.netPnl,
+      netPnlBps: report.netPnlBps,
+      maxDrawdownBps: report.maxDrawdownBps,
+      stressScore: report.stressScore,
+      shocks: report.shockReactions.map((s) => ({ kind: s.kind, loss: s.loss })),
+    });
   }
 }
 

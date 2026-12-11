@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { appError, fail, ok, type AppError, type Result } from "../model/errors.js";
-import { versionedRef } from "../model/ids.js";
+import { idSchema, versionedRef } from "../model/ids.js";
 import type { Caller } from "../service/auth.js";
 import { GUIDE } from "../service/guide.js";
 import { DETAILS, StartRunInput } from "../service/runs.js";
 import type { Services } from "../service/services.js";
+import { CreateStudyInput } from "../service/studies.js";
 
 // Every agent operation, defined once. The HTTP API (POST /api/v1/tools/:name) and the MCP
 // server register the same table, so "the same operations over MCP and /api/v1" holds by
@@ -75,7 +76,33 @@ const StartWire = z.strictObject({
     })
     .optional(),
   wait: z.boolean().optional().describe("return the summary report in this call (default true)"),
+  study: z.string().optional().describe('a tuning run inside a study, "study_ab12cd34ef@1": only its tuning tapes are allowed'),
 });
+
+const studyRef = z.string().describe('study id, optionally with a version: "study_ab12cd34ef@2" (latest if omitted)');
+
+const StudyWire = z.strictObject({
+  id: z.string().optional().describe("an existing study id: saves its next version (a study version never changes)"),
+  question: z.string().describe('e.g. "Does volume-breakout survive rugs on long-tail SOL pools?"'),
+  hypothesis: z.string(),
+  strategies: z.array(z.string()).describe("strategy ids (any version of each may be tuned and tested)"),
+  criteria: z
+    .array(
+      z.strictObject({
+        metric: z.enum(["net_pnl", "net_pnl_bps", "max_drawdown_bps", "stress_score"]),
+        op: z.enum(["<", "<=", ">", ">="]),
+        threshold: z.string().describe("integer as a string: micro-USDC for net_pnl, bps for *_bps, 0..100 for stress_score"),
+        min_tapes: z.number().int().describe("test tapes that must pass"),
+      }),
+    )
+    .describe("pre-registered pass criteria, computed by Cognis"),
+  tuning_tapes: z.array(z.string()),
+  test_tapes: z.array(z.string()).describe("held back: recorded after every tuning tape, used only by run_study_test"),
+  test_scenarios: z.array(z.string()).optional().describe('presets or "holdout" (default ["holdout"])'),
+});
+
+/** Tuning runs inside a study go through the study service, which checks the tape split. */
+const startOne = (ctx: OpContext, i: StartRunInput) => (i.study === undefined ? ctx.services.runs.start(ctx.caller, i) : ctx.services.studies.tune(ctx.caller, i.study, i));
 
 const Empty = z.strictObject({});
 
@@ -121,9 +148,7 @@ export const OPERATIONS: readonly Operation[] = [
     z.strictObject({ scenario: z.unknown(), id: z.string().optional() }),
     (ctx, i) => ctx.services.catalog.createScenario(ctx.caller.userId, i.scenario, i.id ?? null),
   ),
-  op("start_run", "Replay a strategy version on a tape under a scenario. Returns the summary report when wait is true.", StartWire, StartRunInput, (ctx, i) =>
-    ctx.services.runs.start(ctx.caller, i),
-  ),
+  op("start_run", "Replay a strategy version on a tape under a scenario. Returns the summary report when wait is true.", StartWire, StartRunInput, startOne),
   op(
     "start_batch",
     "Start up to 10 runs in one call, e.g. one strategy under every preset. Each item is a start_run input.",
@@ -132,7 +157,7 @@ export const OPERATIONS: readonly Operation[] = [
     async (ctx, i) => {
       const out: unknown[] = [];
       for (const r of i.runs) {
-        const res = await ctx.services.runs.start(ctx.caller, r);
+        const res = await startOne(ctx, r);
         out.push(res.ok ? res.value : { error: res.error });
       }
       return ok(out);
@@ -154,6 +179,34 @@ export const OPERATIONS: readonly Operation[] = [
   same("explain_run", "A plain-English timeline of what happened in a run.", z.strictObject({ run: runId }), (ctx, i) => ctx.services.runs.explain(ctx.caller.userId, i.run)),
   same("reset_workspace", "Archive all your finished runs. Strategies and scenarios are kept.", Empty, async (ctx) =>
     ok({ archived: await ctx.services.runs.resetWorkspace(ctx.caller.userId) }),
+  ),
+  op(
+    "create_study",
+    "Pre-register a study: question, hypothesis, strategies, pass criteria, tuning tapes and later held-back test tapes. A saved version never changes; send its id to save the next version.",
+    StudyWire,
+    CreateStudyInput,
+    (ctx, i) => ctx.services.studies.create(ctx.caller.userId, i),
+  ),
+  op("get_study", "A study version with its runs and published findings.", z.strictObject({ study: studyRef }), z.strictObject({ study: versionedRef("study") }), (ctx, i) =>
+    ctx.services.studies.get(ctx.caller.userId, i.study),
+  ),
+  same("list_studies", "Your studies, latest version of each.", Empty, (ctx) => withResult(ctx.services.studies.list(ctx.caller.userId))),
+  op(
+    "run_study_test",
+    "Test a strategy version on every held-back test tape under every test scenario. Each strategy version is tested once per study version; calling again returns the same runs.",
+    z.strictObject({ study: studyRef, strategy: strategyRef }),
+    z.strictObject({ study: versionedRef("study"), strategy: versionedRef("strat") }),
+    (ctx, i) => ctx.services.studies.test(ctx.caller, i.study, i.strategy),
+  ),
+  op(
+    "publish_findings",
+    "Draft and publish findings from the study's own runs, with your recommendation (shown as your view). Returns a read-only share link.",
+    z.strictObject({ study: studyRef, recommendation: z.string().describe("your interpretation; cite only this study's run ids") }),
+    z.strictObject({ study: versionedRef("study"), recommendation: z.string().max(5_000) }),
+    (ctx, i) => ctx.services.studies.publish(ctx.caller.userId, i.study, i.recommendation),
+  ),
+  op("get_findings", "Published findings by id.", z.strictObject({ findings: z.string().describe("fnd_ id") }), z.strictObject({ findings: idSchema("fnd") }), (ctx, i) =>
+    ctx.services.studies.getFindings(ctx.caller.userId, i.findings),
   ),
 ];
 

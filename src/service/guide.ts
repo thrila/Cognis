@@ -40,6 +40,18 @@ ${STRESS_FORMULA}
 ## Example strategy
 ${JSON.stringify(EXAMPLE_STRATEGY, null, 2)}
 
+## Studies (research a client can rely on)
+1. create_study: question, hypothesis, strategies, structured criteria (metric, op, threshold,
+   min_tapes), tuning tapes and held-back test tapes recorded later. A saved version never
+   changes; send its id to save the next version.
+2. Tune: start_run with study: "study_x@1" on its tuning tapes only.
+3. Test: run_study_test once per strategy version; it runs every test tape under every test
+   scenario (default "holdout"). Calling it again returns the same runs.
+4. publish_findings with your recommendation. Cognis computes the answer, pass/fail per
+   criterion, out-of-sample ranges (median, worst, best), in-sample results labelled as such,
+   what broke it, search effort and evidence. Cite only the study's run ids. The share link
+   is read-only and shows the findings alone.
+
 ## Limits
 5 runs active per API key, 500 runs per key per UTC day. Every response carries
 \`quota: { runs_left_today, concurrent_free }\` (over MCP, as the last content item). Send an idempotency_key with

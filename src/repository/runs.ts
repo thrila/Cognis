@@ -6,7 +6,7 @@ export type { NewRun, RunRow } from "../dao/runs.js";
 // Units of work on runs. Plain reads come straight from the DAO; writes that the caller must
 // know succeeded return a boolean from the row count.
 
-export type RunReads = Pick<RunDao, "get" | "exists" | "getByIdempotencyKey" | "listRecent" | "countLineage">;
+export type RunReads = Pick<RunDao, "get" | "exists" | "getByIdempotencyKey" | "listRecent" | "countLineage" | "countByStrategy">;
 
 export interface RunRepository extends RunReads {
   /** Inserts the run. False when this user already used the idempotency key (MN-RU-3). */
@@ -42,6 +42,10 @@ class Runs implements RunRepository {
 
   countLineage(userId: string, strategyId: string, tapeId: string, scenarioKey: string): Promise<number> {
     return this.dao.countLineage(userId, strategyId, tapeId, scenarioKey);
+  }
+
+  countByStrategy(userId: string, strategyId: string): Promise<number> {
+    return this.dao.countByStrategy(userId, strategyId);
   }
 
   async create(row: NewRun): Promise<boolean> {

@@ -42,6 +42,32 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — studies and findings
+- **Type:** feature
+- **Spec:** Studies and findings (MN-SD-1 to MN-SD-7); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 3 | the test method's result type needed a name; RunReads lacked the new count; the API test's services lacked `studies` |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | strict study input (structured criteria; overlapping tapes and impossible `min_tapes` refused); stored study JSON parsed back through `Stored`; all three new tables read through row schemas |
+  | property tests (fast-check) | yes | 0 | core/findings.ts: ranges cite a real run with that value and worst <= median <= best in the metric's direction; criteria tape counts match a brute-force count; tuning runs never change the out-of-sample results, criteria, answer or "what broke it" (MN-SD-5); every run id in the findings is in the evidence and effort and limits are always present (MN-SD-4, MN-SD-6) |
+  | example tests | yes | 0 | over SQLite: bad tape splits and unknown strategies refused; a change saves version 2 and leaves version 1 as it was (MN-SD-1); tuning on a test tape or with another strategy refused (MN-SD-2); a second run_study_test returns the same 4 runs and starts none (MN-SD-3); a recommendation citing a run outside the study refused; search effort counts a run made outside the study; the share reply has no user id, key id or key and the route refuses writes without a key (MN-SD-7); another user sees neither the study nor its findings |
+- **Shown to fail on a planted bug:** eight plants, each restored. Core: out-of-sample built
+  from all runs; a tape passing when any run passes; the median index off by one. Service:
+  no tuning-tape check; no idempotency key on test runs; no foreign-citation check; the share
+  reply including the stored row; no "test tapes are later" check. A test failed for each.
+- **Design:** a study version is an immutable row, so MN-SD-1 holds by construction. Each test
+  run's idempotency key is derived from (study version, strategy version, tape, scenario),
+  so a strategy version cannot be tested twice; a run found under that key must match those
+  inputs or it is refused. Findings use replays checked against each run's stored hash.
+- **Rules bent or disabled:** none
+- **Not verified:** the "findings published" notification (needs the outbox) and the share
+  page in the web app are not built. A run started outside the study on a test tape cannot
+  be prevented; it does show in the search-effort count.
+- **Time:** about 75 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — holdout scenarios through the API
 - **Type:** feature
 - **Spec:** Scenarios (MN-SC-5), mvp-spec "Holdout scenarios"; owner confirmed: not yet (section not confirmed)

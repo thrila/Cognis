@@ -17,6 +17,8 @@ import { newAuthService } from "../service/auth.js";
 import { newCatalogService } from "../service/catalog.js";
 import { newMarketService } from "../service/market.js";
 import { newRunService } from "../service/runs.js";
+import { newStudyService } from "../service/studies.js";
+import { newStudyRepository } from "../repository/studies.js";
 import type { Services } from "../service/services.js";
 import { newHttpApp } from "./http.js";
 import { OPERATIONS } from "./operations.js";
@@ -35,7 +37,7 @@ beforeEach(async () => {
   const runs = newRunRepository(db);
   const limits = newKeyLimits({ load: () => Promise.resolve(undefined), save: () => Promise.resolve(), setAlarm: () => Promise.resolve() }, clock, (id) => runs.exists(id));
   const catalog = newCatalogService(newStrategyRepository(db), newScenarioRepository(db), clock, random);
-  services = {
+  const base = {
     auth: newAuthService(newAccountRepository(db), clock, random, () => (k++).toString(16).padStart(48, "a")),
     catalog,
     market: newMarketService(newTapeRepository(db)),
@@ -51,6 +53,7 @@ beforeEach(async () => {
       background: () => undefined,
     }),
   };
+  services = { ...base, studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random }) };
   app = newHttpApp(() => Promise.resolve(services));
   const frames = fc.sample(tapeArb, { numRuns: 1, seed: 3 })[0] ?? [];
   await newTapeDao(db).insert({ id: TAPE, name: "fixture", poolAddresses: [], tickSeconds: 1, startedAt: 0, endedAt: 1, status: "done", r2Key: null }).run();
@@ -87,6 +90,9 @@ describe("HTTP API", () => {
     for (const o of OPERATIONS) expect((await call(`/api/v1/tools/${o.name}`, { method: "POST", body: {} })).status, o.name).toBe(401);
     expect((await call("/mcp", { method: "POST", body: {} })).status).toBe(401);
     expect((await call("/api/v1/health")).status).toBe(200);
+    // MN-SD-7: the share link needs no key but only reads; any write to it needs a key.
+    expect((await call(`/api/v1/share/${"0".repeat(32)}`)).status).toBe(404);
+    for (const method of ["POST", "PUT", "DELETE"]) expect((await call(`/api/v1/share/${"0".repeat(32)}`, { method, body: {} })).status, method).toBe(401);
     expect(String((await call("/api/v1/guide")).json)).toContain("Data by Coingecko API");
   });
 

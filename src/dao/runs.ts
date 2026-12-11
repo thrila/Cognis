@@ -87,6 +87,8 @@ export interface RunDao {
   listRecent(userId: string, limit: number): Promise<RunRow[]>;
   /** Runs of one strategy (any version) on one tape and scenario: the over-fitting warning. */
   countLineage(userId: string, strategyId: string, tapeId: string, scenarioKey: string): Promise<number>;
+  /** Every run of a strategy by this user, archived ones included (search effort, MN-SD-6). */
+  countByStrategy(userId: string, strategyId: string): Promise<number>;
   /** Only a running run can finish; a finished report is never overwritten (MN-RP-3). */
   finish(id: string, reportJson: string, reportHash: string, at: number): SqlStatement;
   fail(id: string, error: string, at: number): SqlStatement;
@@ -138,6 +140,11 @@ class Runs implements RunDao {
       )
       .bind(userId, strategyId, tapeId, scenarioKey)
       .first();
+    return parseRow("runs", Count, row).n;
+  }
+
+  async countByStrategy(userId: string, strategyId: string): Promise<number> {
+    const row = await this.db.prepare("SELECT COUNT(*) AS n FROM runs WHERE user_id = ? AND strategy_id = ?").bind(userId, strategyId).first();
     return parseRow("runs", Count, row).n;
   }
 

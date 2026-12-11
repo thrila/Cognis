@@ -2,6 +2,7 @@ import type { AuthService } from "./auth.js";
 import type { CatalogService } from "./catalog.js";
 import type { MarketService } from "./market.js";
 import type { RunService } from "./runs.js";
+import type { StudyService } from "./studies.js";
 
 /** Every service, built once by the wiring and handed to the controllers. */
 export interface Services {
@@ -9,4 +10,5 @@ export interface Services {
   catalog: CatalogService;
   market: MarketService;
   runs: RunService;
+  studies: StudyService;
 }

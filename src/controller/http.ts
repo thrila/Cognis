@@ -73,6 +73,10 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   });
   api.post("/auth/dev", async (c) => reply(c, await (await servicesFor(c.env, backgroundOf(c))).auth.devKey()));
 
+  // MN-SD-7: the public share link. GET only, by an unguessable id, and the reply is the
+  // findings body alone: no key, no user, no other study.
+  api.get("/share/:id", async (c) => reply(c, await (await servicesFor(c.env, backgroundOf(c))).studies.shared(c.req.param("id"))));
+
   // Everything below needs a key.
   api.use("*", async (c, next) => {
     const services = await servicesFor(c.env, backgroundOf(c));
