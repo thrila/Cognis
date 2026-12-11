@@ -42,6 +42,22 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — add @cfworker/json-schema
+- **Type:** setup
+- **Spec:** none; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | npm audit | yes | 0 | `--omit=dev --audit-level=high`: 0 vulnerabilities |
+- **Dependencies:** @cfworker/json-schema 4.1.6 (released 2026-11-04, five weeks old; maintained,
+  last release 2026-12-04). The MCP SDK's default validator is Ajv, which compiles schemas
+  with `new Function`; Workers forbid that, and our lint bans it (MN-ST-1). The SDK ships a
+  Workers-safe provider that needs this package.
+- **Rules bent or disabled:** none
+- **Not verified:** used from the MCP controller in the next commit.
+- **Time:** 5 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — services: auth, catalog, runs; repositories for accounts and catalog
 - **Type:** feature
 - **Spec:** Strategies (MN-ST-2, MN-ST-4), Runs (MN-RU-1, MN-RU-3), Reports (detail levels, lineage warning), Agent API (MN-API-1/2/3); owner confirmed: not needed (no change)
