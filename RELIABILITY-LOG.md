@@ -42,6 +42,124 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — recorder: Durable Object and admin route
+- **Type:** feature
+- **Spec:** Tape recorder ("Recorder DO" item); owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 1 | five unused imports left in `wiring/services.ts` after moving the bindings and service construction out of `worker.ts` (moved so the Recorder object can build services without an import cycle) |
+  | property tests | yes | 0 | `sameSecret` accepts exactly the expected secret and never an empty one |
+  | wrangler dry-run | yes | 0 | bundles; both Durable Objects bound, v2 migration adds `Recorder` |
+  | local `wrangler dev` | yes | 0 | `/admin/recorder`: 401 without or with a wrong token, 405 on GET, status `recording:false`, 400 on a bad op, 503 `no_api_key` on start, 409 on stop while idle |
+- **Shown to fail on a planted bug:** `sameSecret` accepting an empty secret, and ignoring the
+  differing bytes; both failed the property. Restored.
+- **Rules bent or disabled:** none
+- **Not verified:** the outgoing WebSocket (fetch with `Upgrade`), the REST calls, alarms
+  every second and resume after eviction have not run against CoinGecko: no API key yet. The
+  404 for a deploy without `RECORDER_ADMIN_TOKEN` was not exercised live. Local dev had a
+  stale `wrangler dev` tree of my own still holding port 8787; killed it.
+- **Time:** about 45 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — recorder: live session (sockets, clock, anchors, backfill, budget)
+- **Type:** feature
+- **Spec:** Tape recorder ("Recorder DO" item), MN-TR-2, MN-TR-4, MN-TR-5, MN-TR-6, MN-TR-7; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 1 | an `as` cast and an unused import in my first test draft; rewritten with zod and `PoolId.parse` |
+  | property tests | yes | 0 | 100 runs of the fault-injecting fake through real socket drops and refused reconnects: every true trade stored once, a frame for every second in order and handed to live watches once, every down second in exactly one gap and every gap starting at a down second, tape finalised to R2 |
+  | example tests | yes | 1 | subscribe/set_pools frames match the docs; 250 pools split 100/100/50 per channel; backoff capped at 60 s; REST buy/sell mapping and window; silent socket reconnected and backfilled; late alarm; restart; budget drop sends unset_pools. Caught: my budget test expected a silent pool to be dropped; it saves nothing, so the meter rightly keeps it (test was wrong) |
+- **Shown to fail on a planted bug:** no final backfill, always "connected", frames for missed
+  seconds, no silence watchdog, wrong restart reason, no set_pools after confirmation, no
+  upper bound on backfilled trades; each failed a test. All restored.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing has run against the real stream (no API key). Two design choices
+  worth the owner's eye: seconds the clock missed (late alarm, restart) get a gap and no frame,
+  so no frame carries state learned later; and a last REST backfill per pool at stop recovers
+  trades the stream dropped while connected, but only the last 300 per pool in 24 h.
+- **Time:** about 1 hour 30 minutes.
+- **Proposed spec changes:** say in MN-TR-2 that seconds inside a gap may have no frame.
+
+### 2026-12-11 — recorder: pool picker and REST trade/top-pool schemas
+- **Type:** feature
+- **Spec:** Tape recorder ("Pool picker: 8–10 constant-product Solana pools"), MN-TR-3, MN-TR-4; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 0 | 2,000 runs of up to 60 random candidates and budgets: only eligible pools, at most 10, within budget, one per base token, a SOL-quoted pool first; the same choice whatever order the API lists pools in |
+  | example tests | yes | 0 | 14 eligible pools fill exactly ten, busiest first, with Raydium's default 25 bps fee |
+- **Shown to fail on a planted bug:** no one-per-base check, no budget check, no busiest-first
+  sort; each failed a test. All restored.
+- **Rules bent or disabled:** none
+- **Not verified:** the constant-product dex list (`raydium`, `pumpswap`) and Raydium's 25 bps
+  default come from the dexes' docs, not from live CoinGecko data; the REST trade and top-pool
+  schemas are from docs.coingecko.com (read 2026-12-11), not checked against live responses
+  (no API key yet). The credit estimate assumes about three stream messages per trade.
+- **Time:** about 25 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — recorder: tape finaliser to R2
+- **Type:** feature
+- **Spec:** Tape recorder ("Tape finaliser writes the tape to R2; tape rows append-only"), MN-TR-1; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 1 | frames at random ticks up to 12,000 with holes, 60 runs: the object holds every frame in tick order, the tape is done with its key and end time, and finishing again is a no-op. Caught in my first draft: paging stopped at the first short page, which drops every frame after a hole (a tape has no frame until the first anchor). Now pages up to the last tick |
+  | example tests | yes | 0 | an object that does not read back the same leaves the tape recording; an unknown tape is not found |
+- **Shown to fail on a planted bug:** stopping at the first short page (property failed); no
+  read-back check (example failed). Both restored.
+- **Rules bent or disabled:** none
+- **Not verified:** the same short-page stop exists in `service/runs.ts` `loadFrames`, which
+  reads D1 frames when a tape has no R2 object; fixed separately on `fix/frame-paging`.
+- **Time:** about 20 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — recorder: trades, frames and gaps stored under a faulty stream
+- **Type:** feature
+- **Spec:** Tape recorder; MN-TR-1, MN-TR-2, MN-TR-3, MN-TR-5 (provisional key), MN-TR-6, MN-TR-4; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint (layer rule) | yes | 0 | `recorder` uses model, core, platform and repository only; SQL stays in `dao` |
+  | zod parse at boundary | yes | 0 | every stream frame through `parseStreamMessage`; REST pool details through `PoolDetails`; stored rows parsed on read |
+  | property tests | yes | 1 | 150 runs of the fault-injecting fake stream (`test/fake-coingecko.ts`: drops, delays, duplicates, reordering, garbage, disconnected seconds) plus REST backfill of the truth: stored trades equal the true swaps exactly once, with several swaps per transaction; one decodable frame per second in order; every down second in exactly one gap. Caught: the generator made swaps larger than a u64 of base units, which no SPL swap can be; capped |
+  | example tests | yes | 0 | a repeated trade, frame or gap keeps the first row (MN-TR-1); garbage is counted and never written; anchors from token balances and from a 50/50 USD split (flagged); the quietest pool is dropped first when over budget |
+- **Shown to fail on a planted bug:** seven plants, each restored: backfill key computed
+  differently from the stream's; stream key taken from the time; an open gap lost at the
+  end; USD reserve not halved; trade and gap conflicts that overwrite. The overwrite plant
+  passed until the first-copy test was added.
+- **Rules bent or disabled:** none
+- **Not verified:** the socket, alarms and fetch are not in this commit (the Durable Object is
+  next). Volumes are taken from pool stats as floats rounded to 6 decimals.
+- **Time:** about 1 hour.
+- **Proposed spec changes:** none beyond the open MN-TR-5 key.
+
+### 2026-12-11 — recorder: a swap index derived the same way from stream and backfill (provisional)
+- **Type:** feature
+- **Spec:** Tape recorder, MN-TR-5; owner confirmed: not yet (the key is the open question in checklist section 0)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 0 | a JSON float and the decimal string it came from give the same index (amounts up to 15 significant digits, 2,000 runs); another side or a different amount gives a different index (1,000 runs); rounding to 12 significant digits is within half a unit (1,000 runs) |
+  | example tests | yes | 0 | CoinGecko's documented long price string and its nearest float agree; 1/3, 2/3 and a round-up that carries a digit |
+- **Shown to fail on a planted bug:** four plants, each restored: rounding down; side left out
+  of the hash; amounts hashed unrounded (stream and REST then disagree); no carry when
+  rounding up to a new digit.
+- **Rules bent or disabled:** none
+- **Not verified:** for amounts longer than 15 significant digits, a float and the exact
+  string can round to different 12-digit values when the 13th digit sits on a rounding
+  boundary; such a pair would then be stored twice. Not measured against live data.
+- **Time:** about 25 minutes.
+- **Proposed spec changes:** this follows HANDOFF.md ("derive one the same way for stream and
+  backfill") and keeps the existing `trades` key and `TapeDedupe` model. It is option (a) of
+  the MN-TR-5 entry: two swaps with the same side and amounts in one transaction are stored
+  once. Provisional until the owner decides.
+
 ### 2026-12-11 — replay stopped reading D1 frames at the first short page
 - **Type:** bug fix
 - **Spec:** Runs (replay reads the whole tape); owner confirmed: not needed
@@ -77,6 +195,29 @@ their own entry, with **Type: escape**.
   That commit's own changes pass; the failure was this older bug. Commits are now gated on
   the check's exit code.
 - **Time:** about 20 minutes.
+### 2026-12-11 — recorder: credit meter, pool dropping, socket plan
+- **Type:** feature
+- **Spec:** Tape recorder (credit meter, drop the quietest pools), MN-TR-4, MN-TR-7; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | spreading a string into characters; replaced with `split("")` |
+  | property tests | yes | 0 | drop plan, 1,000 runs: the projection is over budget only once every pool is dropped, no kept pool is quieter than a dropped one, and keeping the last dropped pool would have been over budget; the meter matches a per-minute oracle for the last hour; sockets never hold more than 100 pools per channel and subscribe each pool once |
+  | example tests | yes | 0 | 0.1 credit a minute is 720 credits a month projected |
+- **Shown to fail on a planted bug:** six plants, each restored: dropping stops too early;
+  busiest pools dropped first; REST spend not counted; the window one minute too long; 101
+  pools per socket; duplicate subscriptions. The last two passed at first: fast-check's
+  default array size stayed near 10 elements whatever `maxLength` said, so no case had more
+  than 100 pools or a repeat. The generator now draws up to 450 picks from 300 pools with
+  `size: "max"`.
+- **Rules bent or disabled:** none
+- **Not verified:** the credit prices (0.1 per message, 1 per REST call) and the 30-day
+  projection follow the spec, not a measured bill. The budget comes from the plan, which the
+  owner has not given yet (checklist section 0).
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — recorder: 1-second bar builder, anchors, drift and gaps
 - **Type:** feature
 - **Spec:** Tape recorder (1 s bars, quiet carry-forward, 30 s anchors with drift and `approximate`), MN-TR-2, MN-TR-6; owner confirmed: not yet

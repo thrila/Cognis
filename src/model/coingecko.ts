@@ -147,3 +147,62 @@ export const PoolDetails = z.object({
   }),
 });
 export type PoolDetails = z.output<typeof PoolDetails>;
+
+/** REST "Trades by Pool Address" (reference/pool-trades-contract-address): the last 300 trades
+ * of the past 24 hours. On a buy the pool takes quote and gives base; on a sell the reverse. */
+export const PoolTrades = z.object({
+  data: z
+    .array(
+      z.object({
+        attributes: z.object({
+          tx_hash: z.string().min(1).max(200),
+          kind: z.enum(["buy", "sell"]),
+          from_token_amount: decimalString,
+          to_token_amount: decimalString,
+          price_from_in_usd: decimalString,
+          price_to_in_usd: decimalString,
+          /** ISO 8601 UTC. */
+          block_timestamp: z.iso.datetime({ offset: true }),
+        }),
+      }),
+    )
+    .max(1_000),
+});
+export type PoolTrades = z.output<typeof PoolTrades>;
+
+const Token = z.object({
+  id: z.string().max(200),
+  type: z.literal("token"),
+  attributes: z.object({ address, symbol: z.string().max(100), decimals: z.number().int().min(0).max(30) }),
+});
+
+/** REST "Top Pools by Network" with include=base_token,quote_token: candidates for a tape. */
+export const TopPools = z.object({
+  data: z.array(PoolDetails.shape.data).max(100),
+  included: z.array(z.union([Token, z.object({ type: z.string() })])).max(300).default([]),
+});
+export type TopPools = z.output<typeof TopPools>;
+
+export const tokenOf = (included: TopPools["included"], id: string): { address: string; symbol: string; decimals: number } | null => {
+  for (const t of included) {
+    const parsed = Token.safeParse(t);
+    if (parsed.success && parsed.data.id === id) return parsed.data.attributes;
+  }
+  return null;
+};
+
+const Confirmation = z.object({ type: z.literal("confirm_subscription"), identifier: z.string().max(200) });
+const Identifier = z.object({ channel: z.string().max(100) });
+
+/** The channel a "confirm_subscription" frame confirms, or null for any other frame. */
+export function confirmedChannel(text: string): string | null {
+  if (!text.includes("confirm_subscription")) return null;
+  try {
+    const c = Confirmation.safeParse(JSON.parse(text));
+    if (!c.success) return null;
+    const id = Identifier.safeParse(JSON.parse(c.data.identifier));
+    return id.success ? id.data.channel : null;
+  } catch {
+    return null;
+  }
+}

@@ -13,7 +13,7 @@
     "directory": "./web/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/mcp", "/mcp/*"]
+    "run_worker_first": ["/api/*", "/mcp", "/mcp/*", "/admin/*"]
   },
 
   // database_id is filled in after `wrangler d1 create cognis` on the owner's account.
@@ -31,10 +31,18 @@
 
   // One KeyLimits object per API key: run slots and idempotency reservations (SPEC.md Runs,
   // spec/tla/RunLimits.tla). SQLite-backed storage gives it a transactional store of its own.
+  // One Recorder object holds the CoinGecko sockets of the tape being recorded (checklist
+  // section 5); it is driven by POST /admin/recorder and a one-second alarm.
   "durable_objects": {
-    "bindings": [{ "name": "KEY_LIMITS", "class_name": "KeyLimits" }]
+    "bindings": [
+      { "name": "KEY_LIMITS", "class_name": "KeyLimits" },
+      { "name": "RECORDER", "class_name": "Recorder" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["KeyLimits"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["KeyLimits"] },
+    { "tag": "v2", "new_sqlite_classes": ["Recorder"] }
+  ],
 
   // Notification deliveries (SPEC.md Notifications, spec/tla/Outbox.tla). Retries are driven
   // by the delivery rows' backoff; the queue's own retry limit is a backstop.
@@ -52,5 +60,6 @@
   "observability": { "enabled": true }
 
   // Secrets, set with `wrangler secret put`, never in this file:
-  //   COINGECKO_API_KEY, DEVNET_KEYPAIR, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET
+  //   COINGECKO_API_KEY, DEVNET_KEYPAIR, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET,
+  //   RECORDER_ADMIN_TOKEN (at least 32 characters; without it /admin/recorder is closed)
 }
