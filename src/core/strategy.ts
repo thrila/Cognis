@@ -279,7 +279,7 @@ export function universeOf(s: Pick<Strategy, "universe">, bars: readonly TapeBar
     .slice(0, s.universe.maxPools);
 }
 
-export function wantsEntry(s: Strategy, view: MetricView): boolean {
+export function wantsEntry(s: Pick<Strategy, "entry">, view: MetricView): boolean {
   return s.entry.mode === "all" ? s.entry.conditions.every((c) => holds(c, view)) : s.entry.conditions.some((c) => holds(c, view));
 }
 

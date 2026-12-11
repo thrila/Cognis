@@ -42,6 +42,30 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — watch rules: compile, evaluate on one tick, cooldown
+- **Type:** feature
+- **Spec:** Notifications and watches ("evaluate watches on every live tick"; docs/mvp-spec.md create_watch fields); owner confirmed: not yet (sections not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | `wantsEntry` now takes only the entry part of a strategy |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | `WatchInput` reuses the strategy universe and entry schemas, strict |
+  | property tests | yes | 0 | hits equal an independent oracle (filter, rank by liquidity, cap, test each condition) on random tapes and conditions, 300 runs; hits at tick i are the same with every later frame removed, 300 runs; firing whenever allowed leaves gaps of exactly cooldown + 1 |
+  | example tests | yes | 0 | a parse error in a condition is reported under `conditions`, not `entry` |
+- **Shown to fail on a planted bug:** four plants, each restored: no universe filter (oracle
+  test failed); metrics read at the last frame instead of the current one (oracle and
+  no-later-frame tests failed); cooldown compared with `<` (cooldown test failed); issue paths
+  left as `entry` (path test failed).
+- **Rules bent or disabled:** none
+- **Not verified:** Stryker not run on core/watch.ts yet. One run of `vitest run src/core` right
+  after this change reported 1 failed test out of 83; the output was filtered and the test's
+  name was not kept. 17 reruns of src/core passed, and the watch properties passed at 20,000
+  runs each. Cause unknown: possibly a timeout under load or a rare counterexample in an
+  older test. Watch for it.
+- **Time:** about 20 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — golden report hashes, and a correction to the refactor commit
 - **Type:** setup
 - **Spec:** Runs (MN-RU-1); owner confirmed: not needed
