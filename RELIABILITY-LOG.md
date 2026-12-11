@@ -42,6 +42,26 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — recorder: live session (sockets, clock, anchors, backfill, budget)
+- **Type:** feature
+- **Spec:** Tape recorder ("Recorder DO" item), MN-TR-2, MN-TR-4, MN-TR-5, MN-TR-6, MN-TR-7; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 1 | an `as` cast and an unused import in my first test draft; rewritten with zod and `PoolId.parse` |
+  | property tests | yes | 0 | 100 runs of the fault-injecting fake through real socket drops and refused reconnects: every true trade stored once, a frame for every second in order and handed to live watches once, every down second in exactly one gap and every gap starting at a down second, tape finalised to R2 |
+  | example tests | yes | 1 | subscribe/set_pools frames match the docs; 250 pools split 100/100/50 per channel; backoff capped at 60 s; REST buy/sell mapping and window; silent socket reconnected and backfilled; late alarm; restart; budget drop sends unset_pools. Caught: my budget test expected a silent pool to be dropped; it saves nothing, so the meter rightly keeps it (test was wrong) |
+- **Shown to fail on a planted bug:** no final backfill, always "connected", frames for missed
+  seconds, no silence watchdog, wrong restart reason, no set_pools after confirmation, no
+  upper bound on backfilled trades; each failed a test. All restored.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing has run against the real stream (no API key). Two design choices
+  worth the owner's eye: seconds the clock missed (late alarm, restart) get a gap and no frame,
+  so no frame carries state learned later; and a last REST backfill per pool at stop recovers
+  trades the stream dropped while connected, but only the last 300 per pool in 24 h.
+- **Time:** about 1 hour 30 minutes.
+- **Proposed spec changes:** say in MN-TR-2 that seconds inside a gap may have no frame.
+
 ### 2026-12-11 — recorder: pool picker and REST trade/top-pool schemas
 - **Type:** feature
 - **Spec:** Tape recorder ("Pool picker: 8–10 constant-product Solana pools"), MN-TR-3, MN-TR-4; owner confirmed: not yet

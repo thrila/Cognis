@@ -16,8 +16,8 @@ import { restSwapIndex } from "./trade-key.js";
 
 const TAPE = "tape_aaaaaaaaaa";
 const POOLS: RecorderPool[] = [
-  { pool: P1, network: "solana", baseDecimals: 6, quoteDecimals: 9, feeBps: Bps.parse(25) },
-  { pool: P2, network: "solana", baseDecimals: 9, quoteDecimals: 6, feeBps: Bps.parse(30) },
+  { pool: P1, network: "solana", baseDecimals: 6, quoteDecimals: 9, feeBps: Bps.parse(25), quoteIsSol: true },
+  { pool: P2, network: "solana", baseDecimals: 9, quoteDecimals: 6, feeBps: Bps.parse(30), quoteIsSol: false },
 ];
 const details = (balances: boolean) =>
   PoolDetails.parse({

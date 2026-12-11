@@ -24,6 +24,8 @@ export interface RecorderPool {
   readonly baseDecimals: number;
   readonly quoteDecimals: number;
   readonly feeBps: Bps;
+  /** Quoted in wrapped SOL: its anchors set the frames' SOL price. */
+  readonly quoteIsSol: boolean;
 }
 
 /** One trade from REST "Trades by Pool Address", already parsed. */
@@ -139,6 +141,7 @@ export class Recorder {
       this.stats.rejected += 1;
       return null;
     }
+    if (p.quoteIsSol) this.bars.setSolUsd(anchor.quoteUsd);
     return this.bars.anchor(pool, anchor);
   }
 
@@ -174,6 +177,19 @@ export class Recorder {
     await this.writeClosedGaps(false);
     if (frame !== null) await this.d.onFrame(frame);
     return frame;
+  }
+
+  /**
+   * A second the recorder did not watch (a late alarm, or one before a restart): a gap and no
+   * frame, since any frame would be built from state learned afterwards. Trades already
+   * received are still stored with their own timestamps.
+   */
+  async skipSecond(tick: number, reason: string): Promise<void> {
+    this.bars.close(tick, false, reason);
+    const trades = this.pending;
+    this.pending = [];
+    await this.d.repo.appendSecond(this.d.tapeId, trades, null);
+    await this.writeClosedGaps(false);
   }
 
   /** Writes the gaps not yet stored: the closed ones, or all of them when the recording ends. */
