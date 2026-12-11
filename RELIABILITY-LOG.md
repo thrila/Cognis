@@ -42,6 +42,25 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — add Hono, MCP SDK, Wrangler and Workers types
+- **Type:** setup
+- **Spec:** none touched; owner confirmed: not needed (stack chosen by owner: Cloudflare + Hono)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | npm audit | yes | 0 | `npm audit --omit=dev --audit-level=high`: found 0 vulnerabilities |
+  | tsc / oxlint / tests | no | | no code changed in this commit |
+- **Dependencies:** hono 4.13.23 and @modelcontextprotocol/sdk 1.32.2 (runtime); wrangler 4.168.0 and
+  @cloudflare/workers-types 5.20261125.1 (dev). All pinned exactly, each release at least two
+  weeks old, all four actively maintained (releases within the last month). Hono serves
+  `/api/v1`; the MCP SDK serves the agent tools; Wrangler builds and deploys the Worker.
+- **Shown to fail on a planted bug:** not applicable
+- **Rules bent or disabled:** none. npm prints EBADENGINE warnings for some dev tools that
+  ask for a newer Node than 22.13; they install and run.
+- **Not verified:** Wrangler has not run yet (next commit adds its config).
+- **Time:** about 15 minutes, almost all npm install time.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — lint: enforce the layer import graph
 - **Type:** setup
 - **Spec:** none; enforces `docs/CHECKLIST.md` section 2 (victorique-architecture). The house
