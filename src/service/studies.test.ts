@@ -39,8 +39,10 @@ let auth: AuthService;
 let catalog: CatalogService;
 let runs: RunService;
 let studies: StudyService;
+let notices: { userId: string; title: string; body: string }[];
 
 beforeEach(async () => {
+  notices = [];
   db = sqliteDb();
   const clock = fixedClock(1_700_000_000_000);
   let n = 1n;
@@ -62,7 +64,13 @@ beforeEach(async () => {
     anchor: null,
     background: () => undefined,
   });
-  studies = newStudyService({ studies: newStudyRepository(db), tapes, catalog, runs, clock, random });
+  studies = newStudyService({ studies: newStudyRepository(db), tapes, catalog, runs, clock, random, notify: {
+      system: (userId, n) => {
+        notices.push({ userId, title: n.title, body: n.body });
+        return Promise.resolve("ntf_aaaaaaaaaa");
+      },
+    },
+  });
 
   const frames = fc.sample(tapeArb, { seed: 7, numRuns: 1 })[0] ?? [];
   const tapeDao = newTapeDao(db);
@@ -167,6 +175,9 @@ describe("studies", () => {
     expect("search_effort" in body ? body.search_effort : null).toEqual({ all_runs: 6, strategy_versions: 1, study_runs: 5 });
     expect(text).toContain("constant-product");
 
+    // The user is told, with the share link.
+    expect(notices.map((n) => [n.userId, n.title])).toEqual([[user.userId, `Findings published for ${ref.id}@1`]]);
+    expect(notices[0]?.body).toContain(published.share_path);
     const shareId = published.share_path.split("/").pop() ?? "";
     const shared = JSON.stringify(value(await studies.shared(shareId)));
     expect(shared).toContain(published.body_hash);

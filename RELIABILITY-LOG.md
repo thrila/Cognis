@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — live inbox over SSE and the findings-published notice
+- **Type:** feature
+- **Spec:** Notifications (in-app inbox "pushed live over server-sent events"); Studies ("notify the user when they are published"); owner confirmed: not yet (sections not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | `expect.stringContaining` is typed `any`; replaced with a plain `toContain` |
+  | zod parse at boundary | yes | 0 | stream query (`since`, `max_s` ≤ 55) and Last-Event-ID (digits only) |
+  | example tests | yes | 0 | the stream is `text/event-stream` and sends the notification; resuming with the last event id sends nothing again; publishing findings notifies the owner with the share path |
+- **Shown to fail on a planted bug:** ignoring Last-Event-ID (resume test failed); skipping the
+  findings notice (studies test failed). Both restored.
+- **Design:** a Worker cannot hold a stream open indefinitely, so the stream polls D1 every
+  3 s for up to 55 s and ends; EventSource reconnects with Last-Event-ID, the newest
+  created_at it saw.
+- **Rules bent or disabled:** none
+- **Not verified:** two notifications created in the same millisecond, one before and one
+  after a poll, would lose the second; more than 50 new items between polls sends only the
+  newest 50. A dedupe merge (count +1) is not pushed as an event. Not run against a browser.
+- **Time:** about 20 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — fenced notification delivery: queue, sweeper, webhooks and Telegram
 - **Type:** feature
 - **Spec:** Notifications and watches (MN-NT-1, MN-NT-2, MN-NT-5), spec/tla/Outbox.tla (Fenced); owner confirmed: not yet (section not confirmed)

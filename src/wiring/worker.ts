@@ -160,8 +160,8 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const catalog = newCatalogService(strategies, scenarios, clock, random);
   const market = newMarketService(tapes);
   const runService = newRunService({ runs, tapes, blobs: tapeBlobs(env.TAPES), catalog, slots: runSlots(env.KEY_LIMITS), clock, random, anchor, background });
-  const studies = newStudyService({ studies: newStudyRepository(db), tapes, catalog, runs: runService, clock, random });
   const notify = newNotifyService({ notifications: newNotificationRepository(db), gate: notifyGate(env.KEY_LIMITS), queue: deliveryQueue(env.NOTIFY_QUEUE), clock, random, ownHost: env.PUBLIC_HOST, telegramSecret: env.TELEGRAM_WEBHOOK_SECRET ?? null });
+  const studies = newStudyService({ studies: newStudyRepository(db), tapes, catalog, runs: runService, clock, random, notify });
   return { auth, catalog, market, runs: runService, studies, notify };
 }
 

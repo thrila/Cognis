@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { AppError, ErrorCode, Result } from "../model/errors.js";
 import type { Caller } from "../service/auth.js";
@@ -142,6 +143,29 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     const q = Since.safeParse(c.req.query());
     if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
     return send(c, { ok: true, value: await c.get("services").notify.inbox(c.get("caller").userId, q.data.since, q.data.limit) });
+  });
+  // Live inbox over server-sent events. Workers cannot hold a socket open forever, so the
+  // stream polls for up to `max_s` seconds and ends; EventSource reconnects with Last-Event-ID
+  // (the newest created_at it saw), so nothing is missed or repeated across reconnects.
+  const StreamQuery = z.object({ since: z.coerce.number().int().min(0).default(0), max_s: z.coerce.number().int().min(0).max(55).default(55) });
+  const POLL_MS = 3_000;
+  api.get("/inbox/stream", async (c) => {
+    const q = StreamQuery.safeParse(c.req.query());
+    if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
+    const resumeAt = /^[0-9]{1,15}$/.test(c.req.header("last-event-id") ?? "") ? Number(c.req.header("last-event-id")) : null;
+    const userId = c.get("caller").userId;
+    const notify = c.get("services").notify;
+    return streamSSE(c, async (stream) => {
+      let since = resumeAt === null ? q.data.since : resumeAt + 1;
+      const rounds = Math.max(1, Math.floor((q.data.max_s * 1000) / POLL_MS));
+      for (let round = 0; round < rounds && !stream.aborted; round += 1) {
+        const items = (await notify.inbox(userId, since, 50)).reverse();
+        for (const n of items) await stream.writeSSE({ event: "notification", id: String(n.created_at), data: JSON.stringify(n) });
+        const last = items.at(-1);
+        if (last !== undefined) since = last.created_at + 1;
+        if (round + 1 < rounds) await stream.sleep(POLL_MS);
+      }
+    });
   });
   api.post("/inbox/:id/read", async (c) => send(c, await c.get("services").notify.markRead(c.get("caller").userId, c.req.param("id"))));
   api.get("/channels", async (c) => send(c, { ok: true, value: await c.get("services").notify.channels(c.get("caller").userId) }));

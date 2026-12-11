@@ -57,7 +57,7 @@ beforeEach(async () => {
   };
   services = {
     ...base,
-    studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random }),
+    studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random, notify: null }),
     notify: newNotifyService({
       notifications: newNotificationRepository(db),
       gate: { admit: (_k, id, dedupeKey, urgent) => limits.admitNotification(id, dedupeKey, urgent) },
@@ -156,6 +156,15 @@ describe("notifications over HTTP", () => {
     expect(inbox[0]?.label).toContain("Simulated");
     expect((await call(`/api/v1/inbox/${id}/read`, { method: "POST", key })).status).toBe(200);
     expect((await call("/api/v1/inbox?since=x", { key })).status).toBe(400);
+    const stream = await app.request("/api/v1/inbox/stream?max_s=0", { headers: { authorization: `Bearer ${key}` } });
+    expect(stream.headers.get("content-type")).toContain("text/event-stream");
+    const events = await stream.text();
+    expect(events).toContain("event: notification");
+    expect(events).toContain(id);
+    // Resuming after the last event seen sends nothing again.
+    const lastId = /id: ([0-9]+)/.exec(events)?.[1] ?? "";
+    const resumed = await app.request("/api/v1/inbox/stream?max_s=0", { headers: { authorization: `Bearer ${key}`, "last-event-id": lastId } });
+    expect(await resumed.text()).not.toContain(id);
     expect((await call("/api/v1/inbox")).status).toBe(401);
     expect((await call("/api/v1/tools/notify_user", { method: "POST", key, body: { title: "go to evil.example" } })).status).toBe(400);
 

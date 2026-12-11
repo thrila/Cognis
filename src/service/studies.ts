@@ -11,6 +11,7 @@ import { sha256Hex } from "../platform/hash.js";
 import type { TapeRepository } from "../repository/catalog.js";
 import type { StudyRepository, StudyRow } from "../repository/studies.js";
 import type { CatalogService, Ref } from "./catalog.js";
+import type { NotifyService } from "./notify.js";
 import { HOLDOUT, StartRunInput, type RunService, type RunView } from "./runs.js";
 import { jsonSafe } from "./views.js";
 
@@ -95,6 +96,8 @@ export interface StudyDeps {
   runs: RunService;
   clock: Clock;
   random: () => Random;
+  /** Tells the user when findings are published (SPEC.md Studies: "notify the user"). */
+  notify: Pick<NotifyService, "system"> | null;
 }
 
 const notFound = (what: string) => fail<never>(appError("not_found", `no ${what}`, { fix: "check the id; list_studies shows yours" }));
@@ -259,6 +262,16 @@ class Studies implements StudyService {
     const random = this.d.random();
     const published = { id: newId("fnd", random), userId, studyId: row.id, studyVersion: row.version, shareId: randomHex(16), bodyJson, bodyHash: await sha256Hex(bodyJson), createdAt: this.d.clock.now() };
     await this.d.studies.addFindings(published);
+    if (this.d.notify !== null) {
+      await this.d.notify.system(userId, {
+        source: "system",
+        severity: "notable",
+        title: `Findings published for ${refText(row)}`,
+        body: `${findings.answer.slice(0, 380)}
+Share link: ${sharePath(published.shareId)}`,
+        links: {},
+      });
+    }
     return ok({ id: published.id, study: refText(row), share_path: sharePath(published.shareId), body_hash: published.bodyHash, findings: json(bodyJson) });
   }
 
