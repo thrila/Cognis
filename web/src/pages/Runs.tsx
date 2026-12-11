@@ -87,13 +87,13 @@ export function RunsPage(): ReactNode {
                           checked={on}
                           disabled={r.status !== "done" || full}
                           onChange={() => toggle(r.id)}
-                          aria-label={`Compare ${scenarioLabel(r.scenario)} run ${r.id}`}
+                          aria-label={`Compare ${names.scenario(r.scenario)} run ${r.id}`}
                           title={full ? `At most ${String(MAX_COMPARED)} runs` : r.status !== "done" ? "Only finished runs" : undefined}
                         />
                       </td>
                       <td className="px-2">
                         <Link to={`/app/runs/${r.id}`} className="font-medium text-accent hover:underline">
-                          {scenarioLabel(r.scenario)}
+                          {names.scenario(r.scenario)}
                         </Link>
                         <span className="ml-2 font-mono text-[11px] text-text-2">{r.id}</span>
                       </td>

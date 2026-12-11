@@ -4,7 +4,7 @@ import type { Report, Run, Timeline } from "../api/schemas.js";
 import { TimeChart, type Band, type Line, type Mark } from "../components/charts.js";
 import { Badge, Button, Empty, Failure, IconButton, Loading, Metric, Section, ShockChip, Signed, cx } from "../components/ui.js";
 import { formatMicro, formatPrice, plotNumber, shortAddress, signedMicro, signedPct, tickClock } from "../domain/format.js";
-import { checkLabel, scenarioLabel } from "../domain/runs.js";
+import { checkLabel } from "../domain/runs.js";
 import { equitySummary, priceSummary } from "../domain/summaries.js";
 import { usePlayback, SPEEDS, type Playback } from "../hooks/playback.js";
 import { usePolling } from "../hooks/data.js";
@@ -31,7 +31,7 @@ export function useRunPage(id: string): { canvas: ReactNode; inspector: ReactNod
   if (run.state === "loading") return { canvas: <Loading label="Loading the run" rows={8} />, inspector: <Loading label="Loading the report" />, toolbar: null, crumb: id };
   if (run.state === "error") return { canvas: <Failure what="The run" error={run.error} retry={run.retry} />, inspector: null, toolbar: null, crumb: id };
   const r = run.data;
-  const crumb = `${names.strategy(r.strategy)} · ${scenarioLabel(r.scenario)}`;
+  const crumb = `${names.strategy(r.strategy)} · ${names.scenario(r.scenario)}`;
   if (r.status !== "done" || r.report === null)
     return {
       canvas: (
@@ -85,7 +85,7 @@ function Canvas(props: { names: Names; run: Run; report: Report; timeline: Retur
   return (
     <div className="space-y-3 p-3 pb-24">
       <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-[20px] font-semibold leading-[26px]">{scenarioLabel(run.scenario)}</h1>
+        <h1 className="text-[20px] font-semibold leading-[26px]">{props.names.scenario(run.scenario)}</h1>
         <span className="text-text-2">
           {props.names.strategy(run.strategy)} on {props.names.tape(run.tape)}
         </span>
