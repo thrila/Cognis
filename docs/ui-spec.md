@@ -164,11 +164,18 @@ Home is the only Apple-style page; every other screen lives inside the workspace
 
 **Home (marketing)**
 
-1. Hero on `--bg`: Display headline "Break your agent before the market does.", subline "Stress-test trading agents on live long-tail Solana markets, with rugs, wicks and drained pools on demand.", buttons "Connect an agent" (primary) and "Watch the demo" (secondary). Below: a looping, muted 10-second clip of the run view hitting a rug.
-2. Full-bleed dark band: "Same strategy. Two worlds." Calm vs Rug storm equity curves side by side, with the stress scores.
-3. Three feature tiles in one row (white cards, 10 px radius): Real pools, Injected shocks, Any agent via MCP. Icon, title, two lines, text link with →.
-4. How it works: three numbered steps with a code snippet of the MCP config to copy.
-5. Footer: link columns, "Data by Coingecko API", devnet note, "Simulated results; no real funds".
+What Cognis is must be clear at a glance to someone who trades crypto but has never heard of it: a simulator that stress-tests their trading strategy, with their AI agent doing the testing so it takes minutes. Apple-style: one plain headline (no gradient text, no badge above it), short copy, one large picture per section, plenty of space (112 px between sections), sections alternating `--bg` and `--surface`. Section titles are 48 / 52, weight 600, with a full stop. (Owner direction, 2026-12-11.)
+
+1. Hero, centred: "Cognis", then Display headline "Stress-test your strategy before you risk a cent.", subline "Real Solana markets. Rugs and crashes on demand. Your AI agent runs the tests, so you know where it breaks in minutes.", a primary "Test a strategy" button and a "See how it works ›" text link. Below: a large window showing an example run (price, a rug pull band, the buy and the late sell, equity, stress score), animated in a loop.
+2. "Pilots crash in simulators, not planes." One line on why: the market is real, disasters are on demand, losing costs nothing.
+3. "How it works." Three columns, each a small picture over a title and two lines: a recorded market (one-second bars), shocks on purpose (the five shock chips), a result you can check (stress score and report hash on devnet).
+4. "Your agent does the grind." An example MCP tool-call log next to a chart of stress score by strategy version, ending with a held-back test bar.
+5. "Same strategy. Two worlds." Calm vs Rug storm equity curves, with the stress scores.
+6. "Questions." Real money, coding, why a wallet sign-in (a signature only, no transaction), why trust the results, and whether it finds a winning strategy (no promise of profit).
+7. "Test your first strategy today." The MCP config to copy and "Connect your agent".
+8. Footer: the simulated / devnet / "Data by Coingecko API" line, then link columns.
+
+Every illustration is labelled as an example and says so in its accessible name. Motion stops under `prefers-reduced-motion`, showing the finished frame.
 
 **Workspace screens**
 

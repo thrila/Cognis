@@ -213,3 +213,50 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Home page motion. Each element's resting style is its finished state, so with reduced
+   motion (animation: none) the page shows the final frame instead of an empty one. */
+@layer components {
+  .m-draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+    animation: m-draw 9s ease-out infinite;
+  }
+  .m-appear {
+    animation: m-appear 9s ease-out infinite;
+    animation-delay: var(--d, 0s);
+  }
+  .m-grow {
+    transform-origin: bottom;
+  }
+  .in-view .m-grow {
+    animation: m-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: var(--d, 0s);
+  }
+  .in-view .m-line {
+    animation: m-line 0.35s ease-out both;
+    animation-delay: var(--d, 0s);
+  }
+}
+@keyframes m-draw {
+  0% { stroke-dashoffset: 1; opacity: 1; }
+  45% { stroke-dashoffset: 0; }
+  90% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes m-appear {
+  0%, 30% { opacity: 0; transform: translateY(4px); }
+  38%, 90% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+@keyframes m-grow {
+  from { transform: scaleY(0); }
+}
+@keyframes m-line {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-draw, .m-appear, .in-view .m-grow, .in-view .m-line {
+    animation: none !important;
+  }
+}

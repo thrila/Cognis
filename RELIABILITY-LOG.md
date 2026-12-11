@@ -42,6 +42,92 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — forward tests: live runs on a recording tape
+- **Type:** feature
+- **Spec:** SPEC.md "Runs (replay, live, batch)" (forward test was already a Must; no text changed); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | equity_curve read off the report union without narrowing in the new test |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | StartRunInput refuses live with a preset other than calm, with holdout, or inside a study; DAO rows parse from_tick/to_tick |
+  | property tests (fast-check) | yes | 0 | services.test.ts "sees no tick from before its start…": 15 runs over tapeArb × ticks before × ticks during |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | two closers race on one conditional UPDATE (status = 'running'); not fuzzed |
+  | crash / fault tests | no | | |
+  | Stryker | no | | not run on the new code yet |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** starting the window at the last recorded tick instead of the next (look-ahead) failed the property on from_tick; replaying a stopped run without its to_tick (window grows with the tape) failed it on the hash. Both reverted.
+- **Rules bent or disabled:** none
+- **Not verified:** a push stream per tick (not built: agents and the web poll every 3 s); the real recorder driving a live run (checked on `wrangler dev` with frames copied into a recording tape by hand: started at tick 200, report so far at 200–349, Stop run closed it on 200–349, 70 more ticks later get_run still replayed to the stored hash, stop_run again returned the same run).
+- **Time:** about 1.5 h; about 10 min lost to a local test tape id outside the id alphabet.
+- **Proposed spec changes:** say that a forward test takes "calm" or a saved scenario only (presets and holdouts place shocks by tape length), that it starts at the tick after the last recorded one, and that at most 5 are open per user.
+
+### 2026-12-11 — recorder: exact tests for pool stats, anchors and pool choice
+- **Type:** setup
+- **Spec:** none touched; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | an unreadable anchor is refused and leaves the pool as it was |
+  | property tests (fast-check) | no | | 23 example tests in src/recorder/sources.test.ts, values pinned exactly |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | yes | | src/recorder before: 61.24 % overall (recorder.ts 47.35, session.ts 51.9). After, on recorder.ts and session.ts: 66.27 % (recorder.ts 68.16, session.ts 65.17), still under the 80 break threshold. Survivors left: session socket and backoff logic, the history cap, anchor cadence, REST trades, stop and backfill |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** the Stryker rerun killed mutants that survived before, in pool stats (h1/h24 volume = bvo + svo), the uneven anchor split and the u64 overflow check.
+- **Rules bent or disabled:** none
+- **Not verified:** a trade with zero amounts is accepted and stored; the tests note it and do not change it (whether to refuse it is a recorder decision). One full check showed 2 failures while Stryker ran in parallel; two reruns passed 233/233, so it was treated as load.
+- **Time:** about 1 h, plus 22 min of Stryker.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — landing page says what Cognis is, Apple-style
+- **Type:** feature
+- **Spec:** docs/ui-spec.md "Home (marketing)" rewritten; owner confirmed: yes (owner asked for a page a crypto trader understands at a glance, framed around testing their strategy with their agent, in Apple's style without the AI-made look)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | `["--d" as string]` for a CSS variable (house rule no-as); typed with a CSSProperties module augmentation instead |
+  | zod parse at boundary | no | | no boundary changed |
+  | property tests (fast-check) | yes | 0 | 233 pass; one full run showed 2 failures while Stryker was running in parallel, and two later runs passed, so they were treated as load-related and are being watched |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | no dependency change |
+- **Browser checks (built-in browser, 1024 px and 375 px, light and dark):** no sideways scroll at 375 px, no console errors. Found and fixed: the old "break your agent" title in the tab and index.html; stat cells empty during part of the animation loop; the hero chart's labels scaled up to about 24 px in a wide window (drawn in a wider coordinate space now); a wide hyphen in "Stress-test" from Segoe UI at display size.
+- **Shown to fail on a planted bug:** not applicable (marketing page)
+- **Rules bent or disabled:** none
+- **Not verified:** the hero chart labels are about 6 px on a 375 px phone (decorative; the figure's accessible name carries the meaning); no Lighthouse run.
+- **Time:** about 1.5 h
+- **Proposed spec changes:** none (the Home section was changed at the owner's direction)
+
+### 2026-12-11 — web scenario builder
+- **Type:** feature
+- **Spec:** docs/ui-spec.md (Scenario builder screen, Shock chip, keyboard shortcuts 1–5); SPEC.md "Scenarios and shocks" (saved through the existing create_scenario, so MN-SC-4 versioning is the server's); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a newline written into a string literal by a scripted edit |
+  | oxlint | yes | 2 | unused imports after switching to scenario names |
+  | zod parse at boundary | yes | 0 | create_scenario reply parsed as {id, version}; the server parses the scenario with ScenarioInput |
+  | property tests (fast-check) | yes | 0 | new contract test: drafts the builder calls clean pass the server's parseScenario, and drafts the server refuses always show an issue (3000 runs each) |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | no dependency change |
+- **Browser checks (built-in browser, 1440 px and 375 px, light and dark):** placed fake volume and rug pull with keys and clicks, dragged and resized chips, undo, Alt+arrow resize, out-of-range multiplier and fall (field marked invalid, Save disabled), saved, then started a run with the saved scenario: shocks landed at the drawn ticks (3:09, 4:10). Found and fixed: quick arrow presses moved a chip once (the handler used the position from the last render); saved scenarios showed as ids in the run view, runs list and compare.
+- **Shown to fail on a planted bug:** dropping the "fall longer than the shock" check failed both contract properties; a moveTo that ignores the shock's length passed at first (resize hid it), so a moveTo-only assertion was added and then failed; a wrong field name for the multiplier issue failed the field test.
+- **Rules bent or disabled:** none
+- **Not verified:** the server refusing a save (local checks match it, so it could not be triggered from the UI); touch dragging on a real phone; editing a saved scenario (not built).
+- **Time:** about 2 h
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — UI spec takes the six measured changes
 - **Type:** setup
 - **Spec:** docs/ui-spec.md (Colour tokens, Type, Button, Metric tile); owner confirmed: yes
@@ -290,6 +376,7 @@ their own entry, with **Type: escape**.
   That commit's own changes pass; the failure was this older bug. Commits are now gated on
   the check's exit code.
 - **Time:** about 20 minutes.
+
 ### 2026-12-11 — recorder: credit meter, pool dropping, socket plan
 - **Type:** feature
 - **Spec:** Tape recorder (credit meter, drop the quietest pools), MN-TR-4, MN-TR-7; owner confirmed: not yet

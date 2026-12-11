@@ -24,6 +24,10 @@ export interface RunRow {
   devnetTx: string | null;
   createdAt: number;
   finishedAt: number | null;
+  /** A live run's first tick; null for a run over the whole tape. */
+  fromTick: number | null;
+  /** A live run's last tick, set when it finishes. */
+  toTick: number | null;
 }
 
 const Row = z
@@ -46,6 +50,8 @@ const Row = z
     devnet_tx: z.string().nullable(),
     created_at: z.number().int(),
     finished_at: z.number().int().nullable(),
+    from_tick: z.number().int().min(0).nullable(),
+    to_tick: z.number().int().min(0).nullable(),
   })
   .transform(
     (r): RunRow => ({
@@ -67,10 +73,12 @@ const Row = z
       devnetTx: r.devnet_tx,
       createdAt: r.created_at,
       finishedAt: r.finished_at,
+      fromTick: r.from_tick,
+      toTick: r.to_tick,
     }),
   );
 
-export type NewRun = Omit<RunRow, "status" | "reportJson" | "reportHash" | "error" | "devnetTx" | "finishedAt">;
+export type NewRun = Omit<RunRow, "status" | "reportJson" | "reportHash" | "error" | "devnetTx" | "finishedAt" | "toTick">;
 
 const Count = z.object({ n: z.number().int() });
 
@@ -89,8 +97,13 @@ export interface RunDao {
   countLineage(userId: string, strategyId: string, tapeId: string, scenarioKey: string): Promise<number>;
   /** Every run of a strategy by this user, archived ones included (search effort, MN-SD-6). */
   countByStrategy(userId: string, strategyId: string): Promise<number>;
-  /** Only a running run can finish; a finished report is never overwritten (MN-RP-3). */
-  finish(id: string, reportJson: string, reportHash: string, at: number): SqlStatement;
+  /** Live runs of this user still running: the cap on open forward tests. */
+  countLive(userId: string): Promise<number>;
+  /**
+   * Only a running run can finish; a finished report is never overwritten (MN-RP-3). toTick
+   * closes a live run's window and is null for every other run.
+   */
+  finish(id: string, reportJson: string, reportHash: string, at: number, toTick: number | null): SqlStatement;
   fail(id: string, error: string, at: number): SqlStatement;
   /** Records the devnet anchor once; a second anchor never replaces the first. */
   setDevnetTx(id: string, tx: string): SqlStatement;
@@ -104,11 +117,11 @@ class Runs implements RunDao {
     return this.db
       .prepare(
         `INSERT INTO runs (id, user_id, strategy_id, strategy_version, scenario_id, scenario_version, preset, tape_id, seed,
-                           settings_json, status, idempotency_key, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?)
+                           settings_json, status, idempotency_key, created_at, from_tick)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)
          ON CONFLICT (user_id, idempotency_key) DO NOTHING`,
       )
-      .bind(r.id, r.userId, r.strategyId, r.strategyVersion, r.scenarioId, r.scenarioVersion, r.preset, r.tapeId, r.seed, r.settingsJson, r.idempotencyKey, r.createdAt);
+      .bind(r.id, r.userId, r.strategyId, r.strategyVersion, r.scenarioId, r.scenarioVersion, r.preset, r.tapeId, r.seed, r.settingsJson, r.idempotencyKey, r.createdAt, r.fromTick);
   }
 
   async get(userId: string, id: string): Promise<RunRow | null> {
@@ -148,10 +161,15 @@ class Runs implements RunDao {
     return parseRow("runs", Count, row).n;
   }
 
-  finish(id: string, reportJson: string, reportHash: string, at: number): SqlStatement {
+  async countLive(userId: string): Promise<number> {
+    const row = await this.db.prepare("SELECT COUNT(*) AS n FROM runs WHERE user_id = ? AND status = 'running' AND from_tick IS NOT NULL").bind(userId).first();
+    return parseRow("runs", Count, row).n;
+  }
+
+  finish(id: string, reportJson: string, reportHash: string, at: number, toTick: number | null): SqlStatement {
     return this.db
-      .prepare("UPDATE runs SET status = 'done', report_json = ?, report_hash = ?, finished_at = ? WHERE id = ? AND status = 'running'")
-      .bind(reportJson, reportHash, at, id);
+      .prepare("UPDATE runs SET status = 'done', report_json = ?, report_hash = ?, finished_at = ?, to_tick = ? WHERE id = ? AND status = 'running'")
+      .bind(reportJson, reportHash, at, toTick, id);
   }
 
   fail(id: string, error: string, at: number): SqlStatement {

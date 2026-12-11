@@ -65,6 +65,9 @@ Status: **done** (built and seen in the browser), **built** (in code, not yet se
 | Loading | Skeleton canvas and inspector | done |
 | Not found / failed to load | Inline error with Retry | built |
 | Running | "This run is still running."; refreshes every 3 s and shows the report when done | built |
+| Live, no tick yet | "Waiting for the next recorded tick.", the Live bar with its first tick and Stop run | done |
+| Live, ticks so far | Live bar (ticks from–through, updates every 3 s), equity and inspector from the report so far; prices and the timeline wait for the end | done |
+| Live, Stop run failed | The error next to the button | built |
 | Failed / archived | The status and its error text | built |
 | Done, prices loading or failed | Skeleton / inline error per panel | built |
 | Done, no shocks | No bands; "next shock" disabled | done |
@@ -91,8 +94,25 @@ Status: **done** (built and seen in the browser), **built** (in code, not yet se
 | Pool with a stale feed | "stale m:ss" badge | built |
 | Tape recording vs done | Badge | built |
 | No saved scenarios | "None saved yet." | built |
+| Scenario just saved | Green line with its id and a link to start a run | done |
 | Strategy picked | Its rules in plain sentences, with a JSON toggle | done |
 | Strategy loading or failed | In the inspector | built |
+
+## Scenario builder
+
+| State | What shows | Status |
+| --- | --- | --- |
+| Tapes loading / failed | Skeleton / inline error with Retry | built |
+| No finished tape | "No recorded tape yet." and how to get one | built |
+| Empty | One lane per pool; "None yet. Click a lane to add the chosen shock."; Save disabled with the reasons listed | done |
+| Shock placed / selected | Chip in its colour, with icon and name; the inspector shows its settings | done |
+| Dragging, resizing, arrow keys | Chip follows; one undo step per drag | done |
+| A setting out of range | Field marked invalid with the reason under it; listed under "Before saving"; Save disabled | done |
+| Undo / redo | Toolbar buttons and Ctrl+Z / Ctrl+Shift+Z; disabled when there is nothing to undo | done |
+| Saving / refused by the server | Spinner on Save / the server's reason and fix under "Before saving" | built (refusal not seen: local checks match the server's) |
+| Saved | Back to Scenarios with the saved line; it is offered when starting a run | done |
+| Tape changed with shocks placed | Tape picker disabled, with a line saying to remove the shocks first | done |
+| Narrow screen | Lanes scroll inside their card; toolbar wraps; inspector below | done |
 
 ## Connect an agent
 

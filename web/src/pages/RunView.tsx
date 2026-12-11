@@ -1,12 +1,14 @@
-import { useEffect, useMemo, type ReactNode } from "react";
-import { Activity, CheckCircle, Columns, ExternalLink, Pause, Play, SkipForward, XCircle, FastForward } from "lucide-react";
+import { useCallback, useEffect, useMemo, type ReactNode } from "react";
+import { Activity, CheckCircle, Columns, ExternalLink, Pause, Play, Radio, SkipForward, Square, XCircle, FastForward } from "lucide-react";
 import type { Report, Run, Timeline } from "../api/schemas.js";
 import { TimeChart, type Band, type Line, type Mark } from "../components/charts.js";
 import { Badge, Button, Empty, Failure, IconButton, Loading, Metric, Section, ShockChip, Signed, cx } from "../components/ui.js";
 import { formatMicro, formatPrice, plotNumber, shortAddress, signedMicro, signedPct, tickClock } from "../domain/format.js";
-import { checkLabel, scenarioLabel } from "../domain/runs.js";
+import { checkLabel } from "../domain/runs.js";
 import { equitySummary, priceSummary } from "../domain/summaries.js";
+import type { Action } from "../hooks/actions.js";
 import { usePlayback, SPEEDS, type Playback } from "../hooks/playback.js";
+import { useStopRun } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
 import { useExplain, useNames, useRun, useTimeline, type Names } from "../hooks/queries.js";
 
@@ -20,6 +22,9 @@ export function useRunPage(id: string): { canvas: ReactNode; inspector: ReactNod
   const run = useRun(id);
   const names = useNames();
   usePolling(run, run.state === "ready" && run.data.status === "running");
+  const stop = useStopRun(useCallback(() => {
+    if (run.state === "ready") run.refresh();
+  }, [run]));
   const timeline = useTimeline(run.state === "ready" && run.data.status === "done" ? id : null);
   const explain = useExplain(run.state === "ready" && run.data.status === "done" ? id : null);
   const t = timeline.state === "ready" ? timeline.data : null;
@@ -31,12 +36,15 @@ export function useRunPage(id: string): { canvas: ReactNode; inspector: ReactNod
   if (run.state === "loading") return { canvas: <Loading label="Loading the run" rows={8} />, inspector: <Loading label="Loading the report" />, toolbar: null, crumb: id };
   if (run.state === "error") return { canvas: <Failure what="The run" error={run.error} retry={run.retry} />, inspector: null, toolbar: null, crumb: id };
   const r = run.data;
-  const crumb = `${names.strategy(r.strategy)} · ${scenarioLabel(r.scenario)}`;
+  const crumb = `${names.strategy(r.strategy)} · ${names.scenario(r.scenario)}`;
+  const live = r.status === "running" && r.live !== null ? <LiveBar run={r} stop={stop} /> : null;
+  if (live !== null && r.report !== null)
+    return { crumb, canvas: <Canvas names={names} run={r} report={r.report} timeline={timeline} explain={explain} playback={playback} live={live} />, inspector: <Inspector run={r} report={r.report} />, toolbar: null };
   if (r.status !== "done" || r.report === null)
     return {
       canvas: (
-        <Empty icon={Activity} title={r.status === "running" ? "This run is still running." : `This run is ${r.status}.`}>
-          {r.error ?? "Its report appears here once it finishes."}
+        <Empty icon={live === null ? Activity : Radio} title={live !== null ? "Waiting for the next recorded tick." : r.status === "running" ? "This run is still running." : `This run is ${r.status}.`} action={live}>
+          {r.error ?? (live !== null ? "A live run sees only ticks recorded after it started. Its report appears with the first one." : "Its report appears here once it finishes.")}
         </Empty>
       ),
       inspector: null,
@@ -46,7 +54,7 @@ export function useRunPage(id: string): { canvas: ReactNode; inspector: ReactNod
 
   return {
     crumb,
-    canvas: <Canvas names={names} run={r} report={r.report} timeline={timeline} explain={explain} playback={playback} />,
+    canvas: <Canvas names={names} run={r} report={r.report} timeline={timeline} explain={explain} playback={playback} live={null} />,
     inspector: <Inspector run={r} report={r.report} />,
     toolbar: t === null ? null : <Toolbar playback={playback} first={t.first_tick} last={t.last_tick} shockStarts={shockStarts} />,
   };
@@ -75,7 +83,33 @@ function useKeys(p: Playback, shockStarts: readonly number[], enabled: boolean):
   }, [p, shockStarts, enabled]);
 }
 
-function Canvas(props: { names: Names; run: Run; report: Report; timeline: ReturnType<typeof useTimeline>; explain: ReturnType<typeof useExplain>; playback: Playback }): ReactNode {
+/** A live run's state: the ticks its report covers so far, and a way to end it now. */
+function LiveBar(props: { run: Run; stop: Action<[string]> }): ReactNode {
+  const { run, stop } = props;
+  const w = run.live;
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-border bg-surface px-3 py-2 text-[13px]" role="status">
+      <Badge tone="accent">
+        <Radio aria-hidden size={12} /> Live
+      </Badge>
+      <span className="text-text-2">
+        {w === null || w.through_tick === null ? (
+          <>From tick <span className="num">{w?.from_tick ?? 0}</span>, nothing recorded yet.</>
+        ) : (
+          <>Ticks <span className="num">{w.from_tick}</span> to <span className="num">{w.through_tick}</span> so far. Updates every 3 seconds; the hash is set when it stops.</>
+        )}
+      </span>
+      <span className="ml-auto flex items-center gap-2">
+        {stop.error === null ? null : <span className="text-loss">Not stopped: {stop.error.message}</span>}
+        <Button kind="secondary" icon={Square} busy={stop.busy} onClick={() => void stop.run(run.id)}>
+          Stop run
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+function Canvas(props: { names: Names; run: Run; report: Report; timeline: ReturnType<typeof useTimeline>; explain: ReturnType<typeof useExplain>; playback: Playback; live: ReactNode }): ReactNode {
   const { run, report, timeline, playback } = props;
   const bandsOf = (t: Timeline, pool: string | null): Band[] =>
     t.shocks.flatMap((s) => (s.start_tick === null || s.end_tick === null || (pool !== null && !s.pools.includes(pool)) ? [] : [{ kind: s.kind, from: s.start_tick, to: s.end_tick }]));
@@ -85,11 +119,11 @@ function Canvas(props: { names: Names; run: Run; report: Report; timeline: Retur
   return (
     <div className="space-y-3 p-3 pb-24">
       <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-[20px] font-semibold leading-[26px]">{scenarioLabel(run.scenario)}</h1>
+        <h1 className="text-[20px] font-semibold leading-[26px]">{props.names.scenario(run.scenario)}</h1>
         <span className="text-text-2">
           {props.names.strategy(run.strategy)} on {props.names.tape(run.tape)}
         </span>
-        <Badge tone="neutral">{run.status}</Badge>
+        {props.live === null ? <Badge tone="neutral">{run.status}</Badge> : null}
         <span className="ml-auto">
           <Button kind="ghost" icon={Columns} href={`/app/compare?runs=${run.id}`}>
             Compare
@@ -97,7 +131,9 @@ function Canvas(props: { names: Names; run: Run; report: Report; timeline: Retur
         </span>
       </header>
 
-      {timeline.state === "loading" ? <Loading label="Loading prices" rows={4} /> : null}
+      {props.live}
+      {/* Prices per pool and the plain-English timeline exist once a run has finished. */}
+      {timeline.state === "loading" && props.live === null ? <Loading label="Loading prices" rows={4} /> : null}
       {timeline.state === "error" ? <Failure what="Prices" error={timeline.error} retry={timeline.retry} /> : null}
       {timeline.state === "ready"
         ? timeline.data.pools.map((p) => {
@@ -134,7 +170,7 @@ function Canvas(props: { names: Names; run: Run; report: Report; timeline: Retur
         height={200}
       />
 
-      <EventLog explain={props.explain} cursor={playback.cursor} seek={playback.seek} />
+      {props.live === null ? <EventLog explain={props.explain} cursor={playback.cursor} seek={playback.seek} /> : null}
     </div>
   );
 }

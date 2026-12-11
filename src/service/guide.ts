@@ -52,6 +52,14 @@ ${JSON.stringify(EXAMPLE_STRATEGY, null, 2)}
    what broke it, search effort and evidence. Cite only the study's run ids. The share link
    is read-only and shows the findings alone.
 
+## Forward tests (live runs)
+start_run with live true on a tape whose status is recording follows the market as it is
+recorded, from the next tick: the run never sees a tick from before it started. Use scenario
+"calm" or a saved scenario (shocks at start_tick or after the first position). get_run shows
+the report so far, marked live, with no hash. stop_run, or the tape finishing, closes it on
+its exact tick window (live.from_tick to live.to_tick), and from then on it replays to its
+hash like any other run. At most 5 live runs open per user.
+
 ## Notifications and watches
 notify_user tells your user something (20 an hour per key, 5 urgent; links only through
 \`links\`). create_watch leaves a standing question checked on every live tick, with the
