@@ -6,6 +6,7 @@ import { newRunDao, type NewRun } from "./runs.js";
 import { newScenarioDao } from "./scenarios.js";
 import { newStrategyDao } from "./strategies.js";
 import { newTapeFrameDao } from "./tape-frames.js";
+import { newTapeGapDao } from "./tape-gaps.js";
 import { newTapeDao } from "./tapes.js";
 import { newUserDao } from "./users.js";
 
@@ -202,5 +203,20 @@ describe("tapes", () => {
     expect((await tapes.finish("tape_1", 6, null).run()).meta.changes).toBe(0);
     expect(await tapes.get("tape_1")).toMatchObject({ status: "done", endedAt: 5, r2Key: "r2/tape_1", poolAddresses: ["P1", "P2"] });
     expect((await tapes.list()).length).toBe(1);
+  });
+
+  it("the recorder's inserts write while a tape records and nothing once it is done", async () => {
+    const tapes = newTapeDao(db);
+    const frames = newTapeFrameDao(db);
+    const gaps = newTapeGapDao(db);
+    await tapes.insert({ id: "tape_2", name: "t", poolAddresses: ["P1"], tickSeconds: 1, startedAt: 0, endedAt: null, status: "recording", r2Key: null }).run();
+    expect((await frames.insertWhileRecording("tape_2", { tick: 0, ts: 0, frameJson: "f0" }).run()).meta.changes).toBe(1);
+    expect((await gaps.insertWhileRecording({ tapeId: "tape_2", fromTick: 1, toTick: 1, reason: "r" }).run()).meta.changes).toBe(1);
+    await tapes.finish("tape_2", 5, null).run();
+    expect((await frames.insertWhileRecording("tape_2", { tick: 2, ts: 0, frameJson: "f2" }).run()).meta.changes).toBe(0);
+    expect((await gaps.insertWhileRecording({ tapeId: "tape_2", fromTick: 3, toTick: 3, reason: "r" }).run()).meta.changes).toBe(0);
+    expect((await frames.insertWhileRecording("tape_none", { tick: 0, ts: 0, frameJson: "x" }).run()).meta.changes).toBe(0);
+    expect((await frames.range("tape_2", 0, 9)).map((f) => f.frameJson)).toEqual(["f0"]);
+    expect((await gaps.listByTape("tape_2")).map((g) => g.fromTick)).toEqual([1]);
   });
 });

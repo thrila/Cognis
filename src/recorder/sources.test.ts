@@ -154,6 +154,11 @@ describe("reserve anchors", () => {
     expect(anchorFrom(p, details({ quote_token_balance: "0" }))).toBeNull();
   });
 
+  it("with no balances and no USD reserve, refuses to anchor; with balances, a null USD reserve does not matter", () => {
+    expect(anchorFrom(p, details({ quote_token_balance: null, reserve_in_usd: null }))).toBeNull();
+    expect(anchorFrom(p, details({ reserve_in_usd: null }))?.fromUsdSplit).toBe(false);
+  });
+
   it("with only one balance given, falls back to the USD split and flags it", () => {
     const a = anchorFrom(p, details({ quote_token_balance: null }));
     expect(a?.fromUsdSplit).toBe(true);
@@ -216,6 +221,10 @@ describe("pool candidates from CoinGecko's top pools", () => {
   it("reads a reserve with no decimals and a malformed one as zero", () => {
     expect(candidatesOf(page([pool(P1, "m1", "sol", { reserve_in_usd: "75000" })]))[0]?.reserveUsd).toBe(75_000);
   });
+
+  it("reads a reserve CoinGecko sends as null as zero (seen live, 2026-12-11)", () => {
+    expect(candidatesOf(page([pool(P1, "m1", "sol", { reserve_in_usd: null })]))[0]?.reserveUsd).toBe(0);
+  });
 });
 
 describe("choosing a tape's pools", () => {
@@ -248,7 +257,12 @@ describe("choosing a tape's pools", () => {
   });
 
   it("names the page that did not parse", async () => {
-    expect(await choosePools(rest([{ data: [], included }, { nope: true }]), 10n ** 12n)).toEqual({ error: "top pools page 2 did not parse" });
+    expect(await choosePools(rest([{ data: [], included }, { nope: true }]), 10n ** 12n)).toEqual({ error: "top pools page 2 did not parse: data Invalid input: expected array, received undefined" });
+  });
+
+  it("leaves out a malformed pool instead of refusing its page", async () => {
+    const out = await choosePools(rest([{ data: [pool(P1, "m1", "sol", { pool_fee_percentage: "0.25" }), { id: "broken" }], included }]), 10n ** 12n);
+    expect("pools" in out ? out.pools.map((p) => p.pool) : out).toEqual([P1]);
   });
 
   it("says so when no SOL-quoted pool fits", async () => {

@@ -51,7 +51,7 @@ class Recording implements RecordingRepository {
 
   async appendSecond(tapeId: string, trades: readonly TradeRow[], frame: FrameRow | null): Promise<void> {
     const statements = trades.map((t) => this.tradeDao.insert(t));
-    if (frame !== null) statements.push(this.frameDao.insert(tapeId, frame));
+    if (frame !== null) statements.push(this.frameDao.insertWhileRecording(tapeId, frame));
     if (statements.length > 0) await this.db.batch(statements);
   }
 
@@ -60,7 +60,7 @@ class Recording implements RecordingRepository {
   }
 
   async addGap(row: GapRow): Promise<void> {
-    await this.gapDao.insert(row).run();
+    await this.gapDao.insertWhileRecording(row).run();
   }
 
   async finish(tapeId: string, endedAt: number, r2Key: string | null): Promise<void> {

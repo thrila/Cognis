@@ -42,6 +42,12 @@ export class CreditMeter {
     this.bucket(at).rest += REST_CALL_TENTHS;
   }
 
+  /** A REST call made for one pool (a trades poll): charged to that pool, so the budget can drop it. */
+  poolCall(pool: PoolId, at: number): void {
+    const b = this.bucket(at);
+    b.pools.set(pool, (b.pools.get(pool) ?? 0n) + REST_CALL_TENTHS);
+  }
+
   /** Tenths spent per pool, and on REST, over the hour ending at `now`. Older buckets are discarded. */
   window(now: number): { perPool: Map<PoolId, bigint>; rest: bigint } {
     const oldest = Math.floor((now - WINDOW_MS) / BUCKET_MS);

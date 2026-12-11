@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — recorder: poll REST with a free Demo key
+- **Type:** feature
+- **Spec:** SPEC.md "Tape recorder" (the stream is the source; polling is new); owner confirmed: polling with the free key, in chat
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 1 | polled amounts were plain bigints where bars want TokenAmount |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 2 | live data: reserve_in_usd null failed the whole top-pools page (fixed in 8902eff); COINGECKO_PLAN and the stored recording's source are parsed |
+  | property tests (fast-check) | yes | 1 | session.test.ts "counts every polled trade…": 100 runs over random trades and failing polls; the first failure was the test's own fault injection hitting the final backfill |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | a poll that goes blind while a second is written marks the next second; reasoned, not fuzzed |
+  | crash / fault tests | yes | 1 | a recorder left running after a dev reload kept writing frames to a finished tape (fixed in 2482b3c) |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** dropping the seen-trade check counted a trade 3 times; not marking a failed poll left its second without a gap; disabling the overflow check left a full page that missed trades without a gap; volumes set before the anchor stayed zero (a real bug the test found first); a top-pools page with one bad pool failed whole; a non-null reserve schema refused live data; the guarded frame insert without its status check wrote to a done tape. All reverted.
+- **Rules bent or disabled:** none
+- **Not verified:** the automatic pool picker on live data: today's top SOL pools are almost all PumpSwap, which CoinGecko reports with no fee, and the picker takes PumpSwap only with a known fee, so it finds none. The live check named 2 PumpSwap pools by hand with a placeholder 0.25% fee. Production recording (not started; it needs the pool choice settled first).
+- **Checked live (wrangler dev, real CoinGecko Demo key):** a 161-second tape on 2 pools: 161 frames, 461 trades, no gaps, no failed calls, no sockets. CoinGecko serves the Demo key a page cached for 60–75 s, so trades reach the frames in bursts about once a minute; on the busiest pool a page covers about 95 s, so consecutive pages overlap.
+- **Time:** about 2 h.
+- **Proposed spec changes:** say that with a Demo key the recorder polls (frames then lag trades by up to about 75 s, and at most 3 pools), and decide which fee to use for PumpSwap pools that report none.
+
 ### 2026-12-11 — deploy: first production Worker on Cloudflare
 - **Type:** setup
 - **Spec:** none touched; owner confirmed: not needed
