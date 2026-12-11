@@ -9,10 +9,8 @@
   --border: #d2d2d7;
   --text: #1d1d1f;
   --text-2: #6e6e73;
-  /* Deviations from docs/ui-spec.md, each because the spec value fails WCAG AA text contrast
-     (measured with ui-elements contrast.py): accent #0071E3 is 4.31:1 on --bg, #0066CC 5.11:1;
-     gain #248A3D is 4.04:1 on --bg, #1E7D36 5.20:1; white on dark accent #2997FF is 3.02:1, so
-     dark --accent-text is black (6.96:1). */
+  /* Darker than Apple's #0071E3 / #248A3D, which fail 4.5:1 on --bg (docs/ui-spec.md,
+     Colour tokens, gives the measurements). Dark --accent-text is black for the same reason. */
   --accent: #0066cc;
   --accent-text: #ffffff;
   /* Outlines that identify a control (inputs, checkboxes) need 3:1 (WCAG 1.4.11). */
