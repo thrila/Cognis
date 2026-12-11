@@ -1,5 +1,13 @@
 # Handoff for the second agent
 
+> **Status, 2026-12-11:** no second agent joined. The first agent has taken back the tape
+> recorder (section 5) and the web app (section 9) and builds them on `feat/recorder` and
+> `feat/web`. Each area branch is merged into `chore/cloudflare-foundation` once
+> `npm run check` passes. If you join now, ask before starting either area. The rest of this
+> note still describes the rules and contracts. One correction: CoinGecko's `OnchainTrade`
+> stream carries no swap index. See the MN-TR-5 entry in RELIABILITY-LOG.md and checklist
+> section 0.
+
 You are joining a build that is already under way. Read this file first, then do what it
 says. It was written on 2026-12-11 by the agent that built the foundation and the core.
 
