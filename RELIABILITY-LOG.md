@@ -42,6 +42,27 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — CLI replay and synthetic tapes
+- **Type:** feature
+- **Spec:** Runs (MN-RU-1: same inputs, same report hash, from the CLI too); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | also builds the CLI to dist/ with tsconfig.build.json |
+  | oxlint (incl. house/layers) | yes | 0 | new `cli` layer: model, core, platform only |
+  | zod parse at boundary | yes | 0 | strategy, scenario and every tape line are parsed |
+  | property tests (fast-check) | yes | 0 | synthetic tapes: same seed same tape, ticks 0..n-1, every frame survives the codec |
+  | example tests | yes | 0 | tape file replay twice gives the same hash; readable output; 11 bad-input cases exit non-zero with a reason |
+  | manual run | yes | 1 | `npm run replay -- --strategy examples/volume-breakout.json --synthetic 42` made no trades: the synthetic SOL price was 1/5000 micro-USDC per lamport ($0.0002/SOL) instead of 1/5 ($200), so every pool looked 1000x too small for the liquidity filter. Fixed before commit |
+- **Shown to fail on a planted bug:** not done for the CLI; the determinism it relies on is
+  covered by the run-service property.
+- **Rules bent or disabled:** none
+- **Not verified:** the test fixtures (`test/fixtures.ts`) also use 1/5000 for solUsd. Only
+  the network fee depends on it, so tests stay consistent, but those fees are 1000x smaller
+  than real ones. Left as is (fixtures are shared); noted for the recorder contract.
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — escape: custom fake_volume multiplier read as a percent
 - **Type:** escape
 - **Found by:** a test written to kill Stryker survivors in scenario.ts (see the Stryker entry below).

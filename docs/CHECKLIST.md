@@ -91,7 +91,8 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
       export. Property: no input executes code (MN-ST-1); invalid never runs (MN-ST-2).
 - [x] `core/engine`: replay loop over ticks; no look-ahead (MN-RU-2); deterministic given seed
       (MN-RU-1). Replay of 6 h × 10 pools under 10 s.
-- [ ] CLI replay of one strategy end to end against a fixture tape.
+- [x] CLI replay of one strategy end to end against a tape file or a seeded synthetic tape
+      (`npm run replay -- --strategy examples/volume-breakout.json --synthetic 42`).
 
 ## 5. Tape recorder (start Thu 10, finish Fri 11)
 
