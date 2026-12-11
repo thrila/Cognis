@@ -9,6 +9,7 @@ import { HomePage } from "./pages/Home.js";
 import { PoolsPage, ScenariosPage, useStrategiesPage } from "./pages/Library.js";
 import { useRunPage } from "./pages/RunView.js";
 import { RunsPage } from "./pages/Runs.js";
+import { useScenarioBuilderPage } from "./pages/ScenarioBuilder.js";
 import { SignInPage } from "./pages/SignIn.js";
 
 // Routes. "/" is the home page; everything under /app needs a key and sits in the shell.
@@ -49,11 +50,12 @@ function Workspace(props: { path: string; search: string }): ReactNode {
   if (run !== null) return <RunScreen path={props.path} id={run["id"] ?? ""} />;
   if (props.path === "/app/connect") return <ConnectScreen path={props.path} />;
   if (props.path === "/app/strategies") return <StrategiesScreen path={props.path} />;
+  if (props.path === "/app/scenarios/new") return <ScenarioBuilderScreen />;
   const simple: Record<string, [string, () => ReactNode]> = {
     "/app/runs": ["Runs", () => <RunsPage />],
     "/app/compare": ["Compare", () => <ComparePage search={props.search} />],
     "/app/pools": ["Pools & tapes", () => <PoolsPage />],
-    "/app/scenarios": ["Scenarios", () => <ScenariosPage />],
+    "/app/scenarios": ["Scenarios", () => <ScenariosPage search={props.search} />],
   };
   const page = simple[props.path];
   return (
@@ -94,6 +96,15 @@ function StrategiesScreen(props: { path: string }): ReactNode {
   const page = useStrategiesPage();
   return (
     <Screen path={props.path} crumbs={["Strategies"]} inspector={page.inspector}>
+      {page.canvas}
+    </Screen>
+  );
+}
+
+function ScenarioBuilderScreen(): ReactNode {
+  const page = useScenarioBuilderPage();
+  return (
+    <Screen path="/app/scenarios" crumbs={["Scenarios", "New scenario"]} inspector={page.inspector ?? undefined} toolbar={page.toolbar ?? undefined}>
       {page.canvas}
     </Screen>
   );
