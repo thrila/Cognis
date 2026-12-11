@@ -23,6 +23,7 @@ export interface RecordingRepository {
   trades: TradeDao["listByTape"];
   gaps: TapeGapDao["listByTape"];
   frames: TapeFrameDao["range"];
+  lastFrame: TapeFrameDao["last"];
 }
 
 class Recording implements RecordingRepository {
@@ -42,6 +43,7 @@ class Recording implements RecordingRepository {
   trades: TradeDao["listByTape"] = (id) => this.tradeDao.listByTape(id);
   gaps: TapeGapDao["listByTape"] = (id) => this.gapDao.listByTape(id);
   frames: TapeFrameDao["range"] = (id, from, to) => this.frameDao.range(id, from, to);
+  lastFrame: TapeFrameDao["last"] = (id) => this.frameDao.last(id);
 
   async start(row: TapeRow): Promise<void> {
     await this.tapes.insert(row).run();

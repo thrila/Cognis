@@ -42,6 +42,23 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — recorder: tape finaliser to R2
+- **Type:** feature
+- **Spec:** Tape recorder ("Tape finaliser writes the tape to R2; tape rows append-only"), MN-TR-1; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 1 | frames at random ticks up to 12,000 with holes, 60 runs: the object holds every frame in tick order, the tape is done with its key and end time, and finishing again is a no-op. Caught in my first draft: paging stopped at the first short page, which drops every frame after a hole (a tape has no frame until the first anchor). Now pages up to the last tick |
+  | example tests | yes | 0 | an object that does not read back the same leaves the tape recording; an unknown tape is not found |
+- **Shown to fail on a planted bug:** stopping at the first short page (property failed); no
+  read-back check (example failed). Both restored.
+- **Rules bent or disabled:** none
+- **Not verified:** the same short-page stop exists in `service/runs.ts` `loadFrames`, which
+  reads D1 frames when a tape has no R2 object; fixed separately on `fix/frame-paging`.
+- **Time:** about 20 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — recorder: trades, frames and gaps stored under a faulty stream
 - **Type:** feature
 - **Spec:** Tape recorder; MN-TR-1, MN-TR-2, MN-TR-3, MN-TR-5 (provisional key), MN-TR-6, MN-TR-4; owner confirmed: not yet
