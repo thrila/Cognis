@@ -1,10 +1,9 @@
 import type { Fraction } from "../model/decimal.js";
-import { compareFractions } from "../model/decimal.js";
 import type { PoolId } from "../model/units.js";
 import { realFrame, type Shock, seenFrame, type StartOf } from "./scenario.js";
 import { advance, equity, type FillEvent, type FillSettings, initWorld, place, settle, type World } from "./shadow.js";
-import { exitReason, type ExitReason, type OpenPosition, type Strategy, wantsEntry } from "./strategy.js";
-import { liquidityUsd, metricView, type TapeFrame, toTapeTick } from "./tape.js";
+import { exitReason, type ExitReason, type OpenPosition, type Strategy, universeOf, wantsEntry } from "./strategy.js";
+import { metricView, type TapeFrame, toTapeTick } from "./tape.js";
 
 // The replay engine, SPEC.md "Runs". Pure and deterministic: the same frames, shocks,
 // strategy, settings and starting cash always give the same result (MN-RU-1). At frame i the
@@ -143,11 +142,7 @@ export function runReplay(input: RunInput): RunResult {
 
     // entries
     if (!halted) {
-      const universe = seen.bars
-        .filter((b) => strategy.universe.pools === null || strategy.universe.pools.includes(b.pool))
-        .filter((b) => compareFractions(liquidityUsd(b), strategy.universe.minLiquidityUsd) >= 0)
-        .sort((a, b) => compareFractions(liquidityUsd(b), liquidityUsd(a)))
-        .slice(0, strategy.universe.maxPools);
+      const universe = universeOf(strategy, seen.bars);
       for (const bar of universe) {
         const busy = open.size + world.pending.filter((o) => o.side === "buy").length;
         if (busy >= strategy.risk.maxOpenPositions) break;

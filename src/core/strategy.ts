@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { compareFractions, type Fraction, fractionFromNumber } from "../model/decimal.js";
 import { PoolId } from "../model/units.js";
+import { liquidityUsd, type TapeBar } from "./tape.js";
 
 // Strategies, SPEC.md "Strategies". A strategy is data: it is parsed, compiled to exact
 // fractions and evaluated against metrics. Nothing in it is ever run as code (MN-ST-1).
@@ -266,6 +267,16 @@ export function holds(c: CompiledCondition, view: MetricView): boolean {
     case "<=":
       return cmp <= 0;
   }
+}
+
+/** The pools a strategy or watch looks at on one frame: its own list if it has one, above its
+ * liquidity floor, most liquid first, at most max_pools. */
+export function universeOf(s: Pick<Strategy, "universe">, bars: readonly TapeBar[]): TapeBar[] {
+  return bars
+    .filter((b) => s.universe.pools === null || s.universe.pools.includes(b.pool))
+    .filter((b) => compareFractions(liquidityUsd(b), s.universe.minLiquidityUsd) >= 0)
+    .sort((a, b) => compareFractions(liquidityUsd(b), liquidityUsd(a)))
+    .slice(0, s.universe.maxPools);
 }
 
 export function wantsEntry(s: Strategy, view: MetricView): boolean {
