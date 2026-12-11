@@ -1,0 +1,362 @@
+import { z } from "zod";
+import { runReplay, type RunInput, type RunResult } from "../core/engine.js";
+import type { ReserveOutcome } from "../core/limits.js";
+import type { Random } from "../core/random.js";
+import { buildReport, canonicalJson, explain, type Report } from "../core/report.js";
+import { presetShocks, PRESETS, type Preset, type Shock } from "../core/scenario.js";
+import type { FillSettings } from "../core/shadow.js";
+import { decodeFrame } from "../core/tape-codec.js";
+import type { TapeFrame } from "../core/tape.js";
+import { appError, fail, ok, type Result } from "../model/errors.js";
+import { idSchema, newId, versionedRef } from "../model/ids.js";
+import { Bps, PercentAsBps, U64_MAX } from "../model/units.js";
+import type { Clock } from "../platform/clock.js";
+import { sha256Hex } from "../platform/hash.js";
+import type { TapeRepository } from "../repository/catalog.js";
+import type { RunRepository, RunRow } from "../repository/runs.js";
+import type { CatalogService, Ref } from "./catalog.js";
+import { DETAILS, reportView, type Detail, type ReportView } from "./views.js";
+
+// Runs (SPEC.md "Runs"). A start reserves a slot in the caller's KeyLimits object, writes the
+// run row, confirms the slot, replays, stores the report and frees the slot. The order is the
+// one TLC checked (spec/tla/RunLimits.tla).
+
+export const START_CASH = 10_000_000_000n;
+export const LINEAGE_WARNING_AT = 20;
+const FRAME_PAGE = 2_000;
+const SANDWICH = { thresholdMicroUsdc: 1_000_000_000n, haircutBps: Bps.parse(100) };
+
+/** Run slots per API key: the KeyLimits Durable Object, behind an interface. */
+export interface RunSlots {
+  reserve(keyId: string, runId: string, idempotencyKey: string | null): Promise<ReserveOutcome>;
+  confirm(keyId: string, runId: string): Promise<boolean>;
+  release(keyId: string, runId: string): Promise<void>;
+  finish(keyId: string, runId: string): Promise<void>;
+}
+
+/** Finished tapes in R2, one canonical JSON frame per line. */
+export interface TapeBlobs {
+  get(key: string): Promise<string | null>;
+}
+
+const SettingsInput = z
+  .strictObject({
+    delay_ticks: z.number().int().min(0).max(3).default(1),
+    decay_pct: PercentAsBps.default(Bps.parse(5_000)),
+    priority_fee_lamports: z.number().int().min(0).max(10_000_000).default(0),
+    sandwich: z.boolean().default(false),
+  })
+  .default({ delay_ticks: 1, decay_pct: Bps.parse(5_000), priority_fee_lamports: 0, sandwich: false });
+
+export const StartRunInput = z.strictObject({
+  strategy: versionedRef("strat"),
+  scenario: z.union([z.enum(PRESETS), versionedRef("scn")]).default("calm"),
+  tape: idSchema("tape"),
+  seed: z
+    .string()
+    .regex(/^[0-9]{1,20}$/)
+    .transform((s) => BigInt(s))
+    .refine((n) => n <= U64_MAX, "seed must fit in 64 bits")
+    .optional(),
+  idempotency_key: z.string().min(1).max(200).optional(),
+  settings: SettingsInput,
+  wait: z.boolean().default(true),
+});
+export type StartRunInput = z.output<typeof StartRunInput>;
+
+export interface RunView {
+  id: string;
+  status: RunRow["status"];
+  strategy: string;
+  scenario: string;
+  tape: string;
+  seed: string;
+  created_at: number;
+  finished_at: number | null;
+  report_hash: string | null;
+  devnet_tx: string | null;
+  error: string | null;
+  report: ReportView | null;
+  warnings: string[];
+}
+
+interface StoredSettings {
+  delay_ticks: number;
+  decay_bps: number;
+  priority_fee_lamports: number;
+  sandwich: boolean;
+}
+
+const StoredSettings = z.strictObject({
+  delay_ticks: z.number().int().min(0).max(3),
+  decay_bps: Bps,
+  priority_fee_lamports: z.number().int().min(0),
+  sandwich: z.boolean(),
+});
+
+const fillSettings = (s: StoredSettings): FillSettings => ({
+  delayTicks: s.delay_ticks,
+  decayBps: Bps.parse(s.decay_bps),
+  priorityFeeLamports: BigInt(s.priority_fee_lamports),
+  sandwich: s.sandwich ? SANDWICH : null,
+});
+
+const isPreset = (s: string): s is Preset => PRESETS.some((p) => p === s);
+
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+export interface RunService {
+  start(caller: { userId: string; keyId: string }, input: StartRunInput): Promise<Result<RunView>>;
+  get(userId: string, runId: string, detail: Detail): Promise<Result<RunView>>;
+  list(userId: string, limit: number): Promise<RunView[]>;
+  compare(userId: string, runIds: string[]): Promise<Result<RunView[]>>;
+  explain(userId: string, runId: string): Promise<Result<string[]>>;
+  resetWorkspace(userId: string): Promise<number>;
+}
+
+const REUSED = "idempotency_key already used: this is the earlier run";
+
+const label = (pool: string): string => `${pool.slice(0, 4)}…${pool.slice(-4)}`;
+
+class Runs implements RunService {
+  constructor(
+    private readonly runs: RunRepository,
+    private readonly tapes: TapeRepository,
+    private readonly blobs: TapeBlobs,
+    private readonly catalog: CatalogService,
+    private readonly slots: RunSlots,
+    private readonly clock: Clock,
+    private readonly random: () => Random,
+  ) {}
+
+  private async loadFrames(tapeId: string): Promise<Result<TapeFrame[]>> {
+    const tape = await this.tapes.get(tapeId);
+    if (tape === null) return fail(appError("not_found", `no tape ${tapeId}`, { fix: "call list_tapes" }));
+    const texts: string[] = [];
+    const blob = tape.r2Key === null ? null : await this.blobs.get(tape.r2Key);
+    if (blob !== null) texts.push(...blob.split("\n").filter((l) => l.length > 0));
+    else {
+      for (let from = 0; ; from += FRAME_PAGE) {
+        const page = await this.tapes.frames(tapeId, from, from + FRAME_PAGE - 1);
+        texts.push(...page.map((f) => f.frameJson));
+        if (page.length < FRAME_PAGE) break;
+      }
+    }
+    const frames: TapeFrame[] = [];
+    for (const t of texts) {
+      const f = decodeFrame(t);
+      if (f === null) return fail(appError("internal", `tape ${tapeId} has a damaged frame`));
+      frames.push(f);
+    }
+    if (frames.length === 0) return fail(appError("invalid_input", `tape ${tapeId} has no frames yet`, { fix: "pick a tape with status done" }));
+    return ok(frames);
+  }
+
+  private async shocksFor(userId: string, scenario: string | Ref, frames: readonly TapeFrame[]): Promise<Result<{ shocks: Shock[]; key: string; id: string | null; version: number | null; preset: string | null }>> {
+    if (typeof scenario === "string") {
+      if (!isPreset(scenario)) return fail(appError("invalid_input", `unknown preset ${scenario}`, { path: "scenario" }));
+      return ok({ shocks: presetShocks(scenario, frames), key: scenario, id: null, version: null, preset: scenario });
+    }
+    const s = await this.catalog.getScenario(userId, scenario);
+    if (!s.ok) return s;
+    return ok({ shocks: s.value.shocks, key: s.value.id, id: s.value.id, version: s.value.version, preset: null });
+  }
+
+  /** Rebuilds the exact input of a stored run (MN-RU-1 makes the replay identical). */
+  private async inputOf(row: RunRow): Promise<Result<{ input: RunInput; calm: RunInput }>> {
+    const strategy = await this.catalog.getStrategy(row.userId, { id: row.strategyId, version: row.strategyVersion });
+    if (!strategy.ok) return strategy;
+    const frames = await this.loadFrames(row.tapeId);
+    if (!frames.ok) return frames;
+    const scenario: string | Ref = row.preset ?? { id: row.scenarioId ?? "", version: row.scenarioVersion };
+    const shocks = await this.shocksFor(row.userId, scenario, frames.value);
+    if (!shocks.ok) return shocks;
+    const settings = StoredSettings.safeParse(parseJson(row.settingsJson));
+    if (!settings.success) return fail(appError("internal", `run ${row.id} has damaged settings`));
+    const input: RunInput = { frames: frames.value, shocks: shocks.value.shocks, strategy: strategy.value.strategy, settings: fillSettings(settings.data), startCash: START_CASH };
+    return ok({ input, calm: { ...input, shocks: [] } });
+  }
+
+  private report(input: RunInput, calm: RunInput, calmIsSame: boolean): { run: RunResult; report: Report } {
+    const run = runReplay(input);
+    const calmPnl = calmIsSame ? null : buildReport(calm, runReplay(calm), null).netPnl;
+    return { run, report: buildReport(input, run, calmPnl) };
+  }
+
+  private toView(row: RunRow, warnings: string[], report: ReportView | null): RunView {
+    return {
+      id: row.id,
+      status: row.status,
+      strategy: `${row.strategyId}@${row.strategyVersion}`,
+      scenario: row.preset ?? `${row.scenarioId ?? ""}@${row.scenarioVersion ?? ""}`,
+      tape: row.tapeId,
+      seed: row.seed,
+      created_at: row.createdAt,
+      finished_at: row.finishedAt,
+      report_hash: row.reportHash,
+      devnet_tx: row.devnetTx,
+      error: row.error,
+      report,
+      warnings,
+    };
+  }
+
+  /**
+   * Reports are replayed from the stored inputs (MN-RU-1) so every detail level, including
+   * the equity curve, is available; the stored hash proves the replay matches.
+   */
+  private async loadReport(row: RunRow, detail: Detail): Promise<Result<ReportView | null>> {
+    if (row.reportHash === null) return ok(null);
+    const rebuilt = await this.inputOf(row);
+    if (!rebuilt.ok) return rebuilt;
+    const { run, report } = this.report(rebuilt.value.input, rebuilt.value.calm, row.preset === "calm");
+    if ((await sha256Hex(canonicalJson(report))) !== row.reportHash) return fail(appError("internal", `run ${row.id} no longer replays to its stored report`));
+    return ok(reportView(report, detail, run));
+  }
+
+  async start(caller: { userId: string; keyId: string }, input: StartRunInput): Promise<Result<RunView>> {
+    const { userId, keyId } = caller;
+    const idem = input.idempotency_key ?? null;
+    if (idem !== null) {
+      const earlier = await this.runs.getByIdempotencyKey(userId, idem);
+      if (earlier !== null) return ok(this.toView(earlier, [REUSED], null));
+    }
+    // MN-ST-2: the strategy must parse before anything is reserved.
+    const strategy = await this.catalog.getStrategy(userId, input.strategy);
+    if (!strategy.ok) return strategy;
+    const frames = await this.loadFrames(input.tape);
+    if (!frames.ok) return frames;
+    const scenario = await this.shocksFor(userId, input.scenario, frames.value);
+    if (!scenario.ok) return scenario;
+
+    const random = this.random();
+    const runId = newId("run", random);
+    const seed = input.seed ?? random.nextU64();
+    const stored: StoredSettings = {
+      delay_ticks: input.settings.delay_ticks,
+      decay_bps: input.settings.decay_pct,
+      priority_fee_lamports: input.settings.priority_fee_lamports,
+      sandwich: input.settings.sandwich,
+    };
+
+    const slot = await this.slots.reserve(keyId, runId, idem);
+    switch (slot.kind) {
+      case "duplicate": {
+        const earlier = await this.runs.get(userId, slot.runId);
+        return earlier === null
+          ? fail(appError("conflict", "a run with this idempotency_key is still starting", { fix: "retry in a few seconds" }))
+          : ok(this.toView(earlier, [REUSED], null));
+      }
+      case "concurrent_limit":
+        return fail(appError("limit_reached", `this key already has ${slot.active} runs active`, { fix: "wait for a run to finish" }));
+      case "daily_limit":
+        return fail(appError("limit_reached", `this key has started ${slot.startedToday} runs today`, { fix: "wait until 00:00 UTC" }));
+      case "reserved":
+        break;
+    }
+
+    let created: boolean;
+    try {
+      created = await this.runs.create({
+        id: runId,
+        userId,
+        strategyId: strategy.value.id,
+        strategyVersion: strategy.value.version,
+        scenarioId: scenario.value.id,
+        scenarioVersion: scenario.value.version,
+        preset: scenario.value.preset,
+        tapeId: input.tape,
+        seed: seed.toString(),
+        settingsJson: canonicalJson(stored),
+        idempotencyKey: idem,
+        createdAt: this.clock.now(),
+      });
+    } catch (e) {
+      await this.slots.release(keyId, runId);
+      throw e;
+    }
+    if (!created) {
+      await this.slots.release(keyId, runId);
+      const earlier = idem === null ? null : await this.runs.getByIdempotencyKey(userId, idem);
+      if (earlier === null) return fail(appError("conflict", "the run could not be created"));
+      return ok(this.toView(earlier, [REUSED], null));
+    }
+    if (!(await this.slots.confirm(keyId, runId))) {
+      await this.runs.fail(runId, "run slot lease expired before the run started", this.clock.now());
+      return fail(appError("conflict", "the run slot expired before the run started", { fix: "start the run again" }));
+    }
+
+    try {
+      const runInput: RunInput = { frames: frames.value, shocks: scenario.value.shocks, strategy: strategy.value.strategy, settings: fillSettings(stored), startCash: START_CASH };
+      const { run, report } = this.report(runInput, { ...runInput, shocks: [] }, scenario.value.preset === "calm");
+      const reportJson = canonicalJson(report);
+      await this.runs.complete(runId, reportJson, await sha256Hex(reportJson), this.clock.now());
+      const row = await this.runs.get(userId, runId);
+      if (row === null) return fail(appError("internal", "run row vanished"));
+      const lineage = await this.runs.countLineage(userId, strategy.value.id, input.tape, scenario.value.key);
+      const warnings =
+        lineage > LINEAGE_WARNING_AT
+          ? [`this strategy has run ${lineage} times on this tape and scenario; results tuned this hard rarely hold on new data (test on a later tape)`]
+          : [];
+      return ok(this.toView(row, warnings, input.wait ? reportView(report, "summary", run) : null));
+    } catch (e) {
+      await this.runs.fail(runId, e instanceof Error ? e.message.slice(0, 500) : "run failed", this.clock.now());
+      return fail(appError("internal", "the run failed", { fix: "get_run shows the error" }));
+    } finally {
+      await this.slots.finish(keyId, runId);
+    }
+  }
+
+  async get(userId: string, runId: string, detail: Detail): Promise<Result<RunView>> {
+    const row = await this.runs.get(userId, runId);
+    if (row === null) return fail(appError("not_found", `no run ${runId}`));
+    const report = await this.loadReport(row, detail);
+    return report.ok ? ok(this.toView(row, [], report.value)) : report;
+  }
+
+  async list(userId: string, limit: number): Promise<RunView[]> {
+    return (await this.runs.listRecent(userId, limit)).map((row) => this.toView(row, [], null));
+  }
+
+  async compare(userId: string, runIds: string[]): Promise<Result<RunView[]>> {
+    const out: RunView[] = [];
+    for (const id of runIds) {
+      const r = await this.get(userId, id, "summary");
+      if (!r.ok) return r;
+      out.push(r.value);
+    }
+    return ok(out);
+  }
+
+  async explain(userId: string, runId: string): Promise<Result<string[]>> {
+    const row = await this.runs.get(userId, runId);
+    if (row === null) return fail(appError("not_found", `no run ${runId}`));
+    if (row.status !== "done" && row.status !== "archived") return fail(appError("conflict", `run ${runId} is ${row.status}`));
+    const rebuilt = await this.inputOf(row);
+    if (!rebuilt.ok) return rebuilt;
+    const { run, report } = this.report(rebuilt.value.input, rebuilt.value.calm, row.preset === "calm");
+    return ok(explain(rebuilt.value.input, run, report, label));
+  }
+
+  resetWorkspace(userId: string): Promise<number> {
+    return this.runs.archiveAll(userId);
+  }
+}
+
+export const newRunService = (
+  runs: RunRepository,
+  tapes: TapeRepository,
+  blobs: TapeBlobs,
+  catalog: CatalogService,
+  slots: RunSlots,
+  clock: Clock,
+  random: () => Random,
+): RunService => new Runs(runs, tapes, blobs, catalog, slots, clock, random);
+
+export { DETAILS };

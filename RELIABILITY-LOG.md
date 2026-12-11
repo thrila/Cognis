@@ -42,6 +42,31 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — services: auth, catalog, runs; repositories for accounts and catalog
+- **Type:** feature
+- **Spec:** Strategies (MN-ST-2, MN-ST-4), Runs (MN-RU-1, MN-RU-3), Reports (detail levels, lineage warning), Agent API (MN-API-1/2/3); owner confirmed: not needed (no change)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint (incl. house/layers) | yes | 0 | service imported a DAO type on first draft; moved the re-export to the repository before lint ran |
+  | zod parse at boundary | yes | 0 | StartRunInput, stored settings, stored strategies and scenarios re-parsed on read |
+  | property tests (fast-check) | yes | 0 | MN-RU-1: same inputs in two fresh databases with different ids give the same report hash, over random tapes x 4 presets x delay 0..3 (15 runs) |
+  | example tests | yes | 1 (test bug) | auth: missing/malformed/wrong/revoked keys refused, no key text in api_keys; isolation between users; invalid strategy never saved; idempotent start; full report, explain, compare, reset. The test bug: a "changed" key equal to the original |
+  | race test | no | | the race (run limits) is covered by the KeyLimits tests; the service only calls it |
+  | Stryker | no | | services are not core |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** report hash computed over the report plus a random value:
+  both run tests failed (hash differs; stored hash no longer matches the replay). Restored.
+- **Design notes:** get_report replays the stored inputs and checks the result against the
+  stored hash, so every detail level (including the equity curve) is available without
+  storing large blobs. Replays run inline in the request, which needs the Workers paid plan's
+  higher CPU limit (`limits.cpu_ms`); noted for the owner.
+- **Rules bent or disabled:** none
+- **Not verified:** CPU time of a 6 h x 10 pool replay inside workerd (Node takes about 4.5 s).
+- **Time:** about 60 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — tape frame codec
 - **Type:** feature
 - **Spec:** Shared representation (bigints as decimal strings, no floats); owner confirmed: not needed

@@ -1,0 +1,154 @@
+import fc from "fast-check";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { tapeArb } from "../../test/fixtures.js";
+import { sqliteDb, type TestDb } from "../../test/sqlite-db.js";
+import { seededRandom } from "../core/random.js";
+import { EXAMPLE_STRATEGY } from "../core/strategy.js";
+import { encodeFrame } from "../core/tape-codec.js";
+import type { TapeFrame } from "../core/tape.js";
+import { newTapeFrameDao } from "../dao/tape-frames.js";
+import { newTapeDao } from "../dao/tapes.js";
+import { newKeyLimits } from "../do/key-limits.js";
+import type { Result } from "../model/errors.js";
+import { fixedClock } from "../platform/clock.js";
+import { newAccountRepository } from "../repository/accounts.js";
+import { newScenarioRepository, newStrategyRepository, newTapeRepository } from "../repository/catalog.js";
+import { newRunRepository } from "../repository/runs.js";
+import { newAuthService, type AuthService } from "./auth.js";
+import { newCatalogService, type CatalogService } from "./catalog.js";
+import { newRunService, StartRunInput, type RunService, type RunSlots } from "./runs.js";
+
+const TAPE = "tape_aaaaaaaaaa";
+
+const value = <T>(r: Result<T>): T => {
+  if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
+  return r.value;
+};
+
+const memorySlots = (clock: ReturnType<typeof fixedClock>, runs: { exists(id: string): Promise<boolean> }): RunSlots => {
+  const perKey = new Map<string, ReturnType<typeof newKeyLimits>>();
+  const of = (keyId: string) => {
+    let l = perKey.get(keyId);
+    if (l === undefined) {
+      l = newKeyLimits({ load: () => Promise.resolve(undefined), save: () => Promise.resolve(), setAlarm: () => Promise.resolve() }, clock, (id) => runs.exists(id));
+      perKey.set(keyId, l);
+    }
+    return l;
+  };
+  return {
+    reserve: (k, r, i) => of(k).reserve(r, i),
+    confirm: (k, r) => of(k).confirm(r),
+    release: (k, r) => of(k).release(r),
+    finish: (k, r) => of(k).finish(r),
+  };
+};
+
+interface World {
+  db: TestDb;
+  auth: AuthService;
+  catalog: CatalogService;
+  runs: RunService;
+}
+
+const world = async (frames: readonly TapeFrame[], seed = 1n): Promise<World> => {
+  const db = sqliteDb();
+  const clock = fixedClock(1_700_000_000_000);
+  let n = seed;
+  const random = () => seededRandom(n++);
+  let secrets = 0;
+  const secret = () => (secrets++).toString(16).padStart(48, "0");
+  const runRepo = newRunRepository(db);
+  const auth = newAuthService(newAccountRepository(db), clock, random, secret);
+  const catalog = newCatalogService(newStrategyRepository(db), newScenarioRepository(db), clock, random);
+  const runs = newRunService(runRepo, newTapeRepository(db), { get: () => Promise.resolve(null) }, catalog, memorySlots(clock, runRepo), clock, random);
+  const tapes = newTapeDao(db);
+  const frameDao = newTapeFrameDao(db);
+  await tapes.insert({ id: TAPE, name: "t", poolAddresses: [], tickSeconds: 1, startedAt: 0, endedAt: 1, status: "done", r2Key: null }).run();
+  await db.batch(frames.map((f) => frameDao.insert(TAPE, { tick: f.tick, ts: f.tick * 1000, frameJson: encodeFrame(f) })));
+  return { db, auth, catalog, runs };
+};
+
+let w: World;
+afterEach(() => w.db.close());
+
+describe("auth", () => {
+  beforeEach(async () => {
+    w = await world([]);
+  });
+
+  // MN-API-1 and MN-API-3.
+  it("accepts only active keys and stores only their hash", async () => {
+    const a = await w.auth.createUser(null, "laptop");
+    expect(value(await w.auth.authenticate(`Bearer ${a.key}`))).toEqual({ userId: a.userId, keyId: a.keyId });
+    for (const header of [null, "", a.key, `Bearer ${a.key} x`, `Basic ${a.key}`, `Bearer ${a.key.slice(0, -1)}${a.key.endsWith("f") ? "e" : "f"}`, "Bearer cg_short"]) {
+      expect((await w.auth.authenticate(header)).ok, String(header)).toBe(false);
+    }
+    const rows = await w.db.prepare("SELECT * FROM api_keys").all();
+    expect(JSON.stringify(rows.results)).not.toContain(a.key.slice(3));
+    const second = await w.auth.addKey(a.userId, "ci");
+    expect(value(await w.auth.revokeKey(a.userId, a.keyId))).toBe(true);
+    expect((await w.auth.authenticate(`Bearer ${a.key}`)).ok).toBe(false);
+    expect((await w.auth.authenticate(`Bearer ${second.key}`)).ok).toBe(true);
+    expect((await w.auth.revokeKey(a.userId, a.keyId)).ok).toBe(false);
+  });
+});
+
+describe("strategies and runs", () => {
+  const start = (strategy: string, extra: object = {}) => StartRunInput.parse({ strategy, tape: TAPE, seed: "42", ...extra });
+
+  // MN-ST-2, MN-API-2, MN-RU-3.
+  it("refuses invalid strategies, keeps users apart and dedupes starts", async () => {
+    const frames = fc.sample(tapeArb, { numRuns: 1, seed: 7 })[0] ?? [];
+    w = await world(frames);
+    const a = await w.auth.createUser(null, "a");
+    const b = await w.auth.createUser(null, "b");
+    const bad = await w.catalog.createStrategy(a.userId, { ...EXAMPLE_STRATEGY, size: { type: "pct_equity", value: 10, max_slippage_pct: 200 } }, "test", null);
+    expect(bad.ok ? "saved" : bad.error.code).toBe("invalid_input");
+    expect(await w.catalog.listStrategies(a.userId)).toEqual([]);
+
+    const s = value(await w.catalog.createStrategy(a.userId, EXAMPLE_STRATEGY, "test", null));
+    expect(s.version).toBe(1);
+    expect((await w.catalog.getStrategy(b.userId, { id: s.id, version: null })).ok).toBe(false);
+    expect((await w.catalog.createStrategy(b.userId, EXAMPLE_STRATEGY, "test", s.id)).ok).toBe(false);
+    expect((await w.runs.start({ userId: b.userId, keyId: b.keyId }, start(s.id))).ok).toBe(false);
+
+    const callerA = { userId: a.userId, keyId: a.keyId };
+    const first = value(await w.runs.start(callerA, start(`${s.id}@1`, { idempotency_key: "once" })));
+    const again = value(await w.runs.start(callerA, start(`${s.id}@1`, { idempotency_key: "once" })));
+    expect(first.status).toBe("done");
+    expect(again.id).toBe(first.id);
+    expect(again.warnings).toHaveLength(1);
+    expect((await w.runs.get(b.userId, first.id, "summary")).ok).toBe(false);
+    expect((await w.runs.list(a.userId, 10)).map((r) => r.id)).toEqual([first.id]);
+
+    const full = value(await w.runs.get(a.userId, first.id, "full")).report;
+    expect(full?.detail).toBe("full");
+    expect(full !== null && "equity_curve" in full ? full.equity_curve.length : 0).toBeGreaterThan(0);
+    expect(value(await w.runs.explain(a.userId, first.id)).at(-1)).toContain("stress score");
+    expect(value(await w.runs.compare(a.userId, [first.id])).map((r) => r.id)).toEqual([first.id]);
+    expect(await w.runs.resetWorkspace(a.userId)).toBe(1);
+    expect(await w.runs.list(a.userId, 10)).toEqual([]);
+  });
+
+  // MN-RU-1: same tape, scenario, strategy version, settings and seed give the same report hash,
+  // in a fresh database with different ids.
+  it("gives the same report hash for the same inputs", async () => {
+    await fc.assert(
+      fc.asyncProperty(tapeArb, fc.constantFrom("calm", "rug_storm", "liquidity_crunch", "bad_data_day"), fc.integer({ min: 0, max: 3 }), async (frames, scenario, delay) => {
+        const hashes: (string | null)[] = [];
+        for (const seed of [1n, 99n]) {
+          w = await world(frames, seed);
+          const u = await w.auth.createUser(null, "u");
+          const s = value(await w.catalog.createStrategy(u.userId, EXAMPLE_STRATEGY, "test", null));
+          const r = value(await w.runs.start({ userId: u.userId, keyId: u.keyId }, start(s.id, { scenario, settings: { delay_ticks: delay } })));
+          hashes.push(r.report_hash);
+          expect(value(await w.runs.get(u.userId, r.id, "standard")).report).not.toBeNull();
+          w.db.close();
+        }
+        w = await world([]);
+        return hashes[0] !== null && hashes[0] === hashes[1];
+      }),
+      { numRuns: 15 },
+    );
+  });
+});

@@ -1,6 +1,8 @@
 import type { SqlDb } from "../dao/db.js";
 import { newRunDao, type NewRun, type RunDao, type RunRow } from "../dao/runs.js";
 
+export type { NewRun, RunRow } from "../dao/runs.js";
+
 // Units of work on runs. Plain reads come straight from the DAO; writes that the caller must
 // know succeeded return a boolean from the row count.
 
