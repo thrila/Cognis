@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — recorder: a swap index derived the same way from stream and backfill (provisional)
+- **Type:** feature
+- **Spec:** Tape recorder, MN-TR-5; owner confirmed: not yet (the key is the open question in checklist section 0)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 0 | a JSON float and the decimal string it came from give the same index (amounts up to 15 significant digits, 2,000 runs); another side or a different amount gives a different index (1,000 runs); rounding to 12 significant digits is within half a unit (1,000 runs) |
+  | example tests | yes | 0 | CoinGecko's documented long price string and its nearest float agree; 1/3, 2/3 and a round-up that carries a digit |
+- **Shown to fail on a planted bug:** four plants, each restored: rounding down; side left out
+  of the hash; amounts hashed unrounded (stream and REST then disagree); no carry when
+  rounding up to a new digit.
+- **Rules bent or disabled:** none
+- **Not verified:** for amounts longer than 15 significant digits, a float and the exact
+  string can round to different 12-digit values when the 13th digit sits on a rounding
+  boundary; such a pair would then be stored twice. Not measured against live data.
+- **Time:** about 25 minutes.
+- **Proposed spec changes:** this follows HANDOFF.md ("derive one the same way for stream and
+  backfill") and keeps the existing `trades` key and `TapeDedupe` model. It is option (a) of
+  the MN-TR-5 entry: two swaps with the same side and amounts in one transaction are stored
+  once. Provisional until the owner decides.
+
 ### 2026-12-11 — diff_strategies missed an added or removed null
 - **Type:** bug fix
 - **Spec:** Strategies (`diff_strategies`); owner confirmed: not needed
