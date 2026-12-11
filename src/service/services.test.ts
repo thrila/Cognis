@@ -222,6 +222,17 @@ describe("strategies and runs", () => {
 
   // MN-RU-1: same tape, scenario, strategy version, settings and seed give the same report hash,
   // in a fresh database with different ids.
+  // A recorded tape has no frame until its first anchor, so ticks can start late or have
+  // holes longer than one page of frames.
+  it("replays a tape whose frames start after a hole longer than a page", async () => {
+    const frames = (fc.sample(tapeArb, { seed: 4, numRuns: 1 })[0] ?? []).map((f) => ({ ...f, tick: f.tick + 2_500, bars: f.bars.map((b) => ({ ...b, lastUpdateTick: b.lastUpdateTick + 2_500 })) }));
+    w = await world(frames);
+    const u = await w.auth.createUser(null, "u");
+    const s = value(await w.catalog.createStrategy(u.userId, EXAMPLE_STRATEGY, "test", null));
+    const r = value(await w.runs.start({ userId: u.userId, keyId: u.keyId }, start(s.id, { scenario: "calm" })));
+    expect(r.report_hash).not.toBeNull();
+  });
+
   it("gives the same report hash for the same inputs", async () => {
     await fc.assert(
       fc.asyncProperty(tapeArb, fc.constantFrom("calm", "rug_storm", "liquidity_crunch", "bad_data_day"), fc.integer({ min: 0, max: 3 }), async (frames, scenario, delay) => {

@@ -189,10 +189,12 @@ class Runs implements RunService {
     const blob = tape.r2Key === null ? null : await this.blobs.get(tape.r2Key);
     if (blob !== null) texts.push(...blob.split("\n").filter((l) => l.length > 0));
     else {
-      for (let from = 0; ; from += FRAME_PAGE) {
+      // Page by tick up to the last frame: a recorded tape has no frame before its first
+      // anchor, so a short or empty page does not mean the end.
+      const last = (await this.tapes.lastFrame(tapeId))?.tick ?? -1;
+      for (let from = 0; from <= last; from += FRAME_PAGE) {
         const page = await this.tapes.frames(tapeId, from, from + FRAME_PAGE - 1);
         texts.push(...page.map((f) => f.frameJson));
-        if (page.length < FRAME_PAGE) break;
       }
     }
     const frames: TapeFrame[] = [];

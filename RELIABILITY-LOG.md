@@ -101,6 +101,21 @@ their own entry, with **Type: escape**.
   the MN-TR-5 entry: two swaps with the same side and amounts in one transaction are stored
   once. Provisional until the owner decides.
 
+### 2026-12-11 — replay stopped reading D1 frames at the first short page
+- **Type:** bug fix
+- **Spec:** Runs (replay reads the whole tape); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | example tests | yes | 1 | a tape whose frames start at tick 2,500 (a hole longer than one 2,000-frame page) failed with "has no frames yet" before the fix and replays after it |
+  | tsc, oxlint, full check | yes | 0 | |
+- **Shown to fail on a planted bug:** the test was written first and failed on the old code.
+- **Rules bent or disabled:** none
+- **Not verified:** only reached for tapes without an R2 object (still recording, or never
+  finalised); finalised tapes are read from R2.
+- **Time:** about 10 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — diff_strategies missed an added or removed null
 - **Type:** bug fix
 - **Spec:** Strategies (`diff_strategies`); owner confirmed: not needed
