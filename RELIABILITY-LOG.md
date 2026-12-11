@@ -42,6 +42,35 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — escape: custom fake_volume multiplier read as a percent
+- **Type:** escape
+- **Found by:** a test written to kill Stryker survivors in scenario.ts (see the Stryker entry below).
+- **Introduced in:** "scenarios, presets and holdouts" (core, 2026-12-11).
+- **Should have been caught by:** an exact-output test of parseScenario for every shock type.
+  The existing tests only checked that parsing succeeds or fails; presets and the engine tests
+  build `multiplierBps` directly, so the conversion never ran with a checked result.
+  Effect: an agent's `multiplier: 12.5` became 1,250 bps (x0.125), so fake volume shrank the
+  volume the strategy saw instead of inflating it.
+- **Fix and new check:** multiplier is a factor, so bps = factor x 10,000. "converts every
+  shock type exactly" now pins every field of every shock type.
+
+### 2026-12-11 — Stryker: full core run, and tests for random.ts and scenario.ts
+- **Type:** fix
+- **Spec:** Scenarios (MN-SC-*), Shared representation (randomness); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | Stryker | yes | | run of decimal, strategy, tape, random, scenario, engine, shadow (123 minutes, 1,382 mutants): all files 82.99% (break threshold 80, passed). engine 88.42, shadow 98.65, decimal 98.36, strategy 81.21, tape 81.72, random 70.97, scenario 69.97 |
+  | property tests (fast-check) | yes | 1 | new: holdout shocks within their documented bounds; seeded int() stays in range and reaches both ends |
+  | example tests | yes | 1 | exact parse of every shock type (found the escape above); every parse error path; fake volume and stale feed frames exactly; SplitMix64 reference outputs for seed 0 (matched); int() refuses non-integer and unsafe bounds |
+  | tsc / oxlint | yes | 1 | non-exhaustive switch over shock kinds in the new test |
+- **Shown to fail on a planted bug:** the escape itself (the old conversion fails the new test).
+- **Rules bent or disabled:** none
+- **Not verified:** the Stryker rerun of random.ts and scenario.ts with these tests is running;
+  its scores go in the next entry.
+- **Time:** about 30 minutes, plus the 2-hour Stryker run in the background.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — HTTP API, MCP server, Worker wiring
 - **Type:** feature
 - **Spec:** Agent API (same operations over MCP and HTTP, zod everywhere, error codes with path and fix, guide as MCP resource, MN-API-1, MN-API-2); owner confirmed: not needed

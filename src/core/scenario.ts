@@ -191,7 +191,7 @@ export function parseScenario(input: unknown): ScenarioResult {
       case "rug_pull":
         return { kind: s.type, pool: id(s.pool, `${at}.pool`), start: start(s.when) };
       case "fake_volume":
-        return { kind: s.type, pool: id(s.pool, `${at}.pool`), start: start(s.when), duration: s.duration_ticks, multiplierBps: bps(s.multiplier, `${at}.multiplier`) };
+        return { kind: s.type, pool: id(s.pool, `${at}.pool`), start: start(s.when), duration: s.duration_ticks, multiplierBps: bps(s.multiplier, `${at}.multiplier`) * 100 }; // a factor, not a percent: 12.5x = 125_000 bps
       case "stale_feed":
         return { kind: s.type, pools: s.pools.map((p, j) => id(p, `${at}.pools[${j}]`)), start: start(s.when), duration: s.duration_ticks };
     }
