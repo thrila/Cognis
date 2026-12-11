@@ -78,6 +78,7 @@ export const api = {
   timeline: (id: string, signal?: AbortSignal) => call(`/runs/${encodeURIComponent(id)}/timeline`, Timeline, signal === undefined ? {} : { signal }),
   explain: (id: string, signal?: AbortSignal) => call(`/runs/${encodeURIComponent(id)}/explain`, z.array(z.string()), signal === undefined ? {} : { signal }),
   createScenario: (scenario: unknown) => call("/tools/create_scenario", z.object({ id: z.string(), version: z.number() }), { method: "POST", body: { scenario } }),
+  stopRun: (run: string) => call("/tools/stop_run", Run, { method: "POST", body: { run } }),
   startRun: (body: { strategy: string; tape: string; scenario: string }) => call("/runs", Run, { method: "POST", body }),
   addKey: (label: string) => call("/keys", z.object({ key_id: z.string(), key: z.string(), note: z.string() }), { method: "POST", body: { label } }),
   revokeKey: (id: string) => call(`/keys/${encodeURIComponent(id)}`, z.unknown(), { method: "DELETE" }),

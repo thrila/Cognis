@@ -16,7 +16,7 @@ import { newScenarioRepository, newStrategyRepository, newTapeRepository } from 
 import { newRunRepository } from "../repository/runs.js";
 import { newAuthService, type AuthService } from "./auth.js";
 import { newCatalogService, type CatalogService } from "./catalog.js";
-import { newRunService, StartRunInput, type RunService, type RunSlots } from "./runs.js";
+import { MAX_LIVE, newRunService, StartRunInput, type RunService, type RunSlots } from "./runs.js";
 
 const TAPE = "tape_aaaaaaaaaa";
 
@@ -63,7 +63,7 @@ interface World {
   settle(): Promise<unknown>;
 }
 
-const world = async (frames: readonly TapeFrame[], seed = 1n): Promise<World> => {
+const world = async (frames: readonly TapeFrame[], seed = 1n, status: "recording" | "done" = "done"): Promise<World> => {
   const db = sqliteDb();
   const clock = fixedClock(1_700_000_000_000);
   let n = seed;
@@ -88,7 +88,7 @@ const world = async (frames: readonly TapeFrame[], seed = 1n): Promise<World> =>
   });
   const tapes = newTapeDao(db);
   const frameDao = newTapeFrameDao(db);
-  await tapes.insert({ id: TAPE, name: "t", poolAddresses: [], tickSeconds: 1, startedAt: 0, endedAt: 1, status: "done", r2Key: null }).run();
+  await tapes.insert({ id: TAPE, name: "t", poolAddresses: [], tickSeconds: 1, startedAt: 0, endedAt: status === "done" ? 1 : null, status, r2Key: null }).run();
   await db.batch(frames.map((f) => frameDao.insert(TAPE, { tick: f.tick, ts: f.tick * 1000, frameJson: encodeFrame(f) })));
   return { db, auth, catalog, runs, memos, settle: () => Promise.all(pending) };
 };
@@ -208,7 +208,7 @@ describe("strategies and runs", () => {
 
         // A holdout row that is still running shows no seed.
         const runRepo = newRunRepository(w.db);
-        await runRepo.create({ id: "run_bbbbbbbbbb", userId: u.userId, strategyId: s.id, strategyVersion: 1, scenarioId: null, scenarioVersion: null, preset: "holdout", tapeId: TAPE, seed: "5", settingsJson: "{}", idempotencyKey: null, createdAt: 0 });
+        await runRepo.create({ id: "run_bbbbbbbbbb", userId: u.userId, strategyId: s.id, strategyVersion: 1, scenarioId: null, scenarioVersion: null, preset: "holdout", tapeId: TAPE, seed: "5", settingsJson: "{}", idempotencyKey: null, createdAt: 0, fromTick: null });
         const running = value(await w.runs.get(u.userId, "run_bbbbbbbbbb", "summary"));
         expect(running.status).toBe("running");
         expect(running.seed).toBeNull();
@@ -251,5 +251,103 @@ describe("strategies and runs", () => {
       }),
       { numRuns: 15 },
     );
+  });
+});
+
+describe("forward tests", () => {
+  const start = (strategy: string, extra: object = {}) => StartRunInput.parse({ strategy, tape: TAPE, seed: "42", ...extra });
+  const live = (strategy: string, extra: object = {}) => StartRunInput.parse({ strategy, tape: TAPE, seed: "42", live: true, ...extra });
+  const append = (frames: readonly TapeFrame[]) => {
+    const dao = newTapeFrameDao(w.db);
+    return w.db.batch(frames.map((f) => dao.insert(TAPE, { tick: f.tick, ts: f.tick * 1000, frameJson: encodeFrame(f) })));
+  };
+
+  // MN-RU-2 and MN-RU-1 for live runs: a live run sees only ticks recorded after it started,
+  // and once stopped its report is exactly the report of a plain run over the same ticks, and
+  // stays so however much more the tape records.
+  it("sees no tick from before its start and closes on a window that replays exactly", async () => {
+    await fc.assert(
+      fc.asyncProperty(tapeArb, fc.integer({ min: 1, max: 8 }), fc.integer({ min: 2, max: 30 }), async (frames, before, during) => {
+        const prefix = frames.slice(0, before);
+        const window = frames.slice(before, before + during);
+        const after = frames.slice(before + during);
+        w = await world(prefix, 1n, "recording");
+        const u = await w.auth.createUser(null, "u");
+        const caller = { userId: u.userId, keyId: u.keyId };
+        const s = value(await w.catalog.createStrategy(u.userId, ALWAYS_IN, "test", null));
+        const started = value(await w.runs.start(caller, live(s.id)));
+        expect(started.status).toBe("running");
+        expect(started.live).toEqual({ from_tick: before, to_tick: null, through_tick: null });
+
+        await append(window);
+        const sofar = value(await w.runs.get(u.userId, started.id, "full"));
+        expect(sofar.status).toBe("running");
+        expect(sofar.report_hash).toBeNull();
+        expect(sofar.live?.through_tick).toBe(window.at(-1)?.tick);
+        const report = sofar.report;
+        const ticks = report !== null && "equity_curve" in report ? report.equity_curve.map((p) => p.tick) : [];
+        expect(ticks.length).toBeGreaterThan(0);
+        expect(Math.min(...ticks)).toBe(before);
+
+        const stopped = value(await w.runs.stop(u.userId, started.id));
+        expect(stopped.status).toBe("done");
+        expect(stopped.live?.to_tick).toBe(window.at(-1)?.tick);
+        expect(stopped.report_hash).not.toBeNull();
+        await append(after);
+        const later = value(await w.runs.get(u.userId, started.id, "summary"));
+        expect(later.report_hash).toBe(stopped.report_hash);
+        expect(later.report?.stress_score).toBe(stopped.report?.stress_score);
+        await w.settle();
+        expect(w.memos.at(-1)).toContain(`ticks=${String(before)}-${String(window.at(-1)?.tick)}`);
+        const hash = stopped.report_hash;
+        w.db.close();
+
+        // A plain run over the window's frames alone gives the same report.
+        w = await world(window);
+        const v = await w.auth.createUser(null, "u");
+        const t = value(await w.catalog.createStrategy(v.userId, ALWAYS_IN, "test", null));
+        const plain = value(await w.runs.start({ userId: v.userId, keyId: v.keyId }, start(t.id, { scenario: "calm" })));
+        expect(plain.report_hash).toBe(hash);
+      }),
+      { numRuns: 15 },
+    );
+  });
+
+  it("closes when the tape finishes, and refuses what it cannot do", async () => {
+    const frames = fc.sample(tapeArb, { seed: 7, numRuns: 1 })[0] ?? [];
+    w = await world(frames.slice(0, 3), 1n, "recording");
+    const u = await w.auth.createUser(null, "u");
+    const caller = { userId: u.userId, keyId: u.keyId };
+    const s = value(await w.catalog.createStrategy(u.userId, ALWAYS_IN, "test", null));
+
+    expect(StartRunInput.safeParse({ strategy: s.id, tape: TAPE, live: true, scenario: "rug_storm" }).success).toBe(false);
+    expect(StartRunInput.safeParse({ strategy: s.id, tape: TAPE, live: true, scenario: "holdout" }).success).toBe(false);
+    expect(StartRunInput.safeParse({ strategy: s.id, tape: TAPE, live: true, study: "study_aaaaaaaaaa@1" }).success).toBe(false);
+
+    // Stopped before any tick arrived: it fails rather than report on nothing.
+    const empty = value(await w.runs.start(caller, live(s.id)));
+    expect(value(await w.runs.stop(u.userId, empty.id)).status).toBe("failed");
+
+    const open = value(await w.runs.start(caller, live(s.id)));
+    await append(frames.slice(3));
+    await newTapeDao(w.db).finish(TAPE, 2, null).run();
+    const closed = value(await w.runs.get(u.userId, open.id, "summary"));
+    expect(closed.status).toBe("done");
+    expect(closed.live).toEqual({ from_tick: 3, to_tick: frames.at(-1)?.tick, through_tick: frames.at(-1)?.tick });
+
+    const finished = await w.runs.start(caller, live(s.id));
+    expect(finished.ok ? null : finished.error.code).toBe("invalid_input");
+    const plain = value(await w.runs.start(caller, start(s.id)));
+    const notLive = await w.runs.stop(u.userId, plain.id);
+    expect(notLive.ok ? null : notLive.error.code).toBe("invalid_input");
+  });
+
+  it("caps the live runs one user has open", async () => {
+    w = await world([], 1n, "recording");
+    const u = await w.auth.createUser(null, "u");
+    const s = value(await w.catalog.createStrategy(u.userId, ALWAYS_IN, "test", null));
+    for (let i = 0; i < MAX_LIVE; i += 1) value(await w.runs.start({ userId: u.userId, keyId: u.keyId }, live(s.id)));
+    const over = await w.runs.start({ userId: u.userId, keyId: u.keyId }, live(s.id));
+    expect(over.ok ? null : over.error.code).toBe("limit_reached");
   });
 });

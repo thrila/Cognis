@@ -6,12 +6,12 @@ export type { NewRun, RunRow } from "../dao/runs.js";
 // Units of work on runs. Plain reads come straight from the DAO; writes that the caller must
 // know succeeded return a boolean from the row count.
 
-export type RunReads = Pick<RunDao, "get" | "exists" | "getByIdempotencyKey" | "listRecent" | "countLineage" | "countByStrategy">;
+export type RunReads = Pick<RunDao, "get" | "exists" | "getByIdempotencyKey" | "listRecent" | "countLineage" | "countByStrategy" | "countLive">;
 
 export interface RunRepository extends RunReads {
   /** Inserts the run. False when this user already used the idempotency key (MN-RU-3). */
   create(row: NewRun): Promise<boolean>;
-  complete(id: string, reportJson: string, reportHash: string, at: number): Promise<boolean>;
+  complete(id: string, reportJson: string, reportHash: string, at: number, toTick: number | null): Promise<boolean>;
   fail(id: string, error: string, at: number): Promise<boolean>;
   anchor(id: string, tx: string): Promise<boolean>;
   archiveAll(userId: string): Promise<number>;
@@ -52,8 +52,12 @@ class Runs implements RunRepository {
     return (await this.dao.insert(row).run()).meta.changes === 1;
   }
 
-  async complete(id: string, reportJson: string, reportHash: string, at: number): Promise<boolean> {
-    return (await this.dao.finish(id, reportJson, reportHash, at).run()).meta.changes === 1;
+  countLive(userId: string): Promise<number> {
+    return this.dao.countLive(userId);
+  }
+
+  async complete(id: string, reportJson: string, reportHash: string, at: number, toTick: number | null): Promise<boolean> {
+    return (await this.dao.finish(id, reportJson, reportHash, at, toTick).run()).meta.changes === 1;
   }
 
   async fail(id: string, error: string, at: number): Promise<boolean> {

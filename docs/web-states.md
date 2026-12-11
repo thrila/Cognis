@@ -65,6 +65,9 @@ Status: **done** (built and seen in the browser), **built** (in code, not yet se
 | Loading | Skeleton canvas and inspector | done |
 | Not found / failed to load | Inline error with Retry | built |
 | Running | "This run is still running."; refreshes every 3 s and shows the report when done | built |
+| Live, no tick yet | "Waiting for the next recorded tick.", the Live bar with its first tick and Stop run | done |
+| Live, ticks so far | Live bar (ticks from–through, updates every 3 s), equity and inspector from the report so far; prices and the timeline wait for the end | done |
+| Live, Stop run failed | The error next to the button | built |
 | Failed / archived | The status and its error text | built |
 | Done, prices loading or failed | Skeleton / inline error per panel | built |
 | Done, no shocks | No bands; "next shock" disabled | done |
