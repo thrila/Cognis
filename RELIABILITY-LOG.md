@@ -42,6 +42,25 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — get_timeline: a finished run's prices and shock windows
+- **Type:** feature
+- **Spec:** Web app run view ("price chart per pool, shock bands") in docs/ui-spec.md; MN-SC-5; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 1 | 5,000 runs: `fixed8` is the exact fraction rounded down. 300 runs of random tapes and up to 3 shocks: every kept point is the shocked world's price, ticks ascend, first/last and every shock edge kept, at most maxPoints + 1 + 2 per shock, shock starts equal the report's. Caught in my first draft of the test: it read `report.shocks`, which does not exist (`shockReactions`) |
+  | example tests | yes | 0 | a rug pull crashes the price from its start tick to the tape's end; the other pool is untouched |
+  | local `wrangler dev` | yes | 0 | `GET /api/v1/runs/<id>/timeline` on a rug_storm run: two shock windows with end ticks, 600 points per pool; unknown run is `not_found` |
+- **Shown to fail on a planted bug:** dropping shock edges, raw instead of shocked frames, a rug
+  that ends; each failed a test. All restored.
+- **Rules bent or disabled:** none
+- **Not verified:** no HTTP-level test (the API tests do not cover `explain_run` either); the
+  route was checked by hand on local dev.
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none. The report itself is unchanged, so report hashes and the
+  golden tests stay the same; the timeline is a separate read.
+
 ### 2026-12-11 — recorder: Durable Object and admin route
 - **Type:** feature
 - **Spec:** Tape recorder ("Recorder DO" item); owner confirmed: not yet

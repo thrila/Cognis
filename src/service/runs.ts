@@ -7,6 +7,7 @@ import { buildReport, canonicalJson, explain, type Report } from "../core/report
 import { holdoutShocks, presetShocks, PRESETS, type Preset, type Shock } from "../core/scenario.js";
 import type { FillSettings } from "../core/shadow.js";
 import { decodeFrame } from "../core/tape-codec.js";
+import { timeline } from "../core/timeline.js";
 import type { TapeFrame } from "../core/tape.js";
 import { appError, fail, ok, type Result } from "../model/errors.js";
 import { idSchema, newId, versionedRef } from "../model/ids.js";
@@ -94,6 +95,15 @@ export interface RunView {
   warnings: string[];
 }
 
+export interface TimelineView {
+  run: string;
+  first_tick: number;
+  last_tick: number;
+  step: number;
+  pools: { pool: string; points: { tick: number; price_usd: string }[] }[];
+  shocks: { shock: number; kind: Shock["kind"]; pools: string[]; start_tick: number | null; end_tick: number | null }[];
+}
+
 interface StoredSettings {
   delay_ticks: number;
   decay_bps: number;
@@ -131,6 +141,8 @@ export interface RunService {
   list(userId: string, limit: number): Promise<RunView[]>;
   compare(userId: string, runIds: string[]): Promise<Result<RunView[]>>;
   explain(userId: string, runId: string): Promise<Result<string[]>>;
+  /** Prices per pool as the run saw them, and each shock's window: what the run view draws. */
+  timeline(userId: string, runId: string): Promise<Result<TimelineView>>;
   resetWorkspace(userId: string): Promise<number>;
   /** What this key may still start; appended to every response. */
   quota(keyId: string): Promise<Quota>;
@@ -396,6 +408,24 @@ class Runs implements RunService {
     if (!rebuilt.ok) return rebuilt;
     const { run, report } = this.report(rebuilt.value.input, rebuilt.value.calm, row.preset === "calm");
     return ok(explain(rebuilt.value.input, run, report, label));
+  }
+
+  async timeline(userId: string, runId: string): Promise<Result<TimelineView>> {
+    const row = await this.runs.get(userId, runId);
+    if (row === null) return fail(appError("not_found", `no run ${runId}`));
+    // A holdout's shocks stay hidden until the run ends (MN-SC-5), so only finished runs.
+    if (row.status !== "done" && row.status !== "archived") return fail(appError("conflict", `run ${runId} is ${row.status}`));
+    const rebuilt = await this.inputOf(row);
+    if (!rebuilt.ok) return rebuilt;
+    const t = timeline(rebuilt.value.input, runReplay(rebuilt.value.input));
+    return ok({
+      run: row.id,
+      first_tick: t.firstTick,
+      last_tick: t.lastTick,
+      step: t.step,
+      pools: t.pools.map((p) => ({ pool: p.pool, points: p.points.map((x) => ({ tick: x.tick, price_usd: x.priceUsd })) })),
+      shocks: t.shocks.map((w) => ({ shock: w.shock, kind: w.kind, pools: [...w.pools], start_tick: w.startTick, end_tick: w.endTick })),
+    });
   }
 
   resetWorkspace(userId: string): Promise<number> {

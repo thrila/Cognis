@@ -179,6 +179,9 @@ export const OPERATIONS: readonly Operation[] = [
     ctx.services.runs.compare(ctx.caller.userId, i.runs),
   ),
   same("explain_run", "A plain-English timeline of what happened in a run.", z.strictObject({ run: runId }), (ctx, i) => ctx.services.runs.explain(ctx.caller.userId, i.run)),
+  same("get_timeline", "A finished run's prices per pool as its world saw them (shocks applied), sampled to at most 2,000 ticks, and each shock's start and end tick.", z.strictObject({ run: runId }), (ctx, i) =>
+    ctx.services.runs.timeline(ctx.caller.userId, i.run),
+  ),
   same("reset_workspace", "Archive all your finished runs. Strategies and scenarios are kept.", Empty, async (ctx) =>
     ok({ archived: await ctx.services.runs.resetWorkspace(ctx.caller.userId) }),
   ),
