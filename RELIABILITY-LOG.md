@@ -42,6 +42,27 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — deploy: first production Worker on Cloudflare
+- **Type:** setup
+- **Spec:** none touched; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | Env now treats TAPES (R2) and DEVNET_RPC_URL (https only) as optional |
+  | property tests (fast-check) | no | | no new logic beyond two optional bindings |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** not done; the change only makes two bindings optional.
+- **Rules bent or disabled:** none
+- **Not verified:** devnet anchoring in production (the public devnet RPC blocks Cloudflare's network; the keyless alternatives tried need a key or did not answer, so DEVNET_RPC_URL is unset); the custom domain cognis.thrila.dev (the zone stays pending until the Namecheap nameservers point at Cloudflare); the recorder against CoinGecko (a Demo key is refused by the Pro REST API and the stream). Checked on https://cognis.thrila.workers.dev: home and /app answer 200, SIWS sign-in, list_tapes, create_strategy, start_run rug_storm on a 600-frame synthetic tape (same hash as locally), get_run replays to that hash, a study with one tape as both tuning and test is refused, notify_user, create_watch and delete_watch.
+- **Time:** about 3 h, most of it on account setup (wrangler login callback failed twice, R2 needs a paid subscription, devnet RPC blocked).
+- **Proposed spec changes:** say that R2 is optional (finished tapes replay from D1 without it), and that the recorder needs a CoinGecko plan with Pro REST and the stream, or a polling fallback for Demo keys.
+
 ### 2026-12-11 — forward tests: live runs on a recording tape
 - **Type:** feature
 - **Spec:** SPEC.md "Runs (replay, live, batch)" (forward test was already a Must; no text changed); owner confirmed: not needed
