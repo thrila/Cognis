@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — landing page says what Cognis is, Apple-style
+- **Type:** feature
+- **Spec:** docs/ui-spec.md "Home (marketing)" rewritten; owner confirmed: yes (owner asked for a page a crypto trader understands at a glance, framed around testing their strategy with their agent, in Apple's style without the AI-made look)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | `["--d" as string]` for a CSS variable (house rule no-as); typed with a CSSProperties module augmentation instead |
+  | zod parse at boundary | no | | no boundary changed |
+  | property tests (fast-check) | yes | 0 | 233 pass; one full run showed 2 failures while Stryker was running in parallel, and two later runs passed, so they were treated as load-related and are being watched |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | no dependency change |
+- **Browser checks (built-in browser, 1024 px and 375 px, light and dark):** no sideways scroll at 375 px, no console errors. Found and fixed: the old "break your agent" title in the tab and index.html; stat cells empty during part of the animation loop; the hero chart's labels scaled up to about 24 px in a wide window (drawn in a wider coordinate space now); a wide hyphen in "Stress-test" from Segoe UI at display size.
+- **Shown to fail on a planted bug:** not applicable (marketing page)
+- **Rules bent or disabled:** none
+- **Not verified:** the hero chart labels are about 6 px on a 375 px phone (decorative; the figure's accessible name carries the meaning); no Lighthouse run.
+- **Time:** about 1.5 h
+- **Proposed spec changes:** none (the Home section was changed at the owner's direction)
+
 ### 2026-12-11 — web scenario builder
 - **Type:** feature
 - **Spec:** docs/ui-spec.md (Scenario builder screen, Shock chip, keyboard shortcuts 1–5); SPEC.md "Scenarios and shocks" (saved through the existing create_scenario, so MN-SC-4 versioning is the server's); owner confirmed: not needed

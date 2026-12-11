@@ -35,7 +35,7 @@ export function App(): ReactNode {
     else if (path === "/app" || path === "/app/") navigate("/app/runs");
   }, [appPath, wantsSignIn, signedIn, path]);
 
-  if (!appPath) return <Titled title="Cognis: break your agent before the market does">{<HomePage signedIn={signedIn} />}</Titled>;
+  if (!appPath) return <Titled title="Cognis: stress-test your trading strategy before you risk a cent">{<HomePage signedIn={signedIn} />}</Titled>;
   if (wantsSignIn || !signedIn) return <Titled title={TITLE("Sign in")}>{<SignInPage />}</Titled>;
   return <Workspace path={path} search={search} />;
 }
