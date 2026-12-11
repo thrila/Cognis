@@ -63,6 +63,101 @@ their own entry, with **Type: escape**.
 - **Time:** about 1 h, plus 22 min of Stryker.
 - **Proposed spec changes:** none
 
+### 2026-12-11 — UI spec takes the six measured changes
+- **Type:** setup
+- **Spec:** docs/ui-spec.md (Colour tokens, Type, Button, Metric tile); owner confirmed: yes
+- **Gates and what each caught:** docs only; no gate applies. Values come from the measurements in docs/web-spec-audit.md.
+- **Shown to fail on a planted bug:** not applicable
+- **Rules bent or disabled:** none
+- **Not verified:** nothing new
+- **Time:** about 10 min
+- **Proposed spec changes:** none (this entry applies the ones proposed in the entry below)
+
+### 2026-12-11 — web app checked against the UI spec; JetBrains Mono for numbers
+- **Type:** fix
+- **Spec:** docs/ui-spec.md (Visual system, Components); docs/web-spec-audit.md added; owner confirmed: no (six proposed changes listed below)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | | no boundary changed |
+  | property tests (fast-check) | yes | 0 | 227 tests pass |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | new dependency @fontsource-variable/jetbrains-mono 5.3.0 (Fontsource, actively maintained; bundles the font so nothing is fetched from a third party) |
+- **Browser checks (built-in browser, 1440, 1280 and 375 px, light and dark, getComputedStyle):** shell sizes, type styles, radii, glass and flat panels match the spec. Found and fixed: the earlier "gloss" (sheen, glow, card shadows) broke the spec's flat panels, so it was removed; the unprefixed backdrop-filter was dropped by the minifier when a -webkit- copy was written by hand; an unlayered `.num` rule overrode Tailwind sizes and shrank metric values to 12 px; a 24 px monospaced metric wrapped in the 300 px inspector.
+- **Shown to fail on a planted bug:** not applicable (styles only; checked in the browser)
+- **Rules bent or disabled:** none
+- **Not verified:** no Lighthouse run (chrome-devtools MCP did not connect); Windows high-contrast mode.
+- **Time:** about 1.5 h
+- **Proposed spec changes:** accent #0066CC and gain #1E7D36 in light mode (the spec values fail 4.5:1); black text on the dark-mode primary button; numbers in JetBrains Mono at 0.93 em; metric tile value 20 px; bundled font files. Details in docs/web-spec-audit.md.
+
+### 2026-12-11 — web app polish: states, names, readable strategies, finish
+- **Type:** feature
+- **Spec:** docs/ui-spec.md (States, Strategies, Connect an agent, Visual system); docs/web-states.md added as the per-screen state inventory; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | unused import after removing the toolbar link |
+  | zod parse at boundary | yes | 0 | strategy detail now parsed with StrategySpec instead of `unknown` |
+  | property tests (fast-check) | yes | 0 | signedMicro now follows the shown value (−0.0009 prints 0.00) |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | no dependency change |
+- **Browser checks (built-in browser, wrangler dev, 1280 px and 375 px, light and dark):** found and fixed: pool charts blank after in-app navigation (data effect skipped the commit that built the chart); Compare printed "5.17%%" and ranked time in market; replay toolbar 469 px wide on a phone; screen-reader text in a scrolled table widened the page to 522 px; strategy ids shown where names belong; compiled strategy JSON shown to people. Client tabs work with arrow keys; every page is 375 px wide at 375 px.
+- **Shown to fail on a planted bug:** strategy sentence test compared against exact expected text; ago() date fallback tested at 29 and 31 days.
+- **Rules bent or disabled:** none
+- **Not verified:** wallet sign-in; the revoked-key sign-out and 3 s polling were not exercised live (no running run or revoked key in the test data); no Lighthouse run (chrome-devtools MCP did not connect).
+- **Time:** about 2 h
+- **Proposed spec changes:** none
+
+### 2026-12-11 — web app: sign-in, runs, run view, compare, library, connect
+- **Type:** feature
+- **Spec:** docs/ui-spec.md (App shell, Run view, Compare, Pools & tapes, Scenarios, Strategies, Connect an agent, Home, States and accessibility); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 3 | TS4111 index access in App.tsx; chart options type; zod 4 `z.function()` not a schema |
+  | oxlint | yes | 1 | unbound-method on router.subscribe; web layers now linted (house/layers with WEB_LAYERS) |
+  | zod parse at boundary | yes | 1 | Envelope required `error`, which successful replies omit: every sign-in failed with "unexpected shape" (found in the browser) |
+  | property tests (fast-check) | yes | 1 | formatMicro("-999") printed "−0.00"; sign now follows the shown value |
+  | reference model (fc.commands) | no | | no stateful web logic beyond playback |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | not run on web/src |
+  | npm audit | yes | 0 | web: 0 vulnerabilities |
+- **Shown to fail on a planted bug:** bestIndex flipped to pick the lowest for "higher": 2 tests failed; a components→api import planted in ui.tsx: house(layers) error.
+- **Browser checks (built-in browser against wrangler dev):** dev sign-in, start run from the form, run view (rug band, fill markers, replay toolbar), console clean. Fixed from what was seen: striped shock bands (histogram → solid area), see-through toolbar, chart wheel trapping page scroll, markers re-created every frame, selects named by value not label.
+- **Rules bent or disabled:** none
+- **Not verified:** wallet sign-in (no wallet in the test browser); Compare, Connect, Library pages and dark theme only partly seen; chrome-devtools MCP did not connect (CONNECT_TIMEOUT), so no Lighthouse/a11y audit yet.
+- **Time:** about 3 h
+- **Proposed spec changes:** none
+
+### 2026-12-11 — get_timeline: a finished run's prices and shock windows
+- **Type:** feature
+- **Spec:** Web app run view ("price chart per pool, shock bands") in docs/ui-spec.md; MN-SC-5; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 1 | 5,000 runs: `fixed8` is the exact fraction rounded down. 300 runs of random tapes and up to 3 shocks: every kept point is the shocked world's price, ticks ascend, first/last and every shock edge kept, at most maxPoints + 1 + 2 per shock, shock starts equal the report's. Caught in my first draft of the test: it read `report.shocks`, which does not exist (`shockReactions`) |
+  | example tests | yes | 0 | a rug pull crashes the price from its start tick to the tape's end; the other pool is untouched |
+  | local `wrangler dev` | yes | 0 | `GET /api/v1/runs/<id>/timeline` on a rug_storm run: two shock windows with end ticks, 600 points per pool; unknown run is `not_found` |
+- **Shown to fail on a planted bug:** dropping shock edges, raw instead of shocked frames, a rug
+  that ends; each failed a test. All restored.
+- **Rules bent or disabled:** none
+- **Not verified:** no HTTP-level test (the API tests do not cover `explain_run` either); the
+  route was checked by hand on local dev.
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none. The report itself is unchanged, so report hashes and the
+  golden tests stay the same; the timeline is a separate read.
+
 ### 2026-12-11 — recorder: Durable Object and admin route
 - **Type:** feature
 - **Spec:** Tape recorder ("Recorder DO" item); owner confirmed: not yet
@@ -216,6 +311,7 @@ their own entry, with **Type: escape**.
   That commit's own changes pass; the failure was this older bug. Commits are now gated on
   the check's exit code.
 - **Time:** about 20 minutes.
+
 ### 2026-12-11 — recorder: credit meter, pool dropping, socket plan
 - **Type:** feature
 - **Spec:** Tape recorder (credit meter, drop the quietest pools), MN-TR-4, MN-TR-7; owner confirmed: not yet

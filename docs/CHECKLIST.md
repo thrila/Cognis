@@ -149,9 +149,12 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 ## 9. Web app (Mon 14)
 
 - [ ] Vite + React app in `web/`, built into the Worker's static assets, deployed on Cloudflare.
+      Built and served by the Worker (checked on `wrangler dev`); not deployed yet.
 - [ ] Run view and compare view first, then pools & tapes, scenario builder, strategies,
       connect-an-agent, home.
-- [ ] "Data by Coingecko API" footer on every page and a label on every chart.
+      Done except the scenario builder: Scenarios lists presets and saved ones but cannot place
+      shocks yet. States per screen: docs/web-states.md (3 gaps left).
+- [x] "Data by Coingecko API" footer on every page and a label on every chart.
 - [ ] Live forward-test mode streaming one message per tick.
 
 ## 10. Ship (Tue 15)
