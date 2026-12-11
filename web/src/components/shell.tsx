@@ -2,7 +2,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { Activity, Columns, Cpu, Droplet, GitBranch, LogOut, Monitor, Moon, Sidebar, Sun, Zap, type LucideIcon } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
 import { router } from "../platform/router.js";
-import { cx, IconButton, SimulatedBadge } from "./ui.js";
+import { Button, cx, IconButton, SimulatedBadge } from "./ui.js";
 
 // The workspace shell (docs/ui-spec.md "App shell and navigation"): a 48 px top bar, the
 // navigation on the left, the canvas in the middle, the inspector on the right. Shift + \
@@ -22,13 +22,16 @@ export function Link(props: { to: string; className?: string; children: ReactNod
   );
 }
 
-export const NAV: readonly { to: string; label: string; icon: LucideIcon }[] = [
-  { to: "/app/runs", label: "Runs", icon: Activity },
-  { to: "/app/compare", label: "Compare", icon: Columns },
+/** In the spec's order (ui-spec "App shell": Pools, Tapes, Scenarios, Strategies, Runs), then
+ * Compare. "Connect agent" lives in the top bar; the nav repeats it only on narrow screens,
+ * where the top bar has no room for it. */
+export const NAV: readonly { to: string; label: string; icon: LucideIcon; narrowOnly?: boolean }[] = [
   { to: "/app/pools", label: "Pools & tapes", icon: Droplet },
   { to: "/app/scenarios", label: "Scenarios", icon: Zap },
   { to: "/app/strategies", label: "Strategies", icon: GitBranch },
-  { to: "/app/connect", label: "Connect an agent", icon: Cpu },
+  { to: "/app/runs", label: "Runs", icon: Activity },
+  { to: "/app/compare", label: "Compare", icon: Columns },
+  { to: "/app/connect", label: "Connect agent", icon: Cpu, narrowOnly: true },
 ];
 
 export function Logo(props: { to?: string }): ReactNode {
@@ -129,6 +132,11 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
           </ol>
         </nav>
         <div className="ml-auto flex items-center gap-2">
+          <span className="hidden sm:inline-flex">
+            <Button kind="secondary" icon={Cpu} href="/app/connect">
+              Connect agent
+            </Button>
+          </span>
           <SimulatedBadge />
           <ThemeSwitch />
           <IconButton icon={Sidebar} label={minimized ? "Show panels" : "Hide panels"} shortcut="Shift+\" pressed={minimized} onClick={() => setMinimized((m) => !m)} />
@@ -138,13 +146,13 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {minimized ? null : (
-          <nav aria-label="Workspace" className="shrink-0 border-b border-border bg-surface lg:w-[220px] lg:border-r lg:border-b-0 xl:w-[240px]">
+          <nav aria-label="Workspace" className="shrink-0 border-b border-border bg-surface lg:w-[260px] lg:border-r lg:border-b-0">
             <ul className="flex gap-1 overflow-x-auto p-2 lg:flex-col lg:overflow-visible">
               {NAV.map((n) => {
                 const Icon = n.icon;
                 const on = props.path === n.to || props.path.startsWith(`${n.to}/`);
                 return (
-                  <li key={n.to}>
+                  <li key={n.to} className={n.narrowOnly === true ? "sm:hidden" : undefined}>
                     <Link
                       to={n.to}
                       current={on}
@@ -169,7 +177,7 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
         </main>
 
         {props.inspector === undefined || minimized ? null : (
-          <aside aria-label="Inspector" className="shrink-0 border-t border-border bg-surface lg:w-[320px] lg:overflow-y-auto lg:border-t-0 lg:border-l">
+          <aside aria-label="Inspector" className="shrink-0 border-t border-border bg-surface lg:w-[300px] lg:overflow-y-auto lg:border-t-0 lg:border-l">
             {props.inspector}
           </aside>
         )}

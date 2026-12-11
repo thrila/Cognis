@@ -61,7 +61,7 @@ function Code(props: { label: string; text: string; title: ReactNode }): ReactNo
         <span className="min-w-0 text-[13px] text-text-2">{props.title}</span>
         <CopyButton label={props.label} text={props.text} />
       </div>
-      <pre className="max-h-80 overflow-auto p-4 font-mono text-[12.5px] leading-[20px]" tabIndex={0} aria-label={props.label}>
+      <pre className="max-h-80 overflow-auto p-4 font-mono text-[13px] leading-[20px]" tabIndex={0} aria-label={props.label}>
         {props.text}
       </pre>
     </div>
@@ -84,7 +84,7 @@ function ConnectCanvas(props: { issued: string | null }): ReactNode {
   return (
     <div className="mx-auto max-w-3xl space-y-5 p-4 pb-16">
       <header>
-        <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.01em]">Connect an agent</h1>
+        <h1 className="text-[20px] font-semibold leading-[26px]">Connect an agent</h1>
         <p className="mt-1 text-text-2">
           Cognis speaks the Model Context Protocol. Point your client at <code className="rounded bg-surface-2 px-1 font-mono text-[13px]">{mcpUrl()}</code> with an API key.
         </p>
@@ -113,7 +113,7 @@ function ConnectCanvas(props: { issued: string | null }): ReactNode {
               aria-controls="client-panel"
               tabIndex={i === tab ? 0 : -1}
               onClick={() => setTab(i)}
-              className={cx("h-8 rounded-full px-4 text-[13px] font-medium transition-colors duration-150", i === tab ? "bg-surface text-text shadow-[var(--shadow-card)]" : "text-text-2 hover:text-text")}
+              className={cx("h-8 rounded-full px-4 text-[13px] font-medium transition-colors duration-150", i === tab ? "bg-surface text-text shadow-sm" : "text-text-2 hover:text-text")}
             >
               {c.name}
             </button>

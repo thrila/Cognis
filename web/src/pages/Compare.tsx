@@ -82,7 +82,7 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
   return (
     <div className="space-y-4 p-3 pb-16">
       <header>
-        <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.01em]">Compare {runs.length} runs</h1>
+        <h1 className="text-[20px] font-semibold leading-[26px]">Compare {runs.length} runs</h1>
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px]" aria-label="Runs being compared">
           {runs.map((r, i) => (
             <li key={r.id} className="flex items-center gap-1.5">
@@ -132,13 +132,13 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
                 row.better,
               );
               return (
-                <tr key={row.label} className="h-10 border-b border-border last:border-b-0">
+                <tr key={row.label} className="h-8 border-b border-border last:border-b-0">
                   <th scope="row" className="px-3 text-left font-medium">
                     {row.label}
                     {row.better === null ? null : <span className="sr-only">, {row.better} is better</span>}
                   </th>
                   {runs.map((r, i) => (
-                    <td key={r.id} className={cx("px-3 text-right tabular-nums", best === i && "bg-accent/8 font-semibold")}>
+                    <td key={r.id} className={cx("px-3 text-right num", best === i && "bg-accent/8 font-semibold")}>
                       <span className="inline-flex items-center justify-end gap-1.5">
                         {best === i ? (
                           <>
@@ -180,7 +180,7 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
             </thead>
             <tbody>
               {kinds.map((k) => (
-                <tr key={k} className="h-10 border-b border-border last:border-b-0">
+                <tr key={k} className="h-8 border-b border-border last:border-b-0">
                   <th scope="row" className="px-3 text-left font-normal">
                     <ShockChip kind={k} />
                   </th>
@@ -195,7 +195,7 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
                     const exposed = hits.filter((s) => s.exposed);
                     const loss = hits.reduce((sum, s) => sum + BigInt(s.loss.micro), 0n);
                     return (
-                      <td key={r.id} className="px-3 text-right tabular-nums">
+                      <td key={r.id} className="px-3 text-right num">
                         {exposed.length === 0 ? "Not exposed" : `Exposed ${String(exposed.length)} of ${String(hits.length)}, lost ${formatMicro(String(loss))} USDC`}
                       </td>
                     );

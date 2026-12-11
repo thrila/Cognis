@@ -22,7 +22,7 @@ export function RunsPage(): ReactNode {
     <div className="mx-auto max-w-5xl space-y-4 p-4 pb-16">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-semibold leading-[28px] tracking-[-0.01em]">Runs</h1>
+          <h1 className="text-[20px] font-semibold leading-[26px]">Runs</h1>
           <p className="text-text-2">Replay a strategy on a recorded tape under a scenario.</p>
         </div>
         <div className="flex items-center gap-3">
@@ -79,7 +79,7 @@ export function RunsPage(): ReactNode {
                   const on = picked.includes(r.id);
                   const full = !on && picked.length >= MAX_COMPARED;
                   return (
-                    <tr key={r.id} className={cx("h-10 border-b border-border last:border-b-0 hover:bg-text/4", on && "bg-accent/6")}>
+                    <tr key={r.id} className={cx("h-8 border-b border-border last:border-b-0 hover:bg-text/4", on && "bg-accent/6")}>
                       <td className="px-3">
                         <input
                           type="checkbox"
