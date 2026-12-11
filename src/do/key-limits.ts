@@ -16,6 +16,7 @@ import {
   type Quota,
   type ReserveOutcome,
 } from "../core/limits.js";
+import { admit, type AdmitOutcome } from "../core/notify.js";
 import { systemClock, type Clock } from "../platform/clock.js";
 import { newRunRepository } from "../repository/runs.js";
 
@@ -42,6 +43,8 @@ export interface KeyLimits {
   finish(runId: string): Promise<void>;
   alarm(): Promise<void>;
   quota(): Promise<Quota>;
+  /** Rate limits and dedupe for one notification, decided atomically for this key (MN-NT-3). */
+  admitNotification(id: string, dedupeKey: string | null, urgent: boolean): Promise<AdmitOutcome>;
   snapshot(): Promise<LimitState>;
 }
 
@@ -118,6 +121,13 @@ class Limits implements KeyLimits {
     return quota((await this.box()).state, this.clock.now(), this.config.concurrentLimit, this.config.dailyLimit);
   }
 
+  async admitNotification(id: string, dedupeKey: string | null, urgent: boolean): Promise<AdmitOutcome> {
+    const box = await this.box();
+    const { state, outcome } = admit(box.state.notify, { id, dedupeKey, urgent, now: this.clock.now() });
+    await this.commit(box, { ...box.state, notify: state });
+    return outcome;
+  }
+
   async snapshot(): Promise<LimitState> {
     return (await this.box()).state;
   }
@@ -134,6 +144,7 @@ export const LimitRequest = z.discriminatedUnion("op", [
   z.object({ op: z.literal("release"), runId: z.string().min(1) }),
   z.object({ op: z.literal("finish"), runId: z.string().min(1) }),
   z.object({ op: z.literal("quota") }),
+  z.object({ op: z.literal("notify"), id: z.string().min(1), dedupeKey: z.string().min(1).max(200).nullable(), urgent: z.boolean() }),
 ]);
 export type LimitRequest = z.infer<typeof LimitRequest>;
 
@@ -145,6 +156,9 @@ export const LimitResponse = z.union([
   z.object({ kind: z.literal("confirmed"), held: z.boolean() }),
   z.object({ kind: z.literal("ok") }),
   z.object({ kind: z.literal("quota"), runs_left_today: z.number().int(), concurrent_free: z.number().int() }),
+  z.object({ kind: z.literal("new"), id: z.string() }),
+  z.object({ kind: z.literal("merged"), id: z.string() }),
+  z.object({ kind: z.literal("rate_limit"), limit: z.enum(["hourly", "urgent_hourly"]), retryAt: z.number() }),
 ]);
 export type LimitResponse = z.infer<typeof LimitResponse>;
 
@@ -165,6 +179,8 @@ export const handleLimitRequest = async (limits: KeyLimits, body: unknown): Prom
       return { kind: "ok" };
     case "quota":
       return { kind: "quota", ...(await limits.quota()) };
+    case "notify":
+      return limits.admitNotification(r.id, r.dedupeKey, r.urgent);
   }
 };
 
@@ -174,6 +190,13 @@ const StoredState = z.object({
   keys: z.record(z.string(), z.string()),
   day: z.number().int(),
   startedToday: z.number().int(),
+  // Older stored state has no notification part; it starts empty rather than resetting the run limits.
+  notify: z
+    .object({
+      sent: z.array(z.object({ at: z.number(), urgent: z.boolean() })),
+      dedupe: z.record(z.string(), z.object({ id: z.string(), until: z.number() })),
+    })
+    .default({ sent: [], dedupe: {} }),
 });
 
 export interface KeyLimitsEnv {

@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-11 — notification admission: rate limits, dedupe and the link check
+- **Type:** feature
+- **Spec:** Notifications and watches (MN-NT-3, MN-NT-4); owner confirmed: not yet (section not confirmed)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | `reserve` dropped the new notify state (it built the next state field by field); the DO reserve adapter accepted the new answer kinds |
+  | oxlint | yes | 1 | the reserve adapter's switch was not exhaustive |
+  | zod parse at boundary | yes | 0 | the DO's notify request and answers; stored state without a notify part loads with an empty one instead of failing and resetting the run limits |
+  | property tests (fast-check) | yes | 1 (weak test) | admission against a reference model that keeps the full history. The first generator rarely reached 20 an hour, and a planted half-hour window survived it; waits now come in bursts, calls are longer, and the test asserts both limits were reached |
+  | race test (fc.scheduler) | yes | 0 | concurrent notify calls interleaved with run starts on one KeyLimits object: at most 5 urgent and 20 in all, one id per dedupe key, and the saved state keeps every admitted send and every reserved slot |
+  | example tests | yes | 0 | a refused call leaves no dedupe entry; Cognis links pass; other URLs, `www.` and bare domains are flagged, including `cognis.example.evil.io` |
+- **Shown to fail on a planted bug:** a state read before an await in the DO (race test
+  failed); a half-hour sliding window (property failed after the generator fix); a link check
+  using `includes` (example failed). All restored.
+- **Design:** admission runs in the per-key KeyLimits Durable Object, which already serialises
+  that key's run limits, so the counts hold under concurrent calls with no extra locking.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing is stored or delivered yet; that is the outbox, next.
+- **Time:** about 40 minutes, 10 of them making the property reach its limits.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — studies and findings
 - **Type:** feature
 - **Spec:** Studies and findings (MN-SD-1 to MN-SD-7); owner confirmed: not yet (section not confirmed)

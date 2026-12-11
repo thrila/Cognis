@@ -133,4 +133,37 @@ describe("KeyLimits Durable Object", () => {
     expect(answers).toEqual([{ kind: "reserved" }, { kind: "duplicate", runId: "a" }, { kind: "confirmed", held: true }, { kind: "ok" }, { kind: "ok" }]);
     for (const a of answers) expect(LimitResponse.safeParse(a).success).toBe(true);
   });
+
+  // MN-NT-3 under concurrent calls: notification admission shares the object's state with run
+  // limits, so concurrent notify calls and run starts must neither over-admit nor clobber each other.
+  it("never admits more than 5 urgent notifications an hour, interleaved with run starts", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.scheduler(), fc.array(fc.record({ urgent: fc.boolean(), key: fc.option(fc.constantFrom("a", "b"), { nil: null }), run: fc.boolean() }), { minLength: 1, maxLength: 30 }), async (s, calls) => {
+        const { box, store } = memoryStore(s);
+        const limits = newKeyLimits(store, fixedClock(0), () => Promise.resolve(false), { concurrentLimit: 100, dailyLimit: 100 });
+        const admitted: boolean[] = [];
+        const ids = new Map<string, string>();
+        let reserved = 0;
+        const tasks = calls.map(async (c, i) => {
+          if (c.run) {
+            if ((await limits.reserve(`r${i}`, null)).kind === "reserved") reserved += 1;
+            return;
+          }
+          const out = await limits.admitNotification(`n${i}`, c.key, c.urgent);
+          if (out.kind === "new") admitted.push(c.urgent);
+          if (out.kind !== "rate_limit" && c.key !== null) {
+            // One id per dedupe key, whichever call won.
+            expect(ids.get(c.key) ?? out.id).toBe(out.id);
+            ids.set(c.key, out.id);
+          }
+        });
+        await s.waitFor(Promise.all(tasks));
+        expect(admitted.filter((u) => u).length).toBeLessThanOrEqual(5);
+        expect(admitted.length).toBeLessThanOrEqual(20);
+        // Neither kind of write lost the other's: the saved state has every admitted send and every slot.
+        expect(box.saved?.notify.sent.length ?? 0).toBe(admitted.length);
+        expect(box.saved?.slots.length ?? 0).toBe(reserved);
+      }),
+    );
+  });
 });

@@ -48,8 +48,20 @@ const runSlots = (ns: DurableObjectNamespace): RunSlots => {
   return {
     reserve: async (keyId, runId, idempotencyKey) => {
       const r = await call(keyId, { op: "reserve", runId, idempotencyKey });
-      if (r.kind === "confirmed" || r.kind === "ok" || r.kind === "quota") throw new Error("KeyLimits answered reserve with " + r.kind);
-      return r;
+      switch (r.kind) {
+        case "reserved":
+        case "duplicate":
+        case "concurrent_limit":
+        case "daily_limit":
+          return r;
+        case "confirmed":
+        case "ok":
+        case "quota":
+        case "new":
+        case "merged":
+        case "rate_limit":
+          throw new Error("KeyLimits answered reserve with " + r.kind);
+      }
     },
     confirm: async (keyId, runId) => {
       const r = await call(keyId, { op: "confirm", runId });

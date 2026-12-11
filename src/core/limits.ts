@@ -6,6 +6,8 @@
 // - a finished run returns its slot but keeps its idempotency key, so a retry finds the run.
 // Pure: no clock, no storage. The Durable Object passes `now` and persists the state.
 
+import { emptyNotify, type NotifyState } from "./notify.js";
+
 export const CONCURRENT_LIMIT = 5;
 export const DAILY_LIMIT = 500;
 export const DAY_MS = 86_400_000;
@@ -19,13 +21,15 @@ export interface Slot {
 
 export interface LimitState {
   slots: Slot[];
+  /** Notification admission for the same key (core/notify.ts). */
+  notify: NotifyState;
   /** idempotency key -> run id. Never removed by finish (MN-RU-3). */
   keys: Record<string, string>;
   day: number;
   startedToday: number;
 }
 
-export const emptyLimits = (): LimitState => ({ slots: [], keys: {}, day: 0, startedToday: 0 });
+export const emptyLimits = (): LimitState => ({ slots: [], notify: emptyNotify(), keys: {}, day: 0, startedToday: 0 });
 
 export interface ReserveInput {
   runId: string;
@@ -54,7 +58,7 @@ export function reserve(s: LimitState, r: ReserveInput): { state: LimitState; ou
   if (startedToday >= r.dailyLimit) return { state: s, outcome: { kind: "daily_limit", startedToday } };
   const slot: Slot = { runId: r.runId, idempotencyKey: r.idempotencyKey, status: "reserved", leaseUntil: r.now + r.leaseMs };
   const keys = r.idempotencyKey === null ? s.keys : { ...s.keys, [r.idempotencyKey]: r.runId };
-  return { state: { slots: [...s.slots, slot], keys, day, startedToday: startedToday + 1 }, outcome: { kind: "reserved" } };
+  return { state: { ...s, slots: [...s.slots, slot], keys, day, startedToday: startedToday + 1 }, outcome: { kind: "reserved" } };
 }
 
 /** The run row is written and the run started (CreateOk). The lease now bounds the run. */
