@@ -42,6 +42,27 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-12 — run view: reports with refused orders, wallet label, social card
+- **Type:** fix (run view), fix (sign-in label), feature (social card)
+- **Spec:** docs/CHECKLIST.md section 11 (screens checked); owner asked for a social card
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 1 | the web app's Run schema refused every report holding a refused order (no usdc field): the run view and compare showed "did not have the expected shape". Found recording the demo on a local run |
+  | property tests (fast-check) | no | | |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** api.test.ts "every run the API returns parses with the web app's schema, fills and rejections alike" fails with the old web schema restored and passes with the union.
+- **Rules bent or disabled:** none
+- **Not verified:** the social card's look on each social site (checked: /og.png serves 200 image/png and the tags are in the page); the 320 px check covered home, sign-in, privacy and terms, not the signed-in screens.
+- **Time:** about 1 h.
+- **Proposed spec changes:** none
+
 ### 2026-12-12 — live-run cap enforced in the insert
 - **Type:** fix
 - **Spec:** SPEC.md MN-API-4 ("daily and concurrent limits are never exceeded, under concurrent calls"); AGENTS.md section 13 item 5 (every check-then-act across an await is serialised or atomic)
