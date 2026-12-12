@@ -38,7 +38,7 @@ agents; see `docs/HANDOFF.md` for who owns what.
 | API, MCP, SSE | Hono on Workers | Native Workers framework, small, typed routes |
 | Web app | Vite + React SPA as Workers static assets | One deploy and one origin with the API; Vite never drives the TypeScript JS API |
 | Tape recorder | One Durable Object holding the CoinGecko WebSocket, kept alive by alarms | Workers are request-scoped; a DO can hold an outbound socket and state |
-| Live runs | A run row with a tick window (`from_tick`, `to_tick`), closed by `stop_run` or the tape finishing | The report is a replay of recorded frames only, so it never looks ahead (MN-RU-2) and its hash replays (MN-RU-1); closing is one conditional UPDATE, so two closers cannot both win |
+| Live runs | One Durable Object per live run | Serialises each run's ticks (no check-then-act across `await`) |
 | Run limits, idempotency | One Durable Object per API key | MN-RU-3, MN-RU-4, MN-API-4, MN-NT-3 need one serialised writer per key |
 | Main store | D1 | Stays inside Cloudflare. No interactive transactions: every multi-table unit of work is one atomic `batch()` of conditional SQL. 10 GB cap per database, so finished tapes live in R2 |
 | Finished tapes | R2, one compressed object per tape and pool | 864k bar rows per tape-day; replay reads one object instead of 864k rows |
@@ -101,15 +101,13 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 - [x] zod schemas for CoinGecko WebSocket messages and REST pool details (MN-TR-3). (From the docs;
       not yet checked against live messages.)
-- [x] Pool picker: 8–10 constant-product Solana pools. (Dex list provisional; not run live.)
-- [x] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
+- [ ] Pool picker: 8–10 constant-product Solana pools.
+- [ ] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
       (tx hash, pool, swap index) (MN-TR-5, see `spec/tla/TapeDedupe.tla`); 1 s bars with quiet carry-forward; 30 s REST anchors with drift
       and `approximate` flag; reconnect with backoff, REST backfill, gaps recorded (MN-TR-6).
-      (Tested against the fake stream and on local `wrangler dev` without a key; not yet run
-      against CoinGecko.)
-- [x] Credit meter and pool dropping (MN-TR-4).
-- [x] Fault-injecting fake socket and fake REST: drop, delay, duplicate, reorder.
-- [x] Tape finaliser writes the tape to R2; tape rows append-only (MN-TR-1, MN-TR-2).
+- [ ] Credit meter and pool dropping (MN-TR-4).
+- [ ] Fault-injecting fake socket and fake REST: drop, delay, duplicate, reorder.
+- [ ] Tape finaliser writes the tape to R2; tape rows append-only (MN-TR-1, MN-TR-2).
 - [ ] Recording a long tape on the deployed Worker by the end of Thu 10.
 
 ## 6. Scenarios, reports (Sat 12)
@@ -148,19 +146,13 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 ## 9. Web app (Mon 14)
 
-- [ ] Vite + React app in `web/`, built into the Worker's static assets, deployed on Cloudflare.
-      Built and served by the Worker (checked on `wrangler dev`); not deployed yet.
-- [x] Run view and compare view first, then pools & tapes, scenario builder, strategies,
-      connect-an-agent, home.
-      Scenario builder draws new scenarios (lanes, drag, keys 1–5, undo, save through
-      create_scenario); editing a saved one is not built. States per screen:
-      docs/web-states.md (3 gaps left). Spec check: docs/web-spec-audit.md.
-- [x] "Data by Coingecko API" footer on every page and a label on every chart.
+- [x] Vite + React app in `web/`, built into the Worker's static assets, served by the Worker.
+      Cloudflare deployment of this build is still unverified (no deploy in this change).
+- [x] Home, docs, sample tape catalog, and connect-an-agent (session key, MCP config, Privy
+      email/X/Solana sign-in, SIWS API-key minting).
+- [ ] Run view and compare view, scenario builder, and strategies views remain.
+- [x] "Data by Coingecko API" footer on every page; every chart is labelled "Simulated".
 - [ ] Live forward-test mode streaming one message per tick.
-      Forward tests are built: `start_run` with `live: true` on a recording tape, `get_run`
-      shows the report so far, `stop_run` or the tape ending closes it on its exact window; the
-      run view shows it live (3 s refresh) with Stop run. Not built: a push stream per tick
-      (agents and the web poll); re-replaying the window every tick would cost Worker CPU.
 
 ## 10. Ship (Tue 15)
 

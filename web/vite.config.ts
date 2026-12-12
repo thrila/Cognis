@@ -1,33 +1,37 @@
-import tailwindcss from "@tailwindcss/vite";
-import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { fileURLToPath, URL } from 'node:url';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
 
-// The web app is static files the Worker serves (wrangler.jsonc "assets"). In development
-// Vite serves them and forwards API and MCP calls to `wrangler dev` on 8787.
+// The SPA is served by the same Worker as /api and /mcp. In development Vite proxies both to
+// `wrangler dev`; in production `wrangler.jsonc` sends those paths to the Worker first and
+// every other path to `web/dist`.
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  server: {
-    port: 5173,
-    proxy: {
-      "/api": "http://127.0.0.1:8787",
-      "/mcp": "http://127.0.0.1:8787",
+  plugins: [react()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
   build: {
-    outDir: "dist",
-    sourcemap: true,
-    target: "es2022",
-    // Libraries change far less often than our code: separate files stay cached across deploys.
+    outDir: 'dist',
+    sourcemap: false,
+    target: 'es2022',
+    // Chart.js is only needed below the fold; keep it out of the first script so the hero and
+    // the public pages stay light.
     rolldownOptions: {
       output: {
-        codeSplitting: {
-          groups: [
-            { name: "react", test: /node_modules[\/](react|react-dom|scheduler)[\/]/ },
-            { name: "charts", test: /node_modules[\/](lightweight-charts|fancy-canvas)[\/]/ },
-            { name: "vendor", test: /node_modules[\/]/ },
-          ],
+        advancedChunks: {
+          groups: [{ name: 'charts', test: /node_modules[\\/](chart\.js|react-chartjs-2|@kurkle)[\\/]/ }],
         },
       },
+    },
+  },
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:8787', changeOrigin: true },
+      '/mcp': { target: 'http://127.0.0.1:8787', changeOrigin: true },
     },
   },
 });

@@ -1,16 +1,16 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { App } from "./App.js";
-import { applyTheme, loadTheme } from "./platform/theme.js";
-import "@fontsource-variable/jetbrains-mono";
-import "./styles.css";
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import { App } from './App';
+import './styles/globals.css';
 
-applyTheme(loadTheme());
+const root = document.getElementById('root');
+if (root === null) throw new Error('missing #root');
 
-const root = document.getElementById("root");
-if (root === null) throw new Error("index.html has no #root element");
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
   </StrictMode>,
 );

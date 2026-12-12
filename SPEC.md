@@ -340,3 +340,46 @@ Applies to every feature below.
 - Canonical JSON: keys sorted, no whitespace, amounts as strings.
 
 **Confirmed by owner:** not yet
+
+## Web app
+
+**Must**
+- Serve the marketing page and the workspace as a Vite + React SPA from the same Worker
+  (`web/dist`), with `/api/*` and `/mcp*` reaching the Worker first.
+- Let a visitor read the public pages — home, how it works, docs, the sample run and the
+  sample tape catalog — without an account, a wallet or an API key.
+- Require a signed-in account for actions that touch user data: creating or revoking API
+  keys, starting a run, saving a scenario or strategy, and changing notifications.
+- Sign in with Privy when `VITE_PRIVY_APP_ID` is set: email, X (Twitter) or a Solana wallet.
+  Without that id the app stays fully readable and says accounts are not configured.
+- Keep the single accent `#AEF244` from the logo on neutral surfaces, use tabular figures for
+  numbers, and pair every gain/loss with a sign and arrow so colour is never the only cue.
+- Render charts with Chart.js: subdued grid, thin lines, a text summary for screen readers
+  and a data-table view; every illustrative series carries a visible "Simulated" label.
+- End the home page with a 50vh footer reveal carrying the brand mark, link columns, the
+  CoinGecko credit, the devnet note and "Simulated results; no real funds".
+- Meet `docs/ui-spec.md` for layout, states, keyboard access and `prefers-reduced-motion`.
+
+**Must never** (invariants)
+- MN-WEB-1: A visitor without an account never sees another user's runs, keys, strategies,
+  scenarios or notifications.
+- MN-WEB-2: A Cognis API key is never stored in `localStorage`, in the bundle or in source
+  maps; it lives in memory for the session, with `sessionStorage` as the only persisted copy.
+- MN-WEB-3: Illustrative chart data is never presented as live or realized P&L; it carries
+  "Simulated" where the series is shown.
+- MN-WEB-4: An unconfigured or offline auth provider never blocks reading a public page.
+- MN-WEB-5: No Privy secret, server key or CoinGecko key is ever bundled into `web/`; only
+  the public `VITE_PRIVY_APP_ID` may be exposed.
+
+**Out of scope**
+- Wallet signing of swaps, funds and on-chain trading.
+- Teams and shared workspaces.
+- Server-side rendering.
+
+**Representation decisions**
+- Amounts arrive as decimal strings of minor units and are formatted with `bigint`; floats
+  are used only for chart plotting.
+- The illustrative home-page series is a fixed, checked-in fixture, not a live feed.
+
+**Confirmed by owner:** 2026-12-12 (requested browsing without auth, Privy email/X sign-in,
+the logo's green accent, a 50vh footer, and toned-down Chart.js charts)

@@ -8,3 +8,6 @@ reports/
 dist/
 *.tla.bak
 states/
+
+# The example file must be tracked; real env files stay ignored.
+!.env.example
