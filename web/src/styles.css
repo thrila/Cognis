@@ -4,6 +4,7 @@
    theme follows the system unless the user picks one (html[data-theme]). */
 :root {
   --bg: #f5f5f7;
+  --logo-mark: url("/brand/cognis-mark-dark.png");
   --surface: #ffffff;
   --surface-2: #fbfbfd;
   --border: #d2d2d7;
@@ -38,6 +39,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0b0b0c;
+  --logo-mark: url("/brand/cognis-mark-light.png");
     --surface: #161618;
     --surface-2: #1c1c1e;
     --border: #2c2c2e;
@@ -61,6 +63,7 @@
 
 :root[data-theme="dark"] {
   --bg: #0b0b0c;
+  --logo-mark: url("/brand/cognis-mark-light.png");
   --surface: #161618;
   --surface-2: #1c1c1e;
   --border: #2c2c2e;

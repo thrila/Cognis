@@ -347,7 +347,7 @@ class Runs implements RunService {
 
     let created: boolean;
     try {
-      created = await this.runs.create(row);
+      created = await this.runs.create(row, MAX_LIVE);
     } catch (e) {
       await this.slots.release(keyId, runId);
       throw e;
@@ -355,6 +355,7 @@ class Runs implements RunService {
     if (!created) {
       await this.slots.release(keyId, runId);
       const earlier = idem === null ? null : await this.runs.getByIdempotencyKey(userId, idem);
+      if (earlier === null && row.fromTick !== null) return fail(appError("limit_reached", `you already have ${MAX_LIVE} live runs open`, { fix: "stop_run one of them" }));
       if (earlier === null) return fail(appError("conflict", "the run could not be created"));
       return ok(this.toView(earlier, [REUSED], null));
     }
@@ -434,6 +435,7 @@ class Runs implements RunService {
     const tape = await this.tapes.get(input.tape);
     if (tape === null) return fail(appError("not_found", `no tape ${input.tape}`, { fix: "call list_tapes" }));
     if (tape.status !== "recording") return fail(appError("invalid_input", `tape ${input.tape} has finished recording`, { path: "live", fix: "start it without live, or pick a tape with status recording" }));
+    // A quick refusal with the count; the insert in admit is what enforces the cap under races.
     const open = await this.runs.countLive(userId);
     if (open >= MAX_LIVE) return fail(appError("limit_reached", `you already have ${open} live runs open`, { fix: "stop_run one of them" }));
     const random = this.random();

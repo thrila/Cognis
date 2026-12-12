@@ -36,13 +36,12 @@ export const ShockReaction = z.object({
 });
 export type ShockReaction = z.infer<typeof ShockReaction>;
 
-export const Fill = z.object({
-  tick: z.number(),
-  pool: z.string(),
-  side: z.enum(["buy", "sell"]),
-  usdc: z.string(),
-  kind: z.string(),
-});
+// A report's fills hold the orders that filled and the ones the market refused (src/core/shadow.ts):
+// a rejection has a reason and no amount.
+export const Fill = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("fill"), tick: z.number(), pool: z.string(), side: z.enum(["buy", "sell"]), usdc: z.string() }),
+  z.object({ kind: z.literal("rejection"), tick: z.number(), pool: z.string(), side: z.enum(["buy", "sell"]), reason: z.string() }),
+]);
 export type Fill = z.infer<typeof Fill>;
 
 export const EquityPoint = z.object({ tick: z.number(), equity_usdc: z.number(), open_positions: z.number() });

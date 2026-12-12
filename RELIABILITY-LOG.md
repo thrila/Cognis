@@ -42,6 +42,92 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-12 — demo video and score from scripts
+- **Type:** feature
+- **Spec:** none touched; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | no | 0 | scripts under design/ are outside the build |
+  | oxlint | no | 0 | as above |
+  | zod parse at boundary | no | 0 | no app code changed |
+  | property tests (fast-check) | no | 0 | no app code changed |
+  | reference model (fc.commands) | no | 0 | |
+  | race test (fc.scheduler) | no | 0 | |
+  | crash / fault tests | no | 0 | |
+  | Stryker | no | 0 | |
+  | npm audit | no | 0 | no dependency added |
+- **Shown to fail on a planted bug:** not applicable (no tests; the output was checked by
+  stills of every scene and a spectrogram of the score)
+- **Rules bent or disabled:** none
+- **Not verified:** the score was checked by spectrogram only, not by ear
+- **Time:** about 2 hours across four takes; the compare page needed a longer wait to load
+- **Proposed spec changes:** none
+
+### 2026-12-12 — recorder stop survives a database that refuses writes
+- **Type:** fix (incident)
+- **Spec:** docs/CHECKLIST.md section 5 (long tape); found live when D1 hit the free plan's 100,000 rows written a day
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | the pending-finalise record in Durable Object storage is parsed |
+  | property tests (fast-check) | yes | 0 | stop.test.ts "retries until the database takes writes again": 30 runs, 0 to 6 failures |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | the object serialises requests and alarms |
+  | crash / fault tests | yes | 1 | stop.test.ts: the last writes throw D1's quota error; on the old order the recording was never cleared |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** with halt moved after the last writes (the old order), "halts before the last writes, and keeps the tape pending when they fail" fails.
+- **Rules bent or disabled:** none
+- **Not verified:** the retry finishing tape_5rfg9hry88 after the reset at 00:00 UTC (status shows it pending). Checked live: stop returned 202 with the tape pending, status shows recording false on build halt-first-1.
+- **Time:** about 45 min.
+- **Proposed spec changes:** say how many rows a day recording may write, and what the recorder does when D1 refuses writes (stop recording, record a gap, finish the tape later).
+
+### 2026-12-12 — run view: reports with refused orders, wallet label, social card
+- **Type:** fix (run view), fix (sign-in label), feature (social card)
+- **Spec:** docs/CHECKLIST.md section 11 (screens checked); owner asked for a social card
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 1 | the web app's Run schema refused every report holding a refused order (no usdc field): the run view and compare showed "did not have the expected shape". Found recording the demo on a local run |
+  | property tests (fast-check) | no | | |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** api.test.ts "every run the API returns parses with the web app's schema, fills and rejections alike" fails with the old web schema restored and passes with the union.
+- **Rules bent or disabled:** none
+- **Not verified:** the social card's look on each social site (checked: /og.png serves 200 image/png and the tags are in the page); the 320 px check covered home, sign-in, privacy and terms, not the signed-in screens.
+- **Time:** about 1 h.
+- **Proposed spec changes:** none
+
+### 2026-12-12 — live-run cap enforced in the insert
+- **Type:** fix
+- **Spec:** SPEC.md MN-API-4 ("daily and concurrent limits are never exceeded, under concurrent calls"); AGENTS.md section 13 item 5 (every check-then-act across an await is serialised or atomic)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 1 | a test still called create without the cap |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | | no new input |
+  | property tests (fast-check) | yes | 0 | |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | yes | 1 | services.test.ts "never opens more than MAX_LIVE live runs for one user, under concurrent starts on two keys": on the old code it opened 6 with a cap of 5 |
+  | crash / fault tests | no | | the insert is one statement; no new write point |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+  | TLC (spec/tla/check.sh) | yes | 0 | all 10 configs as expected: RunLimits, Outbox, TapeDedupe pass; each broken variant fails on its invariant |
+- **Shown to fail on a planted bug:** the race test failed on the code before this fix (the bug was real, not planted). The DAO test "stores a live run only while the user is under the cap" fails with the WHERE clause removed.
+- **Rules bent or disabled:** none
+- **Not verified:** D1 itself under concurrent requests; D1 runs each statement atomically on one writer, which is what the fix relies on, and the test uses SQLite.
+- **Time:** about 40 min.
+- **Proposed spec changes:** say in SPEC.md that the live-run cap (5) is per user, across all of a user's keys, and that the per-key run slots do not cover it.
+
 ### 2026-12-12 — privacy and terms pages
 - **Type:** feature
 - **Spec:** docs/CHECKLIST.md section 10; Google will not publish an OAuth app without privacy and terms links

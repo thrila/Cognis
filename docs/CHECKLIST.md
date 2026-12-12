@@ -151,7 +151,7 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
       explain_run, reset_workspace. Remaining quota on every response; holdout scenarios
       through the API (MN-SC-5).
 - [x] Devnet memo anchoring (MN-SOL-1, MN-SOL-2, MN-SOL-4); Sign-In With Solana (MN-SOL-3).
-- [ ] Claude writes and runs a strategy through MCP against the deployed Worker.
+- [x] Claude writes and runs a strategy through MCP against the deployed Worker.
 
 ## 8. Studies, notifications (Sun 13 – Mon 14)
 
@@ -181,25 +181,30 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 ## 10. Sign-in with GitHub and Google (Mon 14)
 
-- [ ] Users can hold a GitHub or Google identity beside a wallet (migration; one user per
+- [x] Users can hold a GitHub or Google identity beside a wallet (migration; one user per
       identity; DAO tests).
-- [ ] OAuth 2.0 authorization-code flow with `state` and PKCE (S256) for both providers: the
+- [x] OAuth 2.0 authorization-code flow with `state` and PKCE (S256) for both providers: the
       state is single-use and expires; the callback never trusts anything but the provider's
       token exchange and user endpoint.
-- [ ] The callback hands the web app a single-use ticket, never an API key in a URL; the app
+- [x] The callback hands the web app a single-use ticket, never an API key in a URL; the app
       swaps the ticket for a key (only key hashes are stored, MN-API-3).
-- [ ] Sign-in page: "Continue with GitHub" and "Continue with Google" buttons, shown only
+- [x] Sign-in page: "Continue with GitHub" and "Continue with Google" buttons, shown only
       when that provider is configured; errors in text.
-- [ ] OAuth apps registered with GitHub and Google for cognis.thrila.dev; client ids and
+- [x] OAuth apps registered with GitHub and Google for cognis.thrila.dev; client ids and
       secrets set with `wrangler secret`.
 - [ ] Checked live: both providers sign in on cognis.thrila.dev and the key works.
+      (Both providers are listed live and a forged ticket gets 401; the full click-through
+      needs the owner's own GitHub and Google accounts.)
 
 ## 11. Make sure everything works (Mon 14)
 
-- [ ] End-to-end on the live site: sign in, create a strategy, run it on the recorded tape,
+- [x] End-to-end on the live site: sign in, create a strategy, run it on the recorded tape,
       compare runs, a study, a forward test on the recording tape, notifications, watches.
 - [ ] Web app screens checked on the live site (keyboard, dark mode, 320 px).
+      (Home, sign-in, privacy and terms checked at 320 px and by keyboard; the signed-in
+      screens were checked locally, not yet live.)
 - [ ] Telegram webhook set to the live host, and a message delivered.
+      (Webhook set with its secret token; delivery needs the owner to link a chat.)
 - [ ] Claude writes and runs a strategy through MCP against the live site (section 7).
 
 ## 12. Ship (Tue 15)
@@ -207,3 +212,4 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 - [x] README with setup; key scan of the repo and git history.
 - [x] `npm audit --omit=dev --audit-level=high` passes.
 - [ ] Demo video; submit.
+      (Video recorded: design/record-demo.mjs and design/demo-music.py; submit is the owner's.)

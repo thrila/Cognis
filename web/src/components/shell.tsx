@@ -37,10 +37,8 @@ export const NAV: readonly { to: string; label: string; icon: LucideIcon; narrow
 export function Logo(props: { to?: string }): ReactNode {
   return (
     <Link to={props.to ?? "/"} className="inline-flex items-center gap-2 rounded-md font-semibold tracking-tight" label="Cognis home">
-      <svg aria-hidden width="22" height="22" viewBox="0 0 32 32">
-        <rect width="32" height="32" rx="8" fill="var(--accent)" />
-        <path d="M9 21.5 14 15l4 3.5 5-8" fill="none" stroke="var(--accent-text)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      {/* The mark follows the theme: --logo-mark in styles.css (web/scripts/brand.py makes both). */}
+      <span aria-hidden className="inline-block size-[22px] bg-contain bg-center bg-no-repeat" style={{ backgroundImage: "var(--logo-mark)" }} />
       <span className="text-[15px]">Cognis</span>
     </Link>
   );

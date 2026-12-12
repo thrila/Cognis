@@ -1,4 +1,5 @@
 import fc from "fast-check";
+import { Run as WebRun } from "../../web/src/api/schemas.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { tapeArb } from "../../test/fixtures.js";
@@ -171,6 +172,21 @@ describe("HTTP API", () => {
 });
 
 describe("watches over HTTP", () => {
+  // The web app parses every run with its own schemas (web/src/api/schemas.ts). A report holds
+  // filled orders and refused ones, and the web schema must take both, or the run view breaks.
+  it("every run the API returns parses with the web app's schema, fills and rejections alike", async () => {
+    const { key } = await services.auth.createUser(null, "web");
+    const kinds = new Set<string>();
+    for (const pct of [20, 100]) {
+      const strategy = { ...EXAMPLE_STRATEGY, entry: { all: [{ metric: "liquidity_usd", op: ">", value: 0 }] }, size: { type: "pct_equity", value: pct, max_slippage_pct: 50 }, risk: { max_drawdown_pct: 90, max_open_positions: 2, cooldown_ticks: 0 } };
+      const sid = Data(z.object({ id: z.string() })).parse((await call("/api/v1/tools/create_strategy", { method: "POST", key, body: { strategy } })).json).data.id;
+      const id = Data(z.object({ id: z.string() })).parse((await call("/api/v1/runs", { method: "POST", key, body: { strategy: sid, tape: TAPE, scenario: "rug_storm" } })).json).data.id;
+      const run = WebRun.parse(Data(z.unknown()).parse((await call(`/api/v1/runs/${id}?detail=full`, { key })).json).data);
+      for (const f of run.report?.fills ?? []) kinds.add(f.kind);
+    }
+    expect([...kinds].sort()).toEqual(["fill", "rejection"]);
+  });
+
   it("creates, lists and deletes a watch, and refuses another workspace's", async () => {
     const { key } = await services.auth.createUser(null, "w");
     const other = await services.auth.createUser(null, "o");

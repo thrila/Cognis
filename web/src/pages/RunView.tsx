@@ -139,7 +139,7 @@ function Canvas(props: { names: Names; run: Run; report: Report; timeline: Retur
         ? timeline.data.pools.map((p) => {
             const bands = bandsOf(timeline.data, p.pool);
             const lines: Line[] = [{ name: "Price (USD)", color: "--series-1", points: p.points.map((x) => ({ tick: x.tick, value: plotNumber(x.price_usd) })) }];
-            const marks: Mark[] = fills.filter((f) => f.pool === p.pool && f.kind === "fill").map((f) => ({ tick: f.tick, side: f.side, text: `${f.side === "buy" ? "Buy" : "Sell"} ${formatMicro(f.usdc, 0)}` }));
+            const marks: Mark[] = fills.flatMap((f) => (f.pool === p.pool && f.kind === "fill" ? [f] : [])).map((f) => ({ tick: f.tick, side: f.side, text: `${f.side === "buy" ? "Buy" : "Sell"} ${formatMicro(f.usdc, 0)}` }));
             return (
               <TimeChart
                 key={p.pool}

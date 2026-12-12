@@ -9,8 +9,11 @@ export type { NewRun, RunRow } from "../dao/runs.js";
 export type RunReads = Pick<RunDao, "get" | "exists" | "getByIdempotencyKey" | "listRecent" | "countLineage" | "countByStrategy" | "countLive">;
 
 export interface RunRepository extends RunReads {
-  /** Inserts the run. False when this user already used the idempotency key (MN-RU-3). */
-  create(row: NewRun): Promise<boolean>;
+  /**
+   * Inserts the run. False when this user already used the idempotency key (MN-RU-3), or when
+   * it is a live run and the user already has maxLive live runs open (MN-API-4).
+   */
+  create(row: NewRun, maxLive: number): Promise<boolean>;
   complete(id: string, reportJson: string, reportHash: string, at: number, toTick: number | null): Promise<boolean>;
   fail(id: string, error: string, at: number): Promise<boolean>;
   anchor(id: string, tx: string): Promise<boolean>;
@@ -48,8 +51,8 @@ class Runs implements RunRepository {
     return this.dao.countByStrategy(userId, strategyId);
   }
 
-  async create(row: NewRun): Promise<boolean> {
-    return (await this.dao.insert(row).run()).meta.changes === 1;
+  async create(row: NewRun, maxLive: number): Promise<boolean> {
+    return (await this.dao.insert(row, maxLive).run()).meta.changes === 1;
   }
 
   countLive(userId: string): Promise<number> {

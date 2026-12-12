@@ -7,6 +7,8 @@ import { systemClock } from "../platform/clock.js";
 import { cryptoSeed } from "../platform/entropy.js";
 import { sha256Bytes } from "../platform/hash.js";
 import type { RecorderPool } from "../recorder/recorder.js";
+import { finaliseTape } from "../recorder/finalise.js";
+import { retryFinalise, stopRecording, type StopStore } from "../recorder/stop.js";
 import { choosePools, POLL_MAX_POOLS, RecorderSession, type RestPort, type SessionConfig, type SessionDeps, type StreamHandlers, type StreamPort } from "../recorder/session.js";
 import { newRecordingRepository } from "../repository/recording.js";
 import { Bindings, buildServices, has, sqlDb } from "./services.js";
@@ -24,6 +26,12 @@ const PLANS = {
 } as const;
 type Plan = keyof typeof PLANS;
 const CONFIG_KEY = "recording";
+/** A stopped tape whose last writes failed (D1 down or out of its daily writes): retried from the alarm. */
+const FINALISE_KEY = "finalise";
+const FINALISE_RETRY_MS = 15 * 60_000;
+/** Shown by status, so an operator can tell which recorder code a deploy is running. */
+const RECORDER_BUILD = "halt-first-1";
+const Pending = z.object({ tapeId: idSchema("tape"), attempts: z.number().int().min(0), lastError: z.string() });
 
 const Pool = z.object({
   pool: PoolId,
@@ -172,6 +180,31 @@ export class RecorderObject {
     };
   }
 
+  private stopStore(): StopStore {
+    return {
+      halt: async () => {
+        await this.ctx.storage.delete(CONFIG_KEY);
+        await this.ctx.storage.deleteAlarm();
+      },
+      pending: async (p) => {
+        await this.ctx.storage.put(FINALISE_KEY, p);
+        await this.ctx.storage.setAlarm(Date.now() + FINALISE_RETRY_MS);
+      },
+      cleared: async () => {
+        await this.ctx.storage.delete(FINALISE_KEY);
+      },
+    };
+  }
+
+  /** Finishes a stopped tape whose last writes failed; tries again later while D1 refuses. */
+  private async retryFinalise(): Promise<void> {
+    const pending = Pending.safeParse(await this.ctx.storage.get(FINALISE_KEY));
+    if (!pending.success) return;
+    const env = this.bindings();
+    const out = await retryFinalise(pending.data, (tapeId) => finaliseTape(newRecordingRepository(sqlDb(env.DB)), blobStore(env.TAPES), systemClock, tapeId), this.stopStore());
+    if (out !== null) console.log(`recorder: finished ${pending.data.tapeId} on a retry: ${out.kind}`);
+  }
+
   /** After an eviction, picks the stored recording back up. */
   private async resume(): Promise<void> {
     if (this.session !== null || this.resumed) return;
@@ -196,15 +229,23 @@ export class RecorderObject {
     return this.serial(async () => {
       await this.resume();
       switch (r.op) {
-        case "status":
-          return Response.json(this.session === null ? { recording: false } : { recording: true, ...this.session.status() });
+        case "status": {
+          const pending = Pending.safeParse(await this.ctx.storage.get(FINALISE_KEY));
+          const finalising = pending.success ? { finalising: pending.data } : {};
+          return Response.json(this.session === null ? { build: RECORDER_BUILD, recording: false, ...finalising } : { build: RECORDER_BUILD, recording: true, ...this.session.status() });
+        }
         case "stop": {
-          if (this.session === null) return Response.json({ error: "not_recording" }, { status: 409 });
-          const out = await this.session.stop();
+          const s = this.session;
+          if (s === null) {
+            const pending = Pending.safeParse(await this.ctx.storage.get(FINALISE_KEY));
+            return pending.success ? Response.json({ stopped: true, finalised: false, ...pending.data }, { status: 202 }) : Response.json({ error: "not_recording" }, { status: 409 });
+          }
+          // Halt first, then the tape's last writes (src/recorder/stop.ts): D1 can refuse them.
           this.session = null;
-          await this.ctx.storage.delete(CONFIG_KEY);
-          await this.ctx.storage.deleteAlarm();
-          return Response.json(out);
+          const out = await stopRecording({ tapeId: s.status().tapeId, stop: () => s.stop() }, this.stopStore());
+          if (out.kind === "finalised") return Response.json(out.result);
+          console.log(`recorder: stopped ${out.pending.tapeId}; finishing it failed, retrying: ${out.pending.lastError}`);
+          return Response.json({ stopped: true, finalised: false, ...out.pending, fix: "the tape is finished automatically once the database takes writes again" }, { status: 202 });
         }
         case "start": {
           if (this.session !== null) return Response.json({ error: "already_recording", tape: this.session.status().tapeId }, { status: 409 });
@@ -240,7 +281,10 @@ export class RecorderObject {
     return this.serial(async () => {
       await this.resume();
       const s = this.session;
-      if (s === null) return;
+      if (s === null) {
+        await this.retryFinalise();
+        return;
+      }
       try {
         await s.tick();
       } finally {
