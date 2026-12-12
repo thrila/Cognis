@@ -42,6 +42,27 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-12 — privacy and terms pages
+- **Type:** feature
+- **Spec:** docs/CHECKLIST.md section 10; Google will not publish an OAuth app without privacy and terms links
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | | static pages, no input |
+  | property tests (fast-check) | no | | no logic |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** not applicable (static copy).
+- **Rules bent or disabled:** none
+- **Not verified:** keyboard pass and 320 px width on these two pages; checked by screenshot on the live site only.
+- **Time:** about 15 min.
+- **Proposed spec changes:** list /privacy and /terms as public pages; the privacy page must change whenever a migration stores something new about a person.
+
 ### 2026-12-12 — sign-in with GitHub and Google (OAuth)
 - **Type:** feature
 - **Spec:** SPEC.md "Agent API" (keys) and docs/CHECKLIST.md section 10; owner confirmed: "use oauth for signin", "we want to use gh and google"

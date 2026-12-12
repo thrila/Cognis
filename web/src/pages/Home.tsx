@@ -26,7 +26,7 @@ const STEPS: readonly { title: string; body: string; art: ReactNode }[] = [
 const FAQ: readonly [string, string][] = [
   ["Is this real money?", "No. Every trade is simulated against recorded market data. Nothing touches your wallet or any exchange."],
   ["Do I need to code?", "No. You describe the strategy to your AI agent (Claude, Cursor or any MCP client). It writes the rules, and Cognis shows them back to you in plain sentences so you can check it understood."],
-  ["Why sign in with a Solana wallet?", "It is only a login. You sign a one-line message to prove the address is yours: no transaction, no fee, no access to your funds. You can paste an API key instead."],
+  ["How do I sign in?", "With GitHub, Google or a Solana wallet. A wallet is only a login: you sign a one-line message to prove the address is yours, with no transaction, no fee and no access to your funds. You can paste an API key instead."],
   ["Why trust the results?", "A run is deterministic. The same market, shocks, strategy and seed always give the same report, and its hash is written to Solana devnet so anyone can replay it and check."],
   ["Will it find me a winning strategy?", "It shows you which versions of your strategy survive. Studies keep test markets hidden until the end, so a lucky streak does not pass for skill. It is not a promise of profit."],
 ];
@@ -231,7 +231,15 @@ function HomeFooter(props: { signedIn: boolean }): ReactNode {
             </nav>
           ))}
         </div>
-        <p className="mt-8">Cognis</p>
+        <p className="mt-8 flex gap-4">
+          <span>Cognis</span>
+          <a href="/privacy" className="hover:text-text hover:underline">
+            Privacy
+          </a>
+          <a href="/terms" className="hover:text-text hover:underline">
+            Terms
+          </a>
+        </p>
       </div>
     </footer>
   );
