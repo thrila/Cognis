@@ -36,6 +36,7 @@ const run = (over: Partial<NewRun> = {}): NewRun => ({
   settingsJson: "{}",
   idempotencyKey: null,
   createdAt: 1,
+  fromTick: null,
   ...over,
 });
 
@@ -158,8 +159,8 @@ describe("runs", () => {
     const runs = newRunDao(db);
     await runs.insert(run()).run();
     expect((await runs.setDevnetTx("run_1", "tx0").run()).meta.changes).toBe(0);
-    expect((await runs.finish("run_1", '{"a":1}', "h1", 10).run()).meta.changes).toBe(1);
-    expect((await runs.finish("run_1", '{"a":2}', "h2", 11).run()).meta.changes).toBe(0);
+    expect((await runs.finish("run_1", '{"a":1}', "h1", 10, null).run()).meta.changes).toBe(1);
+    expect((await runs.finish("run_1", '{"a":2}', "h2", 11, null).run()).meta.changes).toBe(0);
     expect((await runs.fail("run_1", "late", 12).run()).meta.changes).toBe(0);
     expect((await runs.setDevnetTx("run_1", "tx1").run()).meta.changes).toBe(1);
     expect((await runs.setDevnetTx("run_1", "tx2").run()).meta.changes).toBe(0);
@@ -170,6 +171,19 @@ describe("runs", () => {
     expect((await runs.listRecent("usr_a", 10)).map((r) => r.id)).toEqual(["run_2", "run_1"]);
     expect((await runs.archiveAll("usr_a").run()).meta.changes).toBe(2);
     expect(await runs.listRecent("usr_a", 10)).toEqual([]);
+  });
+
+  // A live run stores its first tick at start and its last when it finishes; only running live
+  // runs count toward the open forward-test cap.
+  it("stores a live run's window and counts the open ones", async () => {
+    await seedUsers(db, "usr_a");
+    const runs = newRunDao(db);
+    await db.batch([runs.insert(run({ id: "run_1", fromTick: 40 })), runs.insert(run({ id: "run_2", fromTick: 7 })), runs.insert(run({ id: "run_3" }))]);
+    expect(await runs.countLive("usr_a")).toBe(2);
+    expect((await runs.finish("run_1", "{}", "h", 5, 90).run()).meta.changes).toBe(1);
+    expect(await runs.countLive("usr_a")).toBe(1);
+    expect(await runs.get("usr_a", "run_1")).toMatchObject({ fromTick: 40, toTick: 90 });
+    expect(await runs.get("usr_a", "run_3")).toMatchObject({ fromTick: null, toTick: null });
   });
 });
 

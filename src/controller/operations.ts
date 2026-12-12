@@ -79,6 +79,10 @@ const StartWire = z.strictObject({
     .optional(),
   wait: z.boolean().optional().describe("return the summary report in this call (default true)"),
   study: z.string().optional().describe('a tuning run inside a study, "study_ab12cd34ef@1": only its tuning tapes are allowed'),
+  live: z
+    .boolean()
+    .optional()
+    .describe('forward test: follow a tape that is still recording, from its next tick, with scenario "calm" or a saved one. get_run shows the report so far; stop_run or the tape ending closes it'),
 });
 
 const studyRef = z.string().describe('study id, optionally with a version: "study_ab12cd34ef@2" (latest if omitted)');
@@ -165,6 +169,7 @@ export const OPERATIONS: readonly Operation[] = [
       return ok(out);
     },
   ),
+  same("stop_run", "End a live run now: its report closes on the ticks recorded so far and gets its hash.", z.strictObject({ run: runId }), (ctx, i) => ctx.services.runs.stop(ctx.caller.userId, i.run)),
   same("get_run", "A run's status and its summary report.", z.strictObject({ run: runId }), (ctx, i) => ctx.services.runs.get(ctx.caller.userId, i.run, "summary")),
   same(
     "get_report",
@@ -179,6 +184,9 @@ export const OPERATIONS: readonly Operation[] = [
     ctx.services.runs.compare(ctx.caller.userId, i.runs),
   ),
   same("explain_run", "A plain-English timeline of what happened in a run.", z.strictObject({ run: runId }), (ctx, i) => ctx.services.runs.explain(ctx.caller.userId, i.run)),
+  same("get_timeline", "A finished run's prices per pool as its world saw them (shocks applied), sampled to at most 2,000 ticks, and each shock's start and end tick.", z.strictObject({ run: runId }), (ctx, i) =>
+    ctx.services.runs.timeline(ctx.caller.userId, i.run),
+  ),
   same("reset_workspace", "Archive all your finished runs. Strategies and scenarios are kept.", Empty, async (ctx) =>
     ok({ archived: await ctx.services.runs.resetWorkspace(ctx.caller.userId) }),
   ),

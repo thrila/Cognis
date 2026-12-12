@@ -56,17 +56,20 @@ All values below are Cognis tokens (CSS variables), defined once and used everyw
 | `--border` | #D2D2D7 | #2C2C2E | 1 px dividers and panel edges |
 | `--text` | #1D1D1F | #F5F5F7 | Primary text |
 | `--text-2` | #6E6E73 | #A1A1A6 | Secondary text, labels |
-| `--accent` | #0071E3 | #2997FF | Primary buttons, links, selection, focus ring |
-| `--gain` | #248A3D | #30D158 | Positive P&L (always with + sign and ↑) |
+| `--accent` | #0066CC | #2997FF | Primary buttons, links, selection, focus ring |
+| `--gain` | #1E7D36 | #30D158 | Positive P&L (always with + sign and ↑) |
 | `--loss` | #D70015 | #FF453A | Negative P&L (always with − sign and ↓) |
 | `--warn` | #C93400 | #FF9F0A | Warnings, "Approximate" badge |
+
+Light `--accent` and `--gain` are a shade darker than Apple's #0071E3 and #248A3D, which measure 4.31:1 and 4.04:1 on `--bg`, under the 4.5:1 text minimum below; #0066CC and #1E7D36 measure 5.11:1 and 5.20:1. Text on a dark-mode `--accent` fill is black (6.96:1), not white (3.02:1).
 
 **Shock colours** (used for timeline bands, chips and legend; each also has its own Feather icon so colour is never the only cue): liquidity drain orange #FF9500, price wick purple #AF52DE, rug pull red #FF3B30, fake volume yellow #FFCC00, stale feed grey #8E8E93.
 
 **Type**
 
-- Font: system stack (`-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif`), so Apple devices get San Francisco and others get Inter. Numbers: `font-variant-numeric: tabular-nums` everywhere.
+- Font: system stack (`-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif`), so Apple devices get San Francisco and others get Inter. Numbers (amounts, percentages, counts, ids, clocks, chart axes): JetBrains Mono with `font-variant-numeric: tabular-nums slashed-zero`, at 0.93 em of the text around them so they look the same size as the words beside them.
 - Code and JSON: `"JetBrains Mono", ui-monospace, monospace`, 13 px.
+- JetBrains Mono is bundled with the app (`@fontsource-variable/jetbrains-mono`), never fetched from a third party; the browser downloads only the scripts a page uses (latin: 40 kB).
 
 | Style | Size / line height | Weight | Used for |
 | --- | --- | --- | --- |
@@ -137,14 +140,14 @@ Fifteen components build every screen; each has default, hover, focus, active, d
 
 | Component | Spec |
 | --- | --- |
-| Button | Pill, 32 px tall in the app, 44 px on Home. Primary: `--accent` fill, white text. Secondary: 1 px `--accent` outline. Ghost: no border, for toolbars. Destructive: `--loss` text, confirm on click |
+| Button | Pill, 32 px tall in the app, 44 px on Home. Primary: `--accent` fill, white text (black in dark mode). Secondary: 1 px `--accent` outline. Ghost: no border, for toolbars. Destructive: `--loss` text, confirm on click |
 | Icon button | 28 px square, 16 px Feather icon, tooltip with name and shortcut after 400 ms |
 | Input / Select | 32 px, 6 px radius, 1 px `--border`, focus ring 2 px `--accent` at 40%; inline error text under the field |
 | Segmented control | Apple-style pill track; used for Replay / Live, Light / Dark, chart ranges |
 | Checkbox / Toggle | Checkbox for settings in panels; toggle only for on/off that applies instantly |
 | Panel section | Figma-style: 12 px label header in sentence case with a collapse chevron and optional "+" action; 12 px padding |
 | Data table | Sticky header, sortable columns, tabular numbers right-aligned, 32 px rows, row hover, selection syncs with the inspector |
-| Metric tile | Label (12 px), value (24 px, tabular), delta with sign and arrow; used in reports |
+| Metric tile | Label (12 px), value (20 px JetBrains Mono, one line), delta with sign and arrow; used in reports |
 | Timeline chart | TradingView Lightweight Charts; shock windows as coloured bands with their icon at the top edge; fills as ▲ / ▼ markers; crosshair shows tick, price, equity |
 | Shock chip | Coloured chip with Feather icon and name; draggable along the timeline; resize handles set duration |
 | Badge | Small pill: "Simulated", "Approximate", severity (info, notable, urgent), track status |
@@ -161,11 +164,18 @@ Home is the only Apple-style page; every other screen lives inside the workspace
 
 **Home (marketing)**
 
-1. Hero on `--bg`: Display headline "Break your agent before the market does.", subline "Stress-test trading agents on live long-tail Solana markets, with rugs, wicks and drained pools on demand.", buttons "Connect an agent" (primary) and "Watch the demo" (secondary). Below: a looping, muted 10-second clip of the run view hitting a rug.
-2. Full-bleed dark band: "Same strategy. Two worlds." Calm vs Rug storm equity curves side by side, with the stress scores.
-3. Three feature tiles in one row (white cards, 10 px radius): Real pools, Injected shocks, Any agent via MCP. Icon, title, two lines, text link with →.
-4. How it works: three numbered steps with a code snippet of the MCP config to copy.
-5. Footer: link columns, "Data by Coingecko API", devnet note, "Simulated results; no real funds".
+What Cognis is must be clear at a glance to someone who trades crypto but has never heard of it: a simulator that stress-tests their trading strategy, with their AI agent doing the testing so it takes minutes. Apple-style: one plain headline (no gradient text, no badge above it), short copy, one large picture per section, plenty of space (112 px between sections), sections alternating `--bg` and `--surface`. Section titles are 48 / 52, weight 600, with a full stop. (Owner direction, 2026-12-11.)
+
+1. Hero, centred: "Cognis", then Display headline "Stress-test your strategy before you risk a cent.", subline "Real Solana markets. Rugs and crashes on demand. Your AI agent runs the tests, so you know where it breaks in minutes.", a primary "Test a strategy" button and a "See how it works ›" text link. Below: a large window showing an example run (price, a rug pull band, the buy and the late sell, equity, stress score), animated in a loop.
+2. "Pilots crash in simulators, not planes." One line on why: the market is real, disasters are on demand, losing costs nothing.
+3. "How it works." Three columns, each a small picture over a title and two lines: a recorded market (one-second bars), shocks on purpose (the five shock chips), a result you can check (stress score and report hash on devnet).
+4. "Your agent does the grind." An example MCP tool-call log next to a chart of stress score by strategy version, ending with a held-back test bar.
+5. "Same strategy. Two worlds." Calm vs Rug storm equity curves, with the stress scores.
+6. "Questions." Real money, coding, why a wallet sign-in (a signature only, no transaction), why trust the results, and whether it finds a winning strategy (no promise of profit).
+7. "Test your first strategy today." The MCP config to copy and "Connect your agent".
+8. Footer: the simulated / devnet / "Data by Coingecko API" line, then link columns.
+
+Every illustration is labelled as an example and says so in its accessible name. Motion stops under `prefers-reduced-motion`, showing the finished frame.
 
 **Workspace screens**
 
