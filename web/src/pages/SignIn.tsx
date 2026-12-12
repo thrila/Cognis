@@ -83,7 +83,7 @@ export function SignInPage(): ReactNode {
               <ProviderLink key={p} provider={p} />
             ))}
             <Button kind="secondary" icon={Wallet} busy={wallet.busy} disabled={!hasWallet} onClick={() => void wallet.run()}>
-              Sign in with a Solana wallet
+              Continue with Solana
             </Button>
             {hasWallet ? null : <p className="text-[13px] text-text-2">No Solana wallet found in this browser. Install Phantom, or use a key below.</p>}
             {wallet.error === null ? null : (
