@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { apiKey, type Outcome } from "../api/client.js";
+import { api, apiKey, type Outcome } from "../api/client.js";
 import type { ApiError } from "../api/schemas.js";
 import { router, type Location } from "../platform/router.js";
 
@@ -51,6 +51,9 @@ export function resource<T>(fetcher: (key: string, signal: AbortSignal) => Promi
     return { state: "loading" };
   };
 }
+
+/** The sign-in providers this server has set up ("github", "google"). */
+export const useProviders = resource((_key, signal) => api.providers(signal));
 
 /** The API key, shared by every screen; changing it clears cached replies. */
 type KeyListener = () => void;

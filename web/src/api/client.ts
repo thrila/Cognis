@@ -67,6 +67,8 @@ export const api = {
   devKey: () => call("/auth/dev", IssuedKey, { method: "POST" }),
   challenge: (address: string) => call("/auth/siws/challenge", Challenge, { method: "POST", body: { address } }),
   verify: (nonce: string, signature: string) => call("/auth/siws/verify", IssuedKey, { method: "POST", body: { nonce, signature } }),
+  providers: (signal?: AbortSignal) => call("/auth/providers", z.object({ providers: z.array(z.string()) }), signal === undefined ? {} : { signal }),
+  redeem: (ticket: string) => call("/auth/oauth/redeem", IssuedKey, { method: "POST", body: { ticket } }),
 
   tapes: (signal?: AbortSignal) => call("/tapes", z.array(Tape), signal === undefined ? {} : { signal }),
   pools: (signal?: AbortSignal) => call("/pools", z.array(Pool), signal === undefined ? {} : { signal }),

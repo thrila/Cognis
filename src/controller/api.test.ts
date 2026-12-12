@@ -14,6 +14,8 @@ import { newAccountRepository } from "../repository/accounts.js";
 import { newScenarioRepository, newStrategyRepository, newTapeRepository } from "../repository/catalog.js";
 import { newRunRepository } from "../repository/runs.js";
 import { newAuthService } from "../service/auth.js";
+import { newOAuthService, pkceChallenge, TICKET_TTL_MS } from "../service/oauth.js";
+import type { OAuthProvider } from "../platform/oauth.js";
 import { newCatalogService } from "../service/catalog.js";
 import { newMarketService } from "../service/market.js";
 import { newRunService } from "../service/runs.js";
@@ -31,18 +33,36 @@ const TAPE = "tape_aaaaaaaaaa";
 let db: TestDb;
 let services: Services;
 let app: ReturnType<typeof newHttpApp>;
+let clock: ReturnType<typeof fixedClock>;
 
 beforeEach(async () => {
   db = sqliteDb();
-  const clock = fixedClock(1_700_000_000_000);
+  clock = fixedClock(1_700_000_000_000);
   let n = 1n;
   const random = () => seededRandom(n++);
   let k = 0;
   const runs = newRunRepository(db);
   const limits = newKeyLimits({ load: () => Promise.resolve(undefined), save: () => Promise.resolve(), setAlarm: () => Promise.resolve() }, clock, (id) => runs.exists(id));
   const catalog = newCatalogService(newStrategyRepository(db), newScenarioRepository(db), clock, random);
+  const accounts = newAccountRepository(db);
+  const auth = newAuthService(accounts, clock, random, () => (k++).toString(16).padStart(48, "a"));
+  // A fake GitHub that enforces PKCE as the real one does: it remembers each state's challenge,
+  // hands back the code "code-<state>", and confirms a code only with the matching verifier.
+  const challenges = new Map<string, string>();
+  const github: OAuthProvider = {
+    authorizeUrl: (p) => {
+      challenges.set(p.state, p.challenge);
+      return `https://github.test/authorize?state=${p.state}&redirect_uri=${encodeURIComponent(p.redirectUri)}`;
+    },
+    account: async (code, verifier) => {
+      const state = code.replace(/^code-/, "");
+      if (challenges.get(state) !== (await pkceChallenge(verifier))) throw new Error("bad_verification_code");
+      return { subject: "4242", handle: "octo" };
+    },
+  };
   const base = {
-    auth: newAuthService(newAccountRepository(db), clock, random, () => (k++).toString(16).padStart(48, "a")),
+    auth,
+    oauth: newOAuthService({ github }, accounts, auth, clock, random),
     catalog,
     market: newMarketService(newTapeRepository(db)),
     runs: newRunService({
@@ -225,5 +245,82 @@ describe("MCP", () => {
       const last = ToolText.parse(r.json).result.content.at(-1)?.text ?? "";
       expect(Quota.parse(JSON.parse(last)).quota).toEqual({ runs_left_today: 500, concurrent_free: 5 });
     }
+  });
+});
+
+describe("sign-in with GitHub or Google (OAuth, checklist section 10)", () => {
+  const raw = (path: string, init: RequestInit = {}) => app.request(path, { redirect: "manual", ...init });
+  const fragment = (res: Response): URLSearchParams => new URLSearchParams((res.headers.get("location") ?? "").split("#")[1] ?? "");
+  const startState = async (): Promise<string> => {
+    const res = await raw("/api/v1/auth/oauth/github/start");
+    expect(res.status).toBe(302);
+    const to = new URL(res.headers.get("location") ?? "");
+    expect(to.host).toBe("github.test");
+    expect(to.searchParams.get("redirect_uri")).toBe("http://localhost/api/v1/auth/oauth/github/callback");
+    return to.searchParams.get("state") ?? "";
+  };
+  const redeem = (ticket: string) => call("/api/v1/auth/oauth/redeem", { method: "POST", body: { ticket } });
+  const KeyReply = Data(z.object({ key: z.string(), userId: z.string() }));
+
+  it("lists only the providers that are set up", async () => {
+    expect((await call("/api/v1/auth/providers")).json).toEqual({ ok: true, data: { providers: ["github"] } });
+  });
+
+  it("start → provider → callback gives a ticket once; the ticket gives a working key once", async () => {
+    const state = await startState();
+    const back = await raw(`/api/v1/auth/oauth/github/callback?code=code-${state}&state=${state}`);
+    expect(back.status).toBe(302);
+    expect(back.headers.get("location")?.startsWith("/app/sign-in#")).toBe(true);
+    expect(back.headers.get("cache-control")).toBe("no-store");
+    const ticket = fragment(back).get("ticket") ?? "";
+    expect(ticket).toMatch(/^[0-9a-f]{64}$/);
+
+    const first = await redeem(ticket);
+    expect(first.status).toBe(200);
+    const key = KeyReply.parse(first.json).data.key;
+    expect((await call("/api/v1/tools/list_tapes", { method: "POST", key, body: {} })).status).toBe(200);
+    expect((await redeem(ticket)).status).toBe(401);
+
+    // The same callback again: its state is used up.
+    const replay = await raw(`/api/v1/auth/oauth/github/callback?code=code-${state}&state=${state}`);
+    expect(fragment(replay).get("oauth_error")).toBe("refused");
+  });
+
+  it("the same GitHub account signs in to the same user", async () => {
+    const users: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const state = await startState();
+      const ticket = fragment(await raw(`/api/v1/auth/oauth/github/callback?code=code-${state}&state=${state}`)).get("ticket") ?? "";
+      users.push(KeyReply.parse((await redeem(ticket)).json).data.userId);
+    }
+    expect(users[0]).toBe(users[1]);
+  });
+
+  it("refuses a code without its own state's verifier, an unknown state, a provider that is off, and a declined sign-in", async () => {
+    const a = await startState();
+    const b = await startState();
+    // The code for state a, presented with state b: b's verifier does not match a's challenge.
+    expect(fragment(await raw(`/api/v1/auth/oauth/github/callback?code=code-${a}&state=${b}`)).get("oauth_error")).toBe("refused");
+    expect(fragment(await raw(`/api/v1/auth/oauth/github/callback?code=code-x&state=${"0".repeat(32)}`)).get("oauth_error")).toBe("refused");
+    expect(fragment(await raw(`/api/v1/auth/oauth/google/callback?code=code-${a}&state=${a}`)).get("oauth_error")).toBe("refused");
+    expect(fragment(await raw("/api/v1/auth/oauth/google/start")).get("oauth_error")).toBe("unavailable");
+    expect(fragment(await raw("/api/v1/auth/oauth/github/callback?error=access_denied")).get("oauth_error")).toBe("declined");
+  });
+
+  it("no made-up ticket or state ever signs anyone in", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.stringMatching(/^[0-9a-f]{64}$/), fc.stringMatching(/^[0-9a-f]{32}$/), async (ticket, state) => {
+        expect((await redeem(ticket)).status).toBe(401);
+        expect(fragment(await raw(`/api/v1/auth/oauth/github/callback?code=code-${state}&state=${state}`)).has("ticket")).toBe(false);
+      }),
+      { numRuns: 50 },
+    );
+  });
+
+  it("a ticket expires after two minutes", async () => {
+    const state = await startState();
+    const ticket = fragment(await raw(`/api/v1/auth/oauth/github/callback?code=code-${state}&state=${state}`)).get("ticket") ?? "";
+    clock.advance(TICKET_TTL_MS);
+    expect((await redeem(ticket)).status).toBe(401);
   });
 });

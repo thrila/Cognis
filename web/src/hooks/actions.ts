@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.js";
 import type { ApiError } from "../api/schemas.js";
 import { base58Encode } from "../domain/base58.js";
@@ -95,6 +95,44 @@ export const usePasteKey = (): Action<[string]> =>
   );
 
 export const walletAvailable = hasWallet;
+
+/** Where a provider button sends the browser: the server redirects on to GitHub or Google. */
+export const oauthStart = (provider: string): string => `/api/v1/auth/oauth/${encodeURIComponent(provider)}/start`;
+
+const OAUTH_ERRORS: Record<string, ApiError> = {
+  declined: { code: "oauth", message: "The sign-in was cancelled.", fix: "Choose a way to sign in." },
+  unavailable: { code: "oauth", message: "That sign-in is not set up on this server.", fix: "Use another way to sign in." },
+  refused: { code: "oauth", message: "The sign-in did not go through.", fix: "Try again." },
+};
+
+/**
+ * Back from GitHub or Google: the server put a single-use ticket (or an error) in the URL
+ * fragment. The fragment is cleared at once, so the ticket leaves no trace in history, then
+ * the ticket is swapped for a key.
+ */
+export function useOAuthReturn(): { busy: boolean; error: ApiError | null } {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const ticket = params.get("ticket");
+    const failed = params.get("oauth_error");
+    if (ticket === null && failed === null) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    if (failed !== null) {
+      setError(OAUTH_ERRORS[failed] ?? OAUTH_ERRORS["refused"] ?? null);
+      return;
+    }
+    if (ticket === null) return;
+    setBusy(true);
+    void api.redeem(ticket).then((r) => {
+      setBusy(false);
+      if (r.ok) session.set(r.data.key);
+      else setError(r.error.code === "unauthorized" ? (OAUTH_ERRORS["refused"] ?? r.error) : r.error);
+    });
+  }, []);
+  return { busy, error };
+}
 
 export const useWalletSignIn = (): Action<[]> =>
   useAction(

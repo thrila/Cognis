@@ -42,6 +42,27 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-12 — sign-in with GitHub and Google (OAuth)
+- **Type:** feature
+- **Spec:** SPEC.md "Agent API" (keys) and docs/CHECKLIST.md section 10; owner confirmed: "use oauth for signin", "we want to use gh and google"
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 1 | the HTTP test's Services lacked the new oauth service |
+  | oxlint | yes | 1 | house(no-as) on a cast in isProvider; replaced with a search |
+  | zod parse at boundary | yes | 0 | callback query, redeem body, provider token and user replies, identity/state/ticket rows |
+  | property tests (fast-check) | yes | 0 | api.test.ts "no made-up ticket or state ever signs anyone in": 50 runs |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | two first sign-ins of one account: the loser re-reads the winner's identity; reasoned, not fuzzed |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** a state that is not used up (replayed callback signed in again); a ticket that is not used up (redeemed twice); a state accepted by the other provider (first planted, the test passed because PKCE also refused it; the test was rewritten so both fakes share challenges, as when someone copies the challenge into the other provider's link, and then it failed). All reverted.
+- **Rules bent or disabled:** none
+- **Not verified:** the real GitHub and Google endpoints (tested against fakes that enforce PKCE); the sign-in page in a browser.
+- **Time:** about 2 h.
+- **Proposed spec changes:** add GitHub and Google sign-in beside the wallet; say that only the provider's account id (and the GitHub login) is stored, no email.
+
 ### 2026-12-12 — recorder: PumpSwap fees from pump.fun's schedule
 - **Type:** feature
 - **Spec:** SPEC.md "Tape recorder" (pool choice); owner confirmed: "yes do that" (find PumpSwap's actual fees)
