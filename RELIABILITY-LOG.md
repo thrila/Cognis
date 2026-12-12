@@ -42,6 +42,27 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-12 — public web app, Privy onboarding, landing and footer
+- **Type:** feature
+- **Spec:** SPEC.md "Web app" (MN-WEB-1 to MN-WEB-5); owner confirmed: yes (2026-12-12)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | TS4114 in `web/src/auth/AuthProvider.tsx`: class members overriding `Component` needed `override`; added. |
+  | oxlint | yes | 0 | 40 files, 111 rules, type-aware; no warnings. |
+  | zod parse at boundary | yes | 0 | `env`, API envelope, challenge, issued key, pool, tape and guide responses are parsed; no failures on the mock Worker. |
+  | server contract review | yes | 1 | SIWS verify returns the auth service's `{ userId, keyId, key }`, not the `/keys` wrapper `{ key_id, note }`; the client schema was corrected to `SiwsKeySchema`. Re-checked with a real local HTTP exchange and a generated Ed25519 key: challenge, verify, key-authenticated `/tapes`, and challenge replay refused (401). |
+  | Worker integration (`wrangler dev --local`) | yes | 0 | Served `web/dist` with SPA fallback for `/docs` and `/nope`; `/api/v1/health` and `/api/v1/guide` 200; `/api/v1/tapes` 401 without a key and 200 with a minted key. Local D1 migrations applied. |
+  | property tests (fast-check) | yes | 0 | web `formatAmount` and base58 round-trip, 10 tests. No new properties were needed for presentational code. |
+  | browser audit (Playwright) | yes | 4 | Two `h1`s on `/keys`; 176 px anchor gap from doubled scroll offsets; footer sliver visible on short pages; duplicate pool label on `/tapes` mobile. All fixed and re-checked. |
+  | npm audit | yes | 1 | 14 high findings from Privy's transitive `ws` and AppKit's pinned `zod@3.22.4`. Added root overrides `viem@2.58.13`, `ws@8.23.2`, `zod@4.6.7`; a clean reinstall is now `found 0 vulnerabilities`. |
+  | Stryker | no | 0 | No changed core module; the changed code is React presentation plus API/CLI adapters. |
+- **Shown to fail on a planted bug:** no new unit test was added for the presentational changes. The browser checks were run before the fixes: buttons and navigation worked but produced the four defects above, which were then fixed and re-run.
+- **Rules bent or disabled:** one `house/no-dynamic-import` disable in `web/src/auth/AuthProvider.tsx` for the lazy Privy vendor chunk (it is not strategy code loaded as code, MN-ST-1). Privy is a lazy sibling of the public app so public pages never load or wait on it.
+- **Not verified:** a real Privy app id and a full email/X login (the browser cannot complete a wallet signature without a configured app), Cloudflare deploy, `npm ci` in CI, and mobile Safari or real touch devices. Tests used the local Vite server, the production build in `vite preview`, the Worker under `wrangler dev --local`, a mock Worker on :8787, and an intentionally invalid Privy id to exercise the auth failure fallback.
+- **Time:** about 3.5 hours, including a full dependency reinstall to make the overrides take effect and the local Worker/SIWS checks.
+- **Proposed spec changes:** `docs/mvp-spec.md` still says 200 runs a day while `src/core/limits.ts` and the live guide say 500. Align the document to 500, or tell me the limit should be 200; the web copy stays neutral until then.
+
 ### 2026-12-11 — replay stopped reading D1 frames at the first short page
 - **Type:** bug fix
 - **Spec:** Runs (replay reads the whole tape); owner confirmed: not needed

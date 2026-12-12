@@ -29,12 +29,13 @@ The following parts work:
 - run limits
 - studies
 - notifications (inbox, Telegram, webhooks) and watches
+- the Vite + React web app in `web/` (home, docs, sample tapes, connect-an-agent with
+  session keys and Privy email/X/Solana sign-in when configured)
 
 These parts are not built yet (see the checklist):
 
 - the tape recorder (CoinGecko WebSocket). Until it exists there are no live tapes, and
   nothing calls the watch evaluator.
-- the web app in `web/`
 
 ## Requirements
 
@@ -91,6 +92,19 @@ Use the Streamable HTTP endpoint `http://localhost:8787/mcp`, or `/mcp` on your 
 Send the API key in the `Authorization: Bearer <key>` header. The MCP server has the same
 tools as `POST /api/v1/tools/<name>`.
 
+## Work on the web app
+
+The Worker serves the built app from `web/dist` in production. For Vite with hot reload,
+keep `wrangler dev` running on :8787 and start the web workspace in another terminal:
+
+```powershell
+npm run web:dev
+```
+
+Vite proxies `/api` and `/mcp` to :8787. Copy `web/.env.example` to `web/.env` and set
+`VITE_PRIVY_APP_ID` to enable email, X and wallet sign-in; leave it blank to browse with
+accounts disabled. See [web/README.md](web/README.md) for the layout and scripts.
+
 ## Check the code
 
 ```powershell
@@ -98,7 +112,8 @@ npm run check
 ```
 
 This runs the type check, `oxlint` and every test. The tests include fast-check property
-tests and the D1 code against SQLite in memory.
+tests and the D1 code against SQLite in memory. Run `npm run check:all` to include the web
+workspace's type check, lint and tests.
 
 ```powershell
 npm run mutate
