@@ -137,6 +137,8 @@ export const PoolDetails = z.object({
       base_token_balance: decimalString.nullish(),
       quote_token_balance: decimalString.nullish(),
       pool_fee_percentage: decimalString.nullish(),
+      /** Price times supply: PumpSwap's market cap, which sets its fee tier. */
+      fdv_usd: decimalString.nullish(),
       volume_usd: Timeframes,
       transactions: z.object({ m5: Transactions, h1: Transactions, h24: Transactions }),
     }),
