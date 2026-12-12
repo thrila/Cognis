@@ -5,6 +5,7 @@ import { idSchema, newId } from "../model/ids.js";
 import { Bps, PoolId } from "../model/units.js";
 import { systemClock } from "../platform/clock.js";
 import { cryptoSeed } from "../platform/entropy.js";
+import { sha256Bytes } from "../platform/hash.js";
 import type { RecorderPool } from "../recorder/recorder.js";
 import { choosePools, POLL_MAX_POOLS, RecorderSession, type RestPort, type SessionConfig, type SessionDeps, type StreamHandlers, type StreamPort } from "../recorder/session.js";
 import { newRecordingRepository } from "../repository/recording.js";
@@ -218,7 +219,7 @@ export class RecorderObject {
             return Response.json({ error: "too_many_pools", fix: `a Demo key can poll at most ${String(POLL_MAX_POOLS)} pools` }, { status: 400 });
           let pools: RecorderPool[];
           if (r.pools === undefined) {
-            const chosen = await choosePools(restPort(key, plan), budget).catch((e: unknown) => ({ error: errorText(e) }));
+            const chosen = await choosePools(restPort(key, plan), budget, sha256Bytes).catch((e: unknown) => ({ error: errorText(e) }));
             if ("error" in chosen) return Response.json({ error: "pool_picker_failed", detail: chosen.error }, { status: 502 });
             pools = source === "poll" ? chosen.pools.slice(0, POLL_MAX_POOLS) : chosen.pools;
           } else pools = r.pools;

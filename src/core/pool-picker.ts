@@ -20,7 +20,8 @@ export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const CPMM_DEXES: Readonly<Record<string, number | null>> = {
   // Raydium AMM v4: 0.25% per swap.
   raydium: 25,
-  // PumpSwap: fee tiers vary by pool, so only pools that report their fee are taken.
+  // PumpSwap: CoinGecko reports no fee; the recorder fills it from pump.fun's schedule
+  // (src/recorder/pumpswap.ts), and a pool whose fee it cannot state exactly is not taken.
   pumpswap: null,
 };
 

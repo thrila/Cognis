@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-12 — recorder: PumpSwap fees from pump.fun's schedule
+- **Type:** feature
+- **Spec:** SPEC.md "Tape recorder" (pool choice); owner confirmed: "yes do that" (find PumpSwap's actual fees)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 1 | Web Crypto digest refused a Uint8Array<ArrayBufferLike>; copied into a plain Uint8Array |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | fdv_usd added to PoolDetails as an optional decimal string |
+  | property tests (fast-check) | yes | 0 | solana-pda.test.ts: real ed25519 keys are on the curve, derived addresses never are (50 runs each); pumpswap.test.ts: the fee never rises with market cap |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** an on-curve check that always says no; a tier bound read as exclusive; the pool derived with index 1 instead of 0; the picker skipping the fee lookup. All four failed their tests and were reverted.
+- **Rules bent or disabled:** none
+- **Not verified:** the fee a pool charges on chain (read from pump.fun's docs page, not from the fee program's accounts); custom pairs and pools with their own creator_fee_bps (refused, not priced). A tape keeps the fee its pool had when picked; the real fee moves as the market cap crosses tiers.
+- **Checked live:** the canonical-pool derivation matches real pools (every pool whose coin mint ends in "pump" derives to its own address; the others do not). The picker on live CoinGecko data chose 9 pools; by hand, A6KH… at 41,123 SOL of market cap is in the 39,300–44,210 tier (0.65%, picked 65 bps) and 12y22… at 10,962 SOL in the 9,820–14,740 tier (0.95%, picked 95 bps).
+- **Time:** about 1 h.
+- **Proposed spec changes:** say that PumpSwap fees come from pump.fun's published schedule by market cap, fixed per tape at pick time, and that half-bps tiers are skipped.
+
 ### 2026-12-11 — recorder: poll REST with a free Demo key
 - **Type:** feature
 - **Spec:** SPEC.md "Tape recorder" (the stream is the source; polling is new); owner confirmed: polling with the free key, in chat

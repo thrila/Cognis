@@ -7,6 +7,8 @@ import type { RecordingRepository } from "../repository/recording.js";
 import { CHANNELS, planSockets } from "./credits.js";
 import { finaliseTape, type BlobStore, type FinaliseResult } from "./finalise.js";
 import { Recorder, type RecorderPool, type RestTrade } from "./recorder.js";
+import type { Sha256 } from "../model/solana-pda.js";
+import { pumpswapFeeBps } from "./pumpswap.js";
 import { restSwapIndex } from "./trade-key.js";
 import { decimalFraction } from "./units.js";
 
@@ -525,8 +527,21 @@ export function candidatesOf(page: TopPools): Candidate[] {
 
 export const TOP_POOL_PAGES = 3;
 
+/**
+ * A PumpSwap pool reported with no fee gets the fee pump.fun's schedule gives it (see
+ * pumpswap.ts); every other candidate is kept as it is.
+ */
+async function withPumpswapFee(c: Candidate, page: TopPools, sha256: Sha256): Promise<Candidate> {
+  if (c.dex !== "pumpswap" || c.feeBps !== null) return c;
+  const a = page.data.find((p) => p.attributes.address === c.address)?.attributes;
+  const fdv = a?.fdv_usd === null || a?.fdv_usd === undefined ? null : decimalFraction(a.fdv_usd);
+  const quotePrice = a === undefined ? null : decimalFraction(a.quote_token_price_usd);
+  const marketCap = fdv === null || quotePrice === null || quotePrice.num === 0n ? null : { num: fdv.num * quotePrice.den, den: fdv.den * quotePrice.num };
+  return { ...c, feeBps: await pumpswapFeeBps({ address: c.address, baseMint: c.baseMint, quoteMint: c.quoteMint, marketCap }, sha256) };
+}
+
 /** Picks a tape's pools from CoinGecko's top Solana pools. */
-export async function choosePools(rest: RestPort, monthlyBudgetTenths: bigint): Promise<{ pools: RecorderPool[]; short: boolean } | { error: string }> {
+export async function choosePools(rest: RestPort, monthlyBudgetTenths: bigint, sha256: Sha256): Promise<{ pools: RecorderPool[]; short: boolean } | { error: string }> {
   const candidates: Candidate[] = [];
   for (let page = 1; page <= TOP_POOL_PAGES; page += 1) {
     const parsed = TopPools.safeParse(await rest.get(`/onchain/networks/solana/pools?include=base_token,quote_token&page=${String(page)}`));
@@ -534,7 +549,7 @@ export async function choosePools(rest: RestPort, monthlyBudgetTenths: bigint): 
       const issue = parsed.error.issues[0];
       return { error: `top pools page ${String(page)} did not parse${issue === undefined ? "" : `: ${issue.path.join(".")} ${issue.message}`}` };
     }
-    candidates.push(...candidatesOf(parsed.data));
+    for (const c of candidatesOf(parsed.data)) candidates.push(await withPumpswapFee(c, parsed.data, sha256));
   }
   const picked = pickPools(candidates, monthlyBudgetTenths);
   if (picked.kind === "no_sol_pool") return { error: "no SOL-quoted constant-product pool fits the budget" };

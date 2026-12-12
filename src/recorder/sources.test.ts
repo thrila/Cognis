@@ -7,6 +7,7 @@ import { PoolDetails, TopPools } from "../model/coingecko.js";
 import { Bps, PoolId, Ratio } from "../model/units.js";
 import { fixedClock } from "../platform/clock.js";
 import { anchorFrom, Recorder, type RecorderPool } from "./recorder.js";
+import { sha256Bytes } from "../platform/hash.js";
 import { candidatesOf, choosePools, type RestPort } from "./session.js";
 
 // What the recorder takes from CoinGecko besides trades: rolling volumes from pool stats, the
@@ -245,7 +246,7 @@ describe("choosing a tape's pools", () => {
       { data: [pool(P2, "m2", "usdc", { pool_fee_percentage: "0.3" })], included },
       { data: [], included },
     ]);
-    const out = await choosePools(port, 10n ** 12n);
+    const out = await choosePools(port, 10n ** 12n, sha256Bytes);
     expect(port.paths).toEqual([1, 2, 3].map((n) => `/onchain/networks/solana/pools?include=base_token,quote_token&page=${String(n)}`));
     expect(out).toEqual({
       pools: [
@@ -257,20 +258,20 @@ describe("choosing a tape's pools", () => {
   });
 
   it("names the page that did not parse", async () => {
-    expect(await choosePools(rest([{ data: [], included }, { nope: true }]), 10n ** 12n)).toEqual({ error: "top pools page 2 did not parse: data Invalid input: expected array, received undefined" });
+    expect(await choosePools(rest([{ data: [], included }, { nope: true }]), 10n ** 12n, sha256Bytes)).toEqual({ error: "top pools page 2 did not parse: data Invalid input: expected array, received undefined" });
   });
 
   it("leaves out a malformed pool instead of refusing its page", async () => {
-    const out = await choosePools(rest([{ data: [pool(P1, "m1", "sol", { pool_fee_percentage: "0.25" }), { id: "broken" }], included }]), 10n ** 12n);
+    const out = await choosePools(rest([{ data: [pool(P1, "m1", "sol", { pool_fee_percentage: "0.25" }), { id: "broken" }], included }]), 10n ** 12n, sha256Bytes);
     expect("pools" in out ? out.pools.map((p) => p.pool) : out).toEqual([P1]);
   });
 
   it("says so when no SOL-quoted pool fits", async () => {
-    expect(await choosePools(rest([{ data: [pool(P2, "m2", "usdc", { pool_fee_percentage: "0.3" })], included }]), 10n ** 12n)).toEqual({ error: "no SOL-quoted constant-product pool fits the budget" });
+    expect(await choosePools(rest([{ data: [pool(P2, "m2", "usdc", { pool_fee_percentage: "0.3" })], included }]), 10n ** 12n, sha256Bytes)).toEqual({ error: "no SOL-quoted constant-product pool fits the budget" });
   });
 
   it("leaves out a picked pool whose address is not a Solana address", async () => {
-    const out = await choosePools(rest([{ data: [pool(P1, "m1", "sol", { pool_fee_percentage: "0.25" }), pool("not-an-address", "m3", "sol", { pool_fee_percentage: "0.25" })], included }]), 10n ** 12n);
+    const out = await choosePools(rest([{ data: [pool(P1, "m1", "sol", { pool_fee_percentage: "0.25" }), pool("not-an-address", "m3", "sol", { pool_fee_percentage: "0.25" })], included }]), 10n ** 12n, sha256Bytes);
     expect("pools" in out ? out.pools.map((p) => p.pool) : out).toEqual([P1]);
   });
 });
