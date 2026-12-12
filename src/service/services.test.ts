@@ -13,7 +13,7 @@ import type { Result } from "../model/errors.js";
 import { fixedClock } from "../platform/clock.js";
 import { newAccountRepository } from "../repository/accounts.js";
 import { newScenarioRepository, newStrategyRepository, newTapeRepository } from "../repository/catalog.js";
-import { newRunRepository } from "../repository/runs.js";
+import { newRunRepository, type RunRepository } from "../repository/runs.js";
 import { newAuthService, type AuthService } from "./auth.js";
 import { newCatalogService, type CatalogService } from "./catalog.js";
 import { MAX_LIVE, newRunService, StartRunInput, type RunService, type RunSlots } from "./runs.js";
@@ -63,14 +63,14 @@ interface World {
   settle(): Promise<unknown>;
 }
 
-const world = async (frames: readonly TapeFrame[], seed = 1n, status: "recording" | "done" = "done"): Promise<World> => {
+const world = async (frames: readonly TapeFrame[], seed = 1n, status: "recording" | "done" = "done", wrap: (r: RunRepository) => RunRepository = (r) => r): Promise<World> => {
   const db = sqliteDb();
   const clock = fixedClock(1_700_000_000_000);
   let n = seed;
   const random = () => seededRandom(n++);
   let secrets = 0;
   const secret = () => (secrets++).toString(16).padStart(48, "0");
-  const runRepo = newRunRepository(db);
+  const runRepo = wrap(newRunRepository(db));
   const auth = newAuthService(newAccountRepository(db), clock, random, secret);
   const catalog = newCatalogService(newStrategyRepository(db), newScenarioRepository(db), clock, random);
   const memos: string[] = [];
@@ -208,7 +208,7 @@ describe("strategies and runs", () => {
 
         // A holdout row that is still running shows no seed.
         const runRepo = newRunRepository(w.db);
-        await runRepo.create({ id: "run_bbbbbbbbbb", userId: u.userId, strategyId: s.id, strategyVersion: 1, scenarioId: null, scenarioVersion: null, preset: "holdout", tapeId: TAPE, seed: "5", settingsJson: "{}", idempotencyKey: null, createdAt: 0, fromTick: null });
+        await runRepo.create({ id: "run_bbbbbbbbbb", userId: u.userId, strategyId: s.id, strategyVersion: 1, scenarioId: null, scenarioVersion: null, preset: "holdout", tapeId: TAPE, seed: "5", settingsJson: "{}", idempotencyKey: null, createdAt: 0, fromTick: null }, MAX_LIVE);
         const running = value(await w.runs.get(u.userId, "run_bbbbbbbbbb", "summary"));
         expect(running.status).toBe("running");
         expect(running.seed).toBeNull();
@@ -349,5 +349,41 @@ describe("forward tests", () => {
     for (let i = 0; i < MAX_LIVE; i += 1) value(await w.runs.start({ userId: u.userId, keyId: u.keyId }, live(s.id)));
     const over = await w.runs.start({ userId: u.userId, keyId: u.keyId }, live(s.id));
     expect(over.ok ? null : over.error.code).toBe("limit_reached");
+  });
+
+  // MN-API-4 for forward tests: the cap is per user, and one user can hold several keys (each
+  // OAuth or wallet sign-in adds one), so the per-key slots cannot enforce it. Starts racing on
+  // two keys must still never leave more than MAX_LIVE live runs open.
+  it("never opens more than MAX_LIVE live runs for one user, under concurrent starts on two keys", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.scheduler(), fc.integer({ min: MAX_LIVE + 1, max: MAX_LIVE + 4 }), async (sched, starts) => {
+        // Every repository call is a scheduling point, so the starts interleave between reads and writes.
+        const raced = (r: RunRepository): RunRepository =>
+          new Proxy(r, {
+            get: (target, prop): unknown => {
+              const v: unknown = Reflect.get(target, prop);
+              if (typeof v !== "function") return v;
+              return async (...args: unknown[]): Promise<unknown> => {
+                await sched.schedule(Promise.resolve(), `runs ${String(prop)}`);
+                const out: unknown = await Reflect.apply(v, target, args);
+                return out;
+              };
+            },
+          });
+        w = await world([], 1n, "recording", raced);
+        const u = await w.auth.createUser(null, "u");
+        const other = await w.auth.addKey(u.userId, "second");
+        const s = value(await w.catalog.createStrategy(u.userId, ALWAYS_IN, "test", null));
+        const keys = [u.keyId, other.keyId];
+        const tasks = Array.from({ length: starts }, (_, i) => w.runs.start({ userId: u.userId, keyId: keys[i % 2] ?? u.keyId }, live(s.id)));
+        const results = await sched.waitFor(Promise.all(tasks));
+        const opened = results.filter((r) => r.ok).length;
+        expect(opened).toBe(MAX_LIVE);
+        expect(results.filter((r) => !r.ok).every((r) => !r.ok && r.error.code === "limit_reached")).toBe(true);
+        w.db.close();
+      }),
+      { numRuns: 60 },
+    );
+    w = await world([]);
   });
 });

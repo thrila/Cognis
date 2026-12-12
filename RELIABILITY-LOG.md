@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-12 — live-run cap enforced in the insert
+- **Type:** fix
+- **Spec:** SPEC.md MN-API-4 ("daily and concurrent limits are never exceeded, under concurrent calls"); AGENTS.md section 13 item 5 (every check-then-act across an await is serialised or atomic)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 1 | a test still called create without the cap |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | | no new input |
+  | property tests (fast-check) | yes | 0 | |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | yes | 1 | services.test.ts "never opens more than MAX_LIVE live runs for one user, under concurrent starts on two keys": on the old code it opened 6 with a cap of 5 |
+  | crash / fault tests | no | | the insert is one statement; no new write point |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+  | TLC (spec/tla/check.sh) | yes | 0 | all 10 configs as expected: RunLimits, Outbox, TapeDedupe pass; each broken variant fails on its invariant |
+- **Shown to fail on a planted bug:** the race test failed on the code before this fix (the bug was real, not planted). The DAO test "stores a live run only while the user is under the cap" fails with the WHERE clause removed.
+- **Rules bent or disabled:** none
+- **Not verified:** D1 itself under concurrent requests; D1 runs each statement atomically on one writer, which is what the fix relies on, and the test uses SQLite.
+- **Time:** about 40 min.
+- **Proposed spec changes:** say in SPEC.md that the live-run cap (5) is per user, across all of a user's keys, and that the per-key run slots do not cover it.
+
 ### 2026-12-12 — privacy and terms pages
 - **Type:** feature
 - **Spec:** docs/CHECKLIST.md section 10; Google will not publish an OAuth app without privacy and terms links

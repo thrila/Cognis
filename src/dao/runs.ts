@@ -85,9 +85,10 @@ const Count = z.object({ n: z.number().int() });
 export interface RunDao {
   /**
    * Inserts a running run. MN-RU-3: with an idempotency key already used by this user, the
-   * insert does nothing (changes = 0) and the earlier run stands.
+   * insert does nothing (changes = 0) and the earlier run stands. A live run (fromTick set) is
+   * also not inserted when the user already has maxLive live runs open.
    */
-  insert(row: NewRun): SqlStatement;
+  insert(row: NewRun, maxLive: number): SqlStatement;
   get(userId: string, id: string): Promise<RunRow | null>;
   /** Whether a row exists for this run id, any owner. Used by lease reconciliation. */
   exists(id: string): Promise<boolean>;
@@ -113,15 +114,18 @@ export interface RunDao {
 class Runs implements RunDao {
   constructor(private readonly db: SqlDb) {}
 
-  insert(r: NewRun): SqlStatement {
+  insert(r: NewRun, maxLive: number): SqlStatement {
+    // A live run is inserted only while the user has fewer than maxLive open: the count and the
+    // insert are one statement, so concurrent starts cannot both pass the check (MN-API-4).
     return this.db
       .prepare(
         `INSERT INTO runs (id, user_id, strategy_id, strategy_version, scenario_id, scenario_version, preset, tape_id, seed,
                            settings_json, status, idempotency_key, created_at, from_tick)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?
+         WHERE ? IS NULL OR (SELECT COUNT(*) FROM runs WHERE user_id = ? AND status = 'running' AND from_tick IS NOT NULL) < ?
          ON CONFLICT (user_id, idempotency_key) DO NOTHING`,
       )
-      .bind(r.id, r.userId, r.strategyId, r.strategyVersion, r.scenarioId, r.scenarioVersion, r.preset, r.tapeId, r.seed, r.settingsJson, r.idempotencyKey, r.createdAt, r.fromTick);
+      .bind(r.id, r.userId, r.strategyId, r.strategyVersion, r.scenarioId, r.scenarioVersion, r.preset, r.tapeId, r.seed, r.settingsJson, r.idempotencyKey, r.createdAt, r.fromTick, r.fromTick, r.userId, maxLive);
   }
 
   async get(userId: string, id: string): Promise<RunRow | null> {
