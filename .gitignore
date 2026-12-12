@@ -8,3 +8,4 @@ reports/
 dist/
 *.tla.bak
 states/
+design/out/
