@@ -42,6 +42,28 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-12 — demo video and score from scripts
+- **Type:** feature
+- **Spec:** none touched; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | no | 0 | scripts under design/ are outside the build |
+  | oxlint | no | 0 | as above |
+  | zod parse at boundary | no | 0 | no app code changed |
+  | property tests (fast-check) | no | 0 | no app code changed |
+  | reference model (fc.commands) | no | 0 | |
+  | race test (fc.scheduler) | no | 0 | |
+  | crash / fault tests | no | 0 | |
+  | Stryker | no | 0 | |
+  | npm audit | no | 0 | no dependency added |
+- **Shown to fail on a planted bug:** not applicable (no tests; the output was checked by
+  stills of every scene and a spectrogram of the score)
+- **Rules bent or disabled:** none
+- **Not verified:** the score was checked by spectrogram only, not by ear
+- **Time:** about 2 hours across four takes; the compare page needed a longer wait to load
+- **Proposed spec changes:** none
+
 ### 2026-12-12 — recorder stop survives a database that refuses writes
 - **Type:** fix (incident)
 - **Spec:** docs/CHECKLIST.md section 5 (long tape); found live when D1 hit the free plan's 100,000 rows written a day
