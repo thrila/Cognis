@@ -6,6 +6,7 @@ import { match } from "./platform/router.js";
 import { ComparePage } from "./pages/Compare.js";
 import { useConnectPage } from "./pages/Connect.js";
 import { HomePage } from "./pages/Home.js";
+import { PrivacyPage, TermsPage } from "./pages/Legal.js";
 import { PoolsPage, ScenariosPage, useStrategiesPage } from "./pages/Library.js";
 import { useRunPage } from "./pages/RunView.js";
 import { RunsPage } from "./pages/Runs.js";
@@ -35,6 +36,8 @@ export function App(): ReactNode {
     else if (path === "/app" || path === "/app/") navigate("/app/runs");
   }, [appPath, wantsSignIn, signedIn, path]);
 
+  if (path === "/privacy") return <Titled title={TITLE("Privacy")}>{<PrivacyPage />}</Titled>;
+  if (path === "/terms") return <Titled title={TITLE("Terms")}>{<TermsPage />}</Titled>;
   if (!appPath) return <Titled title="Cognis: stress-test your trading strategy before you risk a cent">{<HomePage signedIn={signedIn} />}</Titled>;
   if (wantsSignIn || !signedIn) return <Titled title={TITLE("Sign in")}>{<SignInPage />}</Titled>;
   return <Workspace path={path} search={search} />;

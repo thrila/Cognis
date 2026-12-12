@@ -12,6 +12,8 @@ import { newRunRepository } from "../repository/runs.js";
 import { newNotificationRepository } from "../repository/notifications.js";
 import { newStudyRepository } from "../repository/studies.js";
 import { newAuthService } from "../service/auth.js";
+import { newOAuthService } from "../service/oauth.js";
+import { githubProvider, googleProvider, type Fetch } from "../platform/oauth.js";
 import { newCatalogService } from "../service/catalog.js";
 import { newMarketService } from "../service/market.js";
 import { newRunService, type RunSlots, type TapeBlobs } from "../service/runs.js";
@@ -55,6 +57,12 @@ export const Bindings = z.object({
   COINGECKO_API_KEY: z.string().min(10).optional(),
   /** "demo" for a free Demo key: REST on api.coingecko.com, trades polled (no stream). */
   COINGECKO_PLAN: z.enum(["demo", "pro"]).default("pro"),
+  /** GitHub OAuth app (the secret is a secret). Without both, GitHub sign-in is off. */
+  GITHUB_CLIENT_ID: z.string().min(10).max(100).optional(),
+  GITHUB_CLIENT_SECRET: z.string().min(20).max(100).optional(),
+  /** Google OAuth client (the secret is a secret). Without both, Google sign-in is off. */
+  GOOGLE_CLIENT_ID: z.string().min(10).max(200).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(10).max(100).optional(),
   /** Bearer token for POST /admin/recorder (secret). Without it, the route is closed. */
   RECORDER_ADMIN_TOKEN: z.string().min(32).optional(),
 });
@@ -171,6 +179,18 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const runs = newRunRepository(db);
 
   const auth = newAuthService(accounts, clock, random, () => randomHex(24), env.DEV_SIGNUP === "1");
+  const web: Fetch = (url, init) => fetch(url, init);
+  const oauth = newOAuthService(
+    {
+      ...(env.GITHUB_CLIENT_ID !== undefined && env.GITHUB_CLIENT_SECRET !== undefined ? { github: githubProvider({ clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }, web) } : {}),
+      ...(env.GOOGLE_CLIENT_ID !== undefined && env.GOOGLE_CLIENT_SECRET !== undefined ? { google: googleProvider({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }, web) } : {}),
+    },
+    accounts,
+    auth,
+    clock,
+    random,
+    (m) => console.log(m),
+  );
   const catalog = newCatalogService(strategies, scenarios, clock, random);
   const market = newMarketService(tapes);
   const runService = newRunService({ runs, tapes, blobs: env.TAPES === undefined ? NO_BLOBS : tapeBlobs(env.TAPES), catalog, slots: runSlots(env.KEY_LIMITS), clock, random, anchor, background });
@@ -178,7 +198,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const notify = newNotifyService({ notifications: newNotificationRepository(db), watches: watchRepo, gate: notifyGate(env.KEY_LIMITS), queue: deliveryQueue(env.NOTIFY_QUEUE), clock, random, ownHost: env.PUBLIC_HOST, telegramSecret: env.TELEGRAM_WEBHOOK_SECRET ?? null });
   const studies = newStudyService({ studies: newStudyRepository(db), tapes, catalog, runs: runService, clock, random, notify });
   const watches = newWatchService({ watches: watchRepo, notify, clock, random });
-  return { auth, catalog, market, runs: runService, studies, notify, watches };
+  return { auth, oauth, catalog, market, runs: runService, studies, notify, watches };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the

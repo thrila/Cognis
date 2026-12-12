@@ -1,15 +1,38 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { KeyRound, Wallet, Wrench } from "lucide-react";
+import { GitHubMark, GoogleMark } from "../components/brand.js";
 import { Footer, Logo } from "../components/shell.js";
 import { Button } from "../components/ui.js";
-import { usePasteKey, useDevSignIn, useWalletSignIn, walletAvailable } from "../hooks/actions.js";
-import { useSignedOutBecause } from "../hooks/data.js";
+import { oauthStart, useOAuthReturn, usePasteKey, useDevSignIn, useWalletSignIn, walletAvailable } from "../hooks/actions.js";
+import { useProviders, useSignedOutBecause } from "../hooks/data.js";
 
 /** Development keys exist only on a local server with DEV_SIGNUP set; elsewhere the button would only fail. */
 const LOCAL = import.meta.env.DEV || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
-// Sign in: with a Solana wallet (sign-in with Solana), by pasting an API key, or on a
-// development server with a throwaway key. A key is kept in this browser only.
+// Sign in: with GitHub or Google (shown when the server has them set up), with a Solana wallet
+// (sign-in with Solana), by pasting an API key, or on a development server with a throwaway
+// key. A key is kept in this browser only.
+
+const PROVIDER: Record<string, { label: string; mark: () => ReactNode }> = {
+  github: { label: "Continue with GitHub", mark: GitHubMark },
+  google: { label: "Continue with Google", mark: GoogleMark },
+};
+
+/** A real link, not a routed one: the browser leaves for the provider and comes back. */
+function ProviderLink(props: { provider: string }): ReactNode {
+  const p = PROVIDER[props.provider];
+  if (p === undefined) return null;
+  const Mark = p.mark;
+  return (
+    <a
+      href={oauthStart(props.provider)}
+      className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-control-border bg-surface text-[14px] font-medium text-text hover:bg-text/8 active:bg-text/12"
+    >
+      <Mark />
+      {p.label}
+    </a>
+  );
+}
 
 export function SignInPage(): ReactNode {
   const wallet = useWalletSignIn();
@@ -18,6 +41,9 @@ export function SignInPage(): ReactNode {
   const [key, setKey] = useState("");
   const hasWallet = walletAvailable();
   const because = useSignedOutBecause();
+  const returned = useOAuthReturn();
+  const providers = useProviders("providers");
+  const enabled = providers.state === "ready" ? providers.data.providers.filter((p) => PROVIDER[p] !== undefined) : [];
 
   const submit = (e: FormEvent): void => {
     e.preventDefault();
@@ -33,7 +59,7 @@ export function SignInPage(): ReactNode {
         <div className="w-full max-w-[400px] space-y-5 card p-6">
           <div>
             <h1 className="text-[24px] font-semibold leading-[30px]">Sign in to Cognis</h1>
-            <p className="mt-1 text-text-2">Your runs and keys belong to your wallet or key.</p>
+            <p className="mt-1 text-text-2">Your runs and keys belong to the account you sign in with.</p>
           </div>
           {because === null ? null : (
             <p role="status" className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-[13px]">
@@ -41,8 +67,22 @@ export function SignInPage(): ReactNode {
             </p>
           )}
 
+          {returned.busy ? (
+            <p role="status" className="text-[13px] text-text-2">
+              Signing you in…
+            </p>
+          ) : null}
+          {returned.error === null ? null : (
+            <p role="alert" className="text-[13px] text-loss">
+              {returned.error.message} {returned.error.fix ?? ""}
+            </p>
+          )}
+
           <div className="space-y-2">
-            <Button kind="primary" icon={Wallet} busy={wallet.busy} disabled={!hasWallet} onClick={() => void wallet.run()}>
+            {enabled.map((p) => (
+              <ProviderLink key={p} provider={p} />
+            ))}
+            <Button kind="secondary" icon={Wallet} busy={wallet.busy} disabled={!hasWallet} onClick={() => void wallet.run()}>
               Sign in with a Solana wallet
             </Button>
             {hasWallet ? null : <p className="text-[13px] text-text-2">No Solana wallet found in this browser. Install Phantom, or use a key below.</p>}
