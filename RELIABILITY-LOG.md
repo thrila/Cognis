@@ -42,6 +42,27 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-12 — recorder stop survives a database that refuses writes
+- **Type:** fix (incident)
+- **Spec:** docs/CHECKLIST.md section 5 (long tape); found live when D1 hit the free plan's 100,000 rows written a day
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | the pending-finalise record in Durable Object storage is parsed |
+  | property tests (fast-check) | yes | 0 | stop.test.ts "retries until the database takes writes again": 30 runs, 0 to 6 failures |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | the object serialises requests and alarms |
+  | crash / fault tests | yes | 1 | stop.test.ts: the last writes throw D1's quota error; on the old order the recording was never cleared |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** with halt moved after the last writes (the old order), "halts before the last writes, and keeps the tape pending when they fail" fails.
+- **Rules bent or disabled:** none
+- **Not verified:** the retry finishing tape_5rfg9hry88 after the reset at 00:00 UTC (status shows it pending). Checked live: stop returned 202 with the tape pending, status shows recording false on build halt-first-1.
+- **Time:** about 45 min.
+- **Proposed spec changes:** say how many rows a day recording may write, and what the recorder does when D1 refuses writes (stop recording, record a gap, finish the tape later).
+
 ### 2026-12-12 — run view: reports with refused orders, wallet label, social card
 - **Type:** fix (run view), fix (sign-in label), feature (social card)
 - **Spec:** docs/CHECKLIST.md section 11 (screens checked); owner asked for a social card
