@@ -8,7 +8,7 @@
   * { margin: 0; box-sizing: border-box; }
   html, body { width: 1200px; height: 630px; overflow: hidden; }
   body {
-    background: radial-gradient(900px 500px at 85% 20%, rgba(41, 151, 255, 0.16), transparent 60%), #0b0b0c;
+    background: radial-gradient(900px 500px at 85% 20%, rgba(174, 242, 68, 0.10), transparent 60%), #0b0b0c;
     color: #f5f5f7;
     font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
     position: relative;
@@ -16,7 +16,7 @@
   .left { position: absolute; left: 72px; top: 64px; bottom: 64px; width: 540px; display: flex; flex-direction: column; }
   .brand { display: flex; align-items: center; gap: 16px; font-size: 34px; font-weight: 600; letter-spacing: -0.01em; }
   h1 { margin-top: 44px; font-size: 54px; line-height: 60px; font-weight: 700; letter-spacing: -0.025em; }
-  h1 span { color: #2997ff; }
+  h1 span { color: #aef244; }
   p.lead { margin-top: 20px; font-size: 24px; line-height: 33px; color: #a1a1a6; }
   .chips { margin-top: auto; display: flex; gap: 10px; flex-wrap: wrap; }
   .chip { display: inline-flex; align-items: center; gap: 9px; height: 38px; padding: 0 16px 0 12px; border-radius: 19px; border: 1px solid #2c2c2e; background: #161618; font-size: 18px; font-weight: 500; }
@@ -25,14 +25,15 @@
   .panel .head { display: flex; justify-content: space-between; font-size: 17px; color: #a1a1a6; }
   .panel .head b { color: #f5f5f7; font-weight: 600; }
   .score { position: absolute; left: 28px; bottom: 24px; right: 28px; display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid #2c2c2e; padding-top: 16px; font-size: 17px; color: #a1a1a6; }
-  .score b { font-size: 30px; color: #f5f5f7; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .score > span + span { font-size: 15px; }
+  .score b { margin-left: 8px; font-size: 30px; color: #f5f5f7; font-weight: 700; font-variant-numeric: tabular-nums; }
   .url { position: absolute; right: 64px; bottom: 64px; font-size: 20px; color: #a1a1a6; }
 </style>
 </head>
 <body>
   <div class="left">
   <div class="brand">
-    <svg width="52" height="52" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0071E3"/><path d="M9 21.5 14 15l4 3.5 5-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <img src="../web/public/brand/cognis-mark-light.png" width="52" height="52" alt="" style="object-fit:contain" />
     Cognis
   </div>
   <h1>Stress-test your strategy<span> before you risk a cent.</span></h1>
