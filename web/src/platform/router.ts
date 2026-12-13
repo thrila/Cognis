@@ -1,5 +1,7 @@
-// The browser's address bar as a small store: the History API, nothing else. The Worker
-// answers every unknown path with index.html (single-page-application), so deep links work.
+// The browser's address bar as a small store for the workspace (/app). The public pages use
+// react-router; App.tsx hands this store react-router's navigate and tells it when the address
+// changes, so both always agree on where the browser is. The Worker answers every unknown path
+// with index.html (single-page application), so deep links work.
 
 export interface Location {
   readonly path: string;
@@ -18,6 +20,9 @@ const emit = (): void => {
 
 window.addEventListener("popstate", emit);
 
+type Navigator = (to: string, replace: boolean) => void;
+let navigator: Navigator | null = null;
+
 export const router = {
   get: (): Location => current,
   subscribe: (l: Listener): (() => void) => {
@@ -26,10 +31,20 @@ export const router = {
   },
   go(to: string, opts: { replace?: boolean } = {}): void {
     if (to === `${current.path}${current.search}`) return;
-    if (opts.replace === true) window.history.replaceState(null, "", to);
+    const replace = opts.replace === true;
+    if (navigator !== null) navigator(to, replace);
+    else if (replace) window.history.replaceState(null, "", to);
     else window.history.pushState(null, "", to);
     emit();
     window.scrollTo({ top: 0 });
+  },
+  /** Navigation goes through react-router from now on, so its routes see every change. */
+  bind(n: Navigator): void {
+    navigator = n;
+  },
+  /** The address changed outside this store (a react-router link, or back/forward). */
+  sync(): void {
+    if (window.location.pathname !== current.path || window.location.search !== current.search) emit();
   },
 };
 

@@ -287,7 +287,7 @@ function Inspector(props: { run: Run; report: Report }): ReactNode {
         {run.devnet_url === null ? (
           <p className="text-text-2">Not anchored on devnet.</p>
         ) : (
-          <a className="inline-flex items-center gap-1 text-accent hover:underline" href={run.devnet_url} target="_blank" rel="noreferrer">
+          <a className="inline-flex items-center gap-1 text-accent-text hover:underline" href={run.devnet_url} target="_blank" rel="noreferrer">
             <CheckCircle aria-hidden size={14} /> Anchored on Solana devnet <ExternalLink aria-hidden size={12} />
           </a>
         )}

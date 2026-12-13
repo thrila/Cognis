@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Logo, ThemeSwitch } from "../components/shell.js";
+import { usePageTitle } from "../components/layout/ScrollManager";
 
 // The privacy policy and terms that sign-in with Google asks an app to link to. Both say only
 // what the code does: the tables in migrations/ are the record of what is stored.
@@ -7,24 +7,12 @@ import { Logo, ThemeSwitch } from "../components/shell.js";
 export const LEGAL_UPDATED = "12 December 2026";
 
 function LegalPage(props: { title: string; children: ReactNode }): ReactNode {
+  usePageTitle(props.title);
   return (
-    <div className="flex min-h-full flex-col bg-bg">
-      <header className="glass sticky top-0 z-30 border-b border-border">
-        <div className="mx-auto flex h-12 max-w-3xl items-center gap-6 px-6">
-          <Logo to="/" />
-          <nav aria-label="Site" className="ml-auto flex items-center gap-5 text-[13px] text-text-2">
-            <ThemeSwitch />
-            <a href="/app/sign-in" className="text-text hover:text-accent">
-              Sign in
-            </a>
-          </nav>
-        </div>
-      </header>
-      <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12 text-[17px] leading-[26px] text-text-2 [&_h2]:mt-10 [&_h2]:text-[21px] [&_h2]:font-semibold [&_h2]:text-text [&_li]:mt-2 [&_p]:mt-4 [&_ul]:mt-4 [&_ul]:list-disc [&_ul]:pl-6">
-        <h1 className="text-[32px] font-semibold leading-[38px] tracking-[-0.015em] text-text">{props.title}</h1>
-        <p className="text-[13px]">Last updated {LEGAL_UPDATED}</p>
-        {props.children}
-      </main>
+    <div className="mx-auto w-full max-w-3xl px-6 py-12 text-[17px] leading-[26px] text-muted [&_h2]:mt-10 [&_h2]:text-[21px] [&_h2]:font-semibold [&_h2]:text-text [&_li]:mt-2 [&_p]:mt-4 [&_ul]:mt-4 [&_ul]:list-disc [&_ul]:pl-6">
+      <h1 className="text-[32px] font-semibold leading-[38px] tracking-[-0.015em] text-text">{props.title}</h1>
+      <p className="text-[13px]">Last updated {LEGAL_UPDATED}</p>
+      {props.children}
     </div>
   );
 }

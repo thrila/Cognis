@@ -2,29 +2,12 @@ import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "re
 import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
 import { Button, Section, cx } from "../components/ui.js";
 import { useKeys } from "../hooks/actions.js";
+import { CLIENTS, mcpUrl } from "../domain/mcp.js";
 
 // Connect an agent (docs/ui-spec.md): one copyable config per client with the MCP URL, and
 // API keys made and revoked here. A new key is shown once and never again.
 
-const mcpUrl = (): string => `${window.location.origin}/mcp`;
-
-const CLIENTS: readonly { name: string; file: string; config: (url: string, key: string) => string }[] = [
-  {
-    name: "Claude Desktop",
-    file: "claude_desktop_config.json",
-    config: (url, key) => JSON.stringify({ mcpServers: { cognis: { command: "npx", args: ["mcp-remote", url, "--header", `Authorization: Bearer ${key}`] } } }, null, 2),
-  },
-  {
-    name: "Cursor",
-    file: ".cursor/mcp.json",
-    config: (url, key) => JSON.stringify({ mcpServers: { cognis: { url, headers: { Authorization: `Bearer ${key}` } } } }, null, 2),
-  },
-  {
-    name: "OpenAI-compatible",
-    file: "tools",
-    config: (url, key) => JSON.stringify({ type: "mcp", server_label: "cognis", server_url: url, headers: { Authorization: `Bearer ${key}` } }, null, 2),
-  },
-];
+const pageMcpUrl = (): string => mcpUrl(window.location.origin);
 
 function CopyButton(props: { label: string; text: string }): ReactNode {
   const [copied, setCopied] = useState<"no" | "yes" | "refused">("no");
@@ -86,14 +69,14 @@ function ConnectCanvas(props: { issued: string | null }): ReactNode {
       <header>
         <h1 className="text-[20px] font-semibold leading-[26px]">Connect an agent</h1>
         <p className="mt-1 text-text-2">
-          Cognis speaks the Model Context Protocol. Point your client at <code className="rounded bg-surface-2 px-1 font-mono text-[13px]">{mcpUrl()}</code> with an API key.
+          Cognis speaks the Model Context Protocol. Point your client at <code className="rounded bg-surface-2 px-1 font-mono text-[13px]">{pageMcpUrl()}</code> with an API key.
         </p>
       </header>
 
       <ol className="grid gap-3 sm:grid-cols-3" aria-label="Steps">
         {["Make a key in the panel", "Copy the config for your client", "Restart the client and ask it to run a test"].map((t, i) => (
           <li key={t} className="flex items-start gap-2.5 rounded-[12px] border border-border bg-surface p-3 text-[13px] leading-5">
-            <span aria-hidden className={cx("flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold", i === 0 && props.issued !== null ? "bg-gain text-white" : "bg-accent/12 text-accent")}>
+            <span aria-hidden className={cx("flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold", i === 0 && props.issued !== null ? "bg-gain text-white" : "bg-accent/12 text-accent-text")}>
               {i === 0 && props.issued !== null ? "✓" : String(i + 1)}
             </span>
             {t}
@@ -122,7 +105,7 @@ function ConnectCanvas(props: { issued: string | null }): ReactNode {
         <div id="client-panel" role="tabpanel" aria-labelledby={`client-tab-${String(tab)}`} className="mt-3">
           <Code
             label={`${client.name} config`}
-            text={client.config(mcpUrl(), key)}
+            text={client.config(pageMcpUrl(), key)}
             title={
               <>
                 Add to <code className="font-mono">{client.file}</code>

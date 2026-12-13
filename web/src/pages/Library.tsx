@@ -63,7 +63,7 @@ export function PoolsPage(): ReactNode {
                 {pools.data.map((p) => (
                   <tr key={`${p.tape}:${p.pool}`} className="h-8 border-b border-border last:border-b-0">
                     <th scope="row" className="px-3 text-left font-normal">
-                      <a href={`https://solscan.io/account/${p.pool}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[13px] text-accent hover:underline">
+                      <a href={`https://solscan.io/account/${p.pool}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[13px] text-accent-text hover:underline">
                         {shortAddress(p.pool)}
                         <ExternalLink aria-hidden size={12} />
                         <span className="sr-only">(opens Solscan in a new tab)</span>
@@ -133,7 +133,7 @@ export function ScenariosPage(props: { search: string }): ReactNode {
       {saved === null ? null : (
         <p role="status" className="rounded-[10px] border border-gain/40 bg-gain/6 px-3 py-2">
           Saved as <span className="font-mono text-[13px]">{saved}</span>. Pick it under Scenario when you{" "}
-          <Link to="/app/runs" className="text-accent hover:underline">
+          <Link to="/app/runs" className="text-accent-text hover:underline">
             start a run
           </Link>
           .
@@ -147,7 +147,7 @@ export function ScenariosPage(props: { search: string }): ReactNode {
             {[...scenarios.data.presets, "holdout"].map((p) => (
               <li key={p} className="card p-3">
                 <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-                  <Zap aria-hidden size={16} strokeWidth={1.75} className="text-accent" />
+                  <Zap aria-hidden size={16} strokeWidth={1.75} className="text-accent-text" />
                   {scenarioLabel(p)}
                 </h2>
                 <p className="mt-1 text-[13px] text-text-2">{PRESET_BLURB[p] ?? ""}</p>
@@ -197,7 +197,7 @@ export function useStrategiesPage(): { canvas: ReactNode; inspector: ReactNode }
       {list.state === "ready" && list.data.length === 0 ? (
         <Empty icon={GitBranch} title="No strategies yet.">
           Have your agent call create_strategy. See{" "}
-          <Link to="/app/connect" className="text-accent hover:underline">
+          <Link to="/app/connect" className="text-accent-text hover:underline">
             Connect an agent
           </Link>
           .
@@ -261,7 +261,7 @@ function StrategyRules(props: { spec: StrategySpec; createdBy: string | undefine
       )}
       <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
         <span className="text-[12px] text-text-2">{createdByText(props.createdBy)}</span>
-        <button type="button" aria-pressed={json} onClick={() => setJson((v) => !v)} className="h-8 rounded-full px-3 text-[13px] text-accent hover:bg-accent/10">
+        <button type="button" aria-pressed={json} onClick={() => setJson((v) => !v)} className="h-8 rounded-full px-3 text-[13px] text-accent-text hover:bg-accent/10">
           {json ? "Show rules" : "Show JSON"}
         </button>
       </div>

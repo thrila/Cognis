@@ -1,19 +1,24 @@
 @import "tailwindcss";
 
-/* Cognis tokens (docs/ui-spec.md "Visual system"). Defined once; every style reads them. The
-   theme follows the system unless the user picks one (html[data-theme]). */
+/* Cognis tokens, one set for the public site and the workspace. Dark is the brand's home; light
+   follows the system unless the user picks a theme (html[data-theme], platform/theme.ts).
+   --accent is the logo's lime: a fill, never text on a light page. Text in the accent colour
+   uses --accent-text, and text on an accent fill uses --accent-ink (both pass 4.5:1). */
 :root {
   --bg: #f5f5f7;
-  --logo-mark: url("/brand/cognis-mark-dark.png");
   --surface: #ffffff;
-  --surface-2: #fbfbfd;
-  --border: #d2d2d7;
+  --surface-2: #ececef;
+  --border: #d9d9de;
   --text: #1d1d1f;
   --text-2: #6e6e73;
-  /* Darker than Apple's #0071E3 / #248A3D, which fail 4.5:1 on --bg (docs/ui-spec.md,
-     Colour tokens, gives the measurements). Dark --accent-text is black for the same reason. */
-  --accent: #0066cc;
-  --accent-text: #ffffff;
+  --accent: #aef244;
+  --accent-strong: #98df26;
+  --accent-text: #4f7000;
+  --accent-ink: #0b0b0c;
+  --accent-soft: #edf9d4;
+  --gain: #1d7f37;
+  --loss: #c4261d;
+  --warn: #9a5b00;
   /* Outlines that identify a control (inputs, checkboxes) need 3:1 (WCAG 1.4.11). */
   --control-border: #86868b;
   /* Chart series, one per compared run: each at least 3.5:1 on this theme's surface. */
@@ -21,67 +26,73 @@
   --series-2: #c2410c;
   --series-3: #7c3aed;
   --series-4: #0e7490;
-  --gain: #1e7d36;
-  --loss: #d70015;
-  --warn: #c93400;
-  --glass: rgb(255 255 255 / 0.72);
   --shadow: 0 8px 32px rgb(0 0 0 / 0.12);
-
-  --shock-liquidity_drain: #ff9500;
-  --shock-price_wick: #af52de;
-  --shock-rug_pull: #ff3b30;
-  --shock-fake_volume: #ffcc00;
-  --shock-stale_feed: #8e8e93;
-
+  --logo-mark: url("/brand/cognis-mark-dark.png");
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0b0b0c;
-  --logo-mark: url("/brand/cognis-mark-light.png");
-    --surface: #161618;
-    --surface-2: #1c1c1e;
+    --surface: #141416;
+    --surface-2: #1b1b1e;
     --border: #2c2c2e;
     --text: #f5f5f7;
     --text-2: #a1a1a6;
-    --accent: #2997ff;
-    --accent-text: #000000;
+    --accent-strong: #c9ff70;
+    --accent-text: #c9f77a;
+    --accent-soft: #1d2910;
+    --gain: #30d158;
+    --loss: #ff453a;
+    --warn: #ff9f0a;
     --control-border: #6e6e73;
     --series-1: #0a84ff;
     --series-2: #ff9f0a;
     --series-3: #bf5af2;
     --series-4: #30b0c7;
-    --gain: #30d158;
-    --loss: #ff453a;
-    --warn: #ff9f0a;
-    --glass: rgb(22 22 24 / 0.72);
     --shadow: 0 8px 32px rgb(0 0 0 / 0.5);
+    --logo-mark: url("/brand/cognis-mark-light.png");
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
   --bg: #0b0b0c;
-  --logo-mark: url("/brand/cognis-mark-light.png");
-  --surface: #161618;
-  --surface-2: #1c1c1e;
+  --surface: #141416;
+  --surface-2: #1b1b1e;
   --border: #2c2c2e;
   --text: #f5f5f7;
   --text-2: #a1a1a6;
-  --accent: #2997ff;
-  --accent-text: #000000;
+  --accent-strong: #c9ff70;
+  --accent-text: #c9f77a;
+  --accent-soft: #1d2910;
+  --gain: #30d158;
+  --loss: #ff453a;
+  --warn: #ff9f0a;
   --control-border: #6e6e73;
   --series-1: #0a84ff;
   --series-2: #ff9f0a;
   --series-3: #bf5af2;
   --series-4: #30b0c7;
-  --gain: #30d158;
-  --loss: #ff453a;
-  --warn: #ff9f0a;
-  --glass: rgb(22 22 24 / 0.72);
   --shadow: 0 8px 32px rgb(0 0 0 / 0.5);
+  --logo-mark: url("/brand/cognis-mark-light.png");
   color-scheme: dark;
+}
+
+:root {
+  --shock-drain: #ff9f0a;
+  --shock-wick: #ffd60a;
+  --shock-rug: #ff453a;
+  --shock-volume: #bf5af2;
+  --shock-stale: #64d2ff;
+  /* The workspace names shocks by their API kind. */
+  --shock-liquidity_drain: #ff9500;
+  --shock-price_wick: #af52de;
+  --shock-rug_pull: #ff3b30;
+  --shock-fake_volume: #ffcc00;
+  --shock-stale_feed: #8e8e93;
+  --header: 64px;
+  --page: 1120px;
 }
 
 @theme inline {
@@ -91,8 +102,12 @@
   --color-border: var(--border);
   --color-text: var(--text);
   --color-text-2: var(--text-2);
+  --color-muted: var(--text-2);
   --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
   --color-accent-text: var(--accent-text);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
   --color-control-border: var(--control-border);
   --color-gain: var(--gain);
   --color-loss: var(--loss);
@@ -101,14 +116,67 @@
   --color-series-2: var(--series-2);
   --color-series-3: var(--series-3);
   --color-series-4: var(--series-4);
-  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  --color-shock-drain: var(--shock-drain);
+  --color-shock-wick: var(--shock-wick);
+  --color-shock-rug: var(--shock-rug);
+  --color-shock-volume: var(--shock-volume);
+  --color-shock-stale: var(--shock-stale);
+  --font-sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-display: clamp(2.75rem, 6vw, 3.5rem);
+  --text-display--line-height: 1.07;
+  --text-display--letter-spacing: -0.035em;
+  --text-title: 2rem;
+  --text-title--line-height: 1.19;
+  --text-title--letter-spacing: -0.025em;
+  --text-headline: 1.25rem;
+  --text-headline--line-height: 1.3;
+  --text-headline--letter-spacing: -0.015em;
+  --text-label: 0.75rem;
+  --text-label--line-height: 1rem;
+  --text-label--letter-spacing: 0.01em;
+  --text-caption: 0.6875rem;
+  --text-caption--line-height: 0.875rem;
+  --radius-input: 6px;
+  --radius-card: 10px;
+  --radius-toolbar: 14px;
+  --container-page: 1120px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-glass: 0 8px 32px rgb(0 0 0 / 0.22);
+}
+
+/* Tailwind 4 drops the v3 default border colour; the site's borders use the token. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
 }
 
 html,
 body,
 #root {
-  height: 100%;
+  min-height: 100%;
+}
+
+/* The workspace is a full-height app with its own denser type (14 px), set on its root. */
+.workspace {
+  height: 100vh;
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header) + 16px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 body {
@@ -116,23 +184,320 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 20px;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   -webkit-font-smoothing: antialiased;
-  font-variant-numeric: tabular-nums;
+  text-rendering: optimizeLegibility;
 }
 
-/* One visible focus ring on every control (WCAG 2.4.7, 2.4.11). */
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* In the base layer, so a utility (text-accent-ink on a link styled as a button) still wins. */
+@layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 6px;
+  outline-offset: 3px;
 }
 
-.glass {
-  background: var(--glass);
-  backdrop-filter: blur(20px) saturate(180%);
-  box-shadow: var(--shadow);
+@layer components {
+  .container-page {
+    width: 100%;
+    max-width: var(--page);
+    margin-inline: auto;
+    padding-inline: 24px;
+  }
+
+  @media (max-width: 640px) {
+    .container-page {
+      padding-inline: 18px;
+    }
+  }
+
+  .glass {
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(1.25);
+    backdrop-filter: blur(16px) saturate(1.25);
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors duration-150 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply bg-accent text-accent-ink hover:bg-accent-strong;
+  }
+
+  .btn-secondary {
+    @apply border border-border bg-surface text-text hover:bg-surface-2;
+  }
+
+  .btn-ghost {
+    @apply text-muted hover:bg-surface hover:text-text;
+  }
+
+  .btn-danger {
+    border: 1px solid var(--loss);
+    background: transparent;
+    color: var(--loss);
+  }
+
+  .btn-danger:hover {
+    background: color-mix(in srgb, var(--loss) 12%, transparent);
+  }
+
+  .btn-sm {
+    @apply h-8 px-3 text-xs;
+  }
+
+  .btn-md {
+    @apply h-10 px-4 text-sm;
+  }
+
+  .btn-lg {
+    @apply h-11 px-5 text-sm;
+  }
+
+  .nums {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
+  }
+
+  .hairline {
+    border-top: 1px solid var(--border);
+  }
+
+  .card {
+    @apply rounded-card border border-border bg-surface;
+  }
+
+  .eyebrow {
+    @apply text-label font-medium uppercase tracking-[0.14em] text-muted;
+  }
+
+  .link-accent {
+    @apply text-accent-text underline-offset-4 hover:underline;
+  }
+
+  .skip-link {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 100;
+    transform: translateY(-200%);
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    transition: transform 150ms ease-out;
+  }
+
+  .skip-link:focus {
+    transform: translateY(0);
+  }
+
+  .grid-bg {
+    background-image: linear-gradient(to right, color-mix(in srgb, var(--border) 52%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--border) 52%, transparent) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 72% 62% at 50% 28%, #000 35%, transparent 78%);
+    -webkit-mask-image: radial-gradient(ellipse 72% 62% at 50% 28%, #000 35%, transparent 78%);
+  }
+
+  .accent-wash {
+    background: radial-gradient(ellipse 60% 50% at 50% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 72%);
+  }
+
+  .marquee-track {
+    display: flex;
+    width: max-content;
+    animation: marquee 42s linear infinite;
+  }
+
+  .marquee:hover .marquee-track,
+  .marquee:focus-within .marquee-track {
+    animation-play-state: paused;
+  }
+
+  .marquee-mask {
+    mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+  }
+
+  .prose-guide {
+    @apply text-sm leading-6 text-muted;
+  }
+
+  .prose-guide h1,
+  .prose-guide h2,
+  .prose-guide h3 {
+    @apply mt-8 mb-3 font-semibold text-text;
+  }
+
+  .prose-guide h1 {
+    @apply mt-0 text-xl;
+  }
+
+  .prose-guide h2 {
+    @apply text-lg;
+  }
+
+  .prose-guide p,
+  .prose-guide ul,
+  .prose-guide ol,
+  .prose-guide pre {
+    @apply my-4;
+  }
+
+  .prose-guide ul {
+    @apply list-disc pl-5;
+  }
+
+  .prose-guide ol {
+    @apply list-decimal pl-5;
+  }
+
+  .prose-guide code {
+    @apply rounded bg-surface-2 px-1 py-0.5 font-mono text-[0.8em] text-text;
+  }
+
+  .prose-guide pre {
+    @apply overflow-x-auto rounded-card border border-border bg-surface p-4 font-mono text-xs leading-5 text-text;
+  }
+
+  .prose-guide pre code {
+    @apply bg-transparent p-0;
+  }
+
+  .prose-guide a {
+    @apply text-accent-text underline-offset-4 hover:underline;
+  }
+
+  .prose-guide strong {
+    @apply font-semibold text-text;
+  }
+}
+
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+}
+
+.live-dot {
+  animation: pulse-dot 2.4s ease-in-out infinite;
+}
+
+/* The 50vh curtain: the footer is fixed behind the page, and the page's bottom margin is the
+   only place it can show through. On small screens it returns to normal flow so the links do
+   not get trapped in a fixed half-viewport. */
+.site-main {
+  position: relative;
+  z-index: 10;
+  background: var(--bg);
+  margin-bottom: 50vh;
+}
+
+@media (min-width: 901px) {
+  .site-main {
+    /* A short page must still cover one viewport, or its 50vh footer gap would peek out. */
+    min-height: calc(100vh - var(--header));
+  }
+}
+
+.site-footer {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 0;
+  height: 50vh;
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .site-main {
+    margin-bottom: 0;
+  }
+
+  .site-footer {
+    position: relative;
+    inset: auto;
+    height: auto;
+    min-height: 50vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+  }
+
+  .live-dot {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+@media print {
+  .site-footer {
+    position: static;
+    height: auto;
+  }
+
+  .site-main {
+    margin-bottom: 0;
+  }
+}
+
+/* Thin, dark scrollbars; Firefox inherits the two colours. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+  border: 3px solid var(--bg);
 }
 
 /* Numbers (amounts, prices, percentages, ticks, clocks) are set in JetBrains Mono, so digits line
@@ -152,13 +517,10 @@ body {
   }
 }
 
-/* The one card surface (ui-spec "Depth": panels are flat with a 1 px border, 10 px radius). */
+/* The one card surface (ui-spec "Depth": panels are flat with a 1 px border, 10 px radius).
+   Positioned, so screen-reader-only text inside a scrolling table stays inside it. */
 .card {
-  /* Positioned, so screen-reader-only text inside a scrolling table stays inside it. */
   position: relative;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
 }
 
 /* Table heads read as a band, not as another row. */
@@ -178,20 +540,6 @@ body {
   border: 0;
 }
 
-.skip-link {
-  position: absolute;
-  left: 8px;
-  top: -48px;
-  z-index: 50;
-  padding: 8px 12px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-text);
-  transition: top 150ms;
-}
-.skip-link:focus {
-  top: 8px;
-}
 
 .skeleton {
   background: linear-gradient(90deg, var(--surface-2), var(--border), var(--surface-2));
@@ -262,4 +610,28 @@ body {
   .m-draw, .m-appear, .in-view .m-grow, .in-view .m-line {
     animation: none !important;
   }
+}
+
+/* Floating panels in the workspace stand off the canvas. */
+.workspace .glass {
+  box-shadow: var(--shadow);
+}
+
+/* Brand images drawn for one theme (components/brand/Wordmark.tsx, tone "auto"). */
+.on-dark-theme {
+  display: none !important;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .on-dark-theme {
+    display: inline !important;
+  }
+  :root:not([data-theme="light"]) .on-light-theme {
+    display: none !important;
+  }
+}
+:root[data-theme="dark"] .on-dark-theme {
+  display: inline !important;
+}
+:root[data-theme="dark"] .on-light-theme {
+  display: none !important;
 }

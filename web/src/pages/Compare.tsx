@@ -54,7 +54,7 @@ export function ComparePage(props: { search: string }): ReactNode {
       <div className="p-4">
         <Empty icon={Columns} title="Pick two to four runs to compare.">
           Tick them on the{" "}
-          <Link to="/app/runs" className="text-accent hover:underline">
+          <Link to="/app/runs" className="text-accent-text hover:underline">
             Runs
           </Link>{" "}
           page, then choose Compare.
@@ -89,7 +89,7 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
           {runs.map((r, i) => (
             <li key={r.id} className="flex items-center gap-1.5">
               <span aria-hidden className={cx("inline-block size-2.5 rounded-full", SWATCH[i])} />
-              <Link to={`/app/runs/${r.id}`} className="font-medium text-accent hover:underline">
+              <Link to={`/app/runs/${r.id}`} className="font-medium text-accent-text hover:underline">
                 {nameOf(r, i, names)}
               </Link>
               <span className="text-text-2">
@@ -144,7 +144,7 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
                       <span className="inline-flex items-center justify-end gap-1.5">
                         {best === i ? (
                           <>
-                            <Trophy aria-hidden size={14} strokeWidth={1.75} className="text-accent" />
+                            <Trophy aria-hidden size={14} strokeWidth={1.75} className="text-accent-text" />
                             <span className="sr-only">best: </span>
                           </>
                         ) : null}
