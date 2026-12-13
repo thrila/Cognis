@@ -42,6 +42,22 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-13 — say what Cognis is for: agents trying strategies until one works
+- **Type:** copy
+- **Found by:** the owner. The home page, social card and demo led with rug pulls and
+  "break your agent", so a visitor could not tell that Cognis is a playground where an agent
+  tries many strategies, finds one that holds up, and the person then trades that one. The
+  rug framing was my choice, not the owner's.
+- **Should have been caught by:** no gate can; the spec says what the product does, not
+  what the home page leads with. Proposal for the owner: add the one-line purpose to the
+  "Web app" section of SPEC.md so the hero can be checked against it.
+- **Change:** hero, sample test, feature tiles, how-it-works steps, closing, footer, docs
+  intro, page title and meta tags; video hook, captions and end card. Rug pull is now one of
+  five stress tests, listed third.
+- **Gates run:** `npm run check` (302 tests passed), web tsc and oxlint clean, web build;
+  home page text read in the browser against local wrangler dev
+- **Not verified:** how the copy reads to someone who has not seen the product
+
 ### 2026-12-13 — deploy the combined site, re-record the demo
 - **Type:** release
 - **Gates run:** `npm run check` before deploy (one failure: the flaky recorder test, logged

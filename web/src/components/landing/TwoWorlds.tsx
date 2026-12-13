@@ -15,13 +15,13 @@ export function TwoWorlds() {
     <section id="two-worlds" className="border-b border-border bg-surface py-16 sm:py-22" aria-labelledby="two-worlds-title">
       <div className="container-page grid gap-10 lg:grid-cols-[0.9fr_1.4fr] lg:items-start">
         <div className="lg:sticky lg:top-24">
-          <Badge tone="accent">Sample replay</Badge>
+          <Badge tone="accent">Sample test</Badge>
           <h2 id="two-worlds-title" className="mt-4 text-title font-semibold tracking-tight text-balance">
-            Same strategy. Two worlds.
+            One strategy, tested twice.
           </h2>
           <p className="mt-4 max-w-md text-sm leading-6 text-muted">
-            A strategy that makes 8% on a calm tape can lose 61% when one pool rugs. Run it both ways and the report
-            shows you the gap, tick by tick.
+            This strategy makes 8% on the recorded market and loses 61% when one stress test is added. Your agent sees
+            that here, drops it, and tries the next one. The market never sees it.
           </p>
 
           <dl className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
@@ -34,7 +34,7 @@ export function TwoWorlds() {
                 </span>
               </dt>
               <dd className={`mt-2 text-2xl font-semibold nums ${TONE_CLASS[calm.tone]}`}>{calm.text}</dd>
-              <p className="mt-1 text-xs text-muted">No shocks. The market as it was recorded.</p>
+              <p className="mt-1 text-xs text-muted">The market as it was recorded, no stress added.</p>
             </div>
             <div className="rounded-card border border-border bg-bg p-4">
               <dt className="flex items-center justify-between gap-3 text-xs text-muted">

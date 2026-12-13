@@ -6,7 +6,7 @@ import { TwoWorlds } from '@/components/landing/TwoWorlds';
 import { usePageTitle } from '@/components/layout/ScrollManager';
 
 export function LandingPage() {
-  usePageTitle('Stress-test Solana strategies');
+  usePageTitle('Find a trading strategy that works');
   return (
     <>
       <Hero />

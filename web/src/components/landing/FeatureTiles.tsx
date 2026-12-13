@@ -4,6 +4,13 @@ import { SectionHeading } from '@/components/layout/Page';
 
 const FEATURES = [
   {
+    icon: Terminal,
+    title: 'Built for agents to call',
+    body: 'Claude, Cursor or any MCP client. Your agent writes strategies as data, starts runs, and reads and compares the reports through the same tools over MCP and HTTP. Every error says how to fix it, so the agent can fix it.',
+    link: '/docs#mcp',
+    linkLabel: 'Connect your agent',
+  },
+  {
     icon: Droplets,
     title: 'Recorded markets',
     body: 'Every trade in a Solana pool, recorded and rolled into one-second bars. Quiet seconds and seconds the recorder missed stay in the tape, marked as such: hiding them makes every strategy look better.',
@@ -12,17 +19,10 @@ const FEATURES = [
   },
   {
     icon: Zap,
-    title: 'Five shocks',
-    body: 'Rug pull, liquidity drain, price wick, fake volume and stale feed. Pick the pool and the second it starts, or start it when your strategy first opens a position. Fills, fees and slippage follow the shocked pool.',
+    title: 'Five stress tests',
+    body: 'Liquidity drain, price wick, rug pull, fake volume and stale feed. Pick the pool and the second it starts, or start it when your strategy first opens a position. Fills, fees and slippage follow the shocked pool.',
     link: '/docs#shocks',
-    linkLabel: 'See the shock catalogue',
-  },
-  {
-    icon: Terminal,
-    title: 'Your agent runs it',
-    body: 'Claude, Cursor or any MCP client. One API key gives the same tools over MCP and HTTP. Every response says how much quota is left, and every error says how to fix it.',
-    link: '/docs#mcp',
-    linkLabel: 'Connect an agent',
+    linkLabel: 'See the stress tests',
   },
 ] as const;
 
@@ -30,8 +30,8 @@ export function FeatureTiles() {
   return (
     <section id="product" className="border-b border-border py-16 sm:py-22" aria-labelledby="product-title">
       <div className="container-page">
-        <SectionHeading eyebrow="Product" title="Real markets, broken on purpose">
-          <p id="product-title">Recorded trades, shocks you choose, and a report your agent can read.</p>
+        <SectionHeading eyebrow="Product" title="Everything your agent needs to find a strategy that works">
+          <p id="product-title">Real recorded markets, stress tests on demand, and reports written for an agent to read and compare.</p>
         </SectionHeading>
 
         <div className="mt-9 grid gap-4 md:grid-cols-3">
