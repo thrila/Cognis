@@ -11,13 +11,12 @@
 import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
 const ORIGIN = "http://127.0.0.1:8787";
 const OUT = resolve(process.argv[2] ?? "demo-out");
 const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const W = 1440, H = 810, SCALE = 4 / 3; // frames come out 1920x1080
-const CARD = pathToFileURL(resolve("design/demo-card.html")).href;
+const CARD = new URL("./demo-card.html", import.meta.url).href;
 const TAPE = process.env.DEMO_TAPE ?? "tape_fst5qngyby";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
