@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { CPMM_DEXES, MAX_POOLS, MIN_RESERVE_USD, monthlyTenthsOf, pickPools, USDC_MINT, WSOL_MINT, type Candidate } from "./pool-picker.js";
+import { CPMM_DEXES, MAX_POOLS, MIN_RESERVE_USD, monthlyTenthsOf, nameOf, pickPools, USDC_MINT, WSOL_MINT, type Candidate } from "./pool-picker.js";
 
 const candidateArb: fc.Arbitrary<Candidate> = fc.record({
   address: fc.stringMatching(/^[1-9A-HJ-NP-Za-km-z]{32}$/),
@@ -85,5 +85,15 @@ describe("pool picker", () => {
     expect(r.kind === "picked" ? r.pools.map((p) => p.address) : r).toEqual(["Pool12", "Pool13", "Pool11", "Pool10", "Pool09", "Pool08", "Pool07", "Pool06", "Pool05", "Pool04"]);
     expect(r.kind === "picked" && r.pools.every((p) => p.feeBps === 25)).toBe(true);
     expect(r.kind === "picked" && r.short).toBe(false);
+  });
+});
+
+describe("pool names (MN-TR-8)", () => {
+  it("keeps a name whose parts are 1 to 100 characters and drops one that is not", () => {
+    const n = (base: string) => nameOf({ baseSymbol: base, quoteSymbol: "SOL", dex: "pumpswap" });
+    expect(n("A".repeat(100))).toEqual({ base: "A".repeat(100), quote: "SOL", dex: "pumpswap" });
+    expect(n("A".repeat(101))).toBeNull();
+    expect(n("A")).toEqual({ base: "A", quote: "SOL", dex: "pumpswap" });
+    expect(n("")).toBeNull();
   });
 });
