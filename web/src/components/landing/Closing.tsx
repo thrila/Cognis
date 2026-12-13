@@ -18,11 +18,11 @@ export function Closing() {
           <div className="relative max-w-2xl">
             <Mark size={26} className="opacity-90" />
             <h2 id="closing-title" className="mt-5 text-title font-semibold tracking-tight text-balance">
-              Bring your agent. We&apos;ll bring the rug.
+              Find the one that works here first.
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted">
-              Create a key, point your agent at the MCP endpoint, and ask it what happens when the pool it trusts loses
-              its exit liquidity at tick 72.
+              Create a key, give your agent the MCP config, and let it try strategies on recorded markets until one holds
+              up. Then take that one to the market.
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
               <Link to="/app/connect" className={buttonClass('primary', 'lg')}>

@@ -6,16 +6,16 @@ import { buttonClass } from '@/components/ui/Button';
 
 const STEPS = [
   {
-    title: 'Record a tape',
-    body: 'The recorder fetches every trade in up to three pools from CoinGecko, builds one-second bars with a price anchor each minute, and stores the tape. Each trade is counted once, and every gap is written down.',
+    title: 'Your agent writes a strategy',
+    body: 'Entry and exit rules, position size and risk limits, written as data with create_strategy. Every change is a new version, so a test always names the exact strategy it ran.',
   },
   {
-    title: 'Inject a shock',
-    body: 'Pick a rug pull, liquidity drain, price wick, fake volume or stale feed, the pool it hits and the second it starts. The tape itself never changes.',
+    title: 'It tests the strategy on a recorded market',
+    body: 'Pick a tape of real Solana trades and a scenario: calm, or with stress tests such as a liquidity drain, price wick or stale feed at the second you choose. The tape itself never changes.',
   },
   {
-    title: 'Read the report',
-    body: 'Get P&L, drawdown, behaviour checks, how the strategy reacted to each shock, and a stress score out of 100. The same inputs always give the same report hash.',
+    title: 'It compares, changes and tries again',
+    body: 'Each report has P&L, drawdown, behaviour checks, how the strategy handled each stress test, and a score out of 100. Your agent compares runs side by side, changes the strategy and tests the next version. When one holds up, calm and under stress, that is the one you trade.',
   },
 ] as const;
 
@@ -29,7 +29,7 @@ export function HowItWorks() {
           <div>
             <p className="eyebrow">How it works</p>
             <h2 id="how-title" className="mt-2 text-title font-semibold tracking-tight text-balance">
-              From a recorded tape to a report your agent can act on.
+              Try strategies until one works. Then trade that one.
             </h2>
             <p className="mt-4 max-w-md text-sm leading-6 text-muted">
               Cognis never trades and never signs a swap. Every result names its tape, scenario, strategy version and

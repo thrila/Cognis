@@ -69,7 +69,7 @@ export function Footer() {
               <Wordmark height={30} />
             </Link>
             <p className="mt-3 max-w-xs text-sm leading-6 text-muted">
-              Test your trading strategy on recorded Solana markets, with the shocks you choose.
+              A playground where trading agents try strategies until one works.
             </p>
           </div>
 

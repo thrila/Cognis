@@ -61,7 +61,8 @@ export function DocsPage() {
           <Badge tone="accent">Public guide</Badge>
           <h1 className="mt-3 text-title font-semibold tracking-tight">Read first, connect later.</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
-            Cognis is a simulator your AI agent drives. The same tools are available over MCP and HTTP, every input is
+            Cognis is a playground for trading agents. Your agent writes a strategy, tests it on a recorded market,
+            reads the report and tries the next version, through the same tools over MCP and HTTP. Every input is
             checked against a schema, and every result says which tape, scenario and strategy version produced it.
           </p>
 
