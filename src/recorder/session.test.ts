@@ -6,6 +6,7 @@ import { P1, P2 } from "../../test/fixtures.js";
 import { sqliteDb, type TestDb } from "../../test/sqlite-db.js";
 import { Bps, PoolId } from "../model/units.js";
 import { fixedClock } from "../platform/clock.js";
+import { newTapePoolNameDao } from "../dao/tape-pool-names.js";
 import { newRecordingRepository, type RecordingRepository } from "../repository/recording.js";
 import { MAX_SUBSCRIPTIONS_PER_CHANNEL } from "./credits.js";
 import type { RecorderPool } from "./recorder.js";
@@ -278,6 +279,16 @@ describe("recorder session under a faulty stream", () => {
     expect(await repo.gaps(TAPE)).toEqual([{ tapeId: TAPE, fromTick: 3, toTick: 12, reason: "recorder restarted" }]);
     expect((await second.stop()).kind).toBe("done");
     expect(await RecorderSession.begin(deps)).toBe("done");
+  });
+
+  it("stores each named pool's name with the tape it starts, and none for an unnamed pool (MN-TR-8)", async () => {
+    const { deps } = setup();
+    const [first, second] = POOLS;
+    if (first === undefined || second === undefined) throw new Error("fixture needs two pools");
+    const named = [{ ...first, name: { base: "BONK", quote: "SOL", dex: "raydium" } }, second];
+    const s = await begin({ ...deps, config: { ...deps.config, pools: named } });
+    expect(await newTapePoolNameDao(db).listByTape(TAPE)).toEqual([{ tapeId: TAPE, poolAddress: first.pool, baseSymbol: "BONK", quoteSymbol: "SOL", dex: "raydium" }]);
+    expect((await s.stop()).kind).toBe("done");
   });
 
   it("unsets the pools the credit budget drops (MN-TR-4)", async () => {

@@ -40,6 +40,8 @@ const Pool = z.object({
   quoteDecimals: z.number().int().min(0).max(30),
   feeBps: Bps,
   quoteIsSol: z.boolean(),
+  /** Recordings stored before names existed have none. */
+  name: z.object({ base: z.string().min(1).max(100), quote: z.string().min(1).max(100), dex: z.string().min(1).max(100) }).optional(),
 });
 
 const Stored = z.object({

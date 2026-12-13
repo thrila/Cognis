@@ -168,7 +168,8 @@ export class RecorderSession {
     if (tape?.status === "done") return "done";
     let last = -1;
     if (tape === null) {
-      await d.repo.start({ id: c.tapeId, name: c.name, poolAddresses: c.pools.map((p) => p.pool), tickSeconds: 1, startedAt: c.startedAt, endedAt: null, status: "recording", r2Key: null });
+      const names = c.pools.flatMap((p) => (p.name === undefined ? [] : [{ tapeId: c.tapeId, poolAddress: p.pool, baseSymbol: p.name.base, quoteSymbol: p.name.quote, dex: p.name.dex }]));
+      await d.repo.start({ id: c.tapeId, name: c.name, poolAddresses: c.pools.map((p) => p.pool), tickSeconds: 1, startedAt: c.startedAt, endedAt: null, status: "recording", r2Key: null }, names);
     } else {
       const frame = await d.repo.lastFrame(c.tapeId);
       const gaps = await d.repo.gaps(c.tapeId);
@@ -513,6 +514,8 @@ export function candidatesOf(page: TopPools): Candidate[] {
     out.push({
       address: a.address,
       dex: p.relationships.dex.data.id,
+      baseSymbol: base.symbol,
+      quoteSymbol: quote.symbol,
       baseMint: base.address,
       quoteMint: quote.address,
       baseDecimals: base.decimals,
@@ -557,7 +560,7 @@ export async function choosePools(rest: RestPort, monthlyBudgetTenths: bigint, s
   for (const p of picked.pools) {
     const pool = PoolId.safeParse(p.address);
     const fee = Bps.safeParse(p.feeBps);
-    if (pool.success && fee.success) pools.push({ pool: pool.data, network: "solana", baseDecimals: p.baseDecimals, quoteDecimals: p.quoteDecimals, feeBps: fee.data, quoteIsSol: p.quoteIsSol });
+    if (pool.success && fee.success) pools.push({ pool: pool.data, network: "solana", baseDecimals: p.baseDecimals, quoteDecimals: p.quoteDecimals, feeBps: fee.data, quoteIsSol: p.quoteIsSol, name: p.name ?? undefined });
   }
   return { pools, short: picked.short };
 }

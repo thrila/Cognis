@@ -1,3 +1,4 @@
+import type { PoolName } from "../core/pool-picker.js";
 import { encodeFrame } from "../core/tape-codec.js";
 import type { TapeFrame } from "../core/tape.js";
 import { parseStreamMessage, type OnchainTrade, type PoolDetails } from "../model/coingecko.js";
@@ -26,6 +27,8 @@ export interface RecorderPool {
   readonly feeBps: Bps;
   /** Quoted in wrapped SOL: its anchors set the frames' SOL price. */
   readonly quoteIsSol: boolean;
+  /** From the pool picker; a pool named by hand at start may have none (MN-TR-8). */
+  readonly name?: PoolName | undefined;
 }
 
 /** One trade from REST "Trades by Pool Address", already parsed. */

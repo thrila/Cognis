@@ -5,6 +5,9 @@ import { CPMM_DEXES, MAX_POOLS, MIN_RESERVE_USD, monthlyTenthsOf, pickPools, USD
 const candidateArb: fc.Arbitrary<Candidate> = fc.record({
   address: fc.stringMatching(/^[1-9A-HJ-NP-Za-km-z]{32}$/),
   dex: fc.constantFrom("raydium", "pumpswap", "orca", "meteora-dlmm", "raydium-clmm"),
+  // Symbols as CoinGecko may send them: usually short, sometimes empty or far too long.
+  baseSymbol: fc.oneof(fc.string({ minLength: 1, maxLength: 12 }), fc.constant(""), fc.string({ minLength: 101, maxLength: 140 })),
+  quoteSymbol: fc.constantFrom("SOL", "USDC", ""),
   baseMint: fc.constantFrom("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", WSOL_MINT),
   quoteMint: fc.constantFrom(WSOL_MINT, WSOL_MINT, USDC_MINT, "Other"),
   baseDecimals: fc.integer({ min: 0, max: 9 }),
@@ -41,6 +44,12 @@ describe("pool picker", () => {
         expect(chosen.every((c) => c !== undefined && eligible(c))).toBe(true);
         expect(new Set(chosen.map((c) => c?.baseMint)).size).toBe(r.pools.length);
         expect(new Set(r.pools.map((p) => p.address)).size).toBe(r.pools.length);
+        // MN-TR-8: each pool carries its own candidate's name, or none when a part could not be stored.
+        r.pools.forEach((p, i) => {
+          const c = chosen[i];
+          const fits = (s: string): boolean => s.length > 0 && s.length <= 100;
+          expect(p.name).toEqual(c !== undefined && fits(c.baseSymbol) && fits(c.quoteSymbol) && fits(c.dex) ? { base: c.baseSymbol, quote: c.quoteSymbol, dex: c.dex } : null);
+        });
       }),
       { numRuns: 2_000 },
     );
@@ -62,6 +71,8 @@ describe("pool picker", () => {
     const cands: Candidate[] = Array.from({ length: 14 }, (_, i) => ({
       address: `Pool${String(i).padStart(2, "0")}`,
       dex: "raydium",
+      baseSymbol: `T${String(i)}`,
+      quoteSymbol: i % 2 === 0 ? "SOL" : "USDC",
       baseMint: `M${String(i)}`,
       quoteMint: i % 2 === 0 ? WSOL_MINT : USDC_MINT,
       baseDecimals: 6,

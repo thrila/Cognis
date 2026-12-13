@@ -1,10 +1,12 @@
 import type { SqlDb } from "../dao/db.js";
+import { newTapePoolNameDao, type PoolNameRow, type TapePoolNameDao } from "../dao/tape-pool-names.js";
 import { newTapeGapDao, type GapRow, type TapeGapDao } from "../dao/tape-gaps.js";
 import { newTapeFrameDao, type FrameRow, type TapeFrameDao } from "../dao/tape-frames.js";
 import { newTapeDao, type TapeDao, type TapeRow } from "../dao/tapes.js";
 import { newTradeDao, type TradeDao, type TradeRow } from "../dao/trades.js";
 
 export type { GapRow } from "../dao/tape-gaps.js";
+export type { PoolNameRow } from "../dao/tape-pool-names.js";
 export type { TradeRow } from "../dao/trades.js";
 
 // What the tape recorder writes. Every write is an insert that keeps an existing row as it
@@ -12,7 +14,8 @@ export type { TradeRow } from "../dao/trades.js";
 // one D1 batch, so a crash never leaves a frame without the trades it was built from.
 
 export interface RecordingRepository {
-  start(row: TapeRow): Promise<void>;
+  /** A new tape and its pools' names, in one batch: a tape never exists without the names it started with. */
+  start(row: TapeRow, names?: readonly PoolNameRow[]): Promise<void>;
   tape: TapeDao["get"];
   /** One closed second: its trades and its frame (null when no frame could be built). */
   appendSecond(tapeId: string, trades: readonly TradeRow[], frame: FrameRow | null): Promise<void>;
@@ -31,12 +34,14 @@ class Recording implements RecordingRepository {
   private readonly frameDao: TapeFrameDao;
   private readonly tradeDao: TradeDao;
   private readonly gapDao: TapeGapDao;
+  private readonly nameDao: TapePoolNameDao;
 
   constructor(private readonly db: SqlDb) {
     this.tapes = newTapeDao(db);
     this.frameDao = newTapeFrameDao(db);
     this.tradeDao = newTradeDao(db);
     this.gapDao = newTapeGapDao(db);
+    this.nameDao = newTapePoolNameDao(db);
   }
 
   tape: TapeDao["get"] = (id) => this.tapes.get(id);
@@ -45,8 +50,8 @@ class Recording implements RecordingRepository {
   frames: TapeFrameDao["range"] = (id, from, to) => this.frameDao.range(id, from, to);
   lastFrame: TapeFrameDao["last"] = (id) => this.frameDao.last(id);
 
-  async start(row: TapeRow): Promise<void> {
-    await this.tapes.insert(row).run();
+  async start(row: TapeRow, names: readonly PoolNameRow[] = []): Promise<void> {
+    await this.db.batch([this.tapes.insert(row), ...names.map((n) => this.nameDao.insert(n))]);
   }
 
   async appendSecond(tapeId: string, trades: readonly TradeRow[], frame: FrameRow | null): Promise<void> {

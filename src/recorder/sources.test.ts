@@ -194,7 +194,7 @@ describe("reserve anchors", () => {
 });
 
 // "Top Pools by Network" with its included tokens.
-const token = (id: string, address: string, decimals: number) => ({ id, type: "token", attributes: { address, symbol: id, decimals } });
+const token = (id: string, address: string, decimals: number) => ({ id, type: "token", attributes: { address, symbol: id.toUpperCase(), decimals } });
 const MINTS = ["Mint1111111111111111111111111111111111111111", "Mint2222222222222222222222222222222222222222", "Mint3333333333333333333333333333333333333333"];
 const pool = (address: string, base: string, quote: string, over: Record<string, unknown> = {}, dex = "raydium") => ({
   id: `solana_${address}`,
@@ -207,7 +207,7 @@ const page = (data: unknown[]) => TopPools.parse({ data, included });
 describe("pool candidates from CoinGecko's top pools", () => {
   it("reads each pool's tokens, decimals, whole-dollar reserve, daily trades and fee", () => {
     const c = candidatesOf(page([pool(P1, "m1", "sol", { pool_fee_percentage: "0.25" })]));
-    expect(c).toEqual([{ address: P1, dex: "raydium", baseMint: MINTS[0], quoteMint: WSOL_MINT, baseDecimals: 6, quoteDecimals: 9, reserveUsd: 250_000, trades24h: 1_000, feeBps: 25 }]);
+    expect(c).toEqual([{ address: P1, dex: "raydium", baseSymbol: "M1", quoteSymbol: "SOL", baseMint: MINTS[0], quoteMint: WSOL_MINT, baseDecimals: 6, quoteDecimals: 9, reserveUsd: 250_000, trades24h: 1_000, feeBps: 25 }]);
   });
 
   it("takes a fee only when it is a whole number of bps", () => {
@@ -250,8 +250,8 @@ describe("choosing a tape's pools", () => {
     expect(port.paths).toEqual([1, 2, 3].map((n) => `/onchain/networks/solana/pools?include=base_token,quote_token&page=${String(n)}`));
     expect(out).toEqual({
       pools: [
-        { pool: P1, network: "solana", baseDecimals: 6, quoteDecimals: 9, feeBps: 25, quoteIsSol: true },
-        { pool: P2, network: "solana", baseDecimals: 9, quoteDecimals: 6, feeBps: 30, quoteIsSol: false },
+        { pool: P1, network: "solana", baseDecimals: 6, quoteDecimals: 9, feeBps: 25, quoteIsSol: true, name: { base: "M1", quote: "SOL", dex: "raydium" } },
+        { pool: P2, network: "solana", baseDecimals: 9, quoteDecimals: 6, feeBps: 30, quoteIsSol: false, name: { base: "M2", quote: "USDC", dex: "raydium" } },
       ],
       short: true,
     });
