@@ -42,6 +42,18 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-13 — deploy the combined site, re-record the demo
+- **Type:** release
+- **Gates run:** `npm run check` before deploy (one failure: the flaky recorder test, logged
+  above as an escape); live checks of /, /tapes, /docs, /privacy, /terms, /app/sign-in,
+  /keys (redirects), /og.png and /api health after deploy ca6033b9
+- **Caught:** the workspace footer still said run proofs are on devnet (fixed before the
+  second deploy); the recorder opened a missing title card when run outside the repo root
+  (first frame was a browser error page, seen on the contact sheet)
+- **Not verified:** live GitHub and Google sign-in were not clicked through; the video was
+  recorded against local wrangler dev with a development key, not the live site
+- **Time:** about 40 minutes, most of it the recorder's scrolling and the flaky test
+
 ### 2026-12-13 — escape: recorder poll-gap test assumed the wrong second
 - **Type:** escape
 - **Found by:** later test runs (failed twice in full runs, passed on rerun)
