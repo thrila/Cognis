@@ -122,6 +122,10 @@ export const Pool = z.object({
   sells: z.number(),
   fee_bps: z.number(),
   stale_ticks: z.number(),
+  /** Null when the tape stored no name for the pool (MN-TR-8). */
+  base_symbol: z.string().nullable(),
+  quote_symbol: z.string().nullable(),
+  dex: z.string().nullable(),
 });
 export type Pool = z.infer<typeof Pool>;
 
