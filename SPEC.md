@@ -73,6 +73,9 @@ Applies to every feature below.
 - Parse every CoinGecko message and response with zod before use.
 - Track WebSocket credits (0.1 per message) and REST credits; project monthly use and drop the
   quietest pools first when the projection exceeds the configured budget.
+- When a tape starts, store each pool's base and quote token symbols and CoinGecko DEX id, as
+  the pool picker read them, keyed by (tape, pool address). `list_pools` returns them as
+  `base_symbol`, `quote_symbol` and `dex`, or `null` for a pool with no stored name.
 
 **Must never** (invariants)
 - MN-TR-1: A tape is append-only; no existing row is changed or deleted.
@@ -87,6 +90,9 @@ Applies to every feature below.
   pool alone drops the second swap.)
 - MN-TR-6: A window with missing data is never recorded as quiet; it is a gap.
 - MN-TR-7: Never more than 100 subscriptions per channel on one socket.
+- MN-TR-8: A pool's name is never shown for another pool or another tape: names are keyed by
+  (tape, pool address), written once and never changed; a missing name reads as `null`, never
+  as a guess.
 
 **Out of scope**
 - Concentrated-liquidity pool maths; such pools are recorded but flagged `approximate`.

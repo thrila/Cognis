@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { dexLabel, pairLabel } from "../domain/tapes.js";
 import { Droplet, ExternalLink, GitBranch, Plus, Zap } from "lucide-react";
 import { Link } from "../components/shell.js";
 import { Badge, Button, Empty, Failure, Loading, Section } from "../components/ui.js";
@@ -63,6 +64,12 @@ export function PoolsPage(): ReactNode {
                 {pools.data.map((p) => (
                   <tr key={`${p.tape}:${p.pool}`} className="h-8 border-b border-border last:border-b-0">
                     <th scope="row" className="px-3 text-left font-normal">
+                      {pairLabel(p) === null ? null : (
+                        <span className="mr-2 font-medium text-text">
+                          {pairLabel(p)}
+                          {p.dex === null ? null : <span className="ml-1.5 text-[12px] font-normal text-muted">{dexLabel(p.dex)}</span>}
+                        </span>
+                      )}
                       <a href={`https://solscan.io/account/${p.pool}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[13px] text-accent-text hover:underline">
                         {shortAddress(p.pool)}
                         <ExternalLink aria-hidden size={12} />

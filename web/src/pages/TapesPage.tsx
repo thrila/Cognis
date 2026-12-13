@@ -7,7 +7,7 @@ import { usePageTitle } from '@/components/layout/ScrollManager';
 import { Badge } from '@/components/ui/Badge';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { SNAPSHOT_DATE, SNAPSHOT_POOLS, SNAPSHOT_TAPES } from '@/data/tape-snapshot';
-import { isSynthetic, missingSeconds, poolPage, poolStatus, tapeLength } from '@/domain/tapes';
+import { dexLabel, isSynthetic, missingSeconds, pairLabel, poolPage, poolStatus, tapeLength } from '@/domain/tapes';
 import { apiRequest } from '@/lib/api';
 import { formatUsdText } from '@/lib/format';
 import { PoolsSchema, TapesSchema, type Pool, type Tape } from '@/lib/schemas';
@@ -73,7 +73,7 @@ export function TapesPage() {
             so the tape itself never changes.{' '}
             {view.mode === 'current'
               ? 'This is the current catalog.'
-              : `This is the catalog as it stood on ${SNAPSHOT_DATE}. Sign in to load the current one.`}
+              : `This is the catalog as it stood on ${SNAPSHOT_DATE}. ${apiKey === null ? 'Sign in to load the current one.' : 'Load the current one with the button.'}`}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -155,7 +155,7 @@ export function TapesPage() {
       <div className="mt-8 overflow-hidden rounded-card border border-border bg-surface">
         <div className="border-b border-border px-5 py-3.5">
           <h2 className="text-sm font-semibold">Pools on the newest tape{poolTape === null ? '' : `: ${poolTape.name}`}</h2>
-          <p className="mt-0.5 text-xs text-muted">In USD, at the tape&apos;s last recorded second. Pools are named by address; each links to its page on GeckoTerminal.</p>
+          <p className="mt-0.5 text-xs text-muted">In USD, at the tape&apos;s last recorded second. Each address links to the pool's page on GeckoTerminal.</p>
         </div>
         <p className="border-b border-border px-5 py-2 text-xs text-muted sm:hidden">Swipe the table sideways for liquidity, volume and fees.</p>
         <div className="overflow-x-auto">
@@ -185,6 +185,12 @@ export function TapesPage() {
                 return (
                   <tr key={pool.pool} className="border-t border-border">
                     <td className="px-5 py-3">
+                      {pairLabel(pool) === null ? null : (
+                        <div className="font-medium text-text">
+                          {pairLabel(pool)}
+                          {pool.dex === null ? null : <span className="ml-1.5 text-xs font-normal text-muted">{dexLabel(pool.dex)}</span>}
+                        </div>
+                      )}
                       <a href={poolPage(pool.pool)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-text hover:underline" title={pool.pool}>
                         {shortId(pool.pool)}
                         <ArrowUpRight aria-hidden="true" className="h-3 w-3 text-muted" />

@@ -27,6 +27,10 @@ export const PoolSchema = z.object({
   sells: z.number().int().nonnegative(),
   fee_bps: z.number().int().nonnegative(),
   stale_ticks: z.number().int().nonnegative(),
+  /** Null when the tape stored no name for the pool (MN-TR-8). */
+  base_symbol: z.string().nullable(),
+  quote_symbol: z.string().nullable(),
+  dex: z.string().nullable(),
 });
 export const PoolsSchema = z.array(PoolSchema);
 

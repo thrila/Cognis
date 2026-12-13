@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { isSynthetic, missingSeconds, poolPage, poolStatus, tapeLength } from "./tapes.js";
+import { dexLabel, isSynthetic, missingSeconds, pairLabel, poolPage, poolStatus, tapeLength } from "./tapes.js";
 
 // Invariants: a tape's length text adds back up to (last tick + 1) x tick seconds; a pool on a
 // finished tape never reads as fresh or stale; only a recording tape shows staleness.
@@ -70,5 +70,21 @@ describe("missing seconds", () => {
 
   it("finds the 11 h the 12 Dec tape ran without storing frames", () => {
     expect(missingSeconds(1797071079382, 1797120617479, 8928, 1)).toBe(40609);
+  });
+});
+
+describe("pool names", () => {
+  it("label a pair only when both symbols were stored, base first", () => {
+    const sym = fc.option(fc.string({ minLength: 1, maxLength: 100 }), { nil: null });
+    fc.assert(
+      fc.property(sym, sym, (base, quote) => {
+        const got = pairLabel({ base_symbol: base, quote_symbol: quote });
+        expect(got).toBe(base === null || quote === null ? null : `${base} / ${quote}`);
+      }),
+    );
+  });
+
+  it("names the DEXes the recorder takes and passes any other id through", () => {
+    expect([dexLabel("pumpswap"), dexLabel("raydium"), dexLabel("orca"), dexLabel(null)]).toEqual(["PumpSwap", "Raydium", "orca", null]);
   });
 });

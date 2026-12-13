@@ -42,6 +42,34 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-13 — pool symbols and DEX in list_pools (MN-TR-8)
+- **Type:** feature
+- **Change:** SPEC.md "Tape recorder" gains the pool-name rule and MN-TR-8. Migration 0009
+  adds tape_pool_names (insert-only, keyed by tape and pool). The picker carries each pool's
+  symbols and DEX through the recorder config; the tape and its names are written in one
+  batch. list_pools and get_market return base_symbol, quote_symbol and dex, or null. The
+  public /tapes page and the workspace Pools & tapes list show "UOF / SOL · PumpSwap".
+- **Live data:** migration applied to the live D1; the 12 Dec tape's three names (UOF, NBR,
+  PREDICT, all SOL-quoted PumpSwap pools, read from CoinGecko's pool endpoint on 13 Dec)
+  added as three new rows. No existing row changed. Local D1 got the real names of its two
+  test pools (BITPE, CLAVTOSHI) the same way.
+- **Gates run:** `npm run check` (314 tests passed), `npm audit --omit=dev` 0 findings, web
+  tsc/oxlint/build, both pages read in the browser with names present and absent, live
+  /api/v1/pools returning the three names.
+- **Caught by gates while building:** an empty symbol would have failed the table's CHECK and
+  stopped a tape from starting, and the stored-config schema would have refused it on resume;
+  nameOf now drops such a name. A test frame with a wrong shape decoded to nothing.
+- **Shown to fail on a planted bug:** wrong pool's name, overwriting a stored name, tape and
+  names written in two steps, empty symbol accepted, session dropping names, base and quote
+  swapped, and a 100-character symbol refused. All reverted.
+- **Stryker:** a first run on pool-picker.ts, market.ts and tape-pool-names.ts listed one
+  survivor in the new code (the 100-character boundary, now killed by an example test) and
+  survivors in the existing fee and credit lines of pool-picker.ts (lines 83 and 86). Its
+  score table was lost to an output filter, and the re-run was cut off when the session
+  ended. **No score is logged for this change.**
+- **Not verified:** a live tape started with the picker since this change; only the backfilled
+  names have been read back live.
+
 ### 2026-12-13 — make /tapes show the real catalog and say what it means
 - **Type:** fix (escape)
 - **Found by:** the owner ("I don't think it is accurate").

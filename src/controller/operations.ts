@@ -120,7 +120,7 @@ export const OPERATIONS: readonly Operation[] = [
   ),
   same("get_strategy_schema", "The JSON Schema every strategy must match.", Empty, (ctx) => Promise.resolve(ok({ schema: ctx.services.catalog.strategySchema() }))),
   same("list_tapes", "Recorded market tapes you can replay.", Empty, (ctx) => withResult(ctx.services.market.listTapes())),
-  same("list_pools", "Pools on the newest tape with their latest price, liquidity and volume.", Empty, (ctx) => withResult(ctx.services.market.listPools())),
+  same("list_pools", "Pools on the newest tape with their token symbols, DEX, latest price, liquidity and volume. A symbol or DEX is null when the tape stored none.", Empty, (ctx) => withResult(ctx.services.market.listPools())),
   same("get_market", "The latest bar for one pool.", z.strictObject({ pool: z.string() }), (ctx, i) => ctx.services.market.market(i.pool)),
   same(
     "validate_strategy",

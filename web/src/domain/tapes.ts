@@ -44,3 +44,12 @@ export function missingSeconds(startedAt: number, endedAt: number | null, lastTi
   const covered = lastTick === null ? 0 : (lastTick + 1) * tickSeconds;
   return Math.max(0, ran - covered);
 }
+
+/** "UOF / SOL" from a pool's stored symbols, or null when the tape stored none (MN-TR-8). */
+export const pairLabel = (p: { readonly base_symbol: string | null; readonly quote_symbol: string | null }): string | null =>
+  p.base_symbol === null || p.quote_symbol === null ? null : `${p.base_symbol} / ${p.quote_symbol}`;
+
+const DEX_NAMES: Readonly<Record<string, string>> = { raydium: "Raydium", pumpswap: "PumpSwap" };
+
+/** A CoinGecko DEX id as people write it; an id we have no name for is shown as it came. */
+export const dexLabel = (id: string | null): string | null => (id === null ? null : (DEX_NAMES[id] ?? id));
