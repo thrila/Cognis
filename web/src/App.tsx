@@ -7,7 +7,7 @@ import { AppRoutes } from "./pages/routes";
 import { router } from "./platform/router.js";
 import WorkspaceApp from "./Workspace.js";
 
-// Two halves share one address bar. The public pages (home, sample tapes, docs, legal) are
+// Two halves share one address bar. The public pages (home, tapes, docs, legal) are
 // react-router routes in the site's header and footer. Everything under /app is the workspace
 // (Workspace.tsx), routed by platform/router.ts, which react-router drives.
 

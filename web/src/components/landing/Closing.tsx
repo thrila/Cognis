@@ -30,7 +30,7 @@ export function Closing() {
                 <ArrowRight aria-hidden="true" className="h-4 w-4" />
               </Link>
               <Link to="/tapes" className={buttonClass('secondary', 'lg')}>
-                Browse sample tapes
+                Browse the tapes
               </Link>
             </div>
             <p className="mt-4 text-xs text-muted">Simulated results. No real funds move.</p>

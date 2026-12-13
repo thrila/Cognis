@@ -9,7 +9,7 @@ import { cn } from '@/lib/cn';
 const LINKS = [
   { to: '/#product', label: 'Product' },
   { to: '/#how', label: 'How it works' },
-  { to: '/tapes', label: 'Sample tapes' },
+  { to: '/tapes', label: 'Tapes' },
   { to: '/docs', label: 'Docs' },
 ] as const;
 
