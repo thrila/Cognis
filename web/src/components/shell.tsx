@@ -84,7 +84,7 @@ export function Footer(props: { wide?: boolean }): ReactNode {
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <span>
           Data by{" "}
-          <a className="text-accent underline-offset-2 hover:underline" href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
+          <a className="text-accent-text underline-offset-2 hover:underline" href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
             Coingecko API
           </a>
         </span>
@@ -156,7 +156,7 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
                       current={on}
                       className={cx(
                         "flex h-9 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-[14px] transition-colors duration-150",
-                        on ? "bg-accent/12 font-medium text-accent" : "text-text hover:bg-text/6",
+                        on ? "bg-accent/12 font-medium text-accent-text" : "text-text hover:bg-text/6",
                       )}
                     >
                       <Icon aria-hidden size={16} strokeWidth={1.75} />

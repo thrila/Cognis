@@ -140,7 +140,7 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
         <h1 className="text-[20px] font-semibold leading-[26px]">New scenario</h1>
         <p className="text-text-2">
           Pick a shock in the toolbar, then click a pool's lane where it should start. Saved scenarios show up in{" "}
-          <Link to="/app/runs" className="text-accent hover:underline">
+          <Link to="/app/runs" className="text-accent-text hover:underline">
             Start a run
           </Link>
           .
@@ -174,7 +174,7 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
                 <button
                   type="button"
                   onClick={() => add(pool, span.first + Math.round((span.last - span.first) / 2))}
-                  className="ml-auto rounded px-1.5 text-[12px] text-accent hover:bg-accent/10"
+                  className="ml-auto rounded px-1.5 text-[12px] text-accent-text hover:bg-accent/10"
                   aria-label={`Add ${SHOCK_LABEL[tool]} to ${shortAddress(pool)} at the middle of the tape`}
                 >
                   + Add
@@ -332,7 +332,7 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
               aria-keyshortcuts={String(i + 1)}
               title={`${SHOCK_LABEL[k]} (${String(i + 1)})`}
               onClick={() => setTool(k)}
-              className={cx("inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors duration-150", tool === k ? "bg-accent/15 text-accent" : "text-text-2 hover:bg-text/8 hover:text-text")}
+              className={cx("inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors duration-150", tool === k ? "bg-accent/15 text-accent-text" : "text-text-2 hover:bg-text/8 hover:text-text")}
             >
               <span aria-hidden className="inline-flex size-4 items-center justify-center rounded-full" style={{ background: SHOCK_COLOR[k] }}>
                 <Icon size={11} strokeWidth={2.25} color="#000" />

@@ -42,6 +42,83 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-13 — API key kept in sessionStorage, never localStorage
+- **Type:** fix
+- **Spec:** SPEC.md "Web app" MN-WEB-2 (from main, confirmed by owner 2026-12-12); the
+  workspace broke it by keeping the key in localStorage
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | 0 | the key is a string the app made, not outside input |
+  | property tests (fast-check) | yes | 0 | new: web/src/api/keystore.test.ts, sets of keys with storage on and off |
+  | reference model (fc.commands) | no | 0 | the "last key set" invariant is checked after every step instead |
+  | race test (fc.scheduler) | no | 0 | synchronous |
+  | crash / fault tests | yes | 0 | storage that throws on every call |
+  | Stryker | no | 0 | not run on web/ |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** a second write to localStorage in set(): the property
+  test failed ("expected 1 to be +0"); restored and it passed
+- **Rules bent or disabled:** none
+- **Not verified:** OAuth sign-in returning to the same tab was not run end to end (it needs
+  the owner's accounts); it returns to the tab that started it, so sessionStorage holds
+- **Time:** 15 minutes
+- **Proposed spec changes:** none
+
+### 2026-12-13 — combine main's public site with the workspace
+- **Type:** feature
+- **Spec:** SPEC.md "Web app" (Must lines on pages, sign-in and charts; MN-WEB-4, MN-WEB-5
+  reworded from Privy); owner confirmed: yes (2026-12-13, "Yes, combine them")
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | TS2307 at Header.tsx:4 and TapesPage.tsx:4, the removed Privy auth module |
+  | oxlint | yes | 25 | no-unsafe-assignment on lucide icons: main's lockfile hoisted React 18 beside our React 19, so icons had no types; fixed with root overrides. Also house/no-dynamic-import refused a lazy() split of the workspace; kept a static import |
+  | zod parse at boundary | no | 0 | no new boundary |
+  | property tests (fast-check) | yes | 0 | new: web/src/domain/mcp.test.ts (every config points at the page's origin) |
+  | reference model (fc.commands) | no | 0 | no stateful logic added |
+  | race test (fc.scheduler) | no | 0 | |
+  | crash / fault tests | no | 0 | |
+  | Stryker | no | 0 | not run on web/ |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** mcp.test.ts failed when mcpUrl stopped trimming a
+  trailing slash; restored and it passed
+- **Found in the browser, not by a gate:** (1) the logo on the sign-in page did not leave /app:
+  the workspace store moved first and its "not signed in" redirect sent it back; fixed by
+  redirecting only on /app paths. (2) The wordmark was white on the light theme; it now
+  follows the theme. (3) Lime buttons had white text: Tailwind 4 puts utilities in a layer,
+  so main's unlayered `a { color: inherit }` beat them; resets moved into `@layer base`.
+  (4) The home page and docs showed `https://<your-worker>/mcp`; configs now use the page's
+  origin (reported by the owner).
+- **Rules bent or disabled:** none
+- **Not verified:** keyboard pass and 320 px on the workspace screens after the theme change;
+  the live deploy; src/recorder/session.test.ts ("counts every polled trade ... exactly once")
+  failed once in the full run and passed on rerun (seed not captured), not investigated
+- **Time:** about 2.5 hours, 20 minutes of it on the duplicate React install
+- **Proposed spec changes:** none beyond the rewording above
+
+### 2026-12-12 — public web app, Privy onboarding, landing and footer
+- **Type:** feature
+- **Spec:** SPEC.md "Web app" (MN-WEB-1 to MN-WEB-5); owner confirmed: yes (2026-12-12)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | TS4114 in `web/src/auth/AuthProvider.tsx`: class members overriding `Component` needed `override`; added. |
+  | oxlint | yes | 0 | 40 files, 111 rules, type-aware; no warnings. |
+  | zod parse at boundary | yes | 0 | `env`, API envelope, challenge, issued key, pool, tape and guide responses are parsed; no failures on the mock Worker. |
+  | server contract review | yes | 1 | SIWS verify returns the auth service's `{ userId, keyId, key }`, not the `/keys` wrapper `{ key_id, note }`; the client schema was corrected to `SiwsKeySchema`. Re-checked with a real local HTTP exchange and a generated Ed25519 key: challenge, verify, key-authenticated `/tapes`, and challenge replay refused (401). |
+  | Worker integration (`wrangler dev --local`) | yes | 0 | Served `web/dist` with SPA fallback for `/docs` and `/nope`; `/api/v1/health` and `/api/v1/guide` 200; `/api/v1/tapes` 401 without a key and 200 with a minted key. Local D1 migrations applied. |
+  | property tests (fast-check) | yes | 0 | web `formatAmount` and base58 round-trip, 10 tests. No new properties were needed for presentational code. |
+  | browser audit (Playwright) | yes | 4 | Two `h1`s on `/keys`; 176 px anchor gap from doubled scroll offsets; footer sliver visible on short pages; duplicate pool label on `/tapes` mobile. All fixed and re-checked. |
+  | npm audit | yes | 1 | 14 high findings from Privy's transitive `ws` and AppKit's pinned `zod@3.22.4`. Added root overrides `viem@2.58.13`, `ws@8.23.2`, `zod@4.6.7`; a clean reinstall is now `found 0 vulnerabilities`. |
+  | Stryker | no | 0 | No changed core module; the changed code is React presentation plus API/CLI adapters. |
+- **Shown to fail on a planted bug:** no new unit test was added for the presentational changes. The browser checks were run before the fixes: buttons and navigation worked but produced the four defects above, which were then fixed and re-run.
+- **Rules bent or disabled:** one `house/no-dynamic-import` disable in `web/src/auth/AuthProvider.tsx` for the lazy Privy vendor chunk (it is not strategy code loaded as code, MN-ST-1). Privy is a lazy sibling of the public app so public pages never load or wait on it.
+- **Not verified:** a real Privy app id and a full email/X login (the browser cannot complete a wallet signature without a configured app), Cloudflare deploy, `npm ci` in CI, and mobile Safari or real touch devices. Tests used the local Vite server, the production build in `vite preview`, the Worker under `wrangler dev --local`, a mock Worker on :8787, and an intentionally invalid Privy id to exercise the auth failure fallback.
+- **Time:** about 3.5 hours, including a full dependency reinstall to make the overrides take effect and the local Worker/SIWS checks.
+- **Proposed spec changes:** `docs/mvp-spec.md` still says 200 runs a day while `src/core/limits.ts` and the live guide say 500. Align the document to 500, or tell me the limit should be 200; the web copy stays neutral until then.
+
 ### 2026-12-12 — demo video and score from scripts
 - **Type:** feature
 - **Spec:** none touched; owner confirmed: not needed

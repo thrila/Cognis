@@ -13,8 +13,8 @@ const cx = (...parts: (string | false | null | undefined)[]): string => parts.fi
 type ButtonKind = "primary" | "secondary" | "ghost" | "destructive";
 
 const BUTTON: Record<ButtonKind, string> = {
-  primary: "bg-accent text-accent-text hover:brightness-110 active:brightness-95",
-  secondary: "border border-accent text-accent hover:bg-accent/10 active:bg-accent/20",
+  primary: "bg-accent text-accent-ink hover:bg-accent-strong active:brightness-95",
+  secondary: "border border-accent text-accent-text hover:bg-accent/10 active:bg-accent/20",
   ghost: "text-text hover:bg-text/8 active:bg-text/12",
   destructive: "text-loss hover:bg-loss/10 active:bg-loss/15",
 };
@@ -85,7 +85,7 @@ export function IconButton(props: { icon: LucideIcon; label: string; shortcut?: 
       onClick={props.onClick}
       className={cx(
         "inline-flex size-7 items-center justify-center rounded-md text-text transition-colors duration-150 hover:bg-text/8 active:bg-text/12 disabled:opacity-40",
-        props.pressed === true && "bg-accent/15 text-accent",
+        props.pressed === true && "bg-accent/15 text-accent-text",
       )}
     >
       <Icon aria-hidden size={20} strokeWidth={1.75} />
@@ -96,7 +96,7 @@ export function IconButton(props: { icon: LucideIcon; label: string; shortcut?: 
 type BadgeTone = "neutral" | "accent" | "gain" | "loss" | "warn";
 const BADGE: Record<BadgeTone, string> = {
   neutral: "bg-text/8 text-text-2",
-  accent: "bg-accent/12 text-accent",
+  accent: "bg-accent/12 text-accent-text",
   gain: "bg-gain/12 text-gain",
   loss: "bg-loss/12 text-loss",
   warn: "bg-warn/12 text-warn",

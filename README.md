@@ -29,11 +29,14 @@ The following parts work:
 - run limits
 - studies
 - notifications (inbox, Telegram, webhooks) and watches
-- the tape recorder (built and tested against a fake stream; not yet run against CoinGecko)
+- the Vite + React web app in `web/`: public pages (home, docs, sample tapes, privacy,
+  terms) and the workspace under `/app` (runs, run report, compare, strategies, scenario
+  builder, pools and tapes, connect an agent), with GitHub, Google or Solana wallet sign-in
 
 These parts are not built yet (see the checklist):
 
-- the web app in `web/`
+- the tape recorder (CoinGecko WebSocket). Until it exists there are no live tapes, and
+  nothing calls the watch evaluator.
 
 ## Requirements
 
@@ -90,6 +93,19 @@ Use the Streamable HTTP endpoint `http://localhost:8787/mcp`, or `/mcp` on your 
 Send the API key in the `Authorization: Bearer <key>` header. The MCP server has the same
 tools as `POST /api/v1/tools/<name>`.
 
+## Work on the web app
+
+The Worker serves the built app from `web/dist` in production. For Vite with hot reload,
+keep `wrangler dev` running on :8787 and start the web workspace in another terminal:
+
+```powershell
+npm run web:dev
+```
+
+Vite proxies `/api` and `/mcp` to :8787. Copy `web/.env.example` to `web/.env` and set
+`VITE_PRIVY_APP_ID` to enable email, X and wallet sign-in; leave it blank to browse with
+accounts disabled. See [web/README.md](web/README.md) for the layout and scripts.
+
 ## Check the code
 
 ```powershell
@@ -97,7 +113,8 @@ npm run check
 ```
 
 This runs the type check, `oxlint` and every test. The tests include fast-check property
-tests and the D1 code against SQLite in memory.
+tests and the D1 code against SQLite in memory. Run `npm run check:all` to include the web
+workspace's type check, lint and tests.
 
 ```powershell
 npm run mutate
@@ -150,8 +167,7 @@ Run it with no arguments to see every option.
    | `DEVNET_KEYPAIR` | Solana CLI keypair JSON that anchors run hashes on devnet. Fund it from the faucet. | Runs are not anchored. |
    | `TELEGRAM_BOT_TOKEN` | Sends Telegram notifications. | Telegram deliveries fail and are recorded as failed. |
    | `TELEGRAM_WEBHOOK_SECRET` | Secret token on the bot webhook. Use at least 16 characters. | Telegram chats cannot be linked. |
-   | `COINGECKO_API_KEY` | The tape recorder's stream and REST calls. | The recorder cannot start. |
-   | `RECORDER_ADMIN_TOKEN` | Bearer token for `POST /admin/recorder`. Use at least 32 random characters. | The route answers 404. |
+   | `COINGECKO_API_KEY` | The tape recorder, when it is built. | Nothing records live tapes. |
 
    ```powershell
    npx wrangler secret put DEVNET_KEYPAIR
@@ -170,24 +186,6 @@ Run it with no arguments to see every option.
 6. If you use Telegram, point the bot's webhook to
    `https://<PUBLIC_HOST>/api/v1/telegram/webhook` with the same secret token.
 
-## Record a tape
-
-One Recorder Durable Object records one tape at a time. Control it with
-`POST /admin/recorder` and the header `Authorization: Bearer <RECORDER_ADMIN_TOKEN>`:
-
-| Body | What it does |
-| --- | --- |
-| `{"op":"start","name":"thu-10","budget_credits":500000}` | Picks 8-10 constant-product Solana pools within the monthly credit budget and starts recording. Add `"pools":[...]` to choose them yourself. |
-| `{"op":"status"}` | Shows the tape, pools, sockets and counts. |
-| `{"op":"stop"}` | Closes the sockets, backfills each pool once more and writes the tape to R2. |
-
-Store the token in an environment variable first, so it does not land in your shell
-history:
-
-```powershell
-$h = @{ Authorization = "Bearer $env:RECORDER_ADMIN_TOKEN" }; Invoke-RestMethod -Method Post -Uri "https://<PUBLIC_HOST>/admin/recorder" -Headers $h -Body '{"op":"status"}'
-```
-
 ## Layout
 
 | Path | What it holds |
@@ -198,9 +196,8 @@ $h = @{ Authorization = "Bearer $env:RECORDER_ADMIN_TOKEN" }; Invoke-RestMethod 
 | `src/dao` | Every SQL statement, one table per file |
 | `src/core` | Pure logic: engine, AMM maths, scenarios, reports, limits, findings, watches |
 | `src/do` | The KeyLimits Durable Object |
-| `src/recorder` | The tape recorder: bars, credits, the live session behind injected sockets and REST |
 | `src/platform` | Clock, entropy, hashing, Solana, outbound senders |
-| `src/wiring` | The single place that builds everything from the Worker bindings, and the Recorder Durable Object |
+| `src/wiring` | The single place that builds everything from the Worker bindings |
 | `migrations` | D1 schema, applied in order |
 | `spec/tla` | TLA+ models of run limits and notification delivery |
 | `test` | Shared fixtures and the SQLite adapter for D1 |

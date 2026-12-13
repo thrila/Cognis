@@ -92,7 +92,7 @@ export function RunsPage(): ReactNode {
                         />
                       </td>
                       <td className="px-2">
-                        <Link to={`/app/runs/${r.id}`} className="font-medium text-accent hover:underline">
+                        <Link to={`/app/runs/${r.id}`} className="font-medium text-accent-text hover:underline">
                           {names.scenario(r.scenario)}
                         </Link>
                         <span className="ml-2 font-mono text-[11px] text-text-2">{r.id}</span>
@@ -160,7 +160,7 @@ function StartRun(): ReactNode {
       ) : nothing ? (
         <p className="text-text-2">
           No strategies yet. Have your agent call <code className="font-mono">create_strategy</code>, or see{" "}
-          <Link to="/app/connect" className="text-accent hover:underline">
+          <Link to="/app/connect" className="text-accent-text hover:underline">
             Connect an agent
           </Link>
           .

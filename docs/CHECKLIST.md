@@ -173,6 +173,9 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
       create_scenario); editing a saved one is not built. States per screen:
       docs/web-states.md (3 gaps left). Spec check: docs/web-spec-audit.md.
 - [x] "Data by Coingecko API" footer on every page and a label on every chart.
+- [x] Public site from the web rewrite (home, sample tapes, docs) combined with the workspace
+      under `/app`; one Tailwind 4 theme with the logo's lime accent; MCP configs use the
+      page's own origin (2026-12-13).
 - [ ] Live forward-test mode streaming one message per tick.
       Forward tests are built: `start_run` with `live: true` on a recording tape, `get_run`
       shows the report so far, `stop_run` or the tape ending closes it on its exact window; the
