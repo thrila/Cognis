@@ -209,12 +209,16 @@ chrome.kill();
 writeFileSync(join(OUT, "cues.json"), JSON.stringify(cues));
 
 // --- Encode ----------------------------------------------------------------------------------
+// The screencast only sends a frame when the page changes, so the last frame (the end card)
+// is held from the end cue to the stop cue instead of for a fixed half second. Frame times
+// come from the browser's clock, so only the gap between the two cues is used.
+const cueAt = (name) => cues.find((c) => c.name === name)?.t ?? 0;
+const hold = Math.max(0.5, cueAt("stop") - cueAt("end"));
 const lines = [];
 frames.forEach((f, i) => {
-  const next = frames[i + 1]?.t ?? f.t + 0.5;
+  const next = frames[i + 1]?.t ?? f.t + hold;
   lines.push(`file '${f.file.replace(/\\/g, "/")}'`, `duration ${Math.max(0.001, next - f.t).toFixed(4)}`);
 });
-lines.push(`file '${frames.at(-1).file.replace(/\\/g, "/")}'`);
 const list = join(OUT, "frames.txt");
 writeFileSync(list, lines.join("\n"));
 const mp4 = join(OUT, "demo.mp4");
