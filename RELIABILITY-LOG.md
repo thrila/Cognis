@@ -42,6 +42,19 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-13 — escape: recorder poll-gap test assumed the wrong second
+- **Type:** escape
+- **Found by:** later test runs (failed twice in full runs, passed on rerun)
+- **Introduced in:** "feat(recorder): poll REST for trades when the key is a free Demo key"
+- **Should have been caught by:** the property test itself, which did find it, but rarely:
+  it needs a failing poll whose reply lands after its second closed, at the last second
+  watched. Seed 2041230628, shrunk to 16 seconds with a failure at second 15.
+- **Fix and new check:** the recorder was right (a failed poll's gap goes to the second its
+  reply lands in, like polled trades; session.ts says so). The property now accepts that
+  second or the next, and "puts a failed poll's gap in the second its reply lands in" runs
+  the shrunk case every time; it failed when the gap mark was removed, and the property
+  passes on the seed
+
 ### 2026-12-13 — public pages say what the product does
 - **Type:** fix
 - **Spec:** SPEC.md "Web app" (MN-WEB-3 unchanged); owner confirmed: not needed (copy and

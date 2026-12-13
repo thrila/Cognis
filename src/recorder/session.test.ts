@@ -339,12 +339,15 @@ describe("recorder session polling REST (Demo key)", () => {
         expect(server.conns).toEqual([]);
         expect(before.trades).toBe(returned.size);
 
-        // Each failed poll leaves the second it failed in unwatched: a gap, never a frame.
+        // Each failed poll makes a gap of the second its reply lands in: the one it was sent in,
+        // or the next if the reply comes back after that second closed. Polled trades land the
+        // same way, so that is the bar missing them (session.ts, tick()).
         const gaps = await repo.gaps(TAPE);
+        const failedGap = (t: number): boolean => gaps.some((g) => g.fromTick <= t && t <= g.toTick && g.reason === "trade poll failed");
         for (const f of failedAt) {
           const t = Math.floor(f / 1000);
-          if (t > before.lastTick) continue;
-          expect(gaps.some((g) => g.fromTick <= t && t <= g.toTick && g.reason === "trade poll failed")).toBe(true);
+          if (t + 1 > before.lastTick) continue;
+          expect(failedGap(t) || failedGap(t + 1)).toBe(true);
         }
 
         stopping = true;
@@ -355,6 +358,19 @@ describe("recorder session polling REST (Demo key)", () => {
       }),
       { numRuns: 100 },
     );
+  });
+
+  // Shrunk from seed 2041230628: a poll sent in second 15 failed and its reply landed after
+  // second 15 had closed, so the gap is second 16. Kept as an example so it runs every time.
+  it("puts a failed poll's gap in the second its reply lands in", async () => {
+    await db.batch([db.prepare("DELETE FROM trades"), db.prepare("DELETE FROM tape_frames"), db.prepare("DELETE FROM tape_gaps"), db.prepare("DELETE FROM tapes")]);
+    const { clock, deps, failedAt } = pollSetup([], (ms) => Math.floor(ms / 1000) === 15);
+    const s = await begin(deps);
+    for (let second = 0; second < 18; second += 1) await alarmAt(s, clock, (second + 1) * 1000 + 50);
+    expect(failedAt.length).toBeGreaterThan(0);
+    const gaps = (await repo.gaps(TAPE)).filter((g) => g.reason === "trade poll failed");
+    expect(gaps.some((g) => g.fromTick <= 16 && 15 <= g.toTick)).toBe(true);
+    expect(gaps.every((g) => g.fromTick >= 15 && g.toTick <= 16)).toBe(true);
   });
 
   it("polls trades every 15 s and anchors every 60 s: 5 calls a minute per pool", async () => {
