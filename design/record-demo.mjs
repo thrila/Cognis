@@ -121,23 +121,23 @@ await cdp("Page.startScreencast", { format: "jpeg", quality: 88, maxWidth: 1920,
 t0 = Date.now() / 1000;
 
 cue("hook");
-await card("Your strategy looks great.|Until the rug.", "Most bots find out live. With real money.");
+await card("Your agent can write a hundred strategies.|Which one actually works?", "Find out here, not in the market.");
 await sleep(3600);
 
 await go(`${ORIGIN}/`);
 cue("home");
-await caption("Pilots crash in simulators, not planes. Your strategy should too.");
+await caption("Cognis is a playground where your agent tries strategies until one works.");
 await sleep(3200);
 await glideTo("#two-worlds", 2000);
 cue("shocks");
-await caption("Real Solana markets, recorded second by second. Then we break them on purpose.");
+await caption("Each one is tested on recorded markets, calm and under stress.");
 await sleep(3600);
 await glideTo("#product", 2200);
 await sleep(1600);
 
 await go(`${ORIGIN}/app/sign-in`);
 cue("signin");
-await caption("Sign in with GitHub, Google or a Solana wallet. No funds touched, ever.");
+await caption("Sign in with GitHub, Google or a Solana wallet. No real funds, ever.");
 await sleep(2800);
 await clickText("Use a development key");
 await sleep(1300);
@@ -146,12 +146,12 @@ if (!key) throw new Error("dev sign-in did not store a key");
 
 await go(`${ORIGIN}/app/connect`);
 cue("connect");
-await caption("Hand it to your AI agent: one config for Claude, Cursor or any MCP client.");
+await caption("Give your agent this config. Claude, Cursor or any MCP client gets the tools.");
 await sleep(3600);
 
 await go(`${ORIGIN}/app/runs`);
 cue("agent");
-await caption("You describe the idea. Claude writes the strategy and tests it.");
+await caption("Your agent writes a strategy, then runs the tests itself.");
 await renderConsole();
 await sleep(700);
 await say("→ initialize");
@@ -172,26 +172,26 @@ const rug = await mcp("start_run", { strategy: ref, tape: TAPE, scenario: "rug_s
 await say(`<span style="color:#ff9f0a">✓ ${rug.id} · stress ${rug.report?.stress_score ?? "–"}</span>`);
 await go(`${ORIGIN}/app/runs`, 1200);
 await renderConsole();
-await caption("Same market, twice: once calm, once in a rug storm.");
+await caption("It runs the strategy on a calm market, then on the same market under stress.");
 await sleep(3000);
 
 await go(`${ORIGIN}/app/runs/${rug.id}`, 2000);
 cue("report");
-await caption("Every shock lands on the chart. P&L, drawdown, how it reacted, a stress score.");
+await caption("Then it reads the report: P&L, drawdown, how it handled each shock, a score.");
 await sleep(4000);
 await scrollBy(600, 2400);
 cue("proof");
-await caption("Same inputs, same hash. Post your score; anyone can replay it and check.");
+await caption("Same inputs, same hash. Anyone can replay the test and check it.");
 await sleep(3400);
 
 await go(`${ORIGIN}/app/compare?runs=${calm.id},${rug.id}`, 3500);
 cue("compare");
-await caption("Calm against rug storm: exactly what the rugs cost you.");
+await caption("Compare the runs. Keep what holds up, change what breaks, test again.");
 await sleep(4200);
 
 await go(`${ORIGIN}/app/scenarios/new`, 1500);
 cue("builder");
-await caption("Design your own disaster. Drop a rug exactly where it hurts most.");
+await caption("Write your own stress tests: five kinds of shock, placed where you choose.");
 await sleep(1800);
 await clickText("+ Add");
 await sleep(1600);
@@ -199,7 +199,7 @@ await js(`(() => { const b = [...document.querySelectorAll('button')].find((e) =
 await sleep(3400);
 
 cue("end");
-await card("Be the one who|saw it coming.", "cognis.thrila.dev");
+await card("Find the one that works.|Then trade it.", "cognis.thrila.dev");
 await sleep(4400);
 cue("stop");
 
