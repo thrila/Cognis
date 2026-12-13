@@ -88,7 +88,7 @@ export function Footer(props: { wide?: boolean }): ReactNode {
             Coingecko API
           </a>
         </span>
-        <span>Simulated results on recorded market data. No real funds move. Run proofs are on Solana devnet.</span>
+        <span>Simulated results on recorded market data. No real funds move.</span>
       </div>
     </footer>
   );
