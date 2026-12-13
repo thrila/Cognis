@@ -11,13 +11,12 @@
 import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
 const ORIGIN = "http://127.0.0.1:8787";
 const OUT = resolve(process.argv[2] ?? "demo-out");
 const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const W = 1440, H = 810, SCALE = 4 / 3; // frames come out 1920x1080
-const CARD = pathToFileURL(resolve("design/demo-card.html")).href;
+const CARD = new URL("./demo-card.html", import.meta.url).href;
 const TAPE = process.env.DEMO_TAPE ?? "tape_fst5qngyby";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -67,8 +66,14 @@ const go = async (url, settle = 1200) => { const done = loaded(); await cdp("Pag
 
 const CAPTION_CSS = "position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:99999;max-width:1100px;padding:14px 26px;border-radius:16px;background:rgba(11,11,12,.86);color:#f5f5f7;font:600 22px/30px -apple-system,'Segoe UI',Inter,sans-serif;border:1px solid #2c2c2e;box-shadow:0 10px 40px rgba(0,0,0,.45);backdrop-filter:blur(12px);transition:opacity .3s";
 const caption = (text) => js(`(() => { let c = document.getElementById('demo-cap'); if (!c) { c = document.createElement('div'); c.id = 'demo-cap'; c.style.cssText = ${JSON.stringify(CAPTION_CSS)}; document.body.append(c); } c.textContent = ${JSON.stringify(text)}; return true; })()`);
-const scrollBy = async (px, ms) => { const steps = Math.max(1, Math.round(ms / 33)); for (let i = 0; i < steps; i++) { await js(`window.scrollBy(0, ${px / steps})`); await sleep(33); } };
+// Animates inside the page (one call, eased), so the scroll takes `ms` however busy the machine is.
+const scrollBy = async (px, ms) => {
+  await js(`(() => { const y0 = window.scrollY, t0 = performance.now(); const step = (t) => { const k = Math.min(1, (t - t0) / ${ms}); const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; window.scrollTo(0, y0 + ${px} * e); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); return true; })()`);
+  await sleep(ms + 100);
+};
 const scrollTo = (sel) => js(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({ behavior: 'smooth', block: 'start' })`);
+// Scrolls so the element's top sits just under the sticky header, at a steady pace.
+const glideTo = async (sel, ms) => { const y = await js(`Math.round((document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect().top ?? 0) - 72)`); await scrollBy(Number(y) || 0, ms); };
 const clickText = (text) => js(`(() => { const el = [...document.querySelectorAll('button,a')].find((e) => e.textContent.trim().startsWith(${JSON.stringify(text)})); el?.click(); return !!el; })()`);
 const card = (t, s) => go(`${CARD}?t=${encodeURIComponent(t)}&s=${encodeURIComponent(s)}`, 300);
 
@@ -122,13 +127,13 @@ await sleep(3600);
 await go(`${ORIGIN}/`);
 cue("home");
 await caption("Pilots crash in simulators, not planes. Your strategy should too.");
-await sleep(2800);
-await scrollBy(700, 2400);
+await sleep(3200);
+await glideTo("#two-worlds", 2000);
 cue("shocks");
 await caption("Real Solana markets, recorded second by second. Then we break them on purpose.");
-await sleep(3400);
-await scrollBy(800, 2600);
-await sleep(800);
+await sleep(3600);
+await glideTo("#product", 2200);
+await sleep(1600);
 
 await go(`${ORIGIN}/app/sign-in`);
 cue("signin");

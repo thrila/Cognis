@@ -42,6 +42,31 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-13 — deploy the combined site, re-record the demo
+- **Type:** release
+- **Gates run:** `npm run check` before deploy (one failure: the flaky recorder test, logged
+  above as an escape); live checks of /, /tapes, /docs, /privacy, /terms, /app/sign-in,
+  /keys (redirects), /og.png and /api health after deploy ca6033b9
+- **Caught:** the workspace footer still said run proofs are on devnet (fixed before the
+  second deploy); the recorder opened a missing title card when run outside the repo root
+  (first frame was a browser error page, seen on the contact sheet)
+- **Not verified:** live GitHub and Google sign-in were not clicked through; the video was
+  recorded against local wrangler dev with a development key, not the live site
+- **Time:** about 40 minutes, most of it the recorder's scrolling and the flaky test
+
+### 2026-12-13 — escape: recorder poll-gap test assumed the wrong second
+- **Type:** escape
+- **Found by:** later test runs (failed twice in full runs, passed on rerun)
+- **Introduced in:** "feat(recorder): poll REST for trades when the key is a free Demo key"
+- **Should have been caught by:** the property test itself, which did find it, but rarely:
+  it needs a failing poll whose reply lands after its second closed, at the last second
+  watched. Seed 2041230628, shrunk to 16 seconds with a failure at second 15.
+- **Fix and new check:** the recorder was right (a failed poll's gap goes to the second its
+  reply lands in, like polled trades; session.ts says so). The property now accepts that
+  second or the next, and "puts a failed poll's gap in the second its reply lands in" runs
+  the shrunk case every time; it failed when the gap mark was removed, and the property
+  passes on the seed
+
 ### 2026-12-13 — public pages say what the product does
 - **Type:** fix
 - **Spec:** SPEC.md "Web app" (MN-WEB-3 unchanged); owner confirmed: not needed (copy and

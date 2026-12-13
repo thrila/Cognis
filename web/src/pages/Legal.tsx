@@ -43,7 +43,7 @@ export function PrivacyPage(): ReactNode {
         <li>No advertising or tracking cookies. Your API key stays in your browser's storage.</li>
       </ul>
       <h2>Who sees it</h2>
-      <p>Your data is not sold or shared. It is stored on Cloudflare, which runs Cognis. A run's proof hash is written to Solana devnet, which is public; the hash reveals nothing about you or your strategy.</p>
+      <p>Your data is not sold or shared. It is stored on Cloudflare, which runs Cognis. When anchoring is switched on, a run's proof hash is written to Solana devnet, which is public; the hash reveals nothing about you or your strategy.</p>
       <h2>Removing it</h2>
       <p>You can revoke your API keys at any time. To have your account and its data deleted, ask the operator of this site.</p>
     </LegalPage>
