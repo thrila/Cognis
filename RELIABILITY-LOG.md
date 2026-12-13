@@ -42,6 +42,37 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-13 — make /tapes show the real catalog and say what it means
+- **Type:** fix (escape)
+- **Found by:** the owner ("I don't think it is accurate").
+- **What was wrong:** the public view showed invented rows: blue-chip pairs (SOL, JUP, PYTH,
+  MNDE) the recorder never picks, DEX names and "Approximate" flags the API does not return,
+  and tapes named "Rug storm" and "Calm open", though scenarios are applied at run time and
+  no tape is a scenario. It said pools were "the tapes recorded so far and the pools in them"
+  when /api/v1/pools returns the newest tape only. A finished tape's pools read "Fresh". A
+  synthetic tape (start time 0) would have shown "Jan 1, 1970", and the 12 Dec tape's
+  frames cover 2 h 28 min of the 13 h 45 min it ran, with nothing saying so.
+- **Should have been caught by:** nothing in place: the sample rows were never compared with
+  the API. MN-WEB-3 checks they are labelled, not that they are true.
+- **Change:** the sample is now a dated copy of /api/v1/tapes and /api/v1/pools from 13 Dec.
+  New pure module web/src/domain/tapes.ts (length text, synthetic start, pool status, missing
+  seconds, GeckoTerminal link) with properties in tapes.test.ts. Pools link to GeckoTerminal
+  since the API names pools by address. Nav label "Sample tapes" is now "Tapes".
+- **Gates run:** `npm run check` (309 tests passed), web tsc, oxlint and build; the page read
+  in the browser on local wrangler dev, in the snapshot view and after "Load current catalog"
+  with a development key.
+- **Caught by gates while building:** fast-check refused `fc.integer` beyond 32 bits (switched
+  to maxSafeInteger/maxSafeNat); a one-line arrow returned expect's value, which fast-check
+  read as a failure.
+- **Shown to fail on a planted bug:** status ended only for a null tape status (2 tests
+  failed); length dropping minutes (3 failed); synthetic as `< 0` survived the property until
+  examples at 0 were added, then failed; missing seconds allowed below 0 (1 failed). All
+  reverted.
+- **Not verified:** that the three GeckoTerminal links resolve; the live catalog may change
+  after the snapshot date.
+- **Proposal for the owner:** /api/v1/pools could return pair symbols and the DEX (the
+  recorder already has them from CoinGecko), so the page need not name pools by address.
+
 ### 2026-12-13 — say what Cognis is for: agents trying strategies until one works
 - **Type:** copy
 - **Found by:** the owner. The home page, social card and demo led with rug pulls and

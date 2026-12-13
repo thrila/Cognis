@@ -7,7 +7,7 @@ const COLUMNS = [
     title: 'Product',
     links: [
       { label: 'How it works', to: '/#how' },
-      { label: 'Sample tapes', to: '/tapes' },
+      { label: 'Tapes', to: '/tapes' },
       { label: 'API keys', to: '/app/connect' },
     ],
   },
