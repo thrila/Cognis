@@ -12,11 +12,11 @@ import { apiText } from '@/lib/api';
 const MCP = urlConfig(mcpUrl(window.location.origin), KEY_PLACEHOLDER);
 
 const SHOCKS = [
-  ['Drain', 'Removes quote liquidity in one tick, as a pull looks on-chain.'],
-  ['Wick', 'Pushes the price through a band, then lets it snap back.'],
-  ['Rug', 'Drains the pool and leaves the exit closed for the rest of the tape.'],
-  ['Volume spike', 'Multiplies trade flow so slippage and fees bite harder.'],
-  ['Stale feed', 'Freezes one pool for N ticks; the engine must not pretend it is fresh.'],
+  ['Rug pull', "Takes 98% of the pool's quote reserve and keeps it gone until the tape ends. Selling out costs almost everything."],
+  ['Liquidity drain', 'Pulls a share of both reserves over a few ticks, so every trade moves the price more.'],
+  ['Price wick', 'Pushes the price up or down over a few ticks, then lets it recover part of the way.'],
+  ['Fake volume', 'Inflates the volume a strategy sees without real trades behind it: bait for volume-chasing rules.'],
+  ['Stale feed', 'Repeats old data for one or more pools for a while. A strategy should not trade on it.'],
 ] as const;
 
 export function DocsPage() {
@@ -50,8 +50,8 @@ export function DocsPage() {
             <a href="#live-guide" className="shrink-0 rounded-full border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">Live guide</a>
           </nav>
           <div className="mt-6 hidden rounded-card border border-border bg-surface p-4 lg:block">
-            <p className="text-xs leading-5 text-muted">Every run in this build is simulated. No wallet signing, no funds.</p>
-            <Link to="/keys" className={buttonClass('secondary', 'sm', 'mt-3 w-full')}>
+            <p className="text-xs leading-5 text-muted">Every run is simulated. Nothing is signed and no funds move.</p>
+            <Link to="/app/connect" className={buttonClass('secondary', 'sm', 'mt-3 w-full')}>
               Get a key
             </Link>
           </div>
@@ -61,8 +61,8 @@ export function DocsPage() {
           <Badge tone="accent">Public guide</Badge>
           <h1 className="mt-3 text-title font-semibold tracking-tight">Read first, connect later.</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
-            Cognis is an agent-first simulator. The same operations are exposed over MCP and HTTP, the inputs are parsed
-            with strict schemas, and every result says which tape, scenario and strategy version produced it.
+            Cognis is a simulator your AI agent drives. The same tools are available over MCP and HTTP, every input is
+            checked against a schema, and every result says which tape, scenario and strategy version produced it.
           </p>
 
           <section id="how-runs-work" className="mt-10">
@@ -72,14 +72,15 @@ export function DocsPage() {
             </h2>
             <div className="mt-3 space-y-3 text-sm leading-6 text-muted">
               <p>
-                A tape is a recorded sequence of pool ticks. The engine reads the tape, applies a scenario (including
-                one or more shocks), and runs the strategy version against the same fills and fees in both the calm and
-                shocked worlds.
+                A tape is a recording of real pools, one bar per second. A run replays one strategy version on one tape
+                under one scenario: a set of shocks, or none (Calm). To see what a shock costs, run the same strategy
+                under Calm and under the shock, then compare the two runs.
               </p>
               <p>
-                A finished run returns metrics, behaviour checks, shock reactions and a stress score. The report is
-                canonical JSON, hashed with SHA-256, and anchored on Solana devnet so a later reader can check it was not
-                edited.
+                A finished run returns metrics, behaviour checks, shock reactions and a stress score from 0 to 100, where
+                100 means the strategy was not shaken. The report is canonical JSON with a SHA-256 hash, and the same
+                inputs always give the same hash, so anyone can rerun it and check. The hash can also be written to
+                Solana devnet as a public timestamp.
               </p>
               <p>
                 Limits are per key: concurrent runs, daily runs and maximum replay length. The current values are in
@@ -91,7 +92,7 @@ export function DocsPage() {
 
           <section id="shocks" className="mt-10">
             <h2 className="text-headline font-semibold tracking-tight">Shock catalogue</h2>
-            <p className="mt-2 text-sm text-muted">A shock changes the world, never the strategy. That is what makes the delta readable.</p>
+            <p className="mt-2 text-sm text-muted">A shock changes the market, never the strategy.</p>
             <div className="mt-4 overflow-hidden rounded-card border border-border bg-surface">
               <table className="w-full border-collapse text-left text-sm">
                 <caption className="sr-only">Available shock types</caption>
@@ -116,9 +117,11 @@ export function DocsPage() {
           <section id="mcp" className="mt-10">
             <h2 className="text-headline font-semibold tracking-tight">MCP setup</h2>
             <p className="mt-2 text-sm leading-6 text-muted">
-              Create a key, then add the server to your client. The endpoint speaks Streamable HTTP and exposes
-              <code className="mx-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8em] text-text">get_guide</code>,
-              the schemas and the examples as resources.
+              Create a key, then add the server to your client. The endpoint speaks Streamable HTTP. Ask your agent to
+              call
+              <code className="mx-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8em] text-text">get_guide</code>
+              first; the same guide is also the resource
+              <code className="mx-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8em] text-text">cognis://guide</code>.
             </p>
             <div className="mt-4 overflow-hidden rounded-card border border-border bg-surface">
               <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
@@ -127,7 +130,7 @@ export function DocsPage() {
               </div>
               <pre className="overflow-x-auto bg-bg p-4 font-mono text-xs leading-6 text-muted"><code>{MCP}</code></pre>
             </div>
-            <Link to="/keys" className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-accent-text hover:underline">
+            <Link to="/app/connect" className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-accent-text hover:underline">
               Create a key <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
             </Link>
           </section>

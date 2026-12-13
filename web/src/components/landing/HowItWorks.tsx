@@ -7,15 +7,15 @@ import { buttonClass } from '@/components/ui/Button';
 const STEPS = [
   {
     title: 'Record a tape',
-    body: 'The recorder listens to the CoinGecko WebSocket, keeps one-second bars and thirty-second REST anchors, and writes a deduped tape to D1 and R2.',
+    body: 'The recorder fetches every trade in up to three pools from CoinGecko, builds one-second bars with a price anchor each minute, and stores the tape. Each trade is counted once, and every gap is written down.',
   },
   {
     title: 'Inject a shock',
-    body: 'Pick a drain, wick, rug, volume spike or stale feed, then the tick it lands. The engine applies it to the same tape under the same rules.',
+    body: 'Pick a rug pull, liquidity drain, price wick, fake volume or stale feed, the pool it hits and the second it starts. The tape itself never changes.',
   },
   {
     title: 'Read the report',
-    body: 'Get metrics, behaviour checks, shock reactions and a stress score. The canonical JSON is hashed and anchored on Solana devnet.',
+    body: 'Get P&L, drawdown, behaviour checks, how the strategy reacted to each shock, and a stress score out of 100. The same inputs always give the same report hash.',
   },
 ] as const;
 
@@ -32,8 +32,8 @@ export function HowItWorks() {
               From a recorded tape to a report your agent can act on.
             </h2>
             <p className="mt-4 max-w-md text-sm leading-6 text-muted">
-              No live trading, no wallet signatures for swaps, no realized P&amp;L. Cognis is a simulator with a paper
-              trail: the tape, the scenario, the strategy version and the report hash are all in the answer.
+              Cognis never trades and never signs a swap. Every result names its tape, scenario, strategy version and
+              report hash, so anyone can run it again and get the same answer.
             </p>
             <Link to="/docs" className={buttonClass('secondary', 'md', 'mt-6')}>
               Read the guide
@@ -60,7 +60,7 @@ export function HowItWorks() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
             <div>
               <h3 className="text-sm font-semibold">Connect over MCP</h3>
-              <p className="text-xs text-muted">Same operations as <code className="font-mono">/api/v1</code>. One bearer key per account.</p>
+              <p className="text-xs text-muted">The same tools as <code className="font-mono">/api/v1</code>. Make a key on the Connect page.</p>
             </div>
             <CopyButton value={SNIPPET} label="Copy config" />
           </div>
