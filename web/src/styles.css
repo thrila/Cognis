@@ -324,21 +324,6 @@ body {
     background: radial-gradient(ellipse 60% 50% at 50% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 72%);
   }
 
-  .marquee-track {
-    display: flex;
-    width: max-content;
-    animation: marquee 42s linear infinite;
-  }
-
-  .marquee:hover .marquee-track,
-  .marquee:focus-within .marquee-track {
-    animation-play-state: paused;
-  }
-
-  .marquee-mask {
-    mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
-  }
 
   .prose-guide {
     @apply text-sm leading-6 text-muted;
@@ -394,27 +379,7 @@ body {
   }
 }
 
-@keyframes marquee {
-  to {
-    transform: translateX(-50%);
-  }
-}
 
-@keyframes pulse-dot {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.55;
-    transform: scale(0.9);
-  }
-}
-
-.live-dot {
-  animation: pulse-dot 2.4s ease-in-out infinite;
-}
 
 /* The 50vh curtain: the footer is fixed behind the page, and the page's bottom margin is the
    only place it can show through. On small screens it returns to normal flow so the links do
@@ -455,13 +420,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .marquee-track {
-    animation: none;
-  }
-
-  .live-dot {
-    animation: none;
-  }
 
   *,
   *::before,

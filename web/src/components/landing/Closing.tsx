@@ -33,7 +33,7 @@ export function Closing() {
                 Browse sample tapes
               </Link>
             </div>
-            <p className="mt-4 text-xs text-muted">Simulated results. No real funds. Devnet only.</p>
+            <p className="mt-4 text-xs text-muted">Simulated results. No real funds move.</p>
           </div>
         </div>
       </div>

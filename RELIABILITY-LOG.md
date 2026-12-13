@@ -42,6 +42,37 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-13 — public pages say what the product does
+- **Type:** fix
+- **Spec:** SPEC.md "Web app" (MN-WEB-3 unchanged); owner confirmed: not needed (copy and
+  dead code only; owner asked to "deslopify" the rewrite's pages)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | 0 | no boundary changed |
+  | property tests (fast-check) | no | 0 | no logic changed; two base58 tests removed with the dead module |
+  | reference model (fc.commands) | no | 0 | |
+  | race test (fc.scheduler) | no | 0 | |
+  | crash / fault tests | no | 0 | |
+  | Stryker | no | 0 | |
+  | npm audit | no | 0 | a dependency was removed, none added |
+- **Shown to fail on a planted bug:** not applicable (no new tests)
+- **Found by reading the pages against the code, not by a gate:** the sample stress scores
+  were inverted (calm 12, rug 78; 100 means unshaken); "simulated on Solana devnet" and
+  "anchored on Solana devnet" (runs are off-chain, anchoring is not configured); "CoinGecko
+  WebSocket ... D1 and R2" (live it polls REST, R2 is off); "volume spike" (the shock is fake
+  volume); MCP "schemas and examples as resources" (only the guide is a resource); a token
+  rail of tokens and wallets Cognis does not record or single out; "one bearer key per
+  account". Gap: no gate compares page copy with behaviour.
+- **Rules bent or disabled:** none
+- **Not verified:** the sample tapes fixture still shows blue-chip pools (labelled as a
+  sample); the shock descriptions were checked against src/core/scenario.ts for rug, drain
+  and wick, and taken from the spec for fake volume and stale feed
+- **Time:** 40 minutes
+- **Proposed spec changes:** none
+
 ### 2026-12-13 — API key kept in sessionStorage, never localStorage
 - **Type:** fix
 - **Spec:** SPEC.md "Web app" MN-WEB-2 (from main, confirmed by owner 2026-12-12); the

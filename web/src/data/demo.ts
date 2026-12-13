@@ -23,7 +23,8 @@ export const DEMO_EQUITY: readonly EquityPoint[] = Array.from({ length: DEMO_TIC
   return { tick, calm: Math.max(0, calm), rug: Math.max(0, rug) };
 });
 
-export const DEMO_SCORES = { calm: 12, rug: 78 } as const;
+// Stress score: 100 is unshaken (the same scale as a real report).
+export const DEMO_SCORES = { calm: 91, rug: 22 } as const;
 
 export const DEMO_POOLS: readonly Pool[] = [
   {

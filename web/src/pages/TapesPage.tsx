@@ -38,7 +38,7 @@ export function TapesPage() {
 
   const loadLive = useCallback(async () => {
     if (apiKey === null) {
-      setError('Sign in first to load your own tapes.');
+      setError('Sign in first to load the recorded tapes.');
       return;
     }
     setLoading(true);
@@ -67,15 +67,15 @@ export function TapesPage() {
           <h1 className="mt-2 text-title font-semibold tracking-tight">Recorded and sample tapes</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
             {view.mode === 'live'
-              ? "Your Worker's latest pools and tapes, read with your own key. Nothing here is simulated."
-              : 'The table below is a fixed sample fixture, labelled where it matters. Reading it needs no account. Signed in, you can load the live catalog of your own tapes.'}
+              ? 'The tapes recorded so far and the pools in them, as the recorder saw them.'
+              : 'These rows are a fixed sample, so you can see the shape without an account. Sign in to load the real tapes and pools.'}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {view.mode === 'sample' ? <SimulatedBadge /> : <Badge tone="gain">Live from your Worker</Badge>}
+          {view.mode === 'sample' ? <SimulatedBadge /> : <Badge tone="gain">Recorded</Badge>}
           {apiKey !== null ? (
             <Button variant="secondary" size="sm" loading={loading} onClick={() => void loadLive()} icon={<RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />}>
-              Load live catalog
+              Load recorded tapes
             </Button>
           ) : (
             <Link to="/app/sign-in" className={buttonClass('secondary', 'sm')}>
@@ -122,7 +122,7 @@ export function TapesPage() {
                 <tr>
                   <td colSpan={7} className="px-5 py-8 text-center text-sm text-muted">
                     {view.mode === 'live'
-                      ? 'No pools recorded yet. Record a tape with the CLI, then reload the live catalog.'
+                      ? 'No pools recorded yet.'
                       : 'No sample pools are available.'}
                   </td>
                 </tr>
@@ -200,7 +200,7 @@ export function TapesPage() {
 
       <div className="mt-8 flex flex-wrap items-center gap-3 text-xs text-muted">
         <span>
-          {view.mode === 'live' ? 'Live rows come from' : 'Sample rows are fixed fixtures. Live rows come from'}{' '}
+          {view.mode === 'live' ? 'These rows come from' : 'Sample rows are fixed. Recorded rows come from'}{' '}
           <code className="font-mono">/api/v1/pools</code> and <code className="font-mono">/api/v1/tapes</code>.
         </span>
         <Link to="/docs" className="inline-flex items-center gap-1 text-accent-text hover:underline">

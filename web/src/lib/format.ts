@@ -16,8 +16,6 @@ const toBigInt = (value: string | bigint): bigint | null => {
   }
 };
 
-export const parseMinorUnits = (value: string | bigint): bigint | null => toBigInt(value);
-
 /** Parse a decimal string such as "184.32" into integer minor units, without floating point. */
 export function parseDecimalToMinor(value: string, decimals: number): bigint | null {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) return null;
@@ -77,8 +75,6 @@ export const formatUsdText = (value: string, display = 2): string => {
   const minor = parseDecimalToMinor(value, 6);
   return minor === null ? '—' : formatUsd(minor, 6, display);
 };
-
-export const formatToken = (value: string | bigint, decimals: number, display = 4): string => formatAmount(value, decimals, { display, fixed: false });
 
 export interface SignedPercent {
   readonly text: string;

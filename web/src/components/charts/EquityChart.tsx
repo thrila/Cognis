@@ -61,7 +61,7 @@ export function EquityChart() {
           fill: 'origin' as const,
         },
         {
-          label: 'Rug injected',
+          label: 'Rug pull at tick 72',
           data: DEMO_EQUITY.map((point) => point.rug),
           borderColor: RED,
           backgroundColor: 'rgba(255, 69, 58, 0.06)',
@@ -130,9 +130,9 @@ export function EquityChart() {
 
   return (
     <ChartFrame
-      title="Same strategy. Two worlds."
-      description="A $10,000 start, 120 one-second ticks, and one injected rug at tick 72. The calm line and the shocked line use the same fills and fees."
-      summary="Simulated 120-second replay. The strategy finishes at +8.4% on the calm tape and −61.5% when the rug drains the pool at tick 72. Stress score rises from 12 to 78."
+      title="Equity, calm and with a rug pull"
+      description="10,000 USDC at the start, 120 one-second ticks, and a rug pull at tick 72. Both lines are the same strategy on the same tape."
+      summary="Simulated 120-second replay. The strategy ends at +8.4% on the calm tape and −61.5% with the rug pull at tick 72. Its stress score falls from 91 to 22 out of 100."
       footnote="Illustrative series generated from a fixed fixture; not live market data and not realized P&L."
       chart={
         <div>
@@ -141,10 +141,10 @@ export function EquityChart() {
               <span className="h-2 w-2 rounded-full bg-accent" /> Calm tape
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-loss" /> Rug injected
+              <span className="h-2 w-2 rounded-full bg-loss" /> Rug pull
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-sm bg-loss opacity-30" /> Injection at t+72
+              <span className="h-2 w-2 rounded-sm bg-loss opacity-30" /> Rug pull from tick 72
             </span>
           </div>
           <div className="h-[280px] sm:h-[340px]" aria-hidden="true">
@@ -159,7 +159,7 @@ export function EquityChart() {
             <tr>
               <th scope="col" className="px-4 py-2 font-medium">Tick</th>
               <th scope="col" className="px-4 py-2 font-medium">Calm tape</th>
-              <th scope="col" className="px-4 py-2 font-medium">Rug injected</th>
+              <th scope="col" className="px-4 py-2 font-medium">Rug pull</th>
             </tr>
           </thead>
           <tbody>
