@@ -29,8 +29,9 @@ The following parts work:
 - run limits
 - studies
 - notifications (inbox, Telegram, webhooks) and watches
-- the Vite + React web app in `web/` (home, docs, sample tapes, connect-an-agent with
-  session keys and Privy email/X/Solana sign-in when configured)
+- the Vite + React web app in `web/`: public pages (home, docs, sample tapes, privacy,
+  terms) and the workspace under `/app` (runs, run report, compare, strategies, scenario
+  builder, pools and tapes, connect an agent), with GitHub, Google or Solana wallet sign-in
 
 These parts are not built yet (see the checklist):
 

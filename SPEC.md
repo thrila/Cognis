@@ -73,6 +73,9 @@ Applies to every feature below.
 - Parse every CoinGecko message and response with zod before use.
 - Track WebSocket credits (0.1 per message) and REST credits; project monthly use and drop the
   quietest pools first when the projection exceeds the configured budget.
+- When a tape starts, store each pool's base and quote token symbols and CoinGecko DEX id, as
+  the pool picker read them, keyed by (tape, pool address). `list_pools` returns them as
+  `base_symbol`, `quote_symbol` and `dex`, or `null` for a pool with no stored name.
 
 **Must never** (invariants)
 - MN-TR-1: A tape is append-only; no existing row is changed or deleted.
@@ -87,6 +90,9 @@ Applies to every feature below.
   pool alone drops the second swap.)
 - MN-TR-6: A window with missing data is never recorded as quiet; it is a gap.
 - MN-TR-7: Never more than 100 subscriptions per channel on one socket.
+- MN-TR-8: A pool's name is never shown for another pool or another tape: names are keyed by
+  (tape, pool address), written once and never changed; a missing name reads as `null`, never
+  as a guess.
 
 **Out of scope**
 - Concentrated-liquidity pool maths; such pools are recorded but flagged `approximate`.
@@ -344,18 +350,23 @@ Applies to every feature below.
 ## Web app
 
 **Must**
-- Serve the marketing page and the workspace as a Vite + React SPA from the same Worker
-  (`web/dist`), with `/api/*` and `/mcp*` reaching the Worker first.
+- Serve the public pages and the workspace as one Vite + React SPA from the same Worker
+  (`web/dist`), with `/api/*` and `/mcp*` reaching the Worker first. The public pages (home,
+  sample tapes, docs, privacy, terms) sit in the site header and footer; the workspace
+  (`/app`: runs, run report, compare, strategies, scenario builder, pools and tapes,
+  connect an agent) sits in its own shell behind sign-in.
 - Let a visitor read the public pages — home, how it works, docs, the sample run and the
   sample tape catalog — without an account, a wallet or an API key.
 - Require a signed-in account for actions that touch user data: creating or revoking API
   keys, starting a run, saving a scenario or strategy, and changing notifications.
-- Sign in with Privy when `VITE_PRIVY_APP_ID` is set: email, X (Twitter) or a Solana wallet.
-  Without that id the app stays fully readable and says accounts are not configured.
+- Sign in with GitHub or Google (OAuth, section "Sign-in with GitHub and Google"), a Solana
+  wallet (SIWS), or a pasted API key. Every MCP config the site shows points at the origin
+  the page was served from, never a placeholder host.
 - Keep the single accent `#AEF244` from the logo on neutral surfaces, use tabular figures for
   numbers, and pair every gain/loss with a sign and arrow so colour is never the only cue.
-- Render charts with Chart.js: subdued grid, thin lines, a text summary for screen readers
-  and a data-table view; every illustrative series carries a visible "Simulated" label.
+- Render the home page's illustrative chart with Chart.js and the workspace's market charts
+  with lightweight-charts: subdued grid, thin lines, a text summary for screen readers and a
+  data-table view; every illustrative series carries a visible "Simulated" label.
 - End the home page with a 50vh footer reveal carrying the brand mark, link columns, the
   CoinGecko credit, the devnet note and "Simulated results; no real funds".
 - Meet `docs/ui-spec.md` for layout, states, keyboard access and `prefers-reduced-motion`.
@@ -367,9 +378,8 @@ Applies to every feature below.
   maps; it lives in memory for the session, with `sessionStorage` as the only persisted copy.
 - MN-WEB-3: Illustrative chart data is never presented as live or realized P&L; it carries
   "Simulated" where the series is shown.
-- MN-WEB-4: An unconfigured or offline auth provider never blocks reading a public page.
-- MN-WEB-5: No Privy secret, server key or CoinGecko key is ever bundled into `web/`; only
-  the public `VITE_PRIVY_APP_ID` may be exposed.
+- MN-WEB-4: An unconfigured or offline sign-in provider never blocks reading a public page.
+- MN-WEB-5: No OAuth client secret, server key or CoinGecko key is ever bundled into `web/`.
 
 **Out of scope**
 - Wallet signing of swaps, funds and on-chain trading.
@@ -382,4 +392,6 @@ Applies to every feature below.
 - The illustrative home-page series is a fixed, checked-in fixture, not a live feed.
 
 **Confirmed by owner:** 2026-12-12 (requested browsing without auth, Privy email/X sign-in,
-the logo's green accent, a 50vh footer, and toned-down Chart.js charts)
+the logo's green accent, a 50vh footer, and toned-down Chart.js charts); 2026-12-13
+(combine the public site with the workspace, keeping GitHub/Google/wallet sign-in in place of
+Privy)

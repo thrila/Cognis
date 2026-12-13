@@ -6,6 +6,7 @@ import { newRunDao, type NewRun } from "./runs.js";
 import { newScenarioDao } from "./scenarios.js";
 import { newStrategyDao } from "./strategies.js";
 import { newTapeFrameDao } from "./tape-frames.js";
+import { newTapeGapDao } from "./tape-gaps.js";
 import { newTapeDao } from "./tapes.js";
 import { newUserDao } from "./users.js";
 
@@ -141,10 +142,10 @@ describe("runs", () => {
   it("keeps one run per idempotency key", async () => {
     await seedUsers(db, "usr_a", "usr_b");
     const runs = newRunDao(db);
-    const first = await runs.insert(run({ id: "run_1", idempotencyKey: "k" })).run();
-    const second = await runs.insert(run({ id: "run_2", idempotencyKey: "k" })).run();
-    const other = await runs.insert(run({ id: "run_3", userId: "usr_b", idempotencyKey: "k" })).run();
-    const noKey = await db.batch([runs.insert(run({ id: "run_4" })), runs.insert(run({ id: "run_5" }))]);
+    const first = await runs.insert(run({ id: "run_1", idempotencyKey: "k" }), 5).run();
+    const second = await runs.insert(run({ id: "run_2", idempotencyKey: "k" }), 5).run();
+    const other = await runs.insert(run({ id: "run_3", userId: "usr_b", idempotencyKey: "k" }), 5).run();
+    const noKey = await db.batch([runs.insert(run({ id: "run_4" }), 5), runs.insert(run({ id: "run_5" }), 5)]);
     expect([first.meta.changes, second.meta.changes, other.meta.changes]).toEqual([1, 0, 1]);
     expect(noKey.map((r) => r.meta.changes)).toEqual([1, 1]);
     expect((await runs.getByIdempotencyKey("usr_a", "k"))?.id).toBe("run_1");
@@ -157,7 +158,7 @@ describe("runs", () => {
   it("finishes once and anchors once", async () => {
     await seedUsers(db, "usr_a");
     const runs = newRunDao(db);
-    await runs.insert(run()).run();
+    await runs.insert(run(), 5).run();
     expect((await runs.setDevnetTx("run_1", "tx0").run()).meta.changes).toBe(0);
     expect((await runs.finish("run_1", '{"a":1}', "h1", 10, null).run()).meta.changes).toBe(1);
     expect((await runs.finish("run_1", '{"a":2}', "h2", 11, null).run()).meta.changes).toBe(0);
@@ -166,7 +167,7 @@ describe("runs", () => {
     expect((await runs.setDevnetTx("run_1", "tx2").run()).meta.changes).toBe(0);
     expect(await runs.get("usr_a", "run_1")).toMatchObject({ status: "done", reportJson: '{"a":1}', reportHash: "h1", devnetTx: "tx1", finishedAt: 10 });
 
-    await runs.insert(run({ id: "run_2", createdAt: 2 })).run();
+    await runs.insert(run({ id: "run_2", createdAt: 2 }), 5).run();
     expect((await runs.fail("run_2", "boom", 3).run()).meta.changes).toBe(1);
     expect((await runs.listRecent("usr_a", 10)).map((r) => r.id)).toEqual(["run_2", "run_1"]);
     expect((await runs.archiveAll("usr_a").run()).meta.changes).toBe(2);
@@ -178,12 +179,23 @@ describe("runs", () => {
   it("stores a live run's window and counts the open ones", async () => {
     await seedUsers(db, "usr_a");
     const runs = newRunDao(db);
-    await db.batch([runs.insert(run({ id: "run_1", fromTick: 40 })), runs.insert(run({ id: "run_2", fromTick: 7 })), runs.insert(run({ id: "run_3" }))]);
+    await db.batch([runs.insert(run({ id: "run_1", fromTick: 40 }), 5), runs.insert(run({ id: "run_2", fromTick: 7 }), 5), runs.insert(run({ id: "run_3" }), 5)]);
     expect(await runs.countLive("usr_a")).toBe(2);
     expect((await runs.finish("run_1", "{}", "h", 5, 90).run()).meta.changes).toBe(1);
     expect(await runs.countLive("usr_a")).toBe(1);
     expect(await runs.get("usr_a", "run_1")).toMatchObject({ fromTick: 40, toTick: 90 });
     expect(await runs.get("usr_a", "run_3")).toMatchObject({ fromTick: null, toTick: null });
+  });
+
+  // The cap is checked inside the insert: a live run past it is not stored, a plain run always is.
+  it("stores a live run only while the user is under the cap", async () => {
+    await seedUsers(db, "usr_a");
+    const runs = newRunDao(db);
+    expect((await runs.insert(run({ id: "run_1", fromTick: 1 }), 2).run()).meta.changes).toBe(1);
+    expect((await runs.insert(run({ id: "run_2", fromTick: 1 }), 2).run()).meta.changes).toBe(1);
+    expect((await runs.insert(run({ id: "run_3", fromTick: 1 }), 2).run()).meta.changes).toBe(0);
+    expect((await runs.insert(run({ id: "run_4" }), 2).run()).meta.changes).toBe(1);
+    expect(await runs.countLive("usr_a")).toBe(2);
   });
 });
 
@@ -202,5 +214,20 @@ describe("tapes", () => {
     expect((await tapes.finish("tape_1", 6, null).run()).meta.changes).toBe(0);
     expect(await tapes.get("tape_1")).toMatchObject({ status: "done", endedAt: 5, r2Key: "r2/tape_1", poolAddresses: ["P1", "P2"] });
     expect((await tapes.list()).length).toBe(1);
+  });
+
+  it("the recorder's inserts write while a tape records and nothing once it is done", async () => {
+    const tapes = newTapeDao(db);
+    const frames = newTapeFrameDao(db);
+    const gaps = newTapeGapDao(db);
+    await tapes.insert({ id: "tape_2", name: "t", poolAddresses: ["P1"], tickSeconds: 1, startedAt: 0, endedAt: null, status: "recording", r2Key: null }).run();
+    expect((await frames.insertWhileRecording("tape_2", { tick: 0, ts: 0, frameJson: "f0" }).run()).meta.changes).toBe(1);
+    expect((await gaps.insertWhileRecording({ tapeId: "tape_2", fromTick: 1, toTick: 1, reason: "r" }).run()).meta.changes).toBe(1);
+    await tapes.finish("tape_2", 5, null).run();
+    expect((await frames.insertWhileRecording("tape_2", { tick: 2, ts: 0, frameJson: "f2" }).run()).meta.changes).toBe(0);
+    expect((await gaps.insertWhileRecording({ tapeId: "tape_2", fromTick: 3, toTick: 3, reason: "r" }).run()).meta.changes).toBe(0);
+    expect((await frames.insertWhileRecording("tape_none", { tick: 0, ts: 0, frameJson: "x" }).run()).meta.changes).toBe(0);
+    expect((await frames.range("tape_2", 0, 9)).map((f) => f.frameJson)).toEqual(["f0"]);
+    expect((await gaps.listByTape("tape_2")).map((g) => g.fromTick)).toEqual([1]);
   });
 });

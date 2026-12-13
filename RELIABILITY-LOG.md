@@ -42,6 +42,193 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-13 — pool symbols and DEX in list_pools (MN-TR-8)
+- **Type:** feature
+- **Change:** SPEC.md "Tape recorder" gains the pool-name rule and MN-TR-8. Migration 0009
+  adds tape_pool_names (insert-only, keyed by tape and pool). The picker carries each pool's
+  symbols and DEX through the recorder config; the tape and its names are written in one
+  batch. list_pools and get_market return base_symbol, quote_symbol and dex, or null. The
+  public /tapes page and the workspace Pools & tapes list show "UOF / SOL · PumpSwap".
+- **Live data:** migration applied to the live D1; the 12 Dec tape's three names (UOF, NBR,
+  PREDICT, all SOL-quoted PumpSwap pools, read from CoinGecko's pool endpoint on 13 Dec)
+  added as three new rows. No existing row changed. Local D1 got the real names of its two
+  test pools (BITPE, CLAVTOSHI) the same way.
+- **Gates run:** `npm run check` (314 tests passed), `npm audit --omit=dev` 0 findings, web
+  tsc/oxlint/build, both pages read in the browser with names present and absent, live
+  /api/v1/pools returning the three names.
+- **Caught by gates while building:** an empty symbol would have failed the table's CHECK and
+  stopped a tape from starting, and the stored-config schema would have refused it on resume;
+  nameOf now drops such a name. A test frame with a wrong shape decoded to nothing.
+- **Shown to fail on a planted bug:** wrong pool's name, overwriting a stored name, tape and
+  names written in two steps, empty symbol accepted, session dropping names, base and quote
+  swapped, and a 100-character symbol refused. All reverted.
+- **Stryker:** a first run on pool-picker.ts, market.ts and tape-pool-names.ts listed one
+  survivor in the new code (the 100-character boundary, now killed by an example test) and
+  survivors in the existing fee and credit lines of pool-picker.ts (lines 83 and 86). Its
+  score table was lost to an output filter, and the re-run was cut off when the session
+  ended. **No score is logged for this change.**
+- **Not verified:** a live tape started with the picker since this change; only the backfilled
+  names have been read back live.
+
+### 2026-12-13 — make /tapes show the real catalog and say what it means
+- **Type:** fix (escape)
+- **Found by:** the owner ("I don't think it is accurate").
+- **What was wrong:** the public view showed invented rows: blue-chip pairs (SOL, JUP, PYTH,
+  MNDE) the recorder never picks, DEX names and "Approximate" flags the API does not return,
+  and tapes named "Rug storm" and "Calm open", though scenarios are applied at run time and
+  no tape is a scenario. It said pools were "the tapes recorded so far and the pools in them"
+  when /api/v1/pools returns the newest tape only. A finished tape's pools read "Fresh". A
+  synthetic tape (start time 0) would have shown "Jan 1, 1970", and the 12 Dec tape's
+  frames cover 2 h 28 min of the 13 h 45 min it ran, with nothing saying so.
+- **Should have been caught by:** nothing in place: the sample rows were never compared with
+  the API. MN-WEB-3 checks they are labelled, not that they are true.
+- **Change:** the sample is now a dated copy of /api/v1/tapes and /api/v1/pools from 13 Dec.
+  New pure module web/src/domain/tapes.ts (length text, synthetic start, pool status, missing
+  seconds, GeckoTerminal link) with properties in tapes.test.ts. Pools link to GeckoTerminal
+  since the API names pools by address. Nav label "Sample tapes" is now "Tapes".
+- **Gates run:** `npm run check` (309 tests passed), web tsc, oxlint and build; the page read
+  in the browser on local wrangler dev, in the snapshot view and after "Load current catalog"
+  with a development key.
+- **Caught by gates while building:** fast-check refused `fc.integer` beyond 32 bits (switched
+  to maxSafeInteger/maxSafeNat); a one-line arrow returned expect's value, which fast-check
+  read as a failure.
+- **Shown to fail on a planted bug:** status ended only for a null tape status (2 tests
+  failed); length dropping minutes (3 failed); synthetic as `< 0` survived the property until
+  examples at 0 were added, then failed; missing seconds allowed below 0 (1 failed). All
+  reverted.
+- **Not verified:** that the three GeckoTerminal links resolve; the live catalog may change
+  after the snapshot date.
+- **Proposal for the owner:** /api/v1/pools could return pair symbols and the DEX (the
+  recorder already has them from CoinGecko), so the page need not name pools by address.
+
+### 2026-12-13 — say what Cognis is for: agents trying strategies until one works
+- **Type:** copy
+- **Found by:** the owner. The home page, social card and demo led with rug pulls and
+  "break your agent", so a visitor could not tell that Cognis is a playground where an agent
+  tries many strategies, finds one that holds up, and the person then trades that one. The
+  rug framing was my choice, not the owner's.
+- **Should have been caught by:** no gate can; the spec says what the product does, not
+  what the home page leads with. Proposal for the owner: add the one-line purpose to the
+  "Web app" section of SPEC.md so the hero can be checked against it.
+- **Change:** hero, sample test, feature tiles, how-it-works steps, closing, footer, docs
+  intro, page title and meta tags; video hook, captions and end card. Rug pull is now one of
+  five stress tests, listed third.
+- **Gates run:** `npm run check` (302 tests passed), web tsc and oxlint clean, web build;
+  home page text read in the browser against local wrangler dev
+- **Not verified:** how the copy reads to someone who has not seen the product
+
+### 2026-12-13 — deploy the combined site, re-record the demo
+- **Type:** release
+- **Gates run:** `npm run check` before deploy (one failure: the flaky recorder test, logged
+  above as an escape); live checks of /, /tapes, /docs, /privacy, /terms, /app/sign-in,
+  /keys (redirects), /og.png and /api health after deploy ca6033b9
+- **Caught:** the workspace footer still said run proofs are on devnet (fixed before the
+  second deploy); the recorder opened a missing title card when run outside the repo root
+  (first frame was a browser error page, seen on the contact sheet)
+- **Not verified:** live GitHub and Google sign-in were not clicked through; the video was
+  recorded against local wrangler dev with a development key, not the live site
+- **Time:** about 40 minutes, most of it the recorder's scrolling and the flaky test
+
+### 2026-12-13 — escape: recorder poll-gap test assumed the wrong second
+- **Type:** escape
+- **Found by:** later test runs (failed twice in full runs, passed on rerun)
+- **Introduced in:** "feat(recorder): poll REST for trades when the key is a free Demo key"
+- **Should have been caught by:** the property test itself, which did find it, but rarely:
+  it needs a failing poll whose reply lands after its second closed, at the last second
+  watched. Seed 2041230628, shrunk to 16 seconds with a failure at second 15.
+- **Fix and new check:** the recorder was right (a failed poll's gap goes to the second its
+  reply lands in, like polled trades; session.ts says so). The property now accepts that
+  second or the next, and "puts a failed poll's gap in the second its reply lands in" runs
+  the shrunk case every time; it failed when the gap mark was removed, and the property
+  passes on the seed
+
+### 2026-12-13 — public pages say what the product does
+- **Type:** fix
+- **Spec:** SPEC.md "Web app" (MN-WEB-3 unchanged); owner confirmed: not needed (copy and
+  dead code only; owner asked to "deslopify" the rewrite's pages)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | 0 | no boundary changed |
+  | property tests (fast-check) | no | 0 | no logic changed; two base58 tests removed with the dead module |
+  | reference model (fc.commands) | no | 0 | |
+  | race test (fc.scheduler) | no | 0 | |
+  | crash / fault tests | no | 0 | |
+  | Stryker | no | 0 | |
+  | npm audit | no | 0 | a dependency was removed, none added |
+- **Shown to fail on a planted bug:** not applicable (no new tests)
+- **Found by reading the pages against the code, not by a gate:** the sample stress scores
+  were inverted (calm 12, rug 78; 100 means unshaken); "simulated on Solana devnet" and
+  "anchored on Solana devnet" (runs are off-chain, anchoring is not configured); "CoinGecko
+  WebSocket ... D1 and R2" (live it polls REST, R2 is off); "volume spike" (the shock is fake
+  volume); MCP "schemas and examples as resources" (only the guide is a resource); a token
+  rail of tokens and wallets Cognis does not record or single out; "one bearer key per
+  account". Gap: no gate compares page copy with behaviour.
+- **Rules bent or disabled:** none
+- **Not verified:** the sample tapes fixture still shows blue-chip pools (labelled as a
+  sample); the shock descriptions were checked against src/core/scenario.ts for rug, drain
+  and wick, and taken from the spec for fake volume and stale feed
+- **Time:** 40 minutes
+- **Proposed spec changes:** none
+
+### 2026-12-13 — API key kept in sessionStorage, never localStorage
+- **Type:** fix
+- **Spec:** SPEC.md "Web app" MN-WEB-2 (from main, confirmed by owner 2026-12-12); the
+  workspace broke it by keeping the key in localStorage
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | 0 | the key is a string the app made, not outside input |
+  | property tests (fast-check) | yes | 0 | new: web/src/api/keystore.test.ts, sets of keys with storage on and off |
+  | reference model (fc.commands) | no | 0 | the "last key set" invariant is checked after every step instead |
+  | race test (fc.scheduler) | no | 0 | synchronous |
+  | crash / fault tests | yes | 0 | storage that throws on every call |
+  | Stryker | no | 0 | not run on web/ |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** a second write to localStorage in set(): the property
+  test failed ("expected 1 to be +0"); restored and it passed
+- **Rules bent or disabled:** none
+- **Not verified:** OAuth sign-in returning to the same tab was not run end to end (it needs
+  the owner's accounts); it returns to the tab that started it, so sessionStorage holds
+- **Time:** 15 minutes
+- **Proposed spec changes:** none
+
+### 2026-12-13 — combine main's public site with the workspace
+- **Type:** feature
+- **Spec:** SPEC.md "Web app" (Must lines on pages, sign-in and charts; MN-WEB-4, MN-WEB-5
+  reworded from Privy); owner confirmed: yes (2026-12-13, "Yes, combine them")
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | TS2307 at Header.tsx:4 and TapesPage.tsx:4, the removed Privy auth module |
+  | oxlint | yes | 25 | no-unsafe-assignment on lucide icons: main's lockfile hoisted React 18 beside our React 19, so icons had no types; fixed with root overrides. Also house/no-dynamic-import refused a lazy() split of the workspace; kept a static import |
+  | zod parse at boundary | no | 0 | no new boundary |
+  | property tests (fast-check) | yes | 0 | new: web/src/domain/mcp.test.ts (every config points at the page's origin) |
+  | reference model (fc.commands) | no | 0 | no stateful logic added |
+  | race test (fc.scheduler) | no | 0 | |
+  | crash / fault tests | no | 0 | |
+  | Stryker | no | 0 | not run on web/ |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** mcp.test.ts failed when mcpUrl stopped trimming a
+  trailing slash; restored and it passed
+- **Found in the browser, not by a gate:** (1) the logo on the sign-in page did not leave /app:
+  the workspace store moved first and its "not signed in" redirect sent it back; fixed by
+  redirecting only on /app paths. (2) The wordmark was white on the light theme; it now
+  follows the theme. (3) Lime buttons had white text: Tailwind 4 puts utilities in a layer,
+  so main's unlayered `a { color: inherit }` beat them; resets moved into `@layer base`.
+  (4) The home page and docs showed `https://<your-worker>/mcp`; configs now use the page's
+  origin (reported by the owner).
+- **Rules bent or disabled:** none
+- **Not verified:** keyboard pass and 320 px on the workspace screens after the theme change;
+  the live deploy; src/recorder/session.test.ts ("counts every polled trade ... exactly once")
+  failed once in the full run and passed on rerun (seed not captured), not investigated
+- **Time:** about 2.5 hours, 20 minutes of it on the duplicate React install
+- **Proposed spec changes:** none beyond the rewording above
+
 ### 2026-12-12 — public web app, Privy onboarding, landing and footer
 - **Type:** feature
 - **Spec:** SPEC.md "Web app" (MN-WEB-1 to MN-WEB-5); owner confirmed: yes (2026-12-12)
@@ -62,6 +249,498 @@ their own entry, with **Type: escape**.
 - **Not verified:** a real Privy app id and a full email/X login (the browser cannot complete a wallet signature without a configured app), Cloudflare deploy, `npm ci` in CI, and mobile Safari or real touch devices. Tests used the local Vite server, the production build in `vite preview`, the Worker under `wrangler dev --local`, a mock Worker on :8787, and an intentionally invalid Privy id to exercise the auth failure fallback.
 - **Time:** about 3.5 hours, including a full dependency reinstall to make the overrides take effect and the local Worker/SIWS checks.
 - **Proposed spec changes:** `docs/mvp-spec.md` still says 200 runs a day while `src/core/limits.ts` and the live guide say 500. Align the document to 500, or tell me the limit should be 200; the web copy stays neutral until then.
+
+### 2026-12-12 — demo video and score from scripts
+- **Type:** feature
+- **Spec:** none touched; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | no | 0 | scripts under design/ are outside the build |
+  | oxlint | no | 0 | as above |
+  | zod parse at boundary | no | 0 | no app code changed |
+  | property tests (fast-check) | no | 0 | no app code changed |
+  | reference model (fc.commands) | no | 0 | |
+  | race test (fc.scheduler) | no | 0 | |
+  | crash / fault tests | no | 0 | |
+  | Stryker | no | 0 | |
+  | npm audit | no | 0 | no dependency added |
+- **Shown to fail on a planted bug:** not applicable (no tests; the output was checked by
+  stills of every scene and a spectrogram of the score)
+- **Rules bent or disabled:** none
+- **Not verified:** the score was checked by spectrogram only, not by ear
+- **Time:** about 2 hours across four takes; the compare page needed a longer wait to load
+- **Proposed spec changes:** none
+
+### 2026-12-12 — recorder stop survives a database that refuses writes
+- **Type:** fix (incident)
+- **Spec:** docs/CHECKLIST.md section 5 (long tape); found live when D1 hit the free plan's 100,000 rows written a day
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | the pending-finalise record in Durable Object storage is parsed |
+  | property tests (fast-check) | yes | 0 | stop.test.ts "retries until the database takes writes again": 30 runs, 0 to 6 failures |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | the object serialises requests and alarms |
+  | crash / fault tests | yes | 1 | stop.test.ts: the last writes throw D1's quota error; on the old order the recording was never cleared |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** with halt moved after the last writes (the old order), "halts before the last writes, and keeps the tape pending when they fail" fails.
+- **Rules bent or disabled:** none
+- **Not verified:** the retry finishing tape_5rfg9hry88 after the reset at 00:00 UTC (status shows it pending). Checked live: stop returned 202 with the tape pending, status shows recording false on build halt-first-1.
+- **Time:** about 45 min.
+- **Proposed spec changes:** say how many rows a day recording may write, and what the recorder does when D1 refuses writes (stop recording, record a gap, finish the tape later).
+
+### 2026-12-12 — run view: reports with refused orders, wallet label, social card
+- **Type:** fix (run view), fix (sign-in label), feature (social card)
+- **Spec:** docs/CHECKLIST.md section 11 (screens checked); owner asked for a social card
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 1 | the web app's Run schema refused every report holding a refused order (no usdc field): the run view and compare showed "did not have the expected shape". Found recording the demo on a local run |
+  | property tests (fast-check) | no | | |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** api.test.ts "every run the API returns parses with the web app's schema, fills and rejections alike" fails with the old web schema restored and passes with the union.
+- **Rules bent or disabled:** none
+- **Not verified:** the social card's look on each social site (checked: /og.png serves 200 image/png and the tags are in the page); the 320 px check covered home, sign-in, privacy and terms, not the signed-in screens.
+- **Time:** about 1 h.
+- **Proposed spec changes:** none
+
+### 2026-12-12 — live-run cap enforced in the insert
+- **Type:** fix
+- **Spec:** SPEC.md MN-API-4 ("daily and concurrent limits are never exceeded, under concurrent calls"); AGENTS.md section 13 item 5 (every check-then-act across an await is serialised or atomic)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 1 | a test still called create without the cap |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | | no new input |
+  | property tests (fast-check) | yes | 0 | |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | yes | 1 | services.test.ts "never opens more than MAX_LIVE live runs for one user, under concurrent starts on two keys": on the old code it opened 6 with a cap of 5 |
+  | crash / fault tests | no | | the insert is one statement; no new write point |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+  | TLC (spec/tla/check.sh) | yes | 0 | all 10 configs as expected: RunLimits, Outbox, TapeDedupe pass; each broken variant fails on its invariant |
+- **Shown to fail on a planted bug:** the race test failed on the code before this fix (the bug was real, not planted). The DAO test "stores a live run only while the user is under the cap" fails with the WHERE clause removed.
+- **Rules bent or disabled:** none
+- **Not verified:** D1 itself under concurrent requests; D1 runs each statement atomically on one writer, which is what the fix relies on, and the test uses SQLite.
+- **Time:** about 40 min.
+- **Proposed spec changes:** say in SPEC.md that the live-run cap (5) is per user, across all of a user's keys, and that the per-key run slots do not cover it.
+
+### 2026-12-12 — privacy and terms pages
+- **Type:** feature
+- **Spec:** docs/CHECKLIST.md section 10; Google will not publish an OAuth app without privacy and terms links
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | | static pages, no input |
+  | property tests (fast-check) | no | | no logic |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** not applicable (static copy).
+- **Rules bent or disabled:** none
+- **Not verified:** keyboard pass and 320 px width on these two pages; checked by screenshot on the live site only.
+- **Time:** about 15 min.
+- **Proposed spec changes:** list /privacy and /terms as public pages; the privacy page must change whenever a migration stores something new about a person.
+
+### 2026-12-12 — sign-in with GitHub and Google (OAuth)
+- **Type:** feature
+- **Spec:** SPEC.md "Agent API" (keys) and docs/CHECKLIST.md section 10; owner confirmed: "use oauth for signin", "we want to use gh and google"
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 1 | the HTTP test's Services lacked the new oauth service |
+  | oxlint | yes | 1 | house(no-as) on a cast in isProvider; replaced with a search |
+  | zod parse at boundary | yes | 0 | callback query, redeem body, provider token and user replies, identity/state/ticket rows |
+  | property tests (fast-check) | yes | 0 | api.test.ts "no made-up ticket or state ever signs anyone in": 50 runs |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | two first sign-ins of one account: the loser re-reads the winner's identity; reasoned, not fuzzed |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** a state that is not used up (replayed callback signed in again); a ticket that is not used up (redeemed twice); a state accepted by the other provider (first planted, the test passed because PKCE also refused it; the test was rewritten so both fakes share challenges, as when someone copies the challenge into the other provider's link, and then it failed). All reverted.
+- **Rules bent or disabled:** none
+- **Not verified:** the real GitHub and Google endpoints (tested against fakes that enforce PKCE); the sign-in page in a browser.
+- **Time:** about 2 h.
+- **Proposed spec changes:** add GitHub and Google sign-in beside the wallet; say that only the provider's account id (and the GitHub login) is stored, no email.
+
+### 2026-12-12 — recorder: PumpSwap fees from pump.fun's schedule
+- **Type:** feature
+- **Spec:** SPEC.md "Tape recorder" (pool choice); owner confirmed: "yes do that" (find PumpSwap's actual fees)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 1 | Web Crypto digest refused a Uint8Array<ArrayBufferLike>; copied into a plain Uint8Array |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | fdv_usd added to PoolDetails as an optional decimal string |
+  | property tests (fast-check) | yes | 0 | solana-pda.test.ts: real ed25519 keys are on the curve, derived addresses never are (50 runs each); pumpswap.test.ts: the fee never rises with market cap |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** an on-curve check that always says no; a tier bound read as exclusive; the pool derived with index 1 instead of 0; the picker skipping the fee lookup. All four failed their tests and were reverted.
+- **Rules bent or disabled:** none
+- **Not verified:** the fee a pool charges on chain (read from pump.fun's docs page, not from the fee program's accounts); custom pairs and pools with their own creator_fee_bps (refused, not priced). A tape keeps the fee its pool had when picked; the real fee moves as the market cap crosses tiers.
+- **Checked live:** the canonical-pool derivation matches real pools (every pool whose coin mint ends in "pump" derives to its own address; the others do not). The picker on live CoinGecko data chose 9 pools; by hand, A6KH… at 41,123 SOL of market cap is in the 39,300–44,210 tier (0.65%, picked 65 bps) and 12y22… at 10,962 SOL in the 9,820–14,740 tier (0.95%, picked 95 bps).
+- **Time:** about 1 h.
+- **Proposed spec changes:** say that PumpSwap fees come from pump.fun's published schedule by market cap, fixed per tape at pick time, and that half-bps tiers are skipped.
+
+### 2026-12-11 — recorder: poll REST with a free Demo key
+- **Type:** feature
+- **Spec:** SPEC.md "Tape recorder" (the stream is the source; polling is new); owner confirmed: polling with the free key, in chat
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsc -p) | yes | 1 | polled amounts were plain bigints where bars want TokenAmount |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 2 | live data: reserve_in_usd null failed the whole top-pools page (fixed in 8902eff); COINGECKO_PLAN and the stored recording's source are parsed |
+  | property tests (fast-check) | yes | 1 | session.test.ts "counts every polled trade…": 100 runs over random trades and failing polls; the first failure was the test's own fault injection hitting the final backfill |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | a poll that goes blind while a second is written marks the next second; reasoned, not fuzzed |
+  | crash / fault tests | yes | 1 | a recorder left running after a dev reload kept writing frames to a finished tape (fixed in 2482b3c) |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** dropping the seen-trade check counted a trade 3 times; not marking a failed poll left its second without a gap; disabling the overflow check left a full page that missed trades without a gap; volumes set before the anchor stayed zero (a real bug the test found first); a top-pools page with one bad pool failed whole; a non-null reserve schema refused live data; the guarded frame insert without its status check wrote to a done tape. All reverted.
+- **Rules bent or disabled:** none
+- **Not verified:** the automatic pool picker on live data: today's top SOL pools are almost all PumpSwap, which CoinGecko reports with no fee, and the picker takes PumpSwap only with a known fee, so it finds none. The live check named 2 PumpSwap pools by hand with a placeholder 0.25% fee. Production recording (not started; it needs the pool choice settled first).
+- **Checked live (wrangler dev, real CoinGecko Demo key):** a 161-second tape on 2 pools: 161 frames, 461 trades, no gaps, no failed calls, no sockets. CoinGecko serves the Demo key a page cached for 60–75 s, so trades reach the frames in bursts about once a minute; on the busiest pool a page covers about 95 s, so consecutive pages overlap.
+- **Time:** about 2 h.
+- **Proposed spec changes:** say that with a Demo key the recorder polls (frames then lag trades by up to about 75 s, and at most 3 pools), and decide which fee to use for PumpSwap pools that report none.
+
+### 2026-12-11 — deploy: first production Worker on Cloudflare
+- **Type:** setup
+- **Spec:** none touched; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | Env now treats TAPES (R2) and DEVNET_RPC_URL (https only) as optional |
+  | property tests (fast-check) | no | | no new logic beyond two optional bindings |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** not done; the change only makes two bindings optional.
+- **Rules bent or disabled:** none
+- **Not verified:** devnet anchoring in production (the public devnet RPC blocks Cloudflare's network; the keyless alternatives tried need a key or did not answer, so DEVNET_RPC_URL is unset); public DNS for cognis.thrila.dev (Namecheap now lists the Cloudflare nameservers and the Worker is attached to the hostname, with workers.dev kept as a fallback; through Cloudflare's own address, / and /app answer 200, but resolvers still return the old nameservers until the .dev registry change spreads); the recorder against CoinGecko (a Demo key is refused by the Pro REST API and the stream). Checked on https://cognis.thrila.workers.dev: home and /app answer 200, SIWS sign-in, list_tapes, create_strategy, start_run rug_storm on a 600-frame synthetic tape (same hash as locally), get_run replays to that hash, a study with one tape as both tuning and test is refused, notify_user, create_watch and delete_watch.
+- **Time:** about 3 h, most of it on account setup (wrangler login callback failed twice, R2 needs a paid subscription, devnet RPC blocked).
+- **Proposed spec changes:** say that R2 is optional (finished tapes replay from D1 without it), and that the recorder needs a CoinGecko plan with Pro REST and the stream, or a polling fallback for Demo keys.
+
+### 2026-12-11 — forward tests: live runs on a recording tape
+- **Type:** feature
+- **Spec:** SPEC.md "Runs (replay, live, batch)" (forward test was already a Must; no text changed); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | equity_curve read off the report union without narrowing in the new test |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | StartRunInput refuses live with a preset other than calm, with holdout, or inside a study; DAO rows parse from_tick/to_tick |
+  | property tests (fast-check) | yes | 0 | services.test.ts "sees no tick from before its start…": 15 runs over tapeArb × ticks before × ticks during |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | two closers race on one conditional UPDATE (status = 'running'); not fuzzed |
+  | crash / fault tests | no | | |
+  | Stryker | no | | not run on the new code yet |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** starting the window at the last recorded tick instead of the next (look-ahead) failed the property on from_tick; replaying a stopped run without its to_tick (window grows with the tape) failed it on the hash. Both reverted.
+- **Rules bent or disabled:** none
+- **Not verified:** a push stream per tick (not built: agents and the web poll every 3 s); the real recorder driving a live run (checked on `wrangler dev` with frames copied into a recording tape by hand: started at tick 200, report so far at 200–349, Stop run closed it on 200–349, 70 more ticks later get_run still replayed to the stored hash, stop_run again returned the same run).
+- **Time:** about 1.5 h; about 10 min lost to a local test tape id outside the id alphabet.
+- **Proposed spec changes:** say that a forward test takes "calm" or a saved scenario only (presets and holdouts place shocks by tape length), that it starts at the tick after the last recorded one, and that at most 5 are open per user.
+
+### 2026-12-11 — recorder: exact tests for pool stats, anchors and pool choice
+- **Type:** setup
+- **Spec:** none touched; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | an unreadable anchor is refused and leaves the pool as it was |
+  | property tests (fast-check) | no | | 23 example tests in src/recorder/sources.test.ts, values pinned exactly |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | yes | | src/recorder before: 61.24 % overall (recorder.ts 47.35, session.ts 51.9). After, on recorder.ts and session.ts: 66.27 % (recorder.ts 68.16, session.ts 65.17), still under the 80 break threshold. Survivors left: session socket and backoff logic, the history cap, anchor cadence, REST trades, stop and backfill |
+  | npm audit | no | | no dependency change |
+- **Shown to fail on a planted bug:** the Stryker rerun killed mutants that survived before, in pool stats (h1/h24 volume = bvo + svo), the uneven anchor split and the u64 overflow check.
+- **Rules bent or disabled:** none
+- **Not verified:** a trade with zero amounts is accepted and stored; the tests note it and do not change it (whether to refuse it is a recorder decision). One full check showed 2 failures while Stryker ran in parallel; two reruns passed 233/233, so it was treated as load.
+- **Time:** about 1 h, plus 22 min of Stryker.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — landing page says what Cognis is, Apple-style
+- **Type:** feature
+- **Spec:** docs/ui-spec.md "Home (marketing)" rewritten; owner confirmed: yes (owner asked for a page a crypto trader understands at a glance, framed around testing their strategy with their agent, in Apple's style without the AI-made look)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | `["--d" as string]` for a CSS variable (house rule no-as); typed with a CSSProperties module augmentation instead |
+  | zod parse at boundary | no | | no boundary changed |
+  | property tests (fast-check) | yes | 0 | 233 pass; one full run showed 2 failures while Stryker was running in parallel, and two later runs passed, so they were treated as load-related and are being watched |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | no dependency change |
+- **Browser checks (built-in browser, 1024 px and 375 px, light and dark):** no sideways scroll at 375 px, no console errors. Found and fixed: the old "break your agent" title in the tab and index.html; stat cells empty during part of the animation loop; the hero chart's labels scaled up to about 24 px in a wide window (drawn in a wider coordinate space now); a wide hyphen in "Stress-test" from Segoe UI at display size.
+- **Shown to fail on a planted bug:** not applicable (marketing page)
+- **Rules bent or disabled:** none
+- **Not verified:** the hero chart labels are about 6 px on a 375 px phone (decorative; the figure's accessible name carries the meaning); no Lighthouse run.
+- **Time:** about 1.5 h
+- **Proposed spec changes:** none (the Home section was changed at the owner's direction)
+
+### 2026-12-11 — web scenario builder
+- **Type:** feature
+- **Spec:** docs/ui-spec.md (Scenario builder screen, Shock chip, keyboard shortcuts 1–5); SPEC.md "Scenarios and shocks" (saved through the existing create_scenario, so MN-SC-4 versioning is the server's); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a newline written into a string literal by a scripted edit |
+  | oxlint | yes | 2 | unused imports after switching to scenario names |
+  | zod parse at boundary | yes | 0 | create_scenario reply parsed as {id, version}; the server parses the scenario with ScenarioInput |
+  | property tests (fast-check) | yes | 0 | new contract test: drafts the builder calls clean pass the server's parseScenario, and drafts the server refuses always show an issue (3000 runs each) |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | no dependency change |
+- **Browser checks (built-in browser, 1440 px and 375 px, light and dark):** placed fake volume and rug pull with keys and clicks, dragged and resized chips, undo, Alt+arrow resize, out-of-range multiplier and fall (field marked invalid, Save disabled), saved, then started a run with the saved scenario: shocks landed at the drawn ticks (3:09, 4:10). Found and fixed: quick arrow presses moved a chip once (the handler used the position from the last render); saved scenarios showed as ids in the run view, runs list and compare.
+- **Shown to fail on a planted bug:** dropping the "fall longer than the shock" check failed both contract properties; a moveTo that ignores the shock's length passed at first (resize hid it), so a moveTo-only assertion was added and then failed; a wrong field name for the multiplier issue failed the field test.
+- **Rules bent or disabled:** none
+- **Not verified:** the server refusing a save (local checks match it, so it could not be triggered from the UI); touch dragging on a real phone; editing a saved scenario (not built).
+- **Time:** about 2 h
+- **Proposed spec changes:** none
+
+### 2026-12-11 — UI spec takes the six measured changes
+- **Type:** setup
+- **Spec:** docs/ui-spec.md (Colour tokens, Type, Button, Metric tile); owner confirmed: yes
+- **Gates and what each caught:** docs only; no gate applies. Values come from the measurements in docs/web-spec-audit.md.
+- **Shown to fail on a planted bug:** not applicable
+- **Rules bent or disabled:** none
+- **Not verified:** nothing new
+- **Time:** about 10 min
+- **Proposed spec changes:** none (this entry applies the ones proposed in the entry below)
+
+### 2026-12-11 — web app checked against the UI spec; JetBrains Mono for numbers
+- **Type:** fix
+- **Spec:** docs/ui-spec.md (Visual system, Components); docs/web-spec-audit.md added; owner confirmed: no (six proposed changes listed below)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | | no boundary changed |
+  | property tests (fast-check) | yes | 0 | 227 tests pass |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | new dependency @fontsource-variable/jetbrains-mono 5.3.0 (Fontsource, actively maintained; bundles the font so nothing is fetched from a third party) |
+- **Browser checks (built-in browser, 1440, 1280 and 375 px, light and dark, getComputedStyle):** shell sizes, type styles, radii, glass and flat panels match the spec. Found and fixed: the earlier "gloss" (sheen, glow, card shadows) broke the spec's flat panels, so it was removed; the unprefixed backdrop-filter was dropped by the minifier when a -webkit- copy was written by hand; an unlayered `.num` rule overrode Tailwind sizes and shrank metric values to 12 px; a 24 px monospaced metric wrapped in the 300 px inspector.
+- **Shown to fail on a planted bug:** not applicable (styles only; checked in the browser)
+- **Rules bent or disabled:** none
+- **Not verified:** no Lighthouse run (chrome-devtools MCP did not connect); Windows high-contrast mode.
+- **Time:** about 1.5 h
+- **Proposed spec changes:** accent #0066CC and gain #1E7D36 in light mode (the spec values fail 4.5:1); black text on the dark-mode primary button; numbers in JetBrains Mono at 0.93 em; metric tile value 20 px; bundled font files. Details in docs/web-spec-audit.md.
+
+### 2026-12-11 — web app polish: states, names, readable strategies, finish
+- **Type:** feature
+- **Spec:** docs/ui-spec.md (States, Strategies, Connect an agent, Visual system); docs/web-states.md added as the per-screen state inventory; owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | unused import after removing the toolbar link |
+  | zod parse at boundary | yes | 0 | strategy detail now parsed with StrategySpec instead of `unknown` |
+  | property tests (fast-check) | yes | 0 | signedMicro now follows the shown value (−0.0009 prints 0.00) |
+  | reference model (fc.commands) | no | | |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | |
+  | npm audit | yes | 0 | no dependency change |
+- **Browser checks (built-in browser, wrangler dev, 1280 px and 375 px, light and dark):** found and fixed: pool charts blank after in-app navigation (data effect skipped the commit that built the chart); Compare printed "5.17%%" and ranked time in market; replay toolbar 469 px wide on a phone; screen-reader text in a scrolled table widened the page to 522 px; strategy ids shown where names belong; compiled strategy JSON shown to people. Client tabs work with arrow keys; every page is 375 px wide at 375 px.
+- **Shown to fail on a planted bug:** strategy sentence test compared against exact expected text; ago() date fallback tested at 29 and 31 days.
+- **Rules bent or disabled:** none
+- **Not verified:** wallet sign-in; the revoked-key sign-out and 3 s polling were not exercised live (no running run or revoked key in the test data); no Lighthouse run (chrome-devtools MCP did not connect).
+- **Time:** about 2 h
+- **Proposed spec changes:** none
+
+### 2026-12-11 — web app: sign-in, runs, run view, compare, library, connect
+- **Type:** feature
+- **Spec:** docs/ui-spec.md (App shell, Run view, Compare, Pools & tapes, Scenarios, Strategies, Connect an agent, Home, States and accessibility); owner confirmed: not needed
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 3 | TS4111 index access in App.tsx; chart options type; zod 4 `z.function()` not a schema |
+  | oxlint | yes | 1 | unbound-method on router.subscribe; web layers now linted (house/layers with WEB_LAYERS) |
+  | zod parse at boundary | yes | 1 | Envelope required `error`, which successful replies omit: every sign-in failed with "unexpected shape" (found in the browser) |
+  | property tests (fast-check) | yes | 1 | formatMicro("-999") printed "−0.00"; sign now follows the shown value |
+  | reference model (fc.commands) | no | | no stateful web logic beyond playback |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | |
+  | Stryker | no | | not run on web/src |
+  | npm audit | yes | 0 | web: 0 vulnerabilities |
+- **Shown to fail on a planted bug:** bestIndex flipped to pick the lowest for "higher": 2 tests failed; a components→api import planted in ui.tsx: house(layers) error.
+- **Browser checks (built-in browser against wrangler dev):** dev sign-in, start run from the form, run view (rug band, fill markers, replay toolbar), console clean. Fixed from what was seen: striped shock bands (histogram → solid area), see-through toolbar, chart wheel trapping page scroll, markers re-created every frame, selects named by value not label.
+- **Rules bent or disabled:** none
+- **Not verified:** wallet sign-in (no wallet in the test browser); Compare, Connect, Library pages and dark theme only partly seen; chrome-devtools MCP did not connect (CONNECT_TIMEOUT), so no Lighthouse/a11y audit yet.
+- **Time:** about 3 h
+- **Proposed spec changes:** none
+
+### 2026-12-11 — get_timeline: a finished run's prices and shock windows
+- **Type:** feature
+- **Spec:** Web app run view ("price chart per pool, shock bands") in docs/ui-spec.md; MN-SC-5; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 1 | 5,000 runs: `fixed8` is the exact fraction rounded down. 300 runs of random tapes and up to 3 shocks: every kept point is the shocked world's price, ticks ascend, first/last and every shock edge kept, at most maxPoints + 1 + 2 per shock, shock starts equal the report's. Caught in my first draft of the test: it read `report.shocks`, which does not exist (`shockReactions`) |
+  | example tests | yes | 0 | a rug pull crashes the price from its start tick to the tape's end; the other pool is untouched |
+  | local `wrangler dev` | yes | 0 | `GET /api/v1/runs/<id>/timeline` on a rug_storm run: two shock windows with end ticks, 600 points per pool; unknown run is `not_found` |
+- **Shown to fail on a planted bug:** dropping shock edges, raw instead of shocked frames, a rug
+  that ends; each failed a test. All restored.
+- **Rules bent or disabled:** none
+- **Not verified:** no HTTP-level test (the API tests do not cover `explain_run` either); the
+  route was checked by hand on local dev.
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none. The report itself is unchanged, so report hashes and the
+  golden tests stay the same; the timeline is a separate read.
+
+### 2026-12-11 — recorder: Durable Object and admin route
+- **Type:** feature
+- **Spec:** Tape recorder ("Recorder DO" item); owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 1 | five unused imports left in `wiring/services.ts` after moving the bindings and service construction out of `worker.ts` (moved so the Recorder object can build services without an import cycle) |
+  | property tests | yes | 0 | `sameSecret` accepts exactly the expected secret and never an empty one |
+  | wrangler dry-run | yes | 0 | bundles; both Durable Objects bound, v2 migration adds `Recorder` |
+  | local `wrangler dev` | yes | 0 | `/admin/recorder`: 401 without or with a wrong token, 405 on GET, status `recording:false`, 400 on a bad op, 503 `no_api_key` on start, 409 on stop while idle |
+- **Shown to fail on a planted bug:** `sameSecret` accepting an empty secret, and ignoring the
+  differing bytes; both failed the property. Restored.
+- **Rules bent or disabled:** none
+- **Not verified:** the outgoing WebSocket (fetch with `Upgrade`), the REST calls, alarms
+  every second and resume after eviction have not run against CoinGecko: no API key yet. The
+  404 for a deploy without `RECORDER_ADMIN_TOKEN` was not exercised live. Local dev had a
+  stale `wrangler dev` tree of my own still holding port 8787; killed it.
+- **Time:** about 45 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — recorder: live session (sockets, clock, anchors, backfill, budget)
+- **Type:** feature
+- **Spec:** Tape recorder ("Recorder DO" item), MN-TR-2, MN-TR-4, MN-TR-5, MN-TR-6, MN-TR-7; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 1 | an `as` cast and an unused import in my first test draft; rewritten with zod and `PoolId.parse` |
+  | property tests | yes | 0 | 100 runs of the fault-injecting fake through real socket drops and refused reconnects: every true trade stored once, a frame for every second in order and handed to live watches once, every down second in exactly one gap and every gap starting at a down second, tape finalised to R2 |
+  | example tests | yes | 1 | subscribe/set_pools frames match the docs; 250 pools split 100/100/50 per channel; backoff capped at 60 s; REST buy/sell mapping and window; silent socket reconnected and backfilled; late alarm; restart; budget drop sends unset_pools. Caught: my budget test expected a silent pool to be dropped; it saves nothing, so the meter rightly keeps it (test was wrong) |
+- **Shown to fail on a planted bug:** no final backfill, always "connected", frames for missed
+  seconds, no silence watchdog, wrong restart reason, no set_pools after confirmation, no
+  upper bound on backfilled trades; each failed a test. All restored.
+- **Rules bent or disabled:** none
+- **Not verified:** nothing has run against the real stream (no API key). Two design choices
+  worth the owner's eye: seconds the clock missed (late alarm, restart) get a gap and no frame,
+  so no frame carries state learned later; and a last REST backfill per pool at stop recovers
+  trades the stream dropped while connected, but only the last 300 per pool in 24 h.
+- **Time:** about 1 hour 30 minutes.
+- **Proposed spec changes:** say in MN-TR-2 that seconds inside a gap may have no frame.
+
+### 2026-12-11 — recorder: pool picker and REST trade/top-pool schemas
+- **Type:** feature
+- **Spec:** Tape recorder ("Pool picker: 8–10 constant-product Solana pools"), MN-TR-3, MN-TR-4; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 0 | 2,000 runs of up to 60 random candidates and budgets: only eligible pools, at most 10, within budget, one per base token, a SOL-quoted pool first; the same choice whatever order the API lists pools in |
+  | example tests | yes | 0 | 14 eligible pools fill exactly ten, busiest first, with Raydium's default 25 bps fee |
+- **Shown to fail on a planted bug:** no one-per-base check, no budget check, no busiest-first
+  sort; each failed a test. All restored.
+- **Rules bent or disabled:** none
+- **Not verified:** the constant-product dex list (`raydium`, `pumpswap`) and Raydium's 25 bps
+  default come from the dexes' docs, not from live CoinGecko data; the REST trade and top-pool
+  schemas are from docs.coingecko.com (read 2026-12-11), not checked against live responses
+  (no API key yet). The credit estimate assumes about three stream messages per trade.
+- **Time:** about 25 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — recorder: tape finaliser to R2
+- **Type:** feature
+- **Spec:** Tape recorder ("Tape finaliser writes the tape to R2; tape rows append-only"), MN-TR-1; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 1 | frames at random ticks up to 12,000 with holes, 60 runs: the object holds every frame in tick order, the tape is done with its key and end time, and finishing again is a no-op. Caught in my first draft: paging stopped at the first short page, which drops every frame after a hole (a tape has no frame until the first anchor). Now pages up to the last tick |
+  | example tests | yes | 0 | an object that does not read back the same leaves the tape recording; an unknown tape is not found |
+- **Shown to fail on a planted bug:** stopping at the first short page (property failed); no
+  read-back check (example failed). Both restored.
+- **Rules bent or disabled:** none
+- **Not verified:** the same short-page stop exists in `service/runs.ts` `loadFrames`, which
+  reads D1 frames when a tape has no R2 object; fixed separately on `fix/frame-paging`.
+- **Time:** about 20 minutes.
+- **Proposed spec changes:** none
+
+### 2026-12-11 — recorder: trades, frames and gaps stored under a faulty stream
+- **Type:** feature
+- **Spec:** Tape recorder; MN-TR-1, MN-TR-2, MN-TR-3, MN-TR-5 (provisional key), MN-TR-6, MN-TR-4; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint (layer rule) | yes | 0 | `recorder` uses model, core, platform and repository only; SQL stays in `dao` |
+  | zod parse at boundary | yes | 0 | every stream frame through `parseStreamMessage`; REST pool details through `PoolDetails`; stored rows parsed on read |
+  | property tests | yes | 1 | 150 runs of the fault-injecting fake stream (`test/fake-coingecko.ts`: drops, delays, duplicates, reordering, garbage, disconnected seconds) plus REST backfill of the truth: stored trades equal the true swaps exactly once, with several swaps per transaction; one decodable frame per second in order; every down second in exactly one gap. Caught: the generator made swaps larger than a u64 of base units, which no SPL swap can be; capped |
+  | example tests | yes | 0 | a repeated trade, frame or gap keeps the first row (MN-TR-1); garbage is counted and never written; anchors from token balances and from a 50/50 USD split (flagged); the quietest pool is dropped first when over budget |
+- **Shown to fail on a planted bug:** seven plants, each restored: backfill key computed
+  differently from the stream's; stream key taken from the time; an open gap lost at the
+  end; USD reserve not halved; trade and gap conflicts that overwrite. The overwrite plant
+  passed until the first-copy test was added.
+- **Rules bent or disabled:** none
+- **Not verified:** the socket, alarms and fetch are not in this commit (the Durable Object is
+  next). Volumes are taken from pool stats as floats rounded to 6 decimals.
+- **Time:** about 1 hour.
+- **Proposed spec changes:** none beyond the open MN-TR-5 key.
+
+### 2026-12-11 — recorder: a swap index derived the same way from stream and backfill (provisional)
+- **Type:** feature
+- **Spec:** Tape recorder, MN-TR-5; owner confirmed: not yet (the key is the open question in checklist section 0)
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc, oxlint | yes | 0 | |
+  | property tests | yes | 0 | a JSON float and the decimal string it came from give the same index (amounts up to 15 significant digits, 2,000 runs); another side or a different amount gives a different index (1,000 runs); rounding to 12 significant digits is within half a unit (1,000 runs) |
+  | example tests | yes | 0 | CoinGecko's documented long price string and its nearest float agree; 1/3, 2/3 and a round-up that carries a digit |
+- **Shown to fail on a planted bug:** four plants, each restored: rounding down; side left out
+  of the hash; amounts hashed unrounded (stream and REST then disagree); no carry when
+  rounding up to a new digit.
+- **Rules bent or disabled:** none
+- **Not verified:** for amounts longer than 15 significant digits, a float and the exact
+  string can round to different 12-digit values when the 13th digit sits on a rounding
+  boundary; such a pair would then be stored twice. Not measured against live data.
+- **Time:** about 25 minutes.
+- **Proposed spec changes:** this follows HANDOFF.md ("derive one the same way for stream and
+  backfill") and keeps the existing `trades` key and `TapeDedupe` model. It is option (a) of
+  the MN-TR-5 entry: two swaps with the same side and amounts in one transaction are stored
+  once. Provisional until the owner decides.
 
 ### 2026-12-11 — replay stopped reading D1 frames at the first short page
 - **Type:** bug fix
@@ -98,6 +777,30 @@ their own entry, with **Type: escape**.
   That commit's own changes pass; the failure was this older bug. Commits are now gated on
   the check's exit code.
 - **Time:** about 20 minutes.
+
+### 2026-12-11 — recorder: credit meter, pool dropping, socket plan
+- **Type:** feature
+- **Spec:** Tape recorder (credit meter, drop the quietest pools), MN-TR-4, MN-TR-7; owner confirmed: not yet
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | spreading a string into characters; replaced with `split("")` |
+  | property tests | yes | 0 | drop plan, 1,000 runs: the projection is over budget only once every pool is dropped, no kept pool is quieter than a dropped one, and keeping the last dropped pool would have been over budget; the meter matches a per-minute oracle for the last hour; sockets never hold more than 100 pools per channel and subscribe each pool once |
+  | example tests | yes | 0 | 0.1 credit a minute is 720 credits a month projected |
+- **Shown to fail on a planted bug:** six plants, each restored: dropping stops too early;
+  busiest pools dropped first; REST spend not counted; the window one minute too long; 101
+  pools per socket; duplicate subscriptions. The last two passed at first: fast-check's
+  default array size stayed near 10 elements whatever `maxLength` said, so no case had more
+  than 100 pools or a repeat. The generator now draws up to 450 picks from 300 pools with
+  `size: "max"`.
+- **Rules bent or disabled:** none
+- **Not verified:** the credit prices (0.1 per message, 1 per REST call) and the 30-day
+  projection follow the spec, not a measured bill. The budget comes from the plan, which the
+  owner has not given yet (checklist section 0).
+- **Time:** about 30 minutes.
+- **Proposed spec changes:** none
+
 ### 2026-12-11 — recorder: 1-second bar builder, anchors, drift and gaps
 - **Type:** feature
 - **Spec:** Tape recorder (1 s bars, quiet carry-forward, 30 s anchors with drift and `approximate`), MN-TR-2, MN-TR-6; owner confirmed: not yet

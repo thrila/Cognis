@@ -107,6 +107,11 @@ describe("CoinGecko pool details (MN-TR-3)", () => {
   it("keep prices and reserves as decimal strings and refuse anything else", () => {
     const parsed = PoolDetails.safeParse(ok);
     expect(parsed.success && parsed.data.data.attributes.base_token_price_usd).toBe(ok.data.attributes.base_token_price_usd);
-    for (const bad of [6838.7966, "1e5", "-1", "", " 1", null, "NaN"]) expect(PoolDetails.safeParse(withReserve(bad)).success).toBe(false);
+    for (const bad of [6838.7966, "1e5", "-1", "", " 1", "NaN"]) expect(PoolDetails.safeParse(withReserve(bad)).success).toBe(false);
+  });
+
+  it("accept a null reserve, which CoinGecko sends for some pools (seen live, 2026-12-11)", () => {
+    const parsed = PoolDetails.safeParse(withReserve(null));
+    expect(parsed.success && parsed.data.data.attributes.reserve_in_usd).toBeNull();
   });
 });

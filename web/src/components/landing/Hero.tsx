@@ -4,9 +4,9 @@ import { Mark } from '@/components/brand/Wordmark';
 import { buttonClass } from '@/components/ui/Button';
 
 const FACTS = [
-  { value: '1 s', label: 'bars kept verbatim' },
-  { value: '5', label: 'shock types' },
-  { value: 'MCP', label: 'same ops as HTTP' },
+  { value: 'MCP', label: 'tools your agent calls itself, also over HTTP' },
+  { value: '1 s', label: 'bars recorded from real Solana pools' },
+  { value: '5', label: 'stress tests: drain, wick, rug, fake volume, stale feed' },
 ] as const;
 
 export function Hero() {
@@ -23,26 +23,27 @@ export function Hero() {
         <div className="mx-auto max-w-3xl text-center">
           <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-caption text-muted">
             <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 text-accent-text" />
-            Simulated on Solana devnet · no real funds
+            A playground for trading agents · no real funds
           </p>
           <h1 className="mt-6 text-display font-semibold text-balance">
-            Break your agent
-            <br className="hidden sm:block" /> before the market does.
+            Find the strategy that works
+            <br className="hidden sm:block" /> before you trade it.
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-muted">
-            Cognis replays your trading strategy against recorded long-tail Solana markets, injects controlled shocks,
-            and returns an auditable stress report. Same strategy. Two worlds. One honest difference.
+            Cognis is a playground for trading agents. Your agent tries strategy after strategy on recorded Solana
+            markets, calm and under stress, and compares the results until one holds up. Then you take that one to the
+            market.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link to="/keys" className={buttonClass('primary', 'lg', 'w-full sm:w-auto')}>
-              Connect an agent
+            <Link to="/app/connect" className={buttonClass('primary', 'lg', 'w-full sm:w-auto')}>
+              Connect your agent
               <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </Link>
             <a href="#two-worlds" className={buttonClass('secondary', 'lg', 'w-full sm:w-auto')}>
-              See a simulated run
+              See a sample test
             </a>
           </div>
-          <p className="mt-4 text-xs text-muted">Read the sample run below. No account needed for browsing.</p>
+          <p className="mt-4 text-xs text-muted">The sample test below needs no account.</p>
         </div>
 
         <div className="mx-auto mt-14 grid max-w-2xl gap-3 sm:grid-cols-3">

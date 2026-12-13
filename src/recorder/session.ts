@@ -7,6 +7,9 @@ import type { RecordingRepository } from "../repository/recording.js";
 import { CHANNELS, planSockets } from "./credits.js";
 import { finaliseTape, type BlobStore, type FinaliseResult } from "./finalise.js";
 import { Recorder, type RecorderPool, type RestTrade } from "./recorder.js";
+import type { Sha256 } from "../model/solana-pda.js";
+import { pumpswapFeeBps } from "./pumpswap.js";
+import { restSwapIndex } from "./trade-key.js";
 import { decimalFraction } from "./units.js";
 
 // One live recording: the sockets, the one-second clock, REST anchors and backfill around a
@@ -49,6 +52,11 @@ export interface SessionConfig {
   /** Tick 0 starts here (UTC ms). */
   readonly startedAt: number;
   readonly monthlyBudgetTenths: bigint;
+  /**
+   * Where trades come from. "stream" (the default) needs a paid plan's WebSocket; "poll" asks
+   * REST for each pool's recent trades every POLL_EVERY_TICKS, which a free Demo key allows.
+   */
+  readonly source?: "stream" | "poll";
 }
 
 export interface SessionDeps {
@@ -72,6 +80,14 @@ export const BACKOFF_MAX_MS = 60_000;
 export const HISTORY = 900;
 /** Alarms fire this long after a second ends, so a slightly early alarm still closes it. */
 export const ALARM_OFFSET_MS = 50;
+/** Polling: trades every 15 s and anchors every 60 s, so 3 pools use 15 of the Demo plan's 30 calls a minute. */
+export const POLL_EVERY_TICKS = 15;
+export const POLL_ANCHOR_EVERY_TICKS = 60;
+export const POLL_MAX_POOLS = 3;
+/** REST returns at most this many trades; a full page that does not reach the last poll may have missed some. */
+export const TRADES_PAGE = 300;
+/** Trade keys are remembered this long after the newest trade seen, so a trade is never counted twice. */
+export const POLL_SEEN_MS = 600_000;
 
 export const backoffMs = (attempt: number): number => Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** Math.min(16, Math.max(0, attempt - 1)));
 
@@ -121,6 +137,13 @@ export class RecorderSession {
   private work: Promise<void> = Promise.resolve();
   private stopped = false;
   private restFailures = 0;
+  private readonly polling: boolean;
+  /** Set when a poll leaves the open second unwatched: the reason its gap gives. */
+  private blindReason: string | null = null;
+  private lastPollTick: number;
+  private pollQueued = false;
+  /** Per pool: the newest trade time seen, and the keys of trades seen since that time minus POLL_SEEN_MS. */
+  private readonly seen = new Map<PoolId, { newest: number; keys: Map<string, number> }>();
 
   private constructor(
     private readonly d: SessionDeps,
@@ -130,7 +153,9 @@ export class RecorderSession {
     const c = d.config;
     this.byPool = new Map(c.pools.map((p) => [p.pool, p]));
     this.recorder = new Recorder({ tapeId: c.tapeId, pools: c.pools, repo: d.repo, clock: d.clock, monthlyBudgetTenths: c.monthlyBudgetTenths, onFrame: () => Promise.resolve() });
-    this.sockets = planSockets(c.pools.map((p) => p.pool)).map((s) => ({ pools: s.pools, conn: null, generation: 0, opening: false, attempt: 0, retryAt: 0, lastMessageAt: 0, downSince: null }));
+    this.polling = c.source === "poll";
+    this.lastPollTick = lastTick;
+    this.sockets = (this.polling ? [] : planSockets(c.pools.map((p) => p.pool))).map((s) => ({ pools: s.pools, conn: null, generation: 0, opening: false, attempt: 0, retryAt: 0, lastMessageAt: 0, downSince: null }));
     this.last = lastTick;
     this.lastBudgetTick = lastTick;
     this.missedReason = resumed ? "recorder restarted" : "recorder late";
@@ -143,7 +168,8 @@ export class RecorderSession {
     if (tape?.status === "done") return "done";
     let last = -1;
     if (tape === null) {
-      await d.repo.start({ id: c.tapeId, name: c.name, poolAddresses: c.pools.map((p) => p.pool), tickSeconds: 1, startedAt: c.startedAt, endedAt: null, status: "recording", r2Key: null });
+      const names = c.pools.flatMap((p) => (p.name === undefined ? [] : [{ tapeId: c.tapeId, poolAddress: p.pool, baseSymbol: p.name.base, quoteSymbol: p.name.quote, dex: p.name.dex }]));
+      await d.repo.start({ id: c.tapeId, name: c.name, poolAddresses: c.pools.map((p) => p.pool), tickSeconds: 1, startedAt: c.startedAt, endedAt: null, status: "recording", r2Key: null }, names);
     } else {
       const frame = await d.repo.lastFrame(c.tapeId);
       const gaps = await d.repo.gaps(c.tapeId);
@@ -154,6 +180,7 @@ export class RecorderSession {
     // Anchor straight away: no frame can be built before the first anchor.
     s.lastAnchorTick = Math.max(0, last);
     s.background(() => s.anchorAll());
+    if (s.polling) s.poll();
     return s;
   }
 
@@ -188,15 +215,23 @@ export class RecorderSession {
         this.last = t;
         continue;
       }
-      const connected = !this.downThisSecond && this.sockets.every((s) => s.conn !== null);
-      const frame = await this.recorder.onSecond(t, connected);
+      const blind = this.blindReason;
+      const connected = !this.downThisSecond && blind === null && this.sockets.every((s) => s.conn !== null);
+      const frame = await this.recorder.onSecond(t, connected, blind ?? "stream disconnected");
+      // A poll that went blind while this second was being written marks the next one.
+      if (this.blindReason === blind) this.blindReason = null;
       this.last = t;
       if (frame !== null) await this.publish(frame);
     }
     if (target >= 0) this.missedReason = "recorder late";
     this.downThisSecond = this.sockets.some((s) => s.conn === null);
 
-    if (this.lastAnchorTick === null || this.last - this.lastAnchorTick >= ANCHOR_EVERY_TICKS) {
+    if (this.polling && this.last - this.lastPollTick >= POLL_EVERY_TICKS) {
+      this.lastPollTick = this.last;
+      this.poll();
+    }
+    const anchorEvery = this.polling ? POLL_ANCHOR_EVERY_TICKS : ANCHOR_EVERY_TICKS;
+    if (this.lastAnchorTick === null || this.last - this.lastAnchorTick >= anchorEvery) {
       this.lastAnchorTick = Math.max(0, this.last);
       this.background(() => this.anchorAll());
     }
@@ -315,11 +350,58 @@ export class RecorderSession {
           this.restFailures += 1;
           continue;
         }
-        const drift = this.recorder.onAnchor(p, parsed.data);
+        const drift = this.recorder.onAnchor(p, parsed.data, this.polling);
         if (drift !== null && drift > 50) this.d.log(`pool ${p} drifted ${String(drift)} bps from its anchor`);
       }
     } finally {
       this.anchoring = false;
+    }
+  }
+
+  /** Queues one round of trade polls, unless one is already waiting or running. */
+  private poll(): void {
+    if (this.pollQueued) return;
+    this.pollQueued = true;
+    this.background(async () => {
+      try {
+        await this.pollAll();
+      } finally {
+        this.pollQueued = false;
+      }
+    });
+  }
+
+  /** The open second becomes a gap: trades may be missing from it. */
+  private blind(reason: string): void {
+    this.blindReason ??= reason;
+  }
+
+  private async pollAll(): Promise<void> {
+    for (const p of this.recorder.activePools()) {
+      const pool = this.byPool.get(p);
+      if (pool === undefined || this.stopped) continue;
+      const parsed = PoolTrades.safeParse(await this.restGet(`/onchain/networks/${pool.network}/pools/${pool.pool}/trades`));
+      if (!parsed.success) {
+        this.restFailures += 1;
+        this.blind("trade poll failed");
+        continue;
+      }
+      const c = this.d.config;
+      const all = restTrades(parsed.data, c.startedAt, this.d.clock.now() + 1);
+      const state = this.seen.get(p) ?? { newest: c.startedAt, keys: new Map<string, number>() };
+      this.seen.set(p, state);
+      const oldest = Math.min(...parsed.data.data.map((t) => Date.parse(t.attributes.block_timestamp)));
+      if (parsed.data.data.length >= TRADES_PAGE && oldest > state.newest) this.blind("trade poll may have missed trades");
+      const floor = state.newest - POLL_SEEN_MS;
+      const fresh = all.filter((t) => {
+        const key = `${t.txHash}|${String(restSwapIndex(t.side, t.baseAmount, t.quoteAmount))}`;
+        if (t.ts < floor || state.keys.has(key)) return false;
+        state.keys.set(key, t.ts);
+        return true;
+      });
+      for (const t of all) state.newest = Math.max(state.newest, t.ts);
+      for (const [k, ts] of state.keys) if (ts < state.newest - POLL_SEEN_MS) state.keys.delete(k);
+      this.recorder.onPolledTrades(p, fresh);
     }
   }
 
@@ -408,8 +490,8 @@ export function restTrades(t: PoolTrades, since: number, until: number): RestTra
   return out;
 }
 
-const wholeOf = (text: string): number => {
-  const f = decimalFraction(text);
+const wholeOf = (text: string | null): number => {
+  const f = text === null ? null : decimalFraction(text);
   return f === null ? 0 : Number(f.num / f.den);
 };
 
@@ -432,6 +514,8 @@ export function candidatesOf(page: TopPools): Candidate[] {
     out.push({
       address: a.address,
       dex: p.relationships.dex.data.id,
+      baseSymbol: base.symbol,
+      quoteSymbol: quote.symbol,
       baseMint: base.address,
       quoteMint: quote.address,
       baseDecimals: base.decimals,
@@ -446,13 +530,29 @@ export function candidatesOf(page: TopPools): Candidate[] {
 
 export const TOP_POOL_PAGES = 3;
 
+/**
+ * A PumpSwap pool reported with no fee gets the fee pump.fun's schedule gives it (see
+ * pumpswap.ts); every other candidate is kept as it is.
+ */
+async function withPumpswapFee(c: Candidate, page: TopPools, sha256: Sha256): Promise<Candidate> {
+  if (c.dex !== "pumpswap" || c.feeBps !== null) return c;
+  const a = page.data.find((p) => p.attributes.address === c.address)?.attributes;
+  const fdv = a?.fdv_usd === null || a?.fdv_usd === undefined ? null : decimalFraction(a.fdv_usd);
+  const quotePrice = a === undefined ? null : decimalFraction(a.quote_token_price_usd);
+  const marketCap = fdv === null || quotePrice === null || quotePrice.num === 0n ? null : { num: fdv.num * quotePrice.den, den: fdv.den * quotePrice.num };
+  return { ...c, feeBps: await pumpswapFeeBps({ address: c.address, baseMint: c.baseMint, quoteMint: c.quoteMint, marketCap }, sha256) };
+}
+
 /** Picks a tape's pools from CoinGecko's top Solana pools. */
-export async function choosePools(rest: RestPort, monthlyBudgetTenths: bigint): Promise<{ pools: RecorderPool[]; short: boolean } | { error: string }> {
+export async function choosePools(rest: RestPort, monthlyBudgetTenths: bigint, sha256: Sha256): Promise<{ pools: RecorderPool[]; short: boolean } | { error: string }> {
   const candidates: Candidate[] = [];
   for (let page = 1; page <= TOP_POOL_PAGES; page += 1) {
     const parsed = TopPools.safeParse(await rest.get(`/onchain/networks/solana/pools?include=base_token,quote_token&page=${String(page)}`));
-    if (!parsed.success) return { error: `top pools page ${String(page)} did not parse` };
-    candidates.push(...candidatesOf(parsed.data));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return { error: `top pools page ${String(page)} did not parse${issue === undefined ? "" : `: ${issue.path.join(".")} ${issue.message}`}` };
+    }
+    for (const c of candidatesOf(parsed.data)) candidates.push(await withPumpswapFee(c, parsed.data, sha256));
   }
   const picked = pickPools(candidates, monthlyBudgetTenths);
   if (picked.kind === "no_sol_pool") return { error: "no SOL-quoted constant-product pool fits the budget" };
@@ -460,7 +560,7 @@ export async function choosePools(rest: RestPort, monthlyBudgetTenths: bigint): 
   for (const p of picked.pools) {
     const pool = PoolId.safeParse(p.address);
     const fee = Bps.safeParse(p.feeBps);
-    if (pool.success && fee.success) pools.push({ pool: pool.data, network: "solana", baseDecimals: p.baseDecimals, quoteDecimals: p.quoteDecimals, feeBps: fee.data, quoteIsSol: p.quoteIsSol });
+    if (pool.success && fee.success) pools.push({ pool: pool.data, network: "solana", baseDecimals: p.baseDecimals, quoteDecimals: p.quoteDecimals, feeBps: fee.data, quoteIsSol: p.quoteIsSol, name: p.name ?? undefined });
   }
   return { pools, short: picked.short };
 }

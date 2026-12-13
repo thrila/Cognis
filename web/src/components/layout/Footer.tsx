@@ -7,8 +7,8 @@ const COLUMNS = [
     title: 'Product',
     links: [
       { label: 'How it works', to: '/#how' },
-      { label: 'Sample tapes', to: '/tapes' },
-      { label: 'API keys', to: '/keys' },
+      { label: 'Tapes', to: '/tapes' },
+      { label: 'API keys', to: '/app/connect' },
     ],
   },
   {
@@ -69,11 +69,7 @@ export function Footer() {
               <Wordmark height={30} />
             </Link>
             <p className="mt-3 max-w-xs text-sm leading-6 text-muted">
-              Replay your agent against recorded Solana markets. Inject the shocks. Keep the report.
-            </p>
-            <p className="mt-4 inline-flex items-center gap-2 text-xs text-muted">
-              <span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
-              Simulated on Solana devnet
+              A playground where trading agents try strategies until one works.
             </p>
           </div>
 
@@ -106,10 +102,15 @@ export function Footer() {
         <div className="flex flex-col gap-3 border-t border-border pt-4 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span>© 2026 Cognis</span>
-            <span>Data by CoinGecko API</span>
-            <a href="https://solana.com" target="_blank" rel="noreferrer" className="hover:text-text">
-              Solana devnet
+            <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="hover:text-text">
+              Data by CoinGecko API
             </a>
+            <Link to="/privacy" className="hover:text-text">
+              Privacy
+            </Link>
+            <Link to="/terms" className="hover:text-text">
+              Terms
+            </Link>
           </div>
           <p className="flex items-center gap-2">
             <Mark size={14} />

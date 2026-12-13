@@ -1,8 +1,9 @@
+import type { PoolName } from "../core/pool-picker.js";
 import { encodeFrame } from "../core/tape-codec.js";
 import type { TapeFrame } from "../core/tape.js";
 import { parseStreamMessage, type OnchainTrade, type PoolDetails } from "../model/coingecko.js";
 import type { Fraction } from "../model/decimal.js";
-import type { Bps, PoolId, Ratio } from "../model/units.js";
+import { TokenAmount, type Bps, type PoolId, type Ratio } from "../model/units.js";
 import type { Clock } from "../platform/clock.js";
 import type { RecordingRepository, TradeRow } from "../repository/recording.js";
 import { BarBuilder, type Anchor } from "./bars.js";
@@ -26,6 +27,8 @@ export interface RecorderPool {
   readonly feeBps: Bps;
   /** Quoted in wrapped SOL: its anchors set the frames' SOL price. */
   readonly quoteIsSol: boolean;
+  /** From the pool picker; a pool named by hand at start may have none (MN-TR-8). */
+  readonly name?: PoolName | undefined;
 }
 
 /** One trade from REST "Trades by Pool Address", already parsed. */
@@ -131,8 +134,11 @@ export class Recorder {
     this.stats.trades += 1;
   }
 
-  /** A REST pool-details response, as JSON. Returns the drift in bps, or null. */
-  onAnchor(pool: PoolId, details: PoolDetails): number | null {
+  /**
+   * A REST pool-details response, as JSON. Returns the drift in bps, or null. With `volumes`
+   * (polling, where there is no pool-stats stream) it also sets the rolling volumes.
+   */
+  onAnchor(pool: PoolId, details: PoolDetails, volumes = false): number | null {
     const p = this.pools.get(pool);
     if (p === undefined) return null;
     this.meter.restCall(this.d.clock.now());
@@ -142,14 +148,19 @@ export class Recorder {
       return null;
     }
     if (p.quoteIsSol) this.bars.setSolUsd(anchor.quoteUsd);
-    return this.bars.anchor(pool, anchor);
+    const drift = this.bars.anchor(pool, anchor);
+    // After the anchor: a pool has no bar state until its first anchor.
+    if (volumes) {
+      const v = details.data.attributes.volume_usd;
+      const h1 = decimalFraction(v.h1);
+      const h24 = decimalFraction(v.h24);
+      if (h1 !== null && h24 !== null) this.bars.volumes(pool, h1, h24);
+    }
+    return drift;
   }
 
-  /** REST backfill for a gap: stored with the same key as streamed trades, so overlap is kept once. */
-  async onBackfill(pool: PoolId, trades: readonly RestTrade[]): Promise<number> {
-    const p = this.pools.get(pool);
-    if (p === undefined) return 0;
-    this.meter.restCall(this.d.clock.now());
+  /** REST trades as rows, keyed as backfill keys them; the unreadable ones are counted as rejected. */
+  private rowsOf(pool: PoolId, p: RecorderPool, trades: readonly RestTrade[]): TradeRow[] {
     const rows: TradeRow[] = [];
     for (const t of trades) {
       const base = fractionOf(t.baseAmount, p.baseDecimals);
@@ -161,7 +172,36 @@ export class Recorder {
       }
       rows.push({ tapeId: this.d.tapeId, poolAddress: pool, txHash: t.txHash, swapIndex: index, ts: t.ts, side: t.side, amountBase: base, amountQuote: quote, priceUsd: t.priceUsd });
     }
+    return rows;
+  }
+
+  /** REST backfill for a gap: stored with the same key as streamed trades, so overlap is kept once. */
+  async onBackfill(pool: PoolId, trades: readonly RestTrade[]): Promise<number> {
+    const p = this.pools.get(pool);
+    if (p === undefined) return 0;
+    this.meter.restCall(this.d.clock.now());
+    const rows = this.rowsOf(pool, p, trades);
     await this.d.repo.backfill(rows);
+    return rows.length;
+  }
+
+  /**
+   * New trades from a REST poll, already filtered to ones not seen before. They count toward
+   * the open second, like streamed trades: the frame shows them when they were learned, never
+   * earlier, so nothing is known before it could have been.
+   */
+  onPolledTrades(pool: PoolId, trades: readonly RestTrade[]): number {
+    const p = this.pools.get(pool);
+    if (p === undefined) return 0;
+    this.meter.poolCall(pool, this.d.clock.now());
+    const rows = this.rowsOf(pool, p, trades);
+    for (const r of rows) {
+      const base = TokenAmount.safeParse(BigInt(r.amountBase));
+      const quote = TokenAmount.safeParse(BigInt(r.amountQuote));
+      if (base.success && quote.success) this.bars.trade(pool, { side: r.side, baseUnits: base.data, quoteUnits: quote.data });
+    }
+    this.pending.push(...rows);
+    this.stats.trades += rows.length;
     return rows.length;
   }
 
@@ -240,7 +280,7 @@ export function anchorFrom(p: RecorderPool, d: PoolDetails): Anchor | null {
     const reserveQuote = fractionToUnits(quoteBal, p.quoteDecimals);
     return reserveBase === null || reserveQuote === null || reserveBase === 0n || reserveQuote === 0n ? null : { reserveBase, reserveQuote, quoteUsd, fromUsdSplit: false };
   }
-  const reserveUsd = decimalFraction(a.reserve_in_usd);
+  const reserveUsd = a.reserve_in_usd === null ? null : decimalFraction(a.reserve_in_usd);
   if (reserveUsd === null) return null;
   // Half the USD reserve on each side, divided by that side's USD price.
   const half: Fraction = { num: reserveUsd.num, den: reserveUsd.den * 2n };

@@ -12,6 +12,8 @@ import { newRunRepository } from "../repository/runs.js";
 import { newNotificationRepository } from "../repository/notifications.js";
 import { newStudyRepository } from "../repository/studies.js";
 import { newAuthService } from "../service/auth.js";
+import { newOAuthService } from "../service/oauth.js";
+import { githubProvider, googleProvider, type Fetch } from "../platform/oauth.js";
 import { newCatalogService } from "../service/catalog.js";
 import { newMarketService } from "../service/market.js";
 import { newRunService, type RunSlots, type TapeBlobs } from "../service/runs.js";
@@ -32,10 +34,13 @@ export const has = (...methods: string[]) => (v: unknown) => typeof v === "objec
 
 export const Bindings = z.object({
   DB: z.custom<D1Database>(has("prepare", "batch"), "DB binding (D1) missing"),
-  TAPES: z.custom<R2Bucket>(has("get", "put"), "TAPES binding (R2) missing"),
+  /** Finished tapes. Optional: without R2, replay reads a finished tape's frames from D1. */
+  TAPES: z.custom<R2Bucket>(has("get", "put"), "TAPES binding (R2) missing").optional(),
   KEY_LIMITS: z.custom<DurableObjectNamespace>(has("idFromName", "get"), "KEY_LIMITS binding (Durable Object) missing"),
   /** Solana CLI keypair JSON (secret). Without it, runs are not anchored. */
   DEVNET_KEYPAIR: z.string().optional(),
+  /** Devnet JSON-RPC endpoint for anchoring; the public one blocks some networks. */
+  DEVNET_RPC_URL: z.url({ protocol: /^https$/ }).optional(),
   /** "1" only in local development: POST /api/v1/auth/dev hands out keys without a wallet. */
   DEV_SIGNUP: z.string().optional(),
   /** Cognis's public host: the only host agent notifications may link to (MN-NT-4). */
@@ -50,6 +55,14 @@ export const Bindings = z.object({
   RECORDER: z.custom<DurableObjectNamespace>(has("idFromName", "get"), "RECORDER binding (Durable Object) missing").optional(),
   /** CoinGecko Pro API key (secret). Never logged. Without it, the recorder cannot start. */
   COINGECKO_API_KEY: z.string().min(10).optional(),
+  /** "demo" for a free Demo key: REST on api.coingecko.com, trades polled (no stream). */
+  COINGECKO_PLAN: z.enum(["demo", "pro"]).default("pro"),
+  /** GitHub OAuth app (the secret is a secret). Without both, GitHub sign-in is off. */
+  GITHUB_CLIENT_ID: z.string().min(10).max(100).optional(),
+  GITHUB_CLIENT_SECRET: z.string().min(20).max(100).optional(),
+  /** Google OAuth client (the secret is a secret). Without both, Google sign-in is off. */
+  GOOGLE_CLIENT_ID: z.string().min(10).max(200).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(10).max(100).optional(),
   /** Bearer token for POST /admin/recorder (secret). Without it, the route is closed. */
   RECORDER_ADMIN_TOKEN: z.string().min(32).optional(),
 });
@@ -131,6 +144,9 @@ const deliveryQueue = (q: Queue<DeliveryJob> | undefined): DeliveryQueue | null 
         },
       };
 
+/** No R2: every lookup misses, so replay pages the tape's frames from D1 (MN-TR-1 keeps them). */
+const NO_BLOBS: TapeBlobs = { get: () => Promise.resolve(null) };
+
 const tapeBlobs = (bucket: R2Bucket): TapeBlobs => ({
   get: async (key) => {
     const obj = await bucket.get(key);
@@ -140,7 +156,7 @@ const tapeBlobs = (bucket: R2Bucket): TapeBlobs => ({
 
 // Importing the key is async; do it once per isolate. The text itself is never logged (MN-SOL-4).
 let signer: { source: string; signer: Promise<Signer | null> } | null = null;
-const anchorFor = async (keypair: string | undefined): Promise<ChainAnchor | null> => {
+const anchorFor = async (keypair: string | undefined, rpcUrl: string | undefined): Promise<ChainAnchor | null> => {
   if (keypair === undefined || keypair === "") return null;
   if (signer?.source !== keypair) signer = { source: keypair, signer: signerFromKeypairJson(keypair) };
   const s = await signer.signer;
@@ -148,7 +164,7 @@ const anchorFor = async (keypair: string | undefined): Promise<ChainAnchor | nul
     console.error("DEVNET_KEYPAIR is set but is not a 64-byte keypair; runs will not be anchored");
     return null;
   }
-  return newDevnetAnchor(s, (url, init) => fetch(url, init));
+  return newDevnetAnchor(s, (url, init) => fetch(url, init), rpcUrl);
 };
 
 export function buildServices(env: Bindings, anchor: ChainAnchor | null, background: (work: Promise<unknown>) => void): Services {
@@ -163,14 +179,26 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const runs = newRunRepository(db);
 
   const auth = newAuthService(accounts, clock, random, () => randomHex(24), env.DEV_SIGNUP === "1");
+  const web: Fetch = (url, init) => fetch(url, init);
+  const oauth = newOAuthService(
+    {
+      ...(env.GITHUB_CLIENT_ID !== undefined && env.GITHUB_CLIENT_SECRET !== undefined ? { github: githubProvider({ clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }, web) } : {}),
+      ...(env.GOOGLE_CLIENT_ID !== undefined && env.GOOGLE_CLIENT_SECRET !== undefined ? { google: googleProvider({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }, web) } : {}),
+    },
+    accounts,
+    auth,
+    clock,
+    random,
+    (m) => console.log(m),
+  );
   const catalog = newCatalogService(strategies, scenarios, clock, random);
   const market = newMarketService(tapes);
-  const runService = newRunService({ runs, tapes, blobs: tapeBlobs(env.TAPES), catalog, slots: runSlots(env.KEY_LIMITS), clock, random, anchor, background });
+  const runService = newRunService({ runs, tapes, blobs: env.TAPES === undefined ? NO_BLOBS : tapeBlobs(env.TAPES), catalog, slots: runSlots(env.KEY_LIMITS), clock, random, anchor, background });
   const watchRepo = newWatchRepository(db);
   const notify = newNotifyService({ notifications: newNotificationRepository(db), watches: watchRepo, gate: notifyGate(env.KEY_LIMITS), queue: deliveryQueue(env.NOTIFY_QUEUE), clock, random, ownHost: env.PUBLIC_HOST, telegramSecret: env.TELEGRAM_WEBHOOK_SECRET ?? null });
   const studies = newStudyService({ studies: newStudyRepository(db), tapes, catalog, runs: runService, clock, random, notify });
   const watches = newWatchService({ watches: watchRepo, notify, clock, random });
-  return { auth, catalog, market, runs: runService, studies, notify, watches };
+  return { auth, oauth, catalog, market, runs: runService, studies, notify, watches };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the
@@ -178,7 +206,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
 export const servicesFor = async (env: unknown, background: (work: Promise<unknown>) => void): Promise<Services> => {
   const parsed = Bindings.safeParse(env);
   if (!parsed.success) throw new Error(`worker bindings: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
-  return buildServices(parsed.data, await anchorFor(parsed.data.DEVNET_KEYPAIR), background);
+  return buildServices(parsed.data, await anchorFor(parsed.data.DEVNET_KEYPAIR, parsed.data.DEVNET_RPC_URL), background);
 };
 
 export const deliveryFor = (env: unknown): DeliveryService => {

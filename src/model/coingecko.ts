@@ -130,12 +130,15 @@ export const PoolDetails = z.object({
       base_token_price_usd: decimalString,
       quote_token_price_usd: decimalString,
       base_token_price_quote_token: decimalString,
-      reserve_in_usd: decimalString,
+      /** Null for some pools CoinGecko has no liquidity figure for. */
+      reserve_in_usd: decimalString.nullable(),
       /** Token amounts in the pool; present with include_composition=true. Without them,
        * reserves are split 50/50 from reserve_in_usd and the pool is flagged approximate. */
       base_token_balance: decimalString.nullish(),
       quote_token_balance: decimalString.nullish(),
       pool_fee_percentage: decimalString.nullish(),
+      /** Price times supply: PumpSwap's market cap, which sets its fee tier. */
+      fdv_usd: decimalString.nullish(),
       volume_usd: Timeframes,
       transactions: z.object({ m5: Transactions, h1: Transactions, h24: Transactions }),
     }),
@@ -177,8 +180,17 @@ const Token = z.object({
 });
 
 /** REST "Top Pools by Network" with include=base_token,quote_token: candidates for a tape. */
+const TopPool = PoolDetails.shape.data;
+
+/** A page whose pools are each parsed on their own: one malformed pool is left out, not the page (MN-TR-3). */
 export const TopPools = z.object({
-  data: z.array(PoolDetails.shape.data).max(100),
+  data: z
+    .array(z.unknown())
+    .max(100)
+    .transform((items) => items.flatMap((item) => {
+      const pool = TopPool.safeParse(item);
+      return pool.success ? [pool.data] : [];
+    })),
   included: z.array(z.union([Token, z.object({ type: z.string() })])).max(300).default([]),
 });
 export type TopPools = z.output<typeof TopPools>;

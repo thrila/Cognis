@@ -1,33 +1,25 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { KEY_PLACEHOLDER, mcpUrl, urlConfig } from '@/domain/mcp';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { buttonClass } from '@/components/ui/Button';
 
 const STEPS = [
   {
-    title: 'Record a tape',
-    body: 'The recorder listens to the CoinGecko WebSocket, keeps one-second bars and thirty-second REST anchors, and writes a deduped tape to D1 and R2.',
+    title: 'Your agent writes a strategy',
+    body: 'Entry and exit rules, position size and risk limits, written as data with create_strategy. Every change is a new version, so a test always names the exact strategy it ran.',
   },
   {
-    title: 'Inject a shock',
-    body: 'Pick a drain, wick, rug, volume spike or stale feed, then the tick it lands. The engine applies it to the same tape under the same rules.',
+    title: 'It tests the strategy on a recorded market',
+    body: 'Pick a tape of real Solana trades and a scenario: calm, or with stress tests such as a liquidity drain, price wick or stale feed at the second you choose. The tape itself never changes.',
   },
   {
-    title: 'Read the report',
-    body: 'Get metrics, behaviour checks, shock reactions and a stress score. The canonical JSON is hashed and anchored on Solana devnet.',
+    title: 'It compares, changes and tries again',
+    body: 'Each report has P&L, drawdown, behaviour checks, how the strategy handled each stress test, and a score out of 100. Your agent compares runs side by side, changes the strategy and tests the next version. When one holds up, calm and under stress, that is the one you trade.',
   },
 ] as const;
 
-const SNIPPET = `{
-  "mcpServers": {
-    "cognis": {
-      "url": "https://<your-worker>/mcp",
-      "headers": {
-        "Authorization": "Bearer cg_..."
-      }
-    }
-  }
-}`;
+const SNIPPET = urlConfig(mcpUrl(window.location.origin), KEY_PLACEHOLDER);
 
 export function HowItWorks() {
   return (
@@ -37,11 +29,11 @@ export function HowItWorks() {
           <div>
             <p className="eyebrow">How it works</p>
             <h2 id="how-title" className="mt-2 text-title font-semibold tracking-tight text-balance">
-              From a recorded tape to a report your agent can act on.
+              Try strategies until one works. Then trade that one.
             </h2>
             <p className="mt-4 max-w-md text-sm leading-6 text-muted">
-              No live trading, no wallet signatures for swaps, no realized P&amp;L. Cognis is a simulator with a paper
-              trail: the tape, the scenario, the strategy version and the report hash are all in the answer.
+              Cognis never trades and never signs a swap. Every result names its tape, scenario, strategy version and
+              report hash, so anyone can run it again and get the same answer.
             </p>
             <Link to="/docs" className={buttonClass('secondary', 'md', 'mt-6')}>
               Read the guide
@@ -68,7 +60,7 @@ export function HowItWorks() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
             <div>
               <h3 className="text-sm font-semibold">Connect over MCP</h3>
-              <p className="text-xs text-muted">Same operations as <code className="font-mono">/api/v1</code>. One bearer key per account.</p>
+              <p className="text-xs text-muted">The same tools as <code className="font-mono">/api/v1</code>. Make a key on the Connect page.</p>
             </div>
             <CopyButton value={SNIPPET} label="Copy config" />
           </div>

@@ -75,6 +75,40 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   });
   api.post("/auth/dev", async (c) => reply(c, await (await servicesFor(c.env, backgroundOf(c))).auth.devKey()));
 
+  // Sign-in with GitHub or Google (src/service/oauth.ts). The callback sends the browser back to
+  // the sign-in page with a single-use ticket in the fragment, which never reaches a server; the
+  // page swaps it for a key with POST /auth/oauth/redeem.
+  const callbackUri = (c: Context, provider: string): string => `${new URL(c.req.url).origin}/api/v1/auth/oauth/${provider}/callback`;
+  const backToSignIn = (c: Context, fragment: string): Response => {
+    c.header("cache-control", "no-store");
+    c.header("referrer-policy", "no-referrer");
+    return c.redirect(`/app/sign-in#${fragment}`, 302);
+  };
+  api.get("/auth/providers", async (c) => c.json({ ok: true, data: { providers: (await servicesFor(c.env, backgroundOf(c))).oauth.enabled() } }));
+  api.get("/auth/oauth/:provider/start", async (c) => {
+    const provider = c.req.param("provider");
+    const r = await (await servicesFor(c.env, backgroundOf(c))).oauth.start(provider, callbackUri(c, provider));
+    if (!r.ok) return backToSignIn(c, "oauth_error=unavailable");
+    c.header("cache-control", "no-store");
+    return c.redirect(r.value.url, 302);
+  });
+  const OAuthCallback = z.object({ code: z.string().min(1).max(2000), state: z.string().regex(/^[0-9a-f]{32}$/) });
+  api.get("/auth/oauth/:provider/callback", async (c) => {
+    const provider = c.req.param("provider");
+    // The person declined, or the provider failed: no code comes back.
+    if (c.req.query("error") !== undefined) return backToSignIn(c, "oauth_error=declined");
+    const q = OAuthCallback.safeParse({ code: c.req.query("code"), state: c.req.query("state") });
+    if (!q.success) return backToSignIn(c, "oauth_error=refused");
+    const r = await (await servicesFor(c.env, backgroundOf(c))).oauth.callback(provider, q.data.state, q.data.code, callbackUri(c, provider));
+    return backToSignIn(c, r.ok ? `ticket=${r.value.ticket}` : "oauth_error=refused");
+  });
+  const Redeem = z.strictObject({ ticket: z.string().regex(/^[0-9a-f]{64}$/) });
+  api.post("/auth/oauth/redeem", async (c) => {
+    const input = Redeem.safeParse(await body(c));
+    if (!input.success) return c.json(errorBody(inputError(input.error)), 400);
+    return reply(c, await (await servicesFor(c.env, backgroundOf(c))).oauth.redeem(input.data.ticket));
+  });
+
   // MN-SD-7: the public share link. GET only, by an unguessable id, and the reply is the
   // findings body alone: no key, no user, no other study.
   api.get("/share/:id", async (c) => reply(c, await (await servicesFor(c.env, backgroundOf(c))).studies.shared(c.req.param("id"))));

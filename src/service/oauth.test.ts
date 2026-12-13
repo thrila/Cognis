@@ -1,0 +1,72 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { sqliteDb, type TestDb } from "../../test/sqlite-db.js";
+import { seededRandom } from "../core/random.js";
+import type { Result } from "../model/errors.js";
+import { fixedClock } from "../platform/clock.js";
+import type { OAuthProvider } from "../platform/oauth.js";
+import { newAccountRepository } from "../repository/accounts.js";
+import { newAuthService } from "./auth.js";
+import { newOAuthService, pkceChallenge, type OAuthService } from "./oauth.js";
+
+// Both providers set up, each a fake that enforces PKCE and returns its own account ids.
+
+const value = <T>(r: Result<T>): T => {
+  if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
+  return r.value;
+};
+
+const fakeProvider = (name: string, subject: string, challenges = new Map<string, string>()): OAuthProvider => {
+  return {
+    authorizeUrl: (p) => {
+      challenges.set(p.state, p.challenge);
+      return `https://${name}.test/?state=${p.state}`;
+    },
+    account: async (code, verifier) => {
+      if (challenges.get(code) !== (await pkceChallenge(verifier))) throw new Error("bad code");
+      return { subject, handle: null };
+    },
+  };
+};
+
+let db: TestDb;
+let oauth: OAuthService;
+beforeEach(() => {
+  db = sqliteDb();
+  const clock = fixedClock(1_700_000_000_000);
+  let n = 1n;
+  let k = 0;
+  const random = () => seededRandom(n++);
+  const accounts = newAccountRepository(db);
+  const auth = newAuthService(accounts, clock, random, () => (k++).toString(16).padStart(48, "b"));
+  oauth = newOAuthService({ github: fakeProvider("github", "7"), google: fakeProvider("google", "7") }, accounts, auth, clock, random);
+});
+afterEach(() => db.close());
+
+const stateOf = (url: string): string => new URL(url).searchParams.get("state") ?? "";
+
+describe("OAuth with both providers", () => {
+  it("a state issued for one provider is refused by the other, even with a code the other confirms", async () => {
+    // Someone copies the challenge from a GitHub sign-in link into a Google one they build
+    // themselves: Google would confirm the verifier, so only the state's provider stops it.
+    const shared = new Map<string, string>();
+    const db2 = sqliteDb();
+    let n = 1n;
+    const clock = fixedClock(1_700_000_000_000);
+    const accounts = newAccountRepository(db2);
+    const auth = newAuthService(accounts, clock, () => seededRandom(n++), () => "c".repeat(48));
+    const crossed = newOAuthService({ github: fakeProvider("github", "7", shared), google: fakeProvider("google", "8", shared) }, accounts, auth, clock, () => seededRandom(n++));
+    const state = stateOf(value(await crossed.start("github", "https://x/cb")).url);
+    expect((await crossed.callback("google", state, state, "https://x/cb")).ok).toBe(false);
+    db2.close();
+  });
+
+  it("the same account id at GitHub and at Google is two different users", async () => {
+    const userOf = async (provider: string): Promise<string> => {
+      const state = stateOf(value(await oauth.start(provider, "https://x/cb")).url);
+      const { ticket } = value(await oauth.callback(provider, state, state, "https://x/cb"));
+      return value(await oauth.redeem(ticket)).userId;
+    };
+    expect(await userOf("github")).not.toBe(await userOf("google"));
+    expect(oauth.enabled()).toEqual(["github", "google"]);
+  });
+});

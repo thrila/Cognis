@@ -7,6 +7,7 @@ import { PoolDetails, TopPools } from "../model/coingecko.js";
 import { Bps, PoolId, Ratio } from "../model/units.js";
 import { fixedClock } from "../platform/clock.js";
 import { anchorFrom, Recorder, type RecorderPool } from "./recorder.js";
+import { sha256Bytes } from "../platform/hash.js";
 import { candidatesOf, choosePools, type RestPort } from "./session.js";
 
 // What the recorder takes from CoinGecko besides trades: rolling volumes from pool stats, the
@@ -154,6 +155,11 @@ describe("reserve anchors", () => {
     expect(anchorFrom(p, details({ quote_token_balance: "0" }))).toBeNull();
   });
 
+  it("with no balances and no USD reserve, refuses to anchor; with balances, a null USD reserve does not matter", () => {
+    expect(anchorFrom(p, details({ quote_token_balance: null, reserve_in_usd: null }))).toBeNull();
+    expect(anchorFrom(p, details({ reserve_in_usd: null }))?.fromUsdSplit).toBe(false);
+  });
+
   it("with only one balance given, falls back to the USD split and flags it", () => {
     const a = anchorFrom(p, details({ quote_token_balance: null }));
     expect(a?.fromUsdSplit).toBe(true);
@@ -188,7 +194,7 @@ describe("reserve anchors", () => {
 });
 
 // "Top Pools by Network" with its included tokens.
-const token = (id: string, address: string, decimals: number) => ({ id, type: "token", attributes: { address, symbol: id, decimals } });
+const token = (id: string, address: string, decimals: number) => ({ id, type: "token", attributes: { address, symbol: id.toUpperCase(), decimals } });
 const MINTS = ["Mint1111111111111111111111111111111111111111", "Mint2222222222222222222222222222222222222222", "Mint3333333333333333333333333333333333333333"];
 const pool = (address: string, base: string, quote: string, over: Record<string, unknown> = {}, dex = "raydium") => ({
   id: `solana_${address}`,
@@ -201,7 +207,7 @@ const page = (data: unknown[]) => TopPools.parse({ data, included });
 describe("pool candidates from CoinGecko's top pools", () => {
   it("reads each pool's tokens, decimals, whole-dollar reserve, daily trades and fee", () => {
     const c = candidatesOf(page([pool(P1, "m1", "sol", { pool_fee_percentage: "0.25" })]));
-    expect(c).toEqual([{ address: P1, dex: "raydium", baseMint: MINTS[0], quoteMint: WSOL_MINT, baseDecimals: 6, quoteDecimals: 9, reserveUsd: 250_000, trades24h: 1_000, feeBps: 25 }]);
+    expect(c).toEqual([{ address: P1, dex: "raydium", baseSymbol: "M1", quoteSymbol: "SOL", baseMint: MINTS[0], quoteMint: WSOL_MINT, baseDecimals: 6, quoteDecimals: 9, reserveUsd: 250_000, trades24h: 1_000, feeBps: 25 }]);
   });
 
   it("takes a fee only when it is a whole number of bps", () => {
@@ -215,6 +221,10 @@ describe("pool candidates from CoinGecko's top pools", () => {
 
   it("reads a reserve with no decimals and a malformed one as zero", () => {
     expect(candidatesOf(page([pool(P1, "m1", "sol", { reserve_in_usd: "75000" })]))[0]?.reserveUsd).toBe(75_000);
+  });
+
+  it("reads a reserve CoinGecko sends as null as zero (seen live, 2026-12-11)", () => {
+    expect(candidatesOf(page([pool(P1, "m1", "sol", { reserve_in_usd: null })]))[0]?.reserveUsd).toBe(0);
   });
 });
 
@@ -236,27 +246,32 @@ describe("choosing a tape's pools", () => {
       { data: [pool(P2, "m2", "usdc", { pool_fee_percentage: "0.3" })], included },
       { data: [], included },
     ]);
-    const out = await choosePools(port, 10n ** 12n);
+    const out = await choosePools(port, 10n ** 12n, sha256Bytes);
     expect(port.paths).toEqual([1, 2, 3].map((n) => `/onchain/networks/solana/pools?include=base_token,quote_token&page=${String(n)}`));
     expect(out).toEqual({
       pools: [
-        { pool: P1, network: "solana", baseDecimals: 6, quoteDecimals: 9, feeBps: 25, quoteIsSol: true },
-        { pool: P2, network: "solana", baseDecimals: 9, quoteDecimals: 6, feeBps: 30, quoteIsSol: false },
+        { pool: P1, network: "solana", baseDecimals: 6, quoteDecimals: 9, feeBps: 25, quoteIsSol: true, name: { base: "M1", quote: "SOL", dex: "raydium" } },
+        { pool: P2, network: "solana", baseDecimals: 9, quoteDecimals: 6, feeBps: 30, quoteIsSol: false, name: { base: "M2", quote: "USDC", dex: "raydium" } },
       ],
       short: true,
     });
   });
 
   it("names the page that did not parse", async () => {
-    expect(await choosePools(rest([{ data: [], included }, { nope: true }]), 10n ** 12n)).toEqual({ error: "top pools page 2 did not parse" });
+    expect(await choosePools(rest([{ data: [], included }, { nope: true }]), 10n ** 12n, sha256Bytes)).toEqual({ error: "top pools page 2 did not parse: data Invalid input: expected array, received undefined" });
+  });
+
+  it("leaves out a malformed pool instead of refusing its page", async () => {
+    const out = await choosePools(rest([{ data: [pool(P1, "m1", "sol", { pool_fee_percentage: "0.25" }), { id: "broken" }], included }]), 10n ** 12n, sha256Bytes);
+    expect("pools" in out ? out.pools.map((p) => p.pool) : out).toEqual([P1]);
   });
 
   it("says so when no SOL-quoted pool fits", async () => {
-    expect(await choosePools(rest([{ data: [pool(P2, "m2", "usdc", { pool_fee_percentage: "0.3" })], included }]), 10n ** 12n)).toEqual({ error: "no SOL-quoted constant-product pool fits the budget" });
+    expect(await choosePools(rest([{ data: [pool(P2, "m2", "usdc", { pool_fee_percentage: "0.3" })], included }]), 10n ** 12n, sha256Bytes)).toEqual({ error: "no SOL-quoted constant-product pool fits the budget" });
   });
 
   it("leaves out a picked pool whose address is not a Solana address", async () => {
-    const out = await choosePools(rest([{ data: [pool(P1, "m1", "sol", { pool_fee_percentage: "0.25" }), pool("not-an-address", "m3", "sol", { pool_fee_percentage: "0.25" })], included }]), 10n ** 12n);
+    const out = await choosePools(rest([{ data: [pool(P1, "m1", "sol", { pool_fee_percentage: "0.25" }), pool("not-an-address", "m3", "sol", { pool_fee_percentage: "0.25" })], included }]), 10n ** 12n, sha256Bytes);
     expect("pools" in out ? out.pools.map((p) => p.pool) : out).toEqual([P1]);
   });
 });

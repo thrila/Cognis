@@ -20,7 +20,8 @@ export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const CPMM_DEXES: Readonly<Record<string, number | null>> = {
   // Raydium AMM v4: 0.25% per swap.
   raydium: 25,
-  // PumpSwap: fee tiers vary by pool, so only pools that report their fee are taken.
+  // PumpSwap: CoinGecko reports no fee; the recorder fills it from pump.fun's schedule
+  // (src/recorder/pumpswap.ts), and a pool whose fee it cannot state exactly is not taken.
   pumpswap: null,
 };
 
@@ -31,9 +32,24 @@ export const MIN_RESERVE_USD = 50_000;
 export const TENTHS_PER_TRADE = 3n;
 const DAYS_PER_MONTH = 30n;
 
+/** How a pool is named: its tokens' symbols and its CoinGecko DEX id (MN-TR-8). */
+export interface PoolName {
+  readonly base: string;
+  readonly quote: string;
+  readonly dex: string;
+}
+
+const nameText = (s: string): boolean => s.length >= 1 && s.length <= 100;
+
+/** The pool's name, or null when a part is empty or too long to store: no name beats a broken one. */
+export const nameOf = (c: Pick<Candidate, "baseSymbol" | "quoteSymbol" | "dex">): PoolName | null =>
+  nameText(c.baseSymbol) && nameText(c.quoteSymbol) && nameText(c.dex) ? { base: c.baseSymbol, quote: c.quoteSymbol, dex: c.dex } : null;
+
 export interface Candidate {
   readonly address: string;
   readonly dex: string;
+  readonly baseSymbol: string;
+  readonly quoteSymbol: string;
   readonly baseMint: string;
   readonly quoteMint: string;
   readonly baseDecimals: number;
@@ -51,6 +67,7 @@ export interface Picked {
   readonly quoteDecimals: number;
   readonly feeBps: number;
   readonly quoteIsSol: boolean;
+  readonly name: PoolName | null;
   /** Estimated tenths of a credit per month. */
   readonly monthlyTenths: bigint;
 }
@@ -82,7 +99,7 @@ export function pickPools(candidates: readonly Candidate[], monthlyBudgetTenths:
   const take = (c: Candidate, fee: number): void => {
     const cost = monthlyTenthsOf(c.trades24h);
     if (pools.length >= max || seen.has(c.address) || bases.has(c.baseMint) || spent + cost > monthlyBudgetTenths) return;
-    pools.push({ address: c.address, baseDecimals: c.baseDecimals, quoteDecimals: c.quoteDecimals, feeBps: fee, quoteIsSol: c.quoteMint === WSOL_MINT, monthlyTenths: cost });
+    pools.push({ address: c.address, baseDecimals: c.baseDecimals, quoteDecimals: c.quoteDecimals, feeBps: fee, quoteIsSol: c.quoteMint === WSOL_MINT, name: nameOf(c), monthlyTenths: cost });
     bases.add(c.baseMint);
     seen.add(c.address);
     spent += cost;

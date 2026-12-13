@@ -1,4 +1,5 @@
 import { fileURLToPath, URL } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -6,7 +7,7 @@ import { defineConfig } from 'vite';
 // `wrangler dev`; in production `wrangler.jsonc` sends those paths to the Worker first and
 // every other path to `web/dist`.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -16,12 +17,15 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     target: 'es2022',
-    // Chart.js is only needed below the fold; keep it out of the first script so the hero and
-    // the public pages stay light.
+    // Chart.js is only needed below the fold on the home page, and lightweight-charts only in
+    // the workspace; keep both out of the first script so the public pages stay light.
     rolldownOptions: {
       output: {
         advancedChunks: {
-          groups: [{ name: 'charts', test: /node_modules[\\/](chart\.js|react-chartjs-2|@kurkle)[\\/]/ }],
+          groups: [
+            { name: 'charts', test: /node_modules[\\/](chart\.js|react-chartjs-2|@kurkle)[\\/]/ },
+            { name: 'workspace-charts', test: /node_modules[\\/](lightweight-charts|fancy-canvas)[\\/]/ },
+          ],
         },
       },
     },

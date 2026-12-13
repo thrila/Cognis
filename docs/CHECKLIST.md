@@ -15,14 +15,26 @@ Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
 - [x] Web framework: Vite + React SPA, served as static assets by the same Worker that serves
       the API (owner, 2026-12-10).
 - [x] Main database: D1, with finished tapes in R2 (owner, 2026-12-10; chosen over Postgres).
-- [ ] CoinGecko API key with WebSocket access, and the plan's monthly credits.
-- [ ] Cloudflare account id; D1 database and R2 bucket created.
-- [ ] Devnet server keypair, funded from the faucet.
+- [x] CoinGecko API key: a free Demo key (no WebSocket), so the recorder polls REST
+      (`COINGECKO_PLAN=demo`, 2026-12-11). A paid key with the stream is optional.
+- [x] Cloudflare account and D1 database created; the Worker is deployed at cognis.thrila.dev
+      (2026-12-11). R2 is not enabled (needs a subscription); finished tapes replay from D1.
+- [x] Devnet server keypair, funded with 5 SOL from the faucet (2026-12-11).
+- [ ] A devnet RPC that Cloudflare can reach: the public one blocks Cloudflare, so runs are
+      not anchored in production. Needs a free key from a provider such as Helius, set as
+      `DEVNET_RPC_URL`.
+- [x] Sign-in providers: GitHub and Google OAuth, beside the Solana wallet (owner, 2026-12-12).
 - [ ] MN-TR-5 trade dedupe key: CoinGecko's stream has no swap index, so (tx hash, pool,
       swap index) cannot match a streamed trade to its REST backfill copy. Options and a
       recommendation are in RELIABILITY-LOG.md (2026-12-11, "MN-TR-5 cannot be checked").
 
-## Progress (2026-12-11)
+## Progress (2026-12-12)
+
+Deployed at https://cognis.thrila.dev (Cloudflare Workers, D1, Durable Objects, Queues, Cron).
+The recorder records live SOL pools by polling CoinGecko with the Demo key. Branches merge
+into `chore/cloudflare-foundation`; the owner merges that into `main`.
+
+Earlier (2026-12-11):
 
 Done on branch `chore/cloudflare-foundation`: toolchain, TLA+ designs (`spec/tla/`), the
 pure core in `src/core` (AMM, shadow pools, strategy format, tape metrics, scenarios and
@@ -38,7 +50,7 @@ agents; see `docs/HANDOFF.md` for who owns what.
 | API, MCP, SSE | Hono on Workers | Native Workers framework, small, typed routes |
 | Web app | Vite + React SPA as Workers static assets | One deploy and one origin with the API; Vite never drives the TypeScript JS API |
 | Tape recorder | One Durable Object holding the CoinGecko WebSocket, kept alive by alarms | Workers are request-scoped; a DO can hold an outbound socket and state |
-| Live runs | One Durable Object per live run | Serialises each run's ticks (no check-then-act across `await`) |
+| Live runs | A run row with a tick window (`from_tick`, `to_tick`), closed by `stop_run` or the tape finishing | The report is a replay of recorded frames only, so it never looks ahead (MN-RU-2) and its hash replays (MN-RU-1); closing is one conditional UPDATE, so two closers cannot both win |
 | Run limits, idempotency | One Durable Object per API key | MN-RU-3, MN-RU-4, MN-API-4, MN-NT-3 need one serialised writer per key |
 | Main store | D1 | Stays inside Cloudflare. No interactive transactions: every multi-table unit of work is one atomic `batch()` of conditional SQL. 10 GB cap per database, so finished tapes live in R2 |
 | Finished tapes | R2, one compressed object per tape and pool | 864k bar rows per tape-day; replay reads one object instead of 864k rows |
@@ -101,14 +113,21 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 - [x] zod schemas for CoinGecko WebSocket messages and REST pool details (MN-TR-3). (From the docs;
       not yet checked against live messages.)
-- [ ] Pool picker: 8–10 constant-product Solana pools.
-- [ ] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
+- [x] Pool picker: 8–10 constant-product Solana pools. (Dex list provisional; not run live.)
+- [x] Recorder DO: subscribe ≤ 100 per channel (MN-TR-7); append trades deduped by
       (tx hash, pool, swap index) (MN-TR-5, see `spec/tla/TapeDedupe.tla`); 1 s bars with quiet carry-forward; 30 s REST anchors with drift
       and `approximate` flag; reconnect with backoff, REST backfill, gaps recorded (MN-TR-6).
-- [ ] Credit meter and pool dropping (MN-TR-4).
-- [ ] Fault-injecting fake socket and fake REST: drop, delay, duplicate, reorder.
-- [ ] Tape finaliser writes the tape to R2; tape rows append-only (MN-TR-1, MN-TR-2).
-- [ ] Recording a long tape on the deployed Worker by the end of Thu 10.
+      (Tested against the fake stream and on local `wrangler dev` without a key; not yet run
+      against CoinGecko.)
+- [x] Credit meter and pool dropping (MN-TR-4).
+- [x] Fault-injecting fake socket and fake REST: drop, delay, duplicate, reorder.
+- [x] Tape finaliser writes the tape to R2; tape rows append-only (MN-TR-1, MN-TR-2).
+- [x] Polling with a Demo key: trades every 15 s, anchors every 60 s, at most 3 pools; a
+      failed or overflowing poll is a gap (checked live on `wrangler dev`, 2026-12-11).
+- [x] PumpSwap fees from pump.fun's schedule; canonical pools derived from the mint
+      (checked against live pools, 2026-12-12).
+- [ ] Recording a long tape on the deployed Worker: `tape_5rfg9hry88` started 2026-12-12 on
+      3 pools, set to stop after 6 hours. Done when it is finished and replays.
 
 ## 6. Scenarios, reports (Sat 12)
 
@@ -132,7 +151,7 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
       explain_run, reset_workspace. Remaining quota on every response; holdout scenarios
       through the API (MN-SC-5).
 - [x] Devnet memo anchoring (MN-SOL-1, MN-SOL-2, MN-SOL-4); Sign-In With Solana (MN-SOL-3).
-- [ ] Claude writes and runs a strategy through MCP against the deployed Worker.
+- [x] Claude writes and runs a strategy through MCP against the deployed Worker.
 
 ## 8. Studies, notifications (Sun 13 – Mon 14)
 
@@ -146,16 +165,54 @@ platform  adapters: Clock, Random, CoinGecko, Solana, Notifier channels. Interfa
 
 ## 9. Web app (Mon 14)
 
-- [x] Vite + React app in `web/`, built into the Worker's static assets, served by the Worker.
-      Cloudflare deployment of this build is still unverified (no deploy in this change).
-- [x] Home, docs, sample tape catalog, and connect-an-agent (session key, MCP config, Privy
-      email/X/Solana sign-in, SIWS API-key minting).
-- [ ] Run view and compare view, scenario builder, and strategies views remain.
-- [x] "Data by Coingecko API" footer on every page; every chart is labelled "Simulated".
+- [x] Vite + React app in `web/`, built into the Worker's static assets, deployed on Cloudflare
+      (https://cognis.thrila.dev, 2026-12-11).
+- [x] Run view and compare view first, then pools & tapes, scenario builder, strategies,
+      connect-an-agent, home.
+      Scenario builder draws new scenarios (lanes, drag, keys 1–5, undo, save through
+      create_scenario); editing a saved one is not built. States per screen:
+      docs/web-states.md (3 gaps left). Spec check: docs/web-spec-audit.md.
+- [x] "Data by Coingecko API" footer on every page and a label on every chart.
+- [x] Public site from the web rewrite (home, sample tapes, docs) combined with the workspace
+      under `/app`; one Tailwind 4 theme with the logo's lime accent; MCP configs use the
+      page's own origin (2026-12-13).
 - [ ] Live forward-test mode streaming one message per tick.
+      Forward tests are built: `start_run` with `live: true` on a recording tape, `get_run`
+      shows the report so far, `stop_run` or the tape ending closes it on its exact window; the
+      run view shows it live (3 s refresh) with Stop run. Not built: a push stream per tick
+      (agents and the web poll); re-replaying the window every tick would cost Worker CPU.
 
-## 10. Ship (Tue 15)
+## 10. Sign-in with GitHub and Google (Mon 14)
+
+- [x] Users can hold a GitHub or Google identity beside a wallet (migration; one user per
+      identity; DAO tests).
+- [x] OAuth 2.0 authorization-code flow with `state` and PKCE (S256) for both providers: the
+      state is single-use and expires; the callback never trusts anything but the provider's
+      token exchange and user endpoint.
+- [x] The callback hands the web app a single-use ticket, never an API key in a URL; the app
+      swaps the ticket for a key (only key hashes are stored, MN-API-3).
+- [x] Sign-in page: "Continue with GitHub" and "Continue with Google" buttons, shown only
+      when that provider is configured; errors in text.
+- [x] OAuth apps registered with GitHub and Google for cognis.thrila.dev; client ids and
+      secrets set with `wrangler secret`.
+- [ ] Checked live: both providers sign in on cognis.thrila.dev and the key works.
+      (Both providers are listed live and a forged ticket gets 401; the full click-through
+      needs the owner's own GitHub and Google accounts.)
+
+## 11. Make sure everything works (Mon 14)
+
+- [x] End-to-end on the live site: sign in, create a strategy, run it on the recorded tape,
+      compare runs, a study, a forward test on the recording tape, notifications, watches.
+- [ ] Web app screens checked on the live site (keyboard, dark mode, 320 px).
+      (Home, sign-in, privacy and terms checked at 320 px and by keyboard; the signed-in
+      screens were checked locally, not yet live.)
+- [ ] Telegram webhook set to the live host, and a message delivered.
+      (Webhook set with its secret token; delivery needs the owner to link a chat.)
+- [ ] Claude writes and runs a strategy through MCP against the live site (section 7).
+
+## 12. Ship (Tue 15)
 
 - [x] README with setup; key scan of the repo and git history.
 - [x] `npm audit --omit=dev --audit-level=high` passes.
 - [ ] Demo video; submit.
+      (Video recorded: design/record-demo.mjs and design/demo-music.py; submit is the owner's.)

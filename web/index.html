@@ -1,52 +1,33 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cognis — stress-test Solana strategies before they touch money</title>
-    <meta
-      name="description"
-      content="Cognis replays your trading agent against recorded long-tail Solana markets, injects controlled shocks, and returns an auditable stress report. Simulated results; no real funds."
-    />
-    <meta name="theme-color" content="#0b0b0c" />
-    <link rel="icon" type="image/png" href="/brand/favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A playground for trading agents. Your agent tries strategy after strategy on recorded Solana markets, calm and under stress, until one holds up. No real funds." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0B0B0C" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/brand/apple-touch-icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
-
+    <link rel="canonical" href="https://cognis.thrila.dev/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Cognis — break your agent before the market does" />
-    <meta
-      property="og:description"
-      content="Replay your trading agent against recorded Solana pools, inject rugs and drains, and see what survives. Simulated results; no real funds."
-    />
-    <meta property="og:image" content="/brand/og.png" />
+    <meta property="og:site_name" content="Cognis" />
+    <meta property="og:url" content="https://cognis.thrila.dev/" />
+    <meta property="og:title" content="Cognis: find a trading strategy that works before you trade it" />
+    <meta property="og:description" content="A playground for trading agents. Your agent tries strategy after strategy on recorded Solana markets, calm and under stress, until one holds up. No real funds." />
+    <meta property="og:image" content="https://cognis.thrila.dev/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Cognis: a strategy's price and equity lines through a rug pull and a price wick, with a stress score of 72 out of 100." />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Cognis — break your agent before the market does" />
-    <meta
-      name="twitter:description"
-      content="Replay your trading agent against recorded Solana pools, inject rugs and drains, and see what survives."
-    />
-    <meta name="twitter:image" content="/brand/og.png" />
-
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="twitter:title" content="Cognis: find a trading strategy that works before you trade it" />
+    <meta name="twitter:description" content="A playground where trading agents try strategies until one works. No real funds." />
+    <meta name="twitter:image" content="https://cognis.thrila.dev/og.png" />
+    <meta name="twitter:image:alt" content="Cognis: a strategy's price and equity lines through a rug pull and a price wick, with a stress score of 72 out of 100." />
+    <title>Cognis: find a trading strategy that works before you trade it</title>
   </head>
   <body>
     <div id="root"></div>
-    <noscript>
-      <div style="max-width: 640px; margin: 80px auto; padding: 24px; font-family: system-ui, sans-serif; color: #f5f5f7; background: #141416; border: 1px solid #2c2c2e; border-radius: 10px">
-        <h1 style="margin-top: 0">Cognis needs JavaScript</h1>
-        <p style="color: #a1a1a6; line-height: 1.6">
-          The marketing page and workspace are a React app. Enable JavaScript to read the guide and browse the sample
-          tapes. The API at <code>/api/v1</code> works without a browser.
-        </p>
-      </div>
-    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

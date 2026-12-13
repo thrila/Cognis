@@ -17,6 +17,8 @@ const Row = z
 
 export interface TapeGapDao {
   insert(row: GapRow): SqlStatement;
+  /** Writes nothing unless the tape is still recording: a finished tape never changes. */
+  insertWhileRecording(row: GapRow): SqlStatement;
   listByTape(tapeId: string): Promise<GapRow[]>;
 }
 
@@ -27,6 +29,16 @@ class TapeGaps implements TapeGapDao {
     return this.db
       .prepare("INSERT INTO tape_gaps (tape_id, from_tick, to_tick, reason) VALUES (?, ?, ?, ?) ON CONFLICT (tape_id, from_tick) DO NOTHING")
       .bind(r.tapeId, r.fromTick, r.toTick, r.reason.slice(0, 200));
+  }
+
+  insertWhileRecording(r: GapRow): SqlStatement {
+    return this.db
+      .prepare(
+        `INSERT INTO tape_gaps (tape_id, from_tick, to_tick, reason)
+         SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tapes WHERE id = ? AND status = 'recording')
+         ON CONFLICT (tape_id, from_tick) DO NOTHING`,
+      )
+      .bind(r.tapeId, r.fromTick, r.toTick, r.reason.slice(0, 200), r.tapeId);
   }
 
   async listByTape(tapeId: string): Promise<GapRow[]> {

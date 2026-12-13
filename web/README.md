@@ -1,6 +1,6 @@
 # Cognis web app
 
-The marketing page and agent workspace, served as a static SPA by the Cognis Worker
+The public site and the workspace, served as a static SPA by the Cognis Worker
 (`wrangler.jsonc` points `assets.directory` at `web/dist`). `/api/*` and `/mcp*` go to the
 Worker first; every other path falls back to `index.html` for client-side routing.
 
@@ -18,31 +18,26 @@ public pages use the checked-in sample data and the live panels show their offli
 
 ## Configuration
 
-Copy `web/.env.example` to `web/.env` and fill the public values. Everything in a `VITE_`
-variable is inlined into the browser bundle, so never put a server secret there.
+Copy `web/.env.example` to `web/.env` if you need `VITE_API_BASE` (an API origin for dev or
+preview). Everything in a `VITE_` variable is inlined into the browser bundle, so never put a
+server secret there.
 
-| Variable | Purpose |
-| --- | --- |
-| `VITE_PRIVY_APP_ID` | Privy app id. Blank keeps the app fully readable with accounts disabled. |
-| `VITE_API_BASE` | Optional API origin for dev/preview. Blank uses the same origin. |
-
-The app is readable without an account, a wallet or a key. Accounts are needed only for
-actions that touch user data. A session key pasted on `/keys` is kept in `sessionStorage`
-for the tab, never in `localStorage`.
-
-Sign-in is email, X (Twitter) or a Solana wallet. Privy creates a managed Solana wallet for
-email/X accounts; the key is minted with the existing SIWS challenge/verify API rather than a
-new identity endpoint. Privy is loaded on demand as a sibling of the public app, so a bad app
-id, blocked vendor script or offline chunk disables accounts without taking the pages down.
+The public pages are readable without an account. The workspace under `/app` needs sign-in:
+GitHub, Google, a Solana wallet, or a pasted API key. The key is kept in memory with
+`sessionStorage` as the only persisted copy (SPEC.md MN-WEB-2), so it ends with the tab.
 
 ## Layout
 
-- `src/pages/` — landing, sample tapes, docs, keys, not found.
+- `src/pages/` — public pages (landing, sample tapes, docs, privacy, terms, not found) and the
+  workspace screens (runs, run view, compare, library, scenario builder, connect, sign-in).
+- `src/App.tsx` — the public routes (react-router); `src/Workspace.tsx` — the `/app` shell,
+  routed by `src/platform/router.ts`, which react-router drives.
 - `src/components/landing/` — hero, token rail, two-worlds chart, feature tiles, steps, close.
 - `src/components/charts/` — Chart.js equity chart plus its accessible data table.
 - `src/components/layout/` — header, fixed 50vh footer reveal, page scroll manager.
-- `src/auth/` — auth context, on-demand Privy host, auth gate.
-- `src/lib/` — env/schema parsing, API client, session key, formatting, base58.
+- `src/lib/` — the public pages' env/schema parsing, API client and formatting.
+- `src/api/`, `src/hooks/`, `src/domain/` — the workspace's API client, data hooks and pure
+  logic (including `domain/mcp.ts`, the MCP configs built from the page's origin).
 - `src/data/demo.ts` — fixed illustrative fixtures, always labelled "Simulated".
 - `scripts/brand.py` — regenerates the marks, wordmarks, favicon, Apple icon and OG card
   from `brand/cognislogo-source.png`; `public/brand/` holds the generated output.

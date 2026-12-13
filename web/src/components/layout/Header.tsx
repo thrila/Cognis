@@ -1,7 +1,7 @@
 import { Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
-import { useAuth } from '@/auth/AuthProvider';
+import { Link, useLocation } from 'react-router-dom';
+import { useApiKey } from '@/hooks/data';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
@@ -9,12 +9,12 @@ import { cn } from '@/lib/cn';
 const LINKS = [
   { to: '/#product', label: 'Product' },
   { to: '/#how', label: 'How it works' },
-  { to: '/tapes', label: 'Sample tapes' },
+  { to: '/tapes', label: 'Tapes' },
   { to: '/docs', label: 'Docs' },
 ] as const;
 
 export function Header() {
-  const auth = useAuth();
+  const signedIn = useApiKey() !== null;
   const location = useLocation();
   const [open, setOpen] = useState(false);
 
@@ -51,25 +51,10 @@ export function Header() {
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
-          {auth.authenticated ? (
-            <>
-              <span className="max-w-[180px] truncate text-xs text-muted" title={auth.identity?.detail}>
-                {auth.identity?.label ?? 'Signed in'}
-              </span>
-              <button type="button" onClick={() => void auth.logout()} className={buttonClass('ghost', 'sm')}>
-                Sign out
-              </button>
-            </>
-          ) : auth.configured ? (
-            <button type="button" onClick={auth.login} className={buttonClass('ghost', 'sm')}>
-              Sign in
-            </button>
-          ) : (
-            <Link to="/keys" className={buttonClass('ghost', 'sm')}>
-              Sign in
-            </Link>
-          )}
-          <Link to="/keys" className={buttonClass('primary', 'sm')}>
+          <Link to={signedIn ? '/app/runs' : '/app/sign-in'} className={buttonClass('ghost', 'sm')}>
+            {signedIn ? 'Open the app' : 'Sign in'}
+          </Link>
+          <Link to="/app/connect" className={buttonClass('primary', 'sm')}>
             Connect an agent
           </Link>
         </div>
@@ -95,37 +80,13 @@ export function Header() {
               </Link>
             ))}
             <div className="my-2 border-t border-border" />
-            <NavLink to="/keys" className="rounded-md px-2 py-3 text-sm text-muted hover:bg-surface hover:text-text">
-              API keys
-            </NavLink>
-            {auth.authenticated ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  void auth.logout();
-                }}
-                className="rounded-md px-2 py-3 text-left text-sm text-muted hover:bg-surface hover:text-text"
-              >
-                Sign out {auth.identity?.label ? `(${auth.identity.label})` : ''}
-              </button>
-            ) : auth.configured ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  auth.login();
-                }}
-                className="rounded-md px-2 py-3 text-left text-sm text-muted hover:bg-surface hover:text-text"
-              >
-                Sign in
-              </button>
-            ) : (
-              <Link to="/keys" className="rounded-md px-2 py-3 text-sm text-muted hover:bg-surface hover:text-text">
-                Sign in
-              </Link>
-            )}
-            <Link to="/keys" className={cn(buttonClass('primary', 'md'), 'mt-3 w-full')}>
+            <Link
+              to={signedIn ? '/app/runs' : '/app/sign-in'}
+              className="rounded-md px-2 py-3 text-sm text-muted hover:bg-surface hover:text-text"
+            >
+              {signedIn ? 'Open the app' : 'Sign in'}
+            </Link>
+            <Link to="/app/connect" className={cn(buttonClass('primary', 'md'), 'mt-3 w-full')}>
               Connect an agent
             </Link>
           </nav>
