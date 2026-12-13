@@ -136,7 +136,7 @@ await caption("Sign in with GitHub, Google or a Solana wallet. No funds touched,
 await sleep(2800);
 await clickText("Use a development key");
 await sleep(1300);
-key = await js("localStorage.getItem('cognis.key')");
+key = await js("sessionStorage.getItem('cognis.key')");
 if (!key) throw new Error("dev sign-in did not store a key");
 
 await go(`${ORIGIN}/app/connect`);

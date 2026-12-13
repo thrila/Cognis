@@ -42,6 +42,30 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-13 — API key kept in sessionStorage, never localStorage
+- **Type:** fix
+- **Spec:** SPEC.md "Web app" MN-WEB-2 (from main, confirmed by owner 2026-12-12); the
+  workspace broke it by keeping the key in localStorage
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | no | 0 | the key is a string the app made, not outside input |
+  | property tests (fast-check) | yes | 0 | new: web/src/api/keystore.test.ts, sets of keys with storage on and off |
+  | reference model (fc.commands) | no | 0 | the "last key set" invariant is checked after every step instead |
+  | race test (fc.scheduler) | no | 0 | synchronous |
+  | crash / fault tests | yes | 0 | storage that throws on every call |
+  | Stryker | no | 0 | not run on web/ |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** a second write to localStorage in set(): the property
+  test failed ("expected 1 to be +0"); restored and it passed
+- **Rules bent or disabled:** none
+- **Not verified:** OAuth sign-in returning to the same tab was not run end to end (it needs
+  the owner's accounts); it returns to the tab that started it, so sessionStorage holds
+- **Time:** 15 minutes
+- **Proposed spec changes:** none
+
 ### 2026-12-13 — combine main's public site with the workspace
 - **Type:** feature
 - **Spec:** SPEC.md "Web app" (Must lines on pages, sign-in and charts; MN-WEB-4, MN-WEB-5
