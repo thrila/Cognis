@@ -3,6 +3,7 @@ import { dexLabel, pairLabel } from "../domain/tapes.js";
 import { Droplet, ExternalLink, GitBranch, Plus, Zap } from "lucide-react";
 import { Link } from "../components/shell.js";
 import { Badge, Button, Empty, Failure, Loading, Section } from "../components/ui.js";
+import { PairLogo, usePoolLogos } from "../components/ui/TokenLogo.js";
 import { ago, formatPrice, formatUsdText, shortAddress, tickClock } from "../domain/format.js";
 import { PRESET_BLURB, scenarioLabel } from "../domain/runs.js";
 import { describeStrategy, type StrategySpec } from "../domain/strategy.js";
@@ -16,6 +17,7 @@ const th = "px-3 py-2 font-medium";
 export function PoolsPage(): ReactNode {
   const pools = usePools("all");
   const tapes = useTapes("all");
+  const poolLogos = usePoolLogos(pools.state === "ready" ? pools.data.map((p) => p.pool) : []);
   const now = Date.now();
   return (
     <div className="space-y-4 p-3 pb-16">
@@ -63,23 +65,30 @@ export function PoolsPage(): ReactNode {
               <tbody>
                 {pools.data.map((p) => (
                   <tr key={`${p.tape}:${p.pool}`} className="h-8 border-b border-border last:border-b-0">
-                    <th scope="row" className="px-3 text-left font-normal">
-                      {pairLabel(p) === null ? null : (
-                        <span className="mr-2 font-medium text-text">
-                          {pairLabel(p)}
-                          {p.dex === null ? null : <span className="ml-1.5 text-[12px] font-normal text-muted">{dexLabel(p.dex)}</span>}
-                        </span>
-                      )}
-                      <a href={`https://solscan.io/account/${p.pool}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[13px] text-accent-text hover:underline">
-                        {shortAddress(p.pool)}
-                        <ExternalLink aria-hidden size={12} />
-                        <span className="sr-only">(opens Solscan in a new tab)</span>
-                      </a>
-                      {p.stale_ticks > 0 ? (
-                        <span className="ml-2">
-                          <Badge tone="warn">stale {tickClock(p.stale_ticks)}</Badge>
-                        </span>
-                      ) : null}
+                    <th scope="row" className="px-3 py-1.5 text-left font-normal">
+                      <div className="flex items-center gap-2.5">
+                        <PairLogo
+                          poolAddress={p.pool}
+                          baseSymbol={p.base_symbol}
+                          quoteSymbol={p.quote_symbol}
+                          logos={poolLogos[p.pool]}
+                          size={22}
+                        />
+                        <div className="flex flex-wrap items-center gap-x-2">
+                          {pairLabel(p) === null ? null : (
+                            <span className="font-medium text-text">
+                              {pairLabel(p)}
+                              {p.dex === null ? null : <span className="ml-1.5 text-[12px] font-normal text-muted">{dexLabel(p.dex)}</span>}
+                            </span>
+                          )}
+                          <a href={`https://solscan.io/account/${p.pool}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[13px] text-accent-text hover:underline">
+                            {shortAddress(p.pool)}
+                            <ExternalLink aria-hidden size={12} />
+                            <span className="sr-only">(opens Solscan in a new tab)</span>
+                          </a>
+                          {p.stale_ticks > 0 ? <Badge tone="warn">stale {tickClock(p.stale_ticks)}</Badge> : null}
+                        </div>
+                      </div>
                     </th>
                     <td className="px-3 text-right num">{formatPrice(p.price_usd)}</td>
                     <td className="px-3 text-right num">{formatUsdText(p.liquidity_usd, 0)}</td>
