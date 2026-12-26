@@ -9,9 +9,9 @@ export const LEGAL_UPDATED = "24 December 2026";
 function LegalPage(props: { title: string; children: ReactNode }): ReactNode {
   usePageTitle(props.title);
   return (
-    <div className="mx-auto w-full max-w-3xl px-6 py-12 text-[17px] leading-[26px] text-muted [&_h2]:mt-10 [&_h2]:text-[21px] [&_h2]:font-semibold [&_h2]:text-text [&_li]:mt-2 [&_p]:mt-4 [&_ul]:mt-4 [&_ul]:list-disc [&_ul]:pl-6">
-      <h1 className="text-[32px] font-semibold leading-[38px] tracking-[-0.015em] text-text">{props.title}</h1>
-      <p className="text-[13px]">Last updated {LEGAL_UPDATED}</p>
+    <div className="mx-auto w-full max-w-3xl px-6 py-12 text-large leading-[26px] text-muted [&_h2]:mt-10 [&_h2]:text-sum [&_h2]:font-semibold [&_h2]:text-text [&_li]:mt-2 [&_p]:mt-4 [&_ul]:mt-4 [&_ul]:list-disc [&_ul]:pl-6">
+      <h1 className="text-giant font-semibold leading-[38px] tracking-[-0.015em] text-text">{props.title}</h1>
+      <p className="text-note">Last updated {LEGAL_UPDATED}</p>
       {props.children}
     </div>
   );

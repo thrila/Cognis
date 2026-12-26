@@ -69,9 +69,9 @@ export function DeploymentFacts(props: { d: DeploymentDetail; height: number }):
       <dl className="mt-6 grid grid-cols-2 gap-6 border-y border-border py-5 lg:grid-cols-4">
         {facts.map(([k, v, hint]) => (
           <div key={k}>
-            <dt className="text-[12px] text-text-2">{k}</dt>
-            <dd className="text-[22px] font-semibold leading-8 num">{v}</dd>
-            <dd className="text-[12px] text-text-2">{hint}</dd>
+            <dt className="text-small text-text-2">{k}</dt>
+            <dd className="text-sum font-semibold leading-8 num">{v}</dd>
+            <dd className="text-small text-text-2">{hint}</dd>
           </div>
         ))}
       </dl>

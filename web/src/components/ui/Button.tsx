@@ -1,25 +1,12 @@
 import { Loader2 } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { cn } from '@/lib/cn';
+import { button } from './recipe';
 
+// The public site's names for the one button (recipe.ts).
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
 
-const VARIANTS: Record<Variant, string> = {
-  primary: 'btn-primary',
-  secondary: 'btn-secondary',
-  ghost: 'btn-ghost',
-  danger: 'btn-danger',
-};
-
-const SIZES: Record<Size, string> = {
-  sm: 'btn-sm',
-  md: 'btn-md',
-  lg: 'btn-lg',
-};
-
-export const buttonClass = (variant: Variant = 'primary', size: Size = 'md', extra?: string): string =>
-  cn('btn', VARIANTS[variant], SIZES[size], extra);
+export const buttonClass = (variant: Variant = 'primary', size: Size = 'md', extra?: string): string => button(variant === 'secondary' ? 'quiet' : variant, size, extra);
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly variant?: Variant;

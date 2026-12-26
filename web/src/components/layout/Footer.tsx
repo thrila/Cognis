@@ -66,7 +66,7 @@ export function Footer() {
       <div className="container-page flex h-full flex-col justify-between gap-6 py-7">
         <div className="grid gap-8 md:grid-cols-[1.2fr_2fr]">
           <div>
-            <Link to="/" className="inline-flex rounded-md" aria-label="Cognis home">
+            <Link to="/" className="inline-flex rounded-input" aria-label="Cognis home">
               <Wordmark height={30} />
             </Link>
             <p className="mt-3 max-w-xs text-sm leading-6 text-muted">

@@ -57,7 +57,7 @@ export function BasketsPage(): ReactNode {
         }}
       >
         <fieldset>
-          <legend className="mb-2 text-[14px] font-semibold">What is in it</legend>
+          <legend className="mb-2 text-body font-semibold">What is in it</legend>
           <ul className="space-y-2">
             {legs.map((l, i) => (
               <li key={i} className="grid grid-cols-[1fr_76px_auto] items-center gap-2">
@@ -81,24 +81,24 @@ export function BasketsPage(): ReactNode {
                 Add another
               </Button>
             )}
-            <span className={cx("text-[13px] num", total === 100 ? "text-text-2" : "text-loss")}>{total === 100 ? "100%" : `${String(total)}%, has to be 100%`}</span>
+            <span className={cx("text-note num", total === 100 ? "text-text-2" : "text-loss")}>{total === 100 ? "100%" : `${String(total)}%, has to be 100%`}</span>
           </div>
         </fieldset>
         <label className="block">
-          <span className="flex justify-between text-[14px]">
+          <span className="flex justify-between text-body">
             <b className="font-semibold">Most it should lose</b> <span className="num">{loss}%</span>
           </span>
           <input type="range" className="mt-2 w-full accent-[var(--accent-line)]" min={1} max={6} step={0.5} value={loss} onChange={(e) => setLoss(e.target.valueAsNumber)} />
         </label>
         <label className="block">
-          <span className="flex justify-between text-[14px]">
+          <span className="flex justify-between text-body">
             <b className="font-semibold">How hard it leans in</b> <span className="num">{lean}x</span>
           </span>
           <input type="range" className="mt-2 w-full accent-[var(--accent-line)]" min={1} max={20} step={1} value={lean} onChange={(e) => setLean(e.target.valueAsNumber)} />
-          <span className="mt-1 block text-[13px] text-text-2">It invests {lean} times the distance to the floor. Higher stays in longer, and is easier to push through the floor in one jump.</span>
+          <span className="mt-1 block text-note text-text-2">It invests {lean} times the distance to the floor. Higher stays in longer, and is easier to push through the floor in one jump.</span>
         </label>
         <label className="block">
-          <span className="mb-1 block text-[13px] text-text-2">Account size and limits</span>
+          <span className="mb-1 block text-note text-text-2">Account size and limits</span>
           <select className="field" value={program} onChange={(e) => setProgram(e.target.value)}>
             {(programs.state === "ready" ? programs.data.programs : [{ id: "squire", name: "Squire", account_size: "5000" }]).map((p) => (
               <option key={p.id} value={p.id}>
@@ -121,8 +121,8 @@ export function BasketsPage(): ReactNode {
       <div className="min-w-0 p-4 pb-16 lg:p-8">
         {result === null ? (
           <div className="flex h-full min-h-[280px] flex-col justify-center">
-            <h1 className="display max-w-md text-[28px] leading-8">Hold several strategies above one floor</h1>
-            <p className="mt-3 max-w-md text-[15px] leading-6 text-text-2">Less stays invested as the basket nears the floor, more as it climbs away.</p>
+            <h1 className="display max-w-md text-figure leading-8">Hold several strategies above one floor</h1>
+            <p className="mt-3 max-w-md text-lead leading-6 text-text-2">Less stays invested as the basket nears the floor, more as it climbs away.</p>
           </div>
         ) : (
           <div className={cx("space-y-8", !fresh && "opacity-60")}>
@@ -133,7 +133,7 @@ export function BasketsPage(): ReactNode {
             )}
             <BasketView basket={result.data} />
             <section aria-labelledby="bs-h" className="card p-5">
-              <h2 id="bs-h" className="text-[17px] font-semibold">
+              <h2 id="bs-h" className="text-large font-semibold">
                 Put it on paper
               </h2>
               <p className="mt-1 max-w-xl text-text-2">Each strategy starts as its own paper account, risking its share of the basket. They stop on their own limits; the floor across all of them is only in the test above for now.</p>

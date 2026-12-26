@@ -1,4 +1,4 @@
-// Light, dark or the system's choice, kept on <html data-theme> and in local storage.
+// Dark until the user picks light or the system's choice, kept on <html data-theme> and in local storage.
 
 export type ThemeChoice = "system" | "light" | "dark";
 
@@ -7,9 +7,9 @@ const KEY = "cognis.theme";
 export function loadTheme(): ThemeChoice {
   try {
     const v = localStorage.getItem(KEY);
-    return v === "light" || v === "dark" ? v : "system";
+    return v === "light" || v === "system" ? v : "dark";
   } catch {
-    return "system";
+    return "dark";
   }
 }
 
@@ -18,8 +18,7 @@ export function applyTheme(choice: ThemeChoice): void {
   if (choice === "system") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", choice);
   try {
-    if (choice === "system") localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, choice);
+    localStorage.setItem(KEY, choice);
   } catch {
     // Storage off: the choice lasts for this page.
   }

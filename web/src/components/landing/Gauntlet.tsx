@@ -46,7 +46,7 @@ export function Gauntlet() {
               Twelve strategies went in. One came out.
             </h2>
             {survivor?.sealed == null ? null : (
-              <p className="max-w-md text-[15px] leading-6 text-muted">
+              <p className="max-w-md text-lead leading-6 text-muted">
                 {survivor.symbol} {survivor.playbook} earned {score(survivor.expectancy)} a trade over {survivor.trades} test trades and {score(survivor.sealed.expectancy)} over {survivor.sealed.trades} sealed ones. That is thin, and one in twelve can be luck. So it may risk 0.1% a trade, and paper comes next.
               </p>
             )}
@@ -99,7 +99,7 @@ export function Gauntlet() {
               <div className="story-head" />
             </div>
           </figure>
-          <p className="mt-3 text-[13px] leading-5 text-muted">
+          <p className="mt-3 text-note leading-5 text-muted">
             Our own starter strategies on Garuda&rsquo;s hourly prices, 90 days to 24 December, simulated. R is the amount risked on a trade.
           </p>
         </div>

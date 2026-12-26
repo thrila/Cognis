@@ -25,7 +25,7 @@ function Limit(props: { yours: number; program: number }): ReactNode {
 /** Shown when Garuda did not answer and the rules are the last copy kept. */
 export function KeptRules(props: { at: number }): ReactNode {
   return (
-    <p role="status" className="mb-4 rounded-[10px] bg-warn/12 px-3 py-2 text-[14px] text-warn">
+    <p role="status" className="mb-4 rounded-card bg-warn/12 px-3 py-2 text-body text-warn">
       Garuda is not answering. These are its rules as of {new Date(props.at).toLocaleString(undefined, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Check them there before you pay.
     </p>
   );
@@ -49,7 +49,7 @@ export function ProgramTable(props: { programs: readonly Program[]; className?: 
   return (
     <>
       <div className={cx("hidden overflow-x-auto md:block", props.className)}>
-        <table className="w-full min-w-[760px] table-fixed text-left text-[14px]">
+        <table className="w-full min-w-[760px] table-fixed text-left text-body">
           <caption className="sr-only">Challenge tiers and the guardrails Cognis applies inside each</caption>
           <thead>
             <tr className="border-b border-border">
@@ -58,8 +58,8 @@ export function ProgramTable(props: { programs: readonly Program[]; className?: 
               </th>
               {props.programs.map((p) => (
                 <th key={p.id} scope="col" className="px-3 py-3 align-bottom font-semibold">
-                  <span className="block text-[13px] font-medium text-text-2">{p.name}</span>
-                  <span className="display text-[22px]">{money(p.account_size)}</span>
+                  <span className="block text-note font-medium text-text-2">{p.name}</span>
+                  <span className="display text-sum">{money(p.account_size)}</span>
                 </th>
               ))}
             </tr>
@@ -86,14 +86,14 @@ export function ProgramTable(props: { programs: readonly Program[]; className?: 
             <details className="group">
               <summary className="flex cursor-pointer items-baseline justify-between gap-3 py-4">
                 <span>
-                  <span className="display text-[20px]">{money(p.account_size)}</span> <span className="text-text-2">{p.name}</span>
+                  <span className="display text-head">{money(p.account_size)}</span> <span className="text-text-2">{p.name}</span>
                 </span>
                 <span className="text-text-2">{money(p.fee)} fee</span>
               </summary>
-              <dl className="grid grid-cols-2 gap-4 pb-5 text-[14px]">
+              <dl className="grid grid-cols-2 gap-4 pb-5 text-body">
                 {rows.slice(1).map((r) => (
                   <div key={r.name}>
-                    <dt className="mb-0.5 text-[12px] text-text-2">{r.name}</dt>
+                    <dt className="mb-0.5 text-small text-text-2">{r.name}</dt>
                     <dd>{r.cell(p)}</dd>
                   </div>
                 ))}

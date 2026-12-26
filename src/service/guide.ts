@@ -87,7 +87,7 @@ firm on Phoenix Perps. It has a timeframe, a side, entry and exit rules and a re
 8. mode sandbox runs on the user's own sandbox account, once they connect a key in the web
    app. A live evaluation can only be started by the user, in the web app. Do not ask for
    their venue key, and do not try to work around this.
-9. sweep_playbook runs up to 36 backtests in one call and says whether the best beats luck.
+9. sweep_playbook runs up to 36 backtests in one call and says whether the best beats luck. map_part 0 to 3 gives a 144-test map of one market.
    tighten_guardrails makes a running deployment stricter; nothing can loosen one.
 The paper run in step 4 needs at least twelve hours.
 

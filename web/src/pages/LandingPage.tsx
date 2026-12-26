@@ -3,16 +3,18 @@ import { Closing } from '@/components/landing/Closing';
 import { Hero } from '@/components/landing/Hero';
 import { HowItWorks } from '@/components/landing/HowItWorks';
 import { Gauntlet } from '@/components/landing/Gauntlet';
+import { Twelve } from '@/components/landing/Twelve';
 import { TwoWorlds } from '@/components/landing/TwoWorlds';
 import { Venues } from '@/components/landing/Venues';
 import { usePageTitle } from '@/components/layout/ScrollManager';
 import { LivePrograms } from '@/pages/ProgramsPage';
 
 export function LandingPage() {
-  usePageTitle('Prove the edge, then trade it');
+  usePageTitle('Trade the one that holds up');
   return (
     <>
       <Hero />
+      <Twelve />
       <Gauntlet />
       <Venues />
       <Firms />

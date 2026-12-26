@@ -432,7 +432,12 @@ on an account the user owns at the venue. It never holds funds.
   luck. The bar a result must clear rises with the number of tests: the square root of 2 ln(tests).
 - Each backtest says how it did while the market rose, fell and went sideways, and which bars it
   used: how many, from when, and how many are missing.
+- A map tries twelve stops and twelve targets on one market: 144 tests, each step about a fifth apart,
+  from about a third to about twice the playbook's own, which is one of them. It comes in four parts of
+  36 tests, so each request keeps the same limit. (Owner asked for the landscape, 2026-12-26.)
 - MN-SW-1: A sweep never reads a sealed bar, and always says how many tests were run.
+- MN-SW-2: The four parts of a map never overlap and never leave one out: together they are every
+  stop with every target, once.
 
 **Out of scope**
 - Funded accounts (Garuda's API refuses them), payouts, checkout, moving funds.
@@ -655,6 +660,18 @@ bps. No money is computed from them.
 - Any wait the user can see moves: the first load, a backtest, a sweep (each test appears as its
   market finishes), a validation and a hunt preview. Reduced motion stops the movement.
 - In the interface a playbook is called a strategy; the API and tools keep "playbook".
+- Build every screen from one set of tokens (colour, type size, corner, motion) and shared parts, so
+  the whole app can be given a new look by changing the tokens (owner, 2026-12-26: "lay foundation
+  for extreme ui revamping"). A colour, a pixel text size or a pixel corner written straight into a
+  screen fails a test. Every text and line colour keeps its contrast on every surface, in both
+  themes. `/app/ui` shows every part in every state, with the tokens adjustable on the page.
+- Look dark, whatever the system says, until the user picks another theme (owner, 2026-12-26: "we need
+  it darkmode"). Prices are grey; the colour goes to the user's own trades, limits and results.
+- Show a backtest's neighbours as a landscape: one ridge per stop, targets along it, height is the
+  return, lime where it made money. Every tested pair is a dot that can be pointed at, reached with
+  the arrow keys and tried. It fills in as the tests finish.
+- Home opens on the user's main run at full width: its price or equity, its open trade between the stop
+  and the target, and how much is left before it is stopped. What needs the user sits on top of it.
 - Meet `docs/ui-spec.md` for layout, states, keyboard access and `prefers-reduced-motion`.
 
 **Must never** (invariants)
@@ -666,6 +683,9 @@ bps. No money is computed from them.
   "Simulated" where the series is shown.
 - MN-WEB-4: An unconfigured or offline sign-in provider never blocks reading a public page.
 - MN-WEB-5: No OAuth client secret, server key or CoinGecko key is ever bundled into `web/`.
+- MN-WEB-6: The landscape never shows a return no test had: it passes through every tested pair at
+  its own height, and what is drawn between two of them is never above the higher or below the lower.
+  When the map and the result beside it were tested on different bars, the screen says so.
 
 **Out of scope**
 - Wallet signing of swaps, funds and on-chain trading, except a hunt's own trades (section

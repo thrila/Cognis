@@ -293,7 +293,7 @@ export const OPERATIONS: readonly Operation[] = [
   op(
     "sweep_playbook",
     "Many backtests at once: one playbook over up to 4 markets, 2 bar lengths and 9 stop and target pairs, at most 36 tests a call, before the sealed fifth. Ranked by how hard each result is to explain by luck, with the bar the best of that many must clear. Simulated. A winner still needs run_validation.",
-    z.strictObject({ ...testWire, symbols: z.array(z.string()).optional().describe('e.g. ["SOL","ETH"]; the playbook\'s own if omitted'), timeframes: z.array(z.enum(["5m", "15m", "1h", "4h"])).optional(), program: z.string().optional(), policy: policyWire }),
+    z.strictObject({ ...testWire, symbols: z.array(z.string()).optional().describe('e.g. ["SOL","ETH"]; the playbook\'s own if omitted'), timeframes: z.array(z.enum(["5m", "15m", "1h", "4h"])).optional(), map_part: z.number().int().optional().describe("0 to 3: instead of the nine pairs, a quarter of a map of 12 stops by 12 targets on one market"), program: z.string().optional(), policy: policyWire }),
     SweepInput,
     (ctx, i) => ctx.services.execution.sweep(ctx.caller.userId, i),
   ),

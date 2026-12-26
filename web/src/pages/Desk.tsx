@@ -8,7 +8,7 @@ import { HuntBadges, hunting, Sol } from "../components/hunt.js";
 import { PumpTrack, StepTrack } from "../components/path.js";
 import { Runway } from "../components/runway.js";
 import { Link } from "../components/shell.js";
-import { Badge, Button, Failure, Loading, Signed, Skeleton, Stale } from "../components/ui.js";
+import { Badge, Button, cx, Failure, Loading, Signed, Skeleton, Stale } from "../components/ui.js";
 import { ago } from "../domain/format.js";
 import { controlsFor, same } from "../domain/guardrails.js";
 import { trialWords } from "../domain/hunt.js";
@@ -17,6 +17,7 @@ import { newStrategy, pumpStanding, pumpWords, strategyPath } from "../domain/ve
 import { useStopDeployment, useTighten } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
 import { barMs } from "../domain/prices.js";
+import { HuntStage, mainRun, RunStage } from "./HomeStage.js";
 import { PricePanel } from "./PricePanel.js";
 import { useDeployment, useDeployments, useHunts, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
 
@@ -37,36 +38,49 @@ export function DeskPage(): ReactNode {
   const on = list.data.filter(running);
   const huntsOn = hunts.data.filter(hunting);
   const over = [...list.data.filter((d) => !running(d)).map((d) => ({ at: d.ended_at ?? d.created_at, id: d.id, node: <OverRun d={d} /> })), ...hunts.data.filter((h) => !hunting(h)).map((h) => ({ at: h.ended_at ?? h.created_at, id: h.id, node: <OverHunt h={h} /> }))].sort((a, b) => b.at - a.at);
+  const main = mainRun(on);
+  const mainHunt = main === null ? (huntsOn[0] ?? null) : null;
+  const rest = on.filter((d) => d !== main);
+  const restHunts = huntsOn.filter((h) => h !== mainHunt);
+  const needs = <NeedsYou hunts={hunts.data} />;
   return (
-    <div className="screen">
-      <PageHead
-        title="Home"
-        actions={
-          <Button kind="primary" icon={Plus} href="/app/playbooks/new">
-            New strategy
-          </Button>
-        }
-      />
+    <>
+    {main === null ? null : <RunStage key={main.id} d={main} side={needs} />}
+    {mainHunt === null ? null : <HuntStage key={mainHunt.id} h={mainHunt} side={needs} trial={<div className="home-room"><TrialMeter h={mainHunt} /></div>} />}
+    <div className={cx("screen", (main !== null || mainHunt !== null) && "home-below")}>
+      {main === null && mainHunt === null ? (
+        <>
+          <PageHead
+            title="Nothing is running"
+            actions={
+              <Button kind="primary" icon={Plus} href="/app/playbooks/new">
+                New strategy
+              </Button>
+            }
+          >
+            Take a strategy to its next step.
+          </PageHead>
+          {needs}
+        </>
+      ) : null}
       <Stale error={list.stale ?? hunts.stale} />
-      <NeedsYou hunts={hunts.data} />
-      <section aria-labelledby="run-h">
+      {rest.length + restHunts.length === 0 ? null : <section aria-labelledby="run-h">
         <h2 id="run-h" className="section-h">
-          Running
+          Also running
         </h2>
-        {on.length + huntsOn.length === 0 ? <p className="text-text-2">Nothing is running. Take a strategy below to its next step.</p> : null}
-        <ul className="grid gap-3">
-          {on.map((d) => (
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {rest.map((d) => (
             <li key={d.id}>
               <RunCard d={d} />
             </li>
           ))}
-          {huntsOn.map((h) => (
+          {restHunts.map((h) => (
             <li key={h.id}>
               <HuntCard h={h} />
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
       {books.data.length + hunts.data.length === 0 ? null : <Strategies books={books.data} hunts={hunts.data} runs={list.data} />}
       {over.length === 0 ? null : (
         <details className="group">
@@ -79,6 +93,7 @@ export function DeskPage(): ReactNode {
         </details>
       )}
     </div>
+    </>
   );
 }
 
@@ -86,11 +101,8 @@ function HomeLoading(): ReactNode {
   return (
     <div className="screen" role="status">
       <span className="sr-only">Loading your home</span>
-      <Skeleton className="mt-3 h-9 w-40" />
-      <div className="grid gap-3">
-        <Skeleton className="h-36 w-full" />
-        <Skeleton className="h-36 w-full" />
-      </div>
+      <Skeleton className="mt-6 h-24 w-96 max-w-full" />
+      <Skeleton className="h-96 w-full" />
       <div className="grid gap-3">
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-16 w-full" />
@@ -113,7 +125,7 @@ function FirstRun(): ReactNode {
         {ROADS.map((r) => (
           <li key={r.to} className="panel grid content-start gap-5">
             <div>
-              <h2 className="display text-[24px] leading-7">{r.title}</h2>
+              <h2 className="display text-big leading-7">{r.title}</h2>
               <p className="mt-1 text-text-2">{r.text}</p>
             </div>
             <ol className="road">
@@ -145,13 +157,13 @@ function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
   const ready = props.hunts.filter((h) => h.trial?.passed === true && h.live_open && h.status === "active");
   if (asks.length + ready.length === 0) return null;
   return (
-    <section aria-labelledby="need-h">
+    <section aria-labelledby="need-h" className="glass-card home-need">
       <h2 id="need-h" className="section-h">
         Needs you
       </h2>
       <ul className="grid gap-2">
         {asks.map(({ h, a }) => (
-          <li key={a.id} className="need">
+          <li key={a.id} className="need-row">
             <span>
               <b>
                 Sign to {a.kind} {a.symbol}
@@ -164,7 +176,7 @@ function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
           </li>
         ))}
         {ready.map((h) => (
-          <li key={h.id} className="need">
+          <li key={h.id} className="need-row">
             <span>
               <b>{h.name}</b> passed its trial
             </span>
@@ -181,44 +193,46 @@ function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
 function RunCard(props: { d: Deployment }): ReactNode {
   const { d } = props;
   return (
-    <Link to={`/app/desk/${d.id}`} className="run-card">
+    <Link to={`/app/desk/${d.id}`} className="glass-card run-glass">
       <span className="block min-w-0">
-        <span className="block truncate text-[17px] font-semibold">{d.name}</span>
+        <span className="block truncate text-large font-semibold">{d.name}</span>
         <span className="mt-1.5 flex flex-wrap items-center gap-2 text-text-2">
           <ModeBadge mode={d.mode} />
           {d.symbol} · {d.program}
         </span>
         <span className="mt-3 flex items-baseline gap-3">
-          <span className="display text-[26px] leading-none">{money(d.equity)}</span>
+          <span className="display text-figure leading-none">{money(d.equity)}</span>
           <PnlOf d={d} />
         </span>
       </span>
       <span className="block min-w-0">
         <Runway end={Number(d.floors.program_drawdown)} stop={Number(d.floors.drawdown)} start={Number(d.starting)} target={Number(d.floors.target)} equity={Number(d.equity)} />
-        <span className="mt-2 block text-[13px] text-text-2">{d.last?.why ?? "Waiting for the first price."}</span>
+        <span className="mt-2 block text-note text-text-2">{d.last?.why ?? "Waiting for the first price."}</span>
       </span>
     </Link>
   );
 }
 
+const TrialMeter = ({ h }: { h: Hunt }): ReactNode => (h.trial === null ? null : <Meter label="Trial time" live value={share(h.trial.ran_ms, h.trial.needs_ms)} done={h.trial.passed} left={trialWords(h.trial)} right={timeLeft(h.trial.ran_ms, h.trial.needs_ms)} />);
+
 function HuntCard(props: { h: Hunt }): ReactNode {
   const { h } = props;
   return (
-    <Link to={strategyPath(h.id)} className="run-card">
+    <Link to={strategyPath(h.id)} className="glass-card run-glass">
       <span className="block min-w-0">
-        <span className="block truncate text-[17px] font-semibold">{h.name}</span>
+        <span className="block truncate text-large font-semibold">{h.name}</span>
         <span className="mt-1.5 flex flex-wrap items-center gap-2 text-text-2">
           <HuntBadges h={h} />
           Pump.fun
         </span>
         <span className="mt-3 flex items-baseline gap-3">
-          <span className="display text-[26px] leading-none">{h.equity_sol} SOL</span>
+          <span className="display text-figure leading-none">{h.equity_sol} SOL</span>
           <Sol value={h.pnl_sol} />
         </span>
       </span>
       <span className="block min-w-0">
-        {h.trial === null ? null : <Meter label="Trial time" live value={share(h.trial.ran_ms, h.trial.needs_ms)} done={h.trial.passed} left={trialWords(h.trial)} right={timeLeft(h.trial.ran_ms, h.trial.needs_ms)} />}
-        <span className="mt-2 block text-[13px] text-text-2">{h.why ?? "Starting."}</span>
+        <TrialMeter h={h} />
+        <span className="mt-2 block text-note text-text-2">{h.why ?? "Starting."}</span>
       </span>
     </Link>
   );
@@ -265,7 +279,7 @@ export function StrategyRow(props: { p: Playbook; runs: readonly Deployment[] })
   return (
     <Link to={`/app/playbooks/${p.id}?step=${nextStep(at)}`} className="strategy-row">
       <span className="min-w-0">
-        <span className="block truncate text-[15px] font-medium">{p.name}</span>
+        <span className="block truncate text-lead font-medium">{p.name}</span>
         <span className="block text-text-2">
           Garuda · {p.spec.side === "long" ? "Buys" : "Shorts"} {p.symbol}, {p.spec.timeframe} bars
         </span>
@@ -286,7 +300,7 @@ export function PumpRow(props: { h: Hunt }): ReactNode {
   return (
     <Link to={strategyPath(h.id)} className="strategy-row">
       <span className="min-w-0">
-        <span className="block truncate text-[15px] font-medium">{h.name}</span>
+        <span className="block truncate text-lead font-medium">{h.name}</span>
         <span className="block text-text-2">Pump.fun · {pumpWords(h.hunt)}</span>
       </span>
       <PumpTrack done={at.done} next={at.next} />
@@ -402,7 +416,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
           {d.symbol} · {d.program}
           {d.own ? null : " · from the leaderboard"}
         </span>
-        <span role="status" className="mt-3 block text-[15px] text-text">
+        <span role="status" className="mt-3 block text-lead text-text">
           {d.status_reason ?? d.last?.why ?? "Started. First check on the way."}
         </span>
         <Problem error={stop.error} />
@@ -424,7 +438,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
               ...(d.last === null ? [] : [{ label: "Price now", value: `$${d.last.price}` }]),
             ]}
           />
-          {d.mode === "paper" ? null : <p className="mt-2 text-[13px] text-text-2">Cognis sends the closing order. If Cognis is unreachable, close it at the venue.</p>}
+          {d.mode === "paper" ? null : <p className="mt-2 text-note text-text-2">Cognis sends the closing order. If Cognis is unreachable, close it at the venue.</p>}
         </section>
       )}
 
@@ -450,7 +464,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
                     {o.price === null ? null : <span className="text-text-2 num"> at ${o.price}</span>}
                   </span>
                   {o.pnl === null ? <span className="text-text-2">{o.status}</span> : <Signed value={o.pnl} text={money(o.pnl)} />}
-                  <span className="col-span-2 text-[13px] text-text-2">
+                  <span className="col-span-2 text-note text-text-2">
                     {o.note ?? o.reason} · {when(o.created_at)}
                   </span>
                 </li>
@@ -466,7 +480,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
             {d.events.map((e, i) => (
               <li key={`${String(e.at)}-${String(i)}`} className="flex items-baseline justify-between gap-4 py-2.5">
                 {e.text}
-                <time dateTime={new Date(e.at).toISOString()} className="shrink-0 text-[13px] text-text-2 num">
+                <time dateTime={new Date(e.at).toISOString()} className="shrink-0 text-note text-text-2 num">
                   {when(e.at)}
                 </time>
               </li>

@@ -106,12 +106,12 @@ export function Corridor(props: CorridorProps): ReactNode {
 
   return (
     <figure className="m-0">
-      <figcaption className="mb-2 flex min-h-5 flex-wrap items-baseline gap-x-3 text-[13px] text-text-2">
+      <figcaption className="mb-2 flex min-h-5 flex-wrap items-baseline gap-x-3 text-note text-text-2">
         {shown === undefined ? (
           "Waiting for the first price."
         ) : (
           <>
-            <span className="text-[15px] font-semibold text-text num">{cents(shown.equity)}</span>
+            <span className="text-lead font-semibold text-text num">{cents(shown.equity)}</span>
             <time dateTime={new Date(shown.at).toISOString()}>{new Date(shown.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</time>
             {shown.floor === undefined ? null : (
               <span className="inline-flex items-center gap-1.5">

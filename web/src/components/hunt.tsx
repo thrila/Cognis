@@ -44,7 +44,7 @@ export function Funnel(props: { p: HuntPreview }): ReactNode {
   let left = p.looked_at;
   return (
     <div>
-      <p className="display text-[22px] leading-7">
+      <p className="display text-sum leading-7">
         {p.matched === 0 ? "Nothing matches right now" : p.matched === 1 ? "1 token matches" : `${String(p.matched)} tokens match`}
         <span className="text-text-2"> of {p.looked_at}</span>
       </p>
@@ -71,10 +71,10 @@ export function Funnel(props: { p: HuntPreview }): ReactNode {
                 {t.symbol} <span className="font-normal text-text-2">{age(t.age_min)} old</span>
               </span>
               <Signed value={String(t.change_5m_pct)} text={`${Math.abs(t.change_5m_pct).toFixed(1)}%`} />
-              <span className="text-[13px] text-text-2 num">
+              <span className="text-note text-text-2 num">
                 {shortUsd(t.mcap_usd)} cap · {shortUsd(t.liquidity_usd)} liquidity · {t.holders.toLocaleString("en-US")} holders
               </span>
-              <a className="text-right text-[13px] text-text-2 underline-offset-2 hover:underline" href={`https://pump.fun/coin/${encodeURIComponent(t.mint)}`} target="_blank" rel="noreferrer">
+              <a className="text-right text-note text-text-2 underline-offset-2 hover:underline" href={`https://pump.fun/coin/${encodeURIComponent(t.mint)}`} target="_blank" rel="noreferrer">
                 {shortAddress(t.mint)}
               </a>
             </li>
@@ -147,7 +147,7 @@ export function HuntFacts(props: { h: HuntDetail }): ReactNode {
                 <span>
                   <span className="font-medium">{t.symbol}</span> <span className="text-text-2">{exitWords(t.exit)}</span>
                 </span>
-                <time dateTime={new Date(t.closed_at).toISOString()} className="text-[13px] text-text-2 num">
+                <time dateTime={new Date(t.closed_at).toISOString()} className="text-note text-text-2 num">
                   {clock(t.closed_at)}
                 </time>
                 <Sol value={t.pnl_sol} />

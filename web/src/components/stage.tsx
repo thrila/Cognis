@@ -12,7 +12,7 @@ export function Stage(props: { title: string; seed: number; children?: ReactNode
       <div className={cx("stage-in", props.aside !== undefined && "has-aside")}>
         <div className="min-w-0">
           <h1 className="display text-[clamp(30px,4.2vw,52px)] leading-none">{props.title}</h1>
-          {props.children === undefined ? null : <div className="mt-4 max-w-xl text-[16px] leading-6 text-text-2">{props.children}</div>}
+          {props.children === undefined ? null : <div className="mt-4 max-w-xl text-large leading-6 text-text-2">{props.children}</div>}
           {props.actions === undefined ? null : <div className="mt-6 flex flex-wrap items-center gap-2.5">{props.actions}</div>}
         </div>
         {props.aside}

@@ -16,6 +16,8 @@ import { Screen, useTitle } from "./Screen.js";
 
 const Lab = lazy(() => import("./Lab.js")); // oxlint-disable-line house/no-dynamic-import -- fixed path, keeps the lab's charts out of the desk
 
+const Kit = lazy(() => import("./pages/Kit.js")); // oxlint-disable-line house/no-dynamic-import -- fixed path, a page for whoever is changing the look
+
 // The workspace (/app): needs a key and sits in the shell. The trading screens are here; the
 // stress lab is a script of its own (Lab.tsx).
 
@@ -55,6 +57,14 @@ function Pages(props: { path: string; search: string }): ReactNode {
     return (
       <Screen path="/app/playbooks" crumbs={["Strategies", "New strategy"]}>
         {venueIn(search) === "pumpfun" ? <NewHuntPage key={search} search={search} /> : <NewPlaybookPage search={search} />}
+      </Screen>
+    );
+  if (path === "/app/ui")
+    return (
+      <Screen path={path} crumbs={["Interface parts"]}>
+        <Suspense fallback={<Loading label="Loading" />}>
+          <Kit />
+        </Suspense>
       </Screen>
     );
   const playbook = match("/app/playbooks/:id", path);

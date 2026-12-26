@@ -56,8 +56,8 @@ export function FeatureTiles() {
               </p>
             </div>
 
-            <div className="mt-5 overflow-hidden rounded-[10px] border border-border bg-bg font-mono text-xs">
-              <div className="flex items-center justify-between border-b border-border bg-surface-2 px-3.5 py-2 text-[11px] text-muted">
+            <div className="mt-5 overflow-hidden rounded-card border border-border bg-bg font-mono text-xs">
+              <div className="flex items-center justify-between border-b border-border bg-surface-2 px-3.5 py-2 text-micro text-muted">
                 <span>agent session · strat_mom</span>
                 <span className="text-accent-text">quota: 486 / 500</span>
               </div>
@@ -95,7 +95,7 @@ export function FeatureTiles() {
                   <Droplets aria-hidden="true" className="h-4 w-4" />
                   CoinGecko Tape Recorder
                 </span>
-                <span className="font-mono text-[11px] text-muted">8,928 ticks</span>
+                <span className="font-mono text-micro text-muted">8,928 ticks</span>
               </div>
               <h3 className="mt-3 text-headline font-semibold tracking-tight">
                 Real long-tail Solana pools, gaps included
@@ -110,7 +110,7 @@ export function FeatureTiles() {
               {SNAPSHOT_POOLS.map((pool) => (
                 <div
                   key={pool.pool}
-                  className="flex items-center justify-between gap-3 rounded-[10px] border border-border bg-bg px-3.5 py-2.5"
+                  className="flex items-center justify-between gap-3 rounded-card border border-border bg-bg px-3.5 py-2.5"
                 >
                   <div className="flex items-center gap-2.5">
                     <PairLogo
@@ -122,12 +122,12 @@ export function FeatureTiles() {
                     />
                     <div>
                       <div className="text-xs font-semibold text-text">{pairLabel(pool)}</div>
-                      <div className="text-[11px] text-muted">{pool.dex === null ? 'Solana' : dexLabel(pool.dex)}</div>
+                      <div className="text-micro text-muted">{pool.dex === null ? 'Solana' : dexLabel(pool.dex)}</div>
                     </div>
                   </div>
                   <div className="text-right font-mono text-xs nums">
                     <div className="text-text">{formatUsdText(pool.liquidity_usd)}</div>
-                    <div className="text-[11px] text-muted">vol {formatUsdText(pool.volume_24h_usd)}</div>
+                    <div className="text-micro text-muted">vol {formatUsdText(pool.volume_24h_usd)}</div>
                   </div>
                 </div>
               ))}
@@ -147,7 +147,7 @@ export function FeatureTiles() {
                   <Zap aria-hidden="true" className="h-4 w-4" />
                   Shadow Solana AMM
                 </span>
-                <span className="font-mono text-[11px] text-muted">5 shocks</span>
+                <span className="font-mono text-micro text-muted">5 shocks</span>
               </div>
               <h3 className="mt-3 text-headline font-semibold tracking-tight">
                 PumpSwap fees, slippage &amp; five shock primitives
@@ -162,13 +162,13 @@ export function FeatureTiles() {
               {SHOCK_SPECS.map((shock) => (
                 <li
                   key={shock.name}
-                  className="flex items-center justify-between gap-3 rounded-[10px] border border-border bg-bg px-3.5 py-2 text-xs"
+                  className="flex items-center justify-between gap-3 rounded-card border border-border bg-bg px-3.5 py-2 text-xs"
                 >
                   <span className="inline-flex items-center gap-2 font-medium text-text">
                     <span className="h-2 w-2 rounded-full" style={{ background: shock.color }} aria-hidden="true" />
                     {shock.name}
                   </span>
-                  <span className="font-mono text-[11px] text-muted nums">{shock.impact}</span>
+                  <span className="font-mono text-micro text-muted nums">{shock.impact}</span>
                 </li>
               ))}
             </ul>
@@ -199,20 +199,20 @@ export function FeatureTiles() {
             </div>
 
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-[10px] border border-border bg-bg p-4">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-muted">Pre-registered Study</div>
+              <div className="rounded-card border border-border bg-bg p-4">
+                <div className="text-micro font-medium uppercase tracking-wider text-muted">Pre-registered Study</div>
                 <div className="mt-1.5 text-sm font-semibold text-text">4 train · 2 hidden holdouts</div>
                 <p className="mt-1.5 text-xs leading-5 text-muted">
                   Holdout schedules stay sealed until the final test run closes — zero peeking.
                 </p>
-                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 font-mono text-[11px] text-accent-text">
+                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 font-mono text-micro text-accent-text">
                   <Check aria-hidden="true" className="h-3 w-3" />
                   sha256:9f4a81d2…c81e
                 </div>
               </div>
 
-              <div className="rounded-[10px] border border-border bg-bg p-4">
-                <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted">
+              <div className="rounded-card border border-border bg-bg p-4">
+                <div className="flex items-center gap-1.5 text-micro font-medium uppercase tracking-wider text-muted">
                   <Bell aria-hidden="true" className="h-3.5 w-3.5 text-accent-text" />
                   Live forward tests &amp; watches
                 </div>
@@ -220,10 +220,10 @@ export function FeatureTiles() {
                 <p className="mt-1.5 text-xs leading-5 text-muted">
                   Forward-test on actively recording tapes and receive signed alerts when conditions fire.
                 </p>
-                <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-mono text-muted">
-                  <span className="rounded-md border border-border bg-surface px-2 py-0.5 text-text">SSE Inbox</span>
-                  <span className="rounded-md border border-border bg-surface px-2 py-0.5 text-text">Telegram</span>
-                  <span className="rounded-md border border-border bg-surface px-2 py-0.5 text-text">HMAC Webhook</span>
+                <div className="mt-3 flex flex-wrap gap-1.5 text-micro font-mono text-muted">
+                  <span className="rounded-input border border-border bg-surface px-2 py-0.5 text-text">SSE Inbox</span>
+                  <span className="rounded-input border border-border bg-surface px-2 py-0.5 text-text">Telegram</span>
+                  <span className="rounded-input border border-border bg-surface px-2 py-0.5 text-text">HMAC Webhook</span>
                 </div>
               </div>
             </div>

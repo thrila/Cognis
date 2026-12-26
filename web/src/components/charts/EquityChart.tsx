@@ -64,13 +64,13 @@ export function EquityChart({ scenario = DEMO_SCENARIOS[0] }: EquityChartProps) 
                 </span>
               ))}
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm border border-border" style={{ background: bandColor }} /> {label}
+                <span className="h-2.5 w-2.5 rounded-mark border border-border" style={{ background: bandColor }} /> {label}
               </span>
             </div>
             <span className="num">{at === null ? '' : `t+${String(at.tick)}s`}</span>
           </div>
           <div className="grid h-[300px] grid-cols-[52px_minmax(0,1fr)] sm:h-[360px]" aria-hidden="true">
-            <div className="relative text-[11px] text-muted num">
+            <div className="relative text-micro text-muted num">
               {ticks.map((t) => (
                 <span key={t} className="absolute -translate-y-1/2" style={{ top: `${String(scale.y(t))}%` }}>
                   {usd(t)}

@@ -45,48 +45,59 @@ Figma's UI3 redesign supplies the workspace layout; its own rule is that the wor
 
 ## Visual system
 
-All values below are Cognis tokens (CSS variables), defined once and used everywhere; the hex values are our choices in an Apple-like palette, not Apple's own specs.
+Every value is a token in `web/src/styles/tokens.css`, the only file that may hold a colour, a pixel text size or a pixel corner; `styles.test.ts` fails when a screen writes its own. A new look is a change to that file. `/app/ui` shows every shared part in every state and lets the sizes be tried on the whole app.
+
+**The look (approved 2026-12-26).** Dark first: a new visitor gets dark, and light and "system" are there to pick. The market is grey (`--bar-up`, `--bar-down`); colour is kept for the user's own trades, limits and results. One big picture per screen with its figure on top, glass cards (`.glass-card`) under it, little text.
+
+- **Landscape** (`components/landscape.tsx`): a strategy's 144 tested neighbours. One ridge per stop, targets along it, height is the return, lime where it made money. Every test is a dot to hover, tap or reach with the arrow keys. Ridges rise from the back as they fill in; untested ground is flat and dim. It never draws higher or lower than the tests on either side (MN-WEB-6).
+- **Stage** (`components/stage-chart.tsx`): Home's main run at full width. The open trade is filled between its entry and the price, its stop and target are dashed with a tag at the edge, and the line under it says how much is left before we stop it.
+- **Rail**: 92 px of icon and label on the left from 1024 px up, tabs along the bottom below that.
 
 **Colour tokens**
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--bg` | #F5F5F7 | #0B0B0C | Page and canvas background |
-| `--surface` | #FFFFFF | #161618 | Panels, cards, tables |
-| `--border` | #D2D2D7 | #2C2C2E | 1 px dividers and panel edges |
-| `--text` | #1D1D1F | #F5F5F7 | Primary text |
-| `--text-2` | #6E6E73 | #A1A1A6 | Secondary text, labels |
-| `--accent` | #0066CC | #2997FF | Primary buttons, links, selection, focus ring |
-| `--gain` | #1E7D36 | #30D158 | Positive P&L (always with + sign and ↑) |
-| `--loss` | #D70015 | #FF453A | Negative P&L (always with − sign and ↓) |
-| `--warn` | #C93400 | #FF9F0A | Warnings, "Approximate" badge |
+| `--bg` | #F5F5F7 | #08090A | Page and canvas background |
+| `--surface` | #FFFFFF | #0F1112 | Panels, cards, tables |
+| `--surface-2` | #ECECEF | #16191B | Bands and wells inside a panel |
+| `--border` | #D9D9DE | #262B2D | 1 px dividers and panel edges |
+| `--text` | #1D1D1F | #F3F5F4 | Primary text |
+| `--text-2` | #65656A | #A0A8A5 | Secondary text, labels |
+| `--accent` | #AEF244 | #AEF244 | The logo's lime: a fill, never text on light |
+| `--accent-text` / `--accent-line` | #4F7000 / #5F8A00 | #C9F77A / #AEF244 | The accent as words / as a drawn line |
+| `--gain` | #187030 | #AEF244 | Positive P&L (always with + sign and ↑) |
+| `--loss` | #C4261D | #FF7264 | Negative P&L (always with − sign and ↓) |
+| `--warn` | #9A5B00 | #FF9F0A | Warnings, "Live" |
 
-Light `--accent` and `--gain` are a shade darker than Apple's #0071E3 and #248A3D, which measure 4.31:1 and 4.04:1 on `--bg`, under the 4.5:1 text minimum below; #0066CC and #1E7D36 measure 5.11:1 and 5.20:1. Text on a dark-mode `--accent` fill is black (6.96:1), not white (3.02:1).
+Every word colour is at least 4.5:1 on all three surfaces, and every line that identifies a control at least 3:1, in both themes. A test measures them.
 
 **Shock colours** (used for timeline bands, chips and legend; each also has its own Feather icon so colour is never the only cue): liquidity drain orange #FF9500, price wick purple #AF52DE, rug pull red #FF3B30, fake volume yellow #FFCC00, stale feed grey #8E8E93.
 
 **Type**
 
-- Font: system stack (`-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif`), so Apple devices get San Francisco and others get Inter. Numbers (amounts, percentages, counts, ids, clocks, chart axes): JetBrains Mono with `font-variant-numeric: tabular-nums slashed-zero`, at 0.93 em of the text around them so they look the same size as the words beside them.
+- Font: Geist (`@fontsource-variable/geist`), for words, headings and numbers. Numbers have digits of one width (`tabular-nums`) so columns line up. The main figure of a screen is huge and light (`.hero-figure`, weight 300), with its cents quieter.
 - Code and JSON: `"JetBrains Mono", ui-monospace, monospace`, 13 px.
-- JetBrains Mono is bundled with the app (`@fontsource-variable/jetbrains-mono`), never fetched from a third party; the browser downloads only the scripts a page uses (latin: 40 kB).
+- Both faces are bundled with the app (`@fontsource-variable/geist`, `@fontsource-variable/jetbrains-mono`), never fetched from a third party; the browser downloads only the scripts a page uses (latin only for most).
 
-| Style | Size / line height | Weight | Used for |
-| --- | --- | --- | --- |
-| Display | 56 / 60 | 700 | Home hero only |
-| Title | 32 / 38 | 700 | Home section headings |
-| Headline | 20 / 26 | 600 | Screen titles, dialog titles |
-| Body (marketing) | 19 / 28 | 400 | Home sublines |
-| Body (app) | 14 / 20 | 400 | Panels, tables, forms |
-| Label | 12 / 16 | 500 | Panel section headers, column headers |
-| Caption | 11 / 14 | 400 | Timestamps, chart axes |
+| Role | Size | Used for |
+| --- | --- | --- |
+| `micro` | 11 | Badges, chart axes |
+| `small` | 12 | Labels, column heads |
+| `note` | 13 | Notes under a control |
+| `body` | 14 | Panels, tables, forms |
+| `lead` | 15 | A row's name |
+| `large` | 17 | Section heads, large buttons |
+| `head` | 20 | Panel heads |
+| `sum`, `big`, `figure`, `giant` | 22, 24, 28, 32 | Figures and heads, by weight on the page |
+
+The public site's own heads (`text-display`, `text-title`, `text-headline`) scale with the window.
 
 **Space, shape, depth, motion**
 
 - Spacing on a 4 px grid: 4, 8, 12, 16, 24, 32, 48, 64, 96 (96 only between Home sections).
-- Radius: 6 px inputs, 10 px cards and panels, 14 px floating toolbar, 999 px pills and buttons.
+- Corners, by role: `mark` 4, `input` 6, `item` 8, `card` 10, `tile` 14, `panel` 18, `stage` 28, `button` 999.
 - Depth: panels are flat with a 1 px border. Only floating things (toolbar, popovers, inbox, toasts) get the glass material: 72% opaque surface, `backdrop-filter: blur(20px) saturate(180%)`, shadow `0 8px 32px rgb(0 0 0 / 0.12)`.
-- Motion: 150 ms for hovers and toggles, 250 ms ease-out for panels and popovers. Respect `prefers-reduced-motion` (no slide, fade only).
+- Motion: `--dur-fast` (150 ms) for hovers and toggles, `--dur-slow` (600 ms) for things that draw themselves. Respect `prefers-reduced-motion` (no slide, fade only).
 
 **Icons**
 
@@ -140,7 +151,7 @@ Fifteen components build every screen; each has default, hover, focus, active, d
 
 | Component | Spec |
 | --- | --- |
-| Button | Pill, 32 px tall in the app, 44 px on Home. Primary: `--accent` fill, white text (black in dark mode). Secondary: 1 px `--accent` outline. Ghost: no border, for toolbars. Destructive: `--loss` text, confirm on click |
+| Button | Pill, 32 px tall in the app, 44 px on Home. One recipe for the whole product (`components/ui/recipe.ts`). Primary: `--accent` fill, `--accent-ink` text. Secondary: 1 px `--accent-line` outline. Ghost: no border, for toolbars. Destructive: `--loss` text, confirm on click |
 | Icon button | 28 px square, 16 px Feather icon, tooltip with name and shortcut after 400 ms |
 | Input / Select | 32 px, 6 px radius, 1 px `--border`, focus ring 2 px `--accent` at 40%; inline error text under the field |
 | Segmented control | Apple-style pill track; used for Replay / Live, Light / Dark, chart ranges |
@@ -166,7 +177,7 @@ Home is the only Apple-style page; every other screen lives inside the workspace
 
 What Cognis is must be clear at a glance to someone who trades crypto but has never heard of it: a simulator that stress-tests their trading strategy, with their AI agent doing the testing so it takes minutes. Apple-style: one plain headline (no gradient text, no badge above it), short copy, one large picture per section, plenty of space (112 px between sections), sections alternating `--bg` and `--surface`. Section titles are 48 / 52, weight 600, with a full stop. (Owner direction, 2026-12-11.)
 
-1. Hero, centred: "Cognis", then Display headline "Stress-test your strategy before you risk a cent.", subline "Real Solana markets. Rugs and crashes on demand. Your AI agent runs the tests, so you know where it breaks in minutes.", a primary "Test a strategy" button and a "See how it works ›" text link. Below: a large window showing an example run (price, a rug pull band, the buy and the late sell, equity, stress score), animated in a loop.
+1. Hero, left: "Trade the one that holds up" (approved 2026-12-26) over a landscape of 144 real tests of one of our own starters, with a primary "Build a strategy" and a secondary "See how it works". The line under it says how many made money and that none beat luck, and carries "Simulated". Then twelve starter runs against the account's limits.
 2. "Pilots crash in simulators, not planes." One line on why: the market is real, disasters are on demand, losing costs nothing.
 3. "How it works." Three columns, each a small picture over a title and two lines: a recorded market (one-second bars), shocks on purpose (the five shock chips), a result you can check (stress score and report hash on devnet).
 4. "Your agent does the grind." An example MCP tool-call log next to a chart of stress score by strategy version, ending with a held-back test bar.

@@ -52,7 +52,7 @@ export function SweepView(props: { parts: readonly Sweep[]; waiting?: boolean; u
     <section aria-label="Backtests compared">
       {tests.length === 0 ? null : (
         <>
-          <p className="display text-[22px] leading-7">{beats === 0 ? `None of ${String(tests.length)} beats luck.` : `${String(beats)} of ${String(tests.length)} beat luck.`}</p>
+          <p className="display text-sum leading-7">{beats === 0 ? `None of ${String(tests.length)} beats luck.` : `${String(beats)} of ${String(tests.length)} beat luck.`}</p>
           <p className="mt-1 max-w-xl text-text-2">{beats === 0 ? "Try enough versions and one always looks good. These are no better than that." : `Best: ${best === null ? "" : nameOf(best)}. Validate it before you trust it.`}</p>
           <LuckLine tests={tests} bar={bar} />
         </>
@@ -72,7 +72,7 @@ export function SweepView(props: { parts: readonly Sweep[]; waiting?: boolean; u
                 <Signed value={t.net_pnl} text={money(t.net_pnl.replace("-", ""))} />
                 <span className="text-text-2 num">{t.trades} trades</span>
               </span>
-              <span className="text-[12px] text-text-2">
+              <span className="text-small text-text-2">
                 stop {t.stop_loss_pct}% · target {t.take_profit_pct}% · at worst −{pct(t.worst_drawdown_bps)}
               </span>
             </Cell>
@@ -90,7 +90,7 @@ export function SweepView(props: { parts: readonly Sweep[]; waiting?: boolean; u
             ))
           : null}
       </ul>
-      {skipped.length === 0 ? null : <p className="mt-3 text-[13px] text-text-2">Left out: {skipped.map((s) => `${s.symbol} ${s.timeframe} (${s.why})`).join("; ")}.</p>}
+      {skipped.length === 0 ? null : <p className="mt-3 text-note text-text-2">Left out: {skipped.map((s) => `${s.symbol} ${s.timeframe} (${s.why})`).join("; ")}.</p>}
     </section>
   );
 }

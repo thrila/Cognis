@@ -84,8 +84,8 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
   return (
     <div className="space-y-4 p-3 pb-16">
       <header>
-        <h1 className="text-[20px] font-semibold leading-[26px]">Compare {runs.length} runs</h1>
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px]" aria-label="Runs being compared">
+        <h1 className="text-head font-semibold leading-[26px]">Compare {runs.length} runs</h1>
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-note" aria-label="Runs being compared">
           {runs.map((r, i) => (
             <li key={r.id} className="flex items-center gap-1.5">
               <span aria-hidden className={cx("inline-block size-2.5 rounded-full", SWATCH[i])} />
@@ -104,12 +104,12 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
       <TimeChart title="Equity" source={`Data by Coingecko API, recorded on ${tapes.join(", ")}. Simulated.`} summary={summary} lines={lines} height={240} format={(v) => `${v.toFixed(2)}`} tableLabel="Equity in USDC per tick, one column per run" />
 
       <section aria-labelledby="metrics-h" className="overflow-x-auto card">
-        <h2 id="metrics-h" className="px-3 pt-2 text-[13px] font-semibold">
+        <h2 id="metrics-h" className="px-3 pt-2 text-note font-semibold">
           Metrics
         </h2>
-        <table className="w-full min-w-[520px] text-[14px]">
+        <table className="w-full min-w-[520px] text-body">
           <caption className="sr-only">Each metric per run. The best value in each row is marked best.</caption>
-          <thead className="border-b border-border text-[12px] text-text-2">
+          <thead className="border-b border-border text-small text-text-2">
             <tr>
               <th scope="col" className="px-3 py-2 text-left font-medium">
                 Metric
@@ -160,15 +160,15 @@ function Loaded(props: { runs: readonly Run[]; names: Names }): ReactNode {
       </section>
 
       <section aria-labelledby="shocks-h" className="overflow-x-auto card">
-        <h2 id="shocks-h" className="px-3 pt-2 text-[13px] font-semibold">
+        <h2 id="shocks-h" className="px-3 pt-2 text-note font-semibold">
           Shock reactions
         </h2>
         {kinds.length === 0 ? (
           <p className="px-3 py-3 text-text-2">No shocks in these runs.</p>
         ) : (
-          <table className="w-full min-w-[520px] text-[14px]">
+          <table className="w-full min-w-[520px] text-body">
             <caption className="sr-only">For each shock, whether each run was exposed, how fast it got out and what it lost.</caption>
-            <thead className="border-b border-border text-[12px] text-text-2">
+            <thead className="border-b border-border text-small text-text-2">
               <tr>
                 <th scope="col" className="px-3 py-2 text-left font-medium">
                   Shock

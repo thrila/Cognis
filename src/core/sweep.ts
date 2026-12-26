@@ -6,9 +6,13 @@ import { BAR_MS, type Candle, type Timeframe } from "../model/venue.js";
 // result must be to believe after trying that many, and how one did in each kind of market. Pure.
 
 export const MAX_TESTS = 36;
+/** A map is asked for in this many parts, each within MAX_TESTS. */
+export const MAP_PARTS = 4;
 /** Fewer trades than this are not ranked: a few lucky ones top every list. */
 export const MIN_RANKED_TRADES = 10;
 const FACTORS = [0.5, 1, 2] as const;
+/** Twelve steps, about 19% apart, from 0.35 to 2.38 times; the seventh is 1. */
+const MAP_FACTORS = Array.from({ length: 12 }, (_, i) => 2 ** ((i - 6) / 4));
 
 export interface Variant {
   readonly stop: number;
@@ -17,14 +21,25 @@ export interface Variant {
 const two = (v: number): number => Math.round(v * 100) / 100;
 /** The playbook's own stop and target, each halved, kept and doubled. Without a target, twice the stop. */
 export function variants(stop: number, take: number | null, side: "long" | "short"): Variant[] {
+  return grid(stop, take, side, FACTORS);
+}
+/** The stops and targets of the whole map, smallest first. */
+export function mapOf(stop: number, take: number | null, side: "long" | "short"): { stops: number[]; takes: number[] } {
+  const all = grid(stop, take, side, MAP_FACTORS);
+  return { stops: [...new Set(all.map((v) => v.stop))], takes: [...new Set(all.map((v) => v.take))] };
+}
+/** One part of the map around a playbook (MN-SW-2): three of its twelve stops, with every target. */
+export function mapPart(stop: number, take: number | null, side: "long" | "short", part: number): Variant[] {
+  const all = grid(stop, take, side, MAP_FACTORS);
+  const stops = [...new Set(all.map((v) => v.stop))];
+  return all.filter((v) => stops.indexOf(v.stop) % MAP_PARTS === part);
+}
+function grid(stop: number, take: number | null, side: "long" | "short", factors: readonly number[]): Variant[] {
   const base = take ?? stop * 2;
-  const out: Variant[] = [];
-  for (const s of FACTORS)
-    for (const t of FACTORS) {
-      const v = { stop: Math.min(20, Math.max(0.1, two(stop * s))), take: Math.min(side === "short" ? 99 : 100, Math.max(0.1, two(base * t))) };
-      if (!out.some((o) => o.stop === v.stop && o.take === v.take)) out.push(v);
-    }
-  return out;
+  const within = (v: number, most: number): number => Math.min(most, Math.max(0.1, two(v)));
+  const stops = new Set(factors.map((f) => within(stop * f, 20)));
+  const takes = new Set(factors.map((f) => within(base * f, side === "short" ? 99 : 100)));
+  return [...stops].flatMap((s) => [...takes].map((t) => ({ stop: s, take: t })));
 }
 
 /** How many standard errors above zero the average trade is. */

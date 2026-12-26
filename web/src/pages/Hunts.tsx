@@ -72,11 +72,11 @@ export function NewHuntPage(props: { search: string }): ReactNode {
       >
         <div className="grid gap-4">
           <section className="panel grid gap-5" aria-labelledby="f-h">
-            <h2 id="f-h" className="text-[17px] font-semibold">
+            <h2 id="f-h" className="text-large font-semibold">
               Which tokens
             </h2>
             <label className="block">
-              <span className="mb-1 block text-[13px] text-text-2">Name</span>
+              <span className="mb-1 block text-note text-text-2">Name</span>
               <input className="field" required maxLength={60} value={h.name} onChange={(ev) => setH({ ...h, name: ev.target.value })} />
             </label>
             <Segmented label="Stage" value={f.stage} options={[{ value: "any", label: "Any stage" }, { value: "curve", label: "On the curve" }, { value: "graduated", label: "Graduated" }]} change={(stage) => filters({ stage })} />
@@ -104,7 +104,7 @@ export function NewHuntPage(props: { search: string }): ReactNode {
           </section>
 
           <section className="panel grid gap-5" aria-labelledby="x-h">
-            <h2 id="x-h" className="text-[17px] font-semibold">
+            <h2 id="x-h" className="text-large font-semibold">
               When to sell
             </h2>
             <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
@@ -118,7 +118,7 @@ export function NewHuntPage(props: { search: string }): ReactNode {
 
         <div className="grid gap-4 lg:sticky lg:top-16">
           <section className="panel grid gap-5" aria-labelledby="g-h">
-            <h2 id="g-h" className="text-[17px] font-semibold">
+            <h2 id="g-h" className="text-large font-semibold">
               Guardrails
             </h2>
             <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
@@ -178,7 +178,7 @@ export function HuntPage(props: { id: string }): ReactNode {
           <HuntBadges h={h} />
           Pump.fun
         </span>
-        <span role="status" className="mt-3 block text-[15px] text-text">
+        <span role="status" className="mt-3 block text-lead text-text">
           {h.reason ?? h.why ?? "Starting."}
           {on && h.looked_at > 0 ? <span className="text-text-2 num"> {h.matched} of {h.looked_at} tokens match.</span> : null}
         </span>
@@ -235,12 +235,12 @@ function GoLive(props: { h: Hunt }): ReactNode {
   return (
     <div className="grid gap-4 border-t border-border pt-6">
       <div>
-        <h2 className="display text-[22px] leading-7">Trade it with real SOL</h2>
+        <h2 className="display text-sum leading-7">Trade it with real SOL</h2>
         <p className="mt-1 max-w-xl text-text-2">You sign every buy and every sale in your wallet. If you are away, a stop cannot sell for you, and a token can go to zero.</p>
       </div>
       {wallet.picker}
       <label className="block max-w-xs">
-        <span className="mb-1 block text-[13px] text-text-2">
+        <span className="mb-1 block text-note text-text-2">
           Type <b className="text-text">TRADE LIVE</b>
         </span>
         <input className="field" autoComplete="off" value={confirm} onChange={(e) => setConfirm(e.target.value)} />

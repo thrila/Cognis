@@ -1,10 +1,15 @@
-import { TokenJUP, TokenPYTH, TokenRAY, TokenSOL, TokenUSDC, TokenUSDT } from '@web3icons/react';
+import { TokenBNB, TokenBTC, TokenDOGE, TokenETH, TokenJUP, TokenPYTH, TokenRAY, TokenSOL, TokenUSDC, TokenUSDT, TokenXRP } from '@web3icons/react';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { fetchPoolLogos, knownPoolLogos, knownSymbolLogo, type PoolLogos } from '@/platform/token-logos';
 
 type Web3TokenComponent = ComponentType<{ size?: number | string; variant?: 'branded' | 'mono' | 'background'; className?: string }>;
 
 const WEB3_TOKENS: Readonly<Record<string, Web3TokenComponent>> = {
+  BTC: TokenBTC,
+  ETH: TokenETH,
+  BNB: TokenBNB,
+  XRP: TokenXRP,
+  DOGE: TokenDOGE,
   SOL: TokenSOL,
   WSOL: TokenSOL,
   USDC: TokenUSDC,

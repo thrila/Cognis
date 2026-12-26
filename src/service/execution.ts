@@ -19,7 +19,7 @@ import type { ConnectionRow, DeploymentRow, ExecutionRepository, Mode, NewDeploy
 import type { NotifyService } from "./notify.js";
 import type { MarketStore } from "./market-store.js";
 import { basket, deepestFall } from "../core/product.js";
-import { byRegime, coverage, luckBar, MAX_TESTS, MIN_RANKED_TRADES, tOf, variants } from "../core/sweep.js";
+import { byRegime, coverage, luckBar, MAP_PARTS, mapOf, mapPart, MAX_TESTS, MIN_RANKED_TRADES, tOf, variants } from "../core/sweep.js";
 
 // Playbooks, program matching, venue connections and deployments (SPEC.md "Execution"): what a
 // person or agent asks for. The worker that trades is ./executor.ts.
@@ -169,6 +169,8 @@ export const SweepInput = z.strictObject({
   /** Left out: the playbook's own market and bar length. */
   symbols: z.array(Symbol).min(1).max(4).optional(),
   timeframes: z.array(z.enum(TIMEFRAMES)).min(1).max(2).optional(),
+  /** One part of the 144-test map of one market, instead of the nine pairs. */
+  map_part: z.number().int().min(0).max(MAP_PARTS - 1).optional(),
   program: z.string().min(1).max(40).default("squire"),
   policy: PolicyArg,
 });
@@ -465,7 +467,10 @@ export class ExecutionService {
     if (!policy.ok) return policy;
     const symbols = [...new Set(i.symbols ?? [playbook.symbol])];
     const timeframes = [...new Set(i.timeframes ?? [playbook.timeframe])];
-    const tries = variants(playbook.stopBps / 100, playbook.takeBps === null ? null : playbook.takeBps / 100, playbook.side);
+    const stop = playbook.stopBps / 100;
+    const take = playbook.takeBps === null ? null : playbook.takeBps / 100;
+    const tries = i.map_part === undefined ? variants(stop, take, playbook.side) : mapPart(stop, take, playbook.side, i.map_part);
+    if (tries.length === 0) return fail(appError("invalid_input", "this map has fewer parts: its smallest stops are all at the limit", { path: "map_part", fix: "ask for a lower part" }));
     const count = symbols.length * timeframes.length * tries.length;
     if (count > MAX_TESTS) return fail(appError("invalid_input", `that is ${String(count)} tests; at most ${String(MAX_TESTS)} at once`, { path: "symbols", fix: "send fewer markets or one bar length, and call again for the rest" }));
     const tests: { score: number; view: unknown }[] = [];
@@ -508,6 +513,7 @@ export class ExecutionService {
       note: `The best of ${String(tests.length)} tests with no edge at all lands near t = ${bar.toFixed(1)}. ${best > bar ? "The best here is above that. Validate it before believing it." : "None here is clearly above that."}`,
       markets,
       skipped,
+      ...(i.map_part === undefined ? {} : { map: mapOf(stop, take, playbook.side) }),
       tests: tests.map((t) => t.view),
     });
   }

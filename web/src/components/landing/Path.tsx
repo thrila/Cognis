@@ -15,7 +15,7 @@ export function Path() {
           <h2 id="path-title" className="display text-title">
             Four steps, and something to stop you at each.
           </h2>
-          <p className="mt-4 max-w-sm text-[15px] leading-6 text-muted">
+          <p className="mt-4 max-w-sm text-lead leading-6 text-muted">
             Limits lower the odds of losing an account. They cannot remove them: a fast market can fill past any stop.
           </p>
         </div>
@@ -23,10 +23,10 @@ export function Path() {
           {STEPS.map((s) => (
             <li key={s.title} className="grid gap-x-8 gap-y-2 border-b border-border py-6 sm:grid-cols-[1fr_1fr]">
               <div>
-                <h3 className="text-[19px] font-semibold tracking-tight">{s.title}</h3>
-                <p className="mt-1.5 text-[15px] leading-6 text-muted">{s.body}</p>
+                <h3 className="text-head font-semibold tracking-tight">{s.title}</h3>
+                <p className="mt-1.5 text-lead leading-6 text-muted">{s.body}</p>
               </div>
-              <p className="border-l-2 border-accent-line pl-4 text-[15px] leading-6 sm:self-center">{s.gate}</p>
+              <p className="border-l-2 border-accent-line pl-4 text-lead leading-6 sm:self-center">{s.gate}</p>
             </li>
           ))}
         </ol>

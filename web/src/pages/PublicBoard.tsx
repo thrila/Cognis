@@ -12,7 +12,7 @@ export function PublicBoardPage() {
   return (
     <div className="container-page py-12 sm:py-20">
       <h1 className="display max-w-3xl text-display">Ranked by how hard the result is to fake.</h1>
-      <p className="mt-5 max-w-xl text-[17px] leading-7 text-muted">
+      <p className="mt-5 max-w-xl text-large leading-7 text-muted">
         Every strategy here passed tests on data it had not seen. More trades and steadier results rank higher, and every extra try at the sealed data counts against it. You see the results; the rules stay with whoever wrote them.
       </p>
       <div className="mt-12">
@@ -29,7 +29,7 @@ export function PublicBoardPage() {
           Build one
         </Link>
       </div>
-      <p className="mt-10 max-w-2xl text-[13px] leading-5 text-muted">All results are simulated. A good past says nothing certain about what comes next. Listed strategies run on paper only.</p>
+      <p className="mt-10 max-w-2xl text-note leading-5 text-muted">All results are simulated. A good past says nothing certain about what comes next. Listed strategies run on paper only.</p>
     </div>
   );
 }

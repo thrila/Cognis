@@ -67,7 +67,7 @@ export function Working(props: { title: string; steps: readonly { label: string;
           </li>
         ))}
       </ol>
-      {props.note === undefined ? null : <p className="text-[13px] text-text-2">{props.note}</p>}
+      {props.note === undefined ? null : <p className="text-note text-text-2">{props.note}</p>}
     </div>
   );
 }

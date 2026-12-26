@@ -17,10 +17,10 @@ export function Firms() {
           <h2 id="firms-title" className="rise display text-display">
             No trading capital? Bring the strategy.
           </h2>
-          <p className="mt-5 max-w-md text-[17px] leading-7 text-muted">
+          <p className="mt-5 max-w-md text-large leading-7 text-muted">
             A prop firm puts up the account and you prove you can trade it inside its limits. Cognis is the tooling in between: it tests your strategy, sizes it, matches it to a challenge and runs it, whoever owns the account.
           </p>
-          <p className="mt-4 max-w-md text-[15px] leading-6 text-muted">A challenge still costs a fee, and you can lose it. Run on paper first; that costs nothing.</p>
+          <p className="mt-4 max-w-md text-lead leading-6 text-muted">A challenge still costs a fee, and you can lose it. Run on paper first; that costs nothing.</p>
           <Link to="/app/venues" className="mt-6 inline-flex min-h-11 items-center gap-2 font-medium text-accent-text">
             Connect or open an account
             <ArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -30,13 +30,13 @@ export function Firms() {
           <ul className="m-0 list-none border-t border-border p-0">
             {FIRMS.map((f) => (
               <li key={f.name} className="grid grid-cols-[1fr_auto] items-baseline gap-x-6 gap-y-1 border-b border-border py-5">
-                <h3 className={`display text-[28px] leading-8 ${f.status === 'Live' ? '' : 'text-muted'}`}>{f.name}</h3>
-                <span className={f.status === 'Live' ? 'rounded-full bg-accent px-3 py-1 text-[13px] font-medium text-accent-ink' : 'text-[13px] text-muted'}>{f.status}</span>
-                <p className="col-span-2 text-[15px] leading-6 text-muted">{f.text}</p>
+                <h3 className={`display text-figure leading-8 ${f.status === 'Live' ? '' : 'text-muted'}`}>{f.name}</h3>
+                <span className={f.status === 'Live' ? 'rounded-full bg-accent px-3 py-1 text-note font-medium text-accent-ink' : 'text-note text-muted'}>{f.status}</span>
+                <p className="col-span-2 text-lead leading-6 text-muted">{f.text}</p>
               </li>
             ))}
           </ul>
-          <p className="mt-4 text-[13px] leading-5 text-muted">Cognis earns a commission when you join Garuda through it. It has no agreement with the other firms and is still checking what each one allows to trade by itself.</p>
+          <p className="mt-4 text-note leading-5 text-muted">Cognis earns a commission when you join Garuda through it. It has no agreement with the other firms and is still checking what each one allows to trade by itself.</p>
         </div>
       </div>
     </section>

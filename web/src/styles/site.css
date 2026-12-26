@@ -1,0 +1,305 @@
+/* The first screen: headline at the top, words and buttons at the foot, the scene between. */
+.hero-first {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  min-height: calc(max(100svh, 720px) - var(--header) - 40px);
+  padding-block: clamp(56px, 9vh, 104px) 48px;
+}
+.hero-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px 48px;
+}
+.hero-copy p {
+  text-shadow: 0 0 18px var(--bg), 0 0 6px var(--bg), 0 0 2px var(--bg);
+}
+/* On a phone the words sit under the headline, clear of the scene. */
+@media (max-width: 760px) {
+  .hero-first {
+    justify-content: flex-start;
+    gap: 24px;
+  }
+}
+/* Room above and below for letters that hang over the line, inside the box that hides them. */
+.hero-line {
+  display: block;
+  overflow: clip;
+  margin-block: -0.12em;
+  padding-block: 0.12em;
+}
+.hero-line > span {
+  display: block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-line > span {
+    animation: line-up 1100ms var(--ease-out) backwards;
+  }
+  .hero-line:nth-child(2) > span {
+    animation-delay: 120ms;
+  }
+  .hero-glow {
+    animation: settle 2400ms ease-in backwards;
+  }
+  .hero-copy {
+    animation: settle 900ms 700ms ease-out backwards;
+  }
+}
+@keyframes line-up {
+  from { transform: translate3d(0, 112%, 0) rotate(2.5deg); }
+}
+.venue-name {
+  font-size: clamp(2.75rem, 8.4vw, 7.25rem);
+  line-height: 0.95;
+}
+
+/* The validation loop (components/landing/Gauntlet.tsx). At rest it shows its last frame. */
+.story {
+  position: relative;
+}
+.story-stage {
+  padding: 80px 0;
+}
+.gauntlet {
+  --names: 176px;
+  display: grid;
+  grid-template-columns: var(--names) minmax(0, 1fr);
+  margin: 28px 0 0;
+}
+.gauntlet-heads {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: 16fr 48fr 16fr 20fr;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gauntlet-heads li {
+  border-left: 1px solid var(--border);
+  padding: 0 14px 14px 12px;
+  font-size: var(--fs-note);
+  line-height: 18px;
+  color: var(--text-2);
+}
+.gauntlet-heads b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: var(--fs-lead);
+  font-weight: 600;
+  color: var(--text);
+}
+.gauntlet-heads span {
+  display: block;
+  max-width: 44ch;
+}
+.gauntlet-names {
+  display: grid;
+  grid-template-rows: 72px repeat(12, var(--lane, 28px));
+  align-items: center;
+  font-size: var(--fs-note);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.gauntlet-names b {
+  display: inline-block;
+  width: 34px;
+  font-weight: 500;
+}
+.gauntlet-names [data-passed="true"] {
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.gauntlet-plot {
+  position: relative;
+  padding-bottom: 14px;
+  overflow: clip;
+  background:
+    linear-gradient(var(--border), var(--border)) 0 0 / 1px 100% no-repeat,
+    linear-gradient(90deg, transparent calc(100% - 1px), var(--border) 0) 0 0 / 16% 100% no-repeat,
+    linear-gradient(90deg, transparent calc(100% - 1px), var(--border) 0) 0 0 / 64% 100% no-repeat,
+    linear-gradient(90deg, transparent calc(100% - 1px), var(--border) 0) 0 0 / 80% 100% no-repeat;
+}
+.gauntlet-seal {
+  position: absolute;
+  inset: 0 20% 0 64%;
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--text-2) 26%, transparent) 0 1px, transparent 1px 7px);
+}
+.gauntlet-price {
+  display: block;
+  width: 100%;
+  height: 72px;
+  padding: 10px 0;
+  overflow: visible;
+}
+.gauntlet-lanes {
+  position: relative;
+  height: calc(12 * var(--lane, 28px));
+}
+.gauntlet-lanes svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.gauntlet-end {
+  position: absolute;
+  left: 64%;
+  transform: translateY(-50%);
+  margin-left: 8px;
+  border-radius: var(--r-mark);
+  background: var(--bg);
+  padding: 0 6px;
+  font-size: var(--fs-small);
+  line-height: 18px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.gauntlet-end i {
+  font-family: var(--font-sans);
+  font-style: normal;
+}
+.gauntlet-end[data-passed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.story-head {
+  display: none;
+}
+@media (max-width: 760px) {
+  .gauntlet {
+    --names: 108px;
+  }
+  .gauntlet-names {
+    font-size: var(--fs-micro);
+  }
+  .gauntlet-names b {
+    width: 27px;
+  }
+  .gauntlet-heads {
+    grid-column: 1 / -1;
+    display: block;
+    margin-bottom: 20px;
+  }
+  .gauntlet-heads li {
+    padding-bottom: 12px;
+  }
+  .gauntlet-end i {
+    display: none;
+  }
+}
+
+/* Motion tied to the scroll position, run by the browser and not by a script. Without support,
+   or with reduced motion, everything rests in its finished state. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .par {
+      animation: par linear both;
+      animation-timeline: view();
+    }
+    .rise {
+      animation: rise ease-out both;
+      animation-timeline: view();
+      animation-range: entry 10% cover 28%;
+    }
+    .venue-name {
+      animation: drift linear both;
+      animation-timeline: view();
+    }
+    .hero-title,
+    .hero-panel {
+      animation: hero-move linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 100vh;
+    }
+    .hero-title {
+      --to: 60px;
+    }
+    .hero-panel {
+      --to: -46px;
+    }
+    @media (min-width: 1000px) and (min-height: 700px) {
+      .story {
+        height: 300vh;
+        view-timeline: --story block;
+      }
+      .story-stage {
+        --lane: clamp(20px, calc((100vh - 440px) / 12), 34px);
+        position: sticky;
+        top: 0;
+        display: flex;
+        align-items: center;
+        height: 100vh;
+        padding: 64px 0 0;
+      }
+      .story-reveal {
+        animation: reveal linear both;
+        animation-timeline: --story;
+        animation-range: contain 0% contain 92%;
+      }
+      .story-head {
+        display: block;
+        position: absolute;
+        inset: 0;
+        border-left: 2px solid var(--accent-line);
+        animation: playhead linear both;
+        animation-timeline: --story;
+        animation-range: contain 0% contain 92%;
+      }
+      .gauntlet-heads li {
+        animation: light linear both;
+        animation-timeline: --story;
+      }
+      .gauntlet-heads li:nth-child(1) {
+        animation-range: contain 0% contain 4%;
+      }
+      .gauntlet-heads li:nth-child(2) {
+        animation-range: contain 13% contain 19%;
+      }
+      .gauntlet-heads li:nth-child(3) {
+        animation-range: contain 57% contain 63%;
+      }
+      .gauntlet-heads li:nth-child(4) {
+        animation-range: contain 72% contain 78%;
+      }
+    }
+  }
+}
+@keyframes par {
+  from { transform: translate3d(0, -9%, 0); }
+  to { transform: translate3d(0, 9%, 0); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translate3d(0, 44px, 0); }
+}
+@keyframes drift {
+  from { transform: translate3d(9%, 0, 0); }
+  to { transform: translate3d(-3%, 0, 0); }
+}
+@keyframes hero-move {
+  to { transform: translate3d(0, var(--to), 0); }
+}
+@keyframes reveal {
+  from { clip-path: inset(-20px 100% -20px 0); }
+  to { clip-path: inset(-20px 0 -20px 0); }
+}
+@keyframes playhead {
+  to { transform: translate3d(100%, 0, 0); }
+}
+@keyframes light {
+  from { opacity: 0.35; }
+}
+
+/* Workspace screens settle in as they open. */
+@media (prefers-reduced-motion: no-preference) {
+  .workspace #canvas > * {
+    animation: settle 260ms var(--ease-out) backwards;
+  }
+}
+@keyframes settle {
+  from { opacity: 0; }
+}

@@ -70,7 +70,7 @@ function ScenarioBuilderScreen(): ReactNode {
 function NotFound(): ReactNode {
   return (
     <div className="p-6">
-      <h1 className="text-[20px] font-semibold">Page not found</h1>
+      <h1 className="text-head font-semibold">Page not found</h1>
       <p className="text-text-2">That address is not part of Cognis. Use the navigation to find your way.</p>
     </div>
   );

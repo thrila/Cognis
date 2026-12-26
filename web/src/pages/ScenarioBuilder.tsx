@@ -137,7 +137,7 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
   const canvas = (
     <div className="space-y-4 p-3 pb-24">
       <header className="space-y-1">
-        <h1 className="text-[20px] font-semibold leading-[26px]">New scenario</h1>
+        <h1 className="text-head font-semibold leading-[26px]">New scenario</h1>
         <p className="text-text-2">
           Pick a shock in the toolbar, then click a pool's lane where it should start. Saved scenarios show up in{" "}
           <Link to="/app/runs" className="text-accent-text hover:underline">
@@ -168,13 +168,13 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
           {tape.pools.map((pool) => (
             <div key={pool} className="flex items-center gap-2 border-b border-border py-1.5 last:border-b-0">
               <div className="flex w-36 shrink-0 items-center gap-1">
-                <span className="truncate font-mono text-[12px]" title={pool}>
+                <span className="truncate font-mono text-small" title={pool}>
                   {shortAddress(pool)}
                 </span>
                 <button
                   type="button"
                   onClick={() => add(pool, span.first + Math.round((span.last - span.first) / 2))}
-                  className="ml-auto rounded px-1.5 text-[12px] text-accent-text hover:bg-accent/10"
+                  className="ml-auto rounded-mark px-1.5 text-small text-accent-text hover:bg-accent/10"
                   aria-label={`Add ${SHOCK_LABEL[tool]} to ${shortAddress(pool)} at the middle of the tape`}
                 >
                   + Add
@@ -182,7 +182,7 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
               </div>
               <div
                 data-lane
-                className="relative h-10 flex-1 cursor-crosshair rounded-md bg-text/4"
+                className="relative h-10 flex-1 cursor-crosshair rounded-input bg-text/4"
                 onClick={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
                   add(pool, tickAt(e.clientX - r.left, r.width, span));
@@ -217,7 +217,7 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
                         onPointerUp={() => onChipUp(raw)}
                         onPointerCancel={() => setDrag(null)}
                         className={cx(
-                          "absolute inset-y-1 flex min-w-6 touch-none select-none items-center gap-1 overflow-hidden rounded-md border-l-[3px] px-1.5 text-[12px] font-medium text-text",
+                          "absolute inset-y-1 flex min-w-6 touch-none select-none items-center gap-1 overflow-hidden rounded-input border-l-[3px] px-1.5 text-small font-medium text-text",
                           drag?.key === s.key ? "cursor-grabbing" : "cursor-grab",
                           on && "outline-2 outline-offset-1 outline-accent",
                           s.start.at === "first_position" && "border-dashed",
@@ -253,14 +253,14 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
               </div>
             </div>
           ))}
-          <div aria-hidden className="ml-38 flex justify-between pt-1 text-[11px] text-text-2 num">
+          <div aria-hidden className="ml-38 flex justify-between pt-1 text-micro text-text-2 num">
             {marks.map((m, i) => (
               <span key={i}>{tickClock(m)}</span>
             ))}
           </div>
         </div>
       </section>
-      <p className="text-[12px] text-text-2">
+      <p className="text-small text-text-2">
         Drag a shock to move it and its right edge to change its length. With a shock focused: arrow keys move it (Shift for bigger steps), Alt + arrows resize it, Delete removes it. Ctrl + Z
         undoes.
       </p>
@@ -277,10 +277,10 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
             <ul className="space-y-1">
               {draft.shocks.map((s, i) => (
                 <li key={s.key}>
-                  <button type="button" onClick={() => setSelected(s.key)} className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-text/4">
-                    <span className="w-4 text-[12px] text-text-2 num">{i + 1}</span>
+                  <button type="button" onClick={() => setSelected(s.key)} className="flex w-full items-center gap-2 rounded-input px-1 py-1 text-left hover:bg-text/4">
+                    <span className="w-4 text-small text-text-2 num">{i + 1}</span>
                     <ShockChip kind={s.kind} />
-                    <span className="ml-auto text-[12px] text-text-2 num">{s.start.at === "tick" ? tickClock(s.start.tick) : "on entry"}</span>
+                    <span className="ml-auto text-small text-text-2 num">{s.start.at === "tick" ? tickClock(s.start.tick) : "on entry"}</span>
                   </button>
                 </li>
               ))}
@@ -309,7 +309,7 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
           </ul>
         )}
         {save.error === null ? null : (
-          <div role="alert" className="mt-2 rounded-md border border-loss/40 bg-loss/6 p-2 text-[13px]">
+          <div role="alert" className="mt-2 rounded-input border border-loss/40 bg-loss/6 p-2 text-note">
             <p className="font-medium">Not saved: {save.error.message}</p>
             {save.error.fix === undefined ? null : <p className="text-text-2">{save.error.fix}</p>}
           </div>
@@ -319,7 +319,7 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
   );
 
   const toolbar = (
-    <div role="toolbar" aria-label="Scenario tools" className="glass pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-[14px] border border-border px-2 py-1.5">
+    <div role="toolbar" aria-label="Scenario tools" className="glass pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-tile border border-border px-2 py-1.5">
       <div role="radiogroup" aria-label="Shock to add" className="inline-flex items-center gap-0.5">
         {SHOCK_KINDS.map((k, i) => {
           const Icon = SHOCK_ICON[k];
@@ -332,7 +332,7 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
               aria-keyshortcuts={String(i + 1)}
               title={`${SHOCK_LABEL[k]} (${String(i + 1)})`}
               onClick={() => setTool(k)}
-              className={cx("inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors duration-150", tool === k ? "bg-accent/15 text-accent-text" : "text-text-2 hover:bg-text/8 hover:text-text")}
+              className={cx("inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-small font-medium transition-colors duration-(--dur-fast)", tool === k ? "bg-accent/15 text-accent-text" : "text-text-2 hover:bg-text/8 hover:text-text")}
             >
               <span aria-hidden className="inline-flex size-4 items-center justify-center rounded-full" style={{ background: SHOCK_COLOR[k] }}>
                 <Icon size={11} strokeWidth={2.25} color="#000" />
@@ -355,23 +355,23 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
   return { canvas, inspector, toolbar };
 }
 
-const FIELD = "h-8 w-full min-w-48 rounded-md border border-border bg-surface px-2 text-[14px] disabled:opacity-60";
+const FIELD = "h-8 w-full min-w-48 rounded-input border border-border bg-surface px-2 text-body disabled:opacity-60";
 
 function Field(props: { label: string; hint?: string | undefined; error?: string | undefined; children: (id: string, errorId: string | undefined) => ReactNode }): ReactNode {
   const id = useId();
   const errorId = props.error === undefined ? undefined : `${id}-error`;
   return (
     <div className="min-w-0 space-y-1">
-      <label htmlFor={id} className="block text-[12px] font-medium text-text-2">
+      <label htmlFor={id} className="block text-small font-medium text-text-2">
         {props.label}
       </label>
       {props.children(id, errorId)}
       {props.error === undefined ? null : (
-        <p id={errorId} className="text-[12px] text-loss">
+        <p id={errorId} className="text-small text-loss">
           {props.error}
         </p>
       )}
-      {props.hint === undefined ? null : <p className="text-[12px] text-text-2">{props.hint}</p>}
+      {props.hint === undefined ? null : <p className="text-small text-text-2">{props.hint}</p>}
     </div>
   );
 }
@@ -421,27 +421,27 @@ function ShockEditor(props: { issues: readonly Issue[]; shock: DraftShock; index
         <ShockChip kind={s.kind} />
         {s.kind === "stale_feed" ? (
           <fieldset className="space-y-1">
-            <legend className="text-[12px] font-medium text-text-2">Pools whose feed freezes</legend>
-            {err("pools") === undefined ? null : <p className="text-[12px] text-loss">{err("pools")}</p>}
+            <legend className="text-small font-medium text-text-2">Pools whose feed freezes</legend>
+            {err("pools") === undefined ? null : <p className="text-small text-loss">{err("pools")}</p>}
             {props.pools.map((p) => (
-              <label key={p} className="flex items-center gap-2 text-[13px]">
+              <label key={p} className="flex items-center gap-2 text-note">
                 <input
                   type="checkbox"
                   checked={s.pools.includes(p)}
                   onChange={(e) => props.update((x) => ({ ...x, pools: e.target.checked ? [...x.pools, p] : x.pools.filter((q) => q !== p) }))}
                 />
-                <span className="font-mono text-[12px]">{shortAddress(p)}</span>
+                <span className="font-mono text-small">{shortAddress(p)}</span>
               </label>
             ))}
           </fieldset>
         ) : null}
         <fieldset className="space-y-1">
-          <legend className="text-[12px] font-medium text-text-2">Starts</legend>
-          <label className="flex items-center gap-2 text-[13px]">
+          <legend className="text-small font-medium text-text-2">Starts</legend>
+          <label className="flex items-center gap-2 text-note">
             <input type="radio" name={`start-${String(s.key)}`} checked={s.start.at === "tick"} onChange={() => props.update((x) => ({ ...x, start: { at: "tick", tick: windowOf(x, span).from } }))} />
             At a set time
           </label>
-          <label className="flex items-center gap-2 text-[13px]">
+          <label className="flex items-center gap-2 text-note">
             <input
               type="radio"
               name={`start-${String(s.key)}`}
@@ -456,7 +456,7 @@ function ShockEditor(props: { issues: readonly Issue[]; shock: DraftShock; index
         ) : (
           <NumberField error={err("start")} label="Delay after the position opens" unit="ticks" value={s.start.delay} onCommit={(v) => props.update((x) => ({ ...x, start: { at: "first_position", delay: Math.max(0, Math.round(v)) } }))} />
         )}
-        {s.kind === "rug_pull" ? <p className="text-[13px] text-text-2">A rug pull takes 98% of the quote reserve and lasts to the end of the tape.</p> : <NumberField error={err("duration")} label="Length" unit="ticks" value={s.duration} hint={tickClock(s.duration)} onCommit={(v) => props.update((x) => ({ ...x, duration: Math.round(v) }))} />}
+        {s.kind === "rug_pull" ? <p className="text-note text-text-2">A rug pull takes 98% of the quote reserve and lasts to the end of the tape.</p> : <NumberField error={err("duration")} label="Length" unit="ticks" value={s.duration} hint={tickClock(s.duration)} onCommit={(v) => props.update((x) => ({ ...x, duration: Math.round(v) }))} />}
         {s.kind === "liquidity_drain" ? (
           <>
             <NumberField error={err("drainPct")} label="Drain" unit="%" value={s.drainPct} onCommit={(v) => props.update((x) => ({ ...x, drainPct: v }))} hint="Share of both reserves removed" />

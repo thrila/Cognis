@@ -1,3 +1,5 @@
+import { lookTokens, PLAIN, type Look } from "../domain/look.js";
+import { overrideTokens } from "../platform/look.js";
 import { venueWallet, type VenueWallet } from "../platform/venue-wallet.js";
 import { wallets, type WalletInfo } from "../platform/wallet.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -63,6 +65,20 @@ export function resource<T>(fetcher: (key: string, signal: AbortSignal) => Promi
 
 /** Solana wallets in this browser, as they announce themselves. */
 export const useWallets = (): readonly WalletInfo[] => useSyncExternalStore(wallets.subscribe, wallets.get);
+
+/** The look being tried from /app/ui, and a way to change it. */
+let look: Look = PLAIN;
+const lookHeard = new Set<() => void>();
+const setLook = (next: Look): void => {
+  look = next;
+  overrideTokens(lookTokens(next));
+  for (const f of lookHeard) f();
+};
+const hearLook = (f: () => void): (() => void) => {
+  lookHeard.add(f);
+  return () => lookHeard.delete(f);
+};
+export const useLook = (): [Look, (l: Look) => void] => [useSyncExternalStore(hearLook, () => look), setLook];
 
 /** The wallet picked for Pump.fun in this tab. */
 export const useVenueWallet = (): VenueWallet | null => useSyncExternalStore(venueWallet.subscribe, venueWallet.get);

@@ -5,7 +5,7 @@ const Drawn = lazy(() => import("./price-chart.js")); // oxlint-disable-line hou
 
 export function PriceChart(props: PriceChartProps): ReactNode {
   return (
-    <Suspense fallback={<div className="animate-pulse rounded-[10px] bg-text/5" style={{ height: (props.height ?? 320) + 60 }} />}>
+    <Suspense fallback={<div className="animate-pulse rounded-card bg-text/5" style={{ height: (props.height ?? 320) + 60 }} />}>
       <Drawn {...props} />
     </Suspense>
   );

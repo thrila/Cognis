@@ -49,7 +49,7 @@ export function TwoWorlds() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSelectedId(item.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+                  className={`inline-flex items-center gap-1.5 rounded-item px-3 py-1.5 text-xs font-medium transition-colors duration-(--dur-fast) ${
                     active
                       ? 'bg-accent text-accent-ink shadow-sm'
                       : 'text-muted hover:bg-surface-2 hover:text-text'
@@ -75,7 +75,7 @@ export function TwoWorlds() {
                   <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" style={{ color: scenario.accentToken }} />
                   {scenario.label} (t+{scenario.shockStart}s–t+{scenario.shockEnd}s)
                 </span>
-                <span className="font-mono text-[11px]">Simulated</span>
+                <span className="font-mono text-micro">Simulated</span>
               </div>
               <p className="mt-2 text-xs leading-5 text-muted">{scenario.shockSummary}</p>
               <p className="mt-2.5 border-t border-border pt-2.5 text-xs leading-5 text-accent-text">
@@ -96,7 +96,7 @@ export function TwoWorlds() {
                   <span className={`text-2xl font-semibold nums ${TONE_CLASS[naive.tone]}`}>{naive.text}</span>
                   <span className="text-xs text-muted nums">Calm: {calm.text}</span>
                 </div>
-                <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-[11px]">
+                <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-micro">
                   <div>
                     <dt className="text-muted">Max DD</dt>
                     <dd className="mt-0.5 font-mono font-medium text-loss nums">{naiveDd.text}</dd>
@@ -124,7 +124,7 @@ export function TwoWorlds() {
                   <span className={`text-2xl font-semibold nums ${TONE_CLASS[hardened.tone]}`}>{hardened.text}</span>
                   <Badge tone="gain">Promoted</Badge>
                 </div>
-                <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-[11px]">
+                <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-micro">
                   <div>
                     <dt className="text-muted">Max DD</dt>
                     <dd className="mt-0.5 font-mono font-medium text-text nums">{hardenedDd.text}</dd>

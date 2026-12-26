@@ -22,11 +22,11 @@ export function RunsPage(): ReactNode {
     <div className="mx-auto max-w-5xl space-y-4 p-4 pb-16">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-semibold leading-[26px]">Runs</h1>
+          <h1 className="text-head font-semibold leading-[26px]">Runs</h1>
           <p className="text-text-2">Replay a strategy on a recorded tape under a scenario.</p>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-[13px] text-text-2" aria-live="polite">
+          <span className="text-note text-text-2" aria-live="polite">
             {picked.length === 0 ? "Tick two to four finished runs to compare them." : picked.length === 1 ? "Tick one more to compare." : `${String(picked.length)} picked.`}
           </span>
           <Button kind="primary" icon={Columns} disabled={picked.length < 2} onClick={() => navigate(`/app/compare?runs=${picked.join(",")}`)}>
@@ -52,7 +52,7 @@ export function RunsPage(): ReactNode {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px]">
               <caption className="sr-only">Your runs, newest first. Tick up to four to compare.</caption>
-              <thead className="border-b border-border text-left text-[12px] text-text-2">
+              <thead className="border-b border-border text-left text-small text-text-2">
                 <tr>
                   <th scope="col" className="w-10 px-3 py-2 font-medium">
                     <span className="sr-only">Compare</span>
@@ -95,7 +95,7 @@ export function RunsPage(): ReactNode {
                         <Link to={`/app/runs/${r.id}`} className="font-medium text-accent-text hover:underline">
                           {names.scenario(r.scenario)}
                         </Link>
-                        <span className="ml-2 font-mono text-[11px] text-text-2">{r.id}</span>
+                        <span className="ml-2 font-mono text-micro text-text-2">{r.id}</span>
                       </td>
                       <td className="px-2">{names.strategy(r.strategy)}</td>
                       <td className="px-2">{names.tape(r.tape)}</td>
@@ -115,7 +115,7 @@ export function RunsPage(): ReactNode {
   );
 }
 
-const field = "h-8 w-full rounded-md border border-control-border bg-surface px-2 text-[14px]";
+const field = "h-8 w-full rounded-input border border-control-border bg-surface px-2 text-body";
 
 function StartRun(): ReactNode {
   const strategies = useStrategies("all");
@@ -144,13 +144,13 @@ function StartRun(): ReactNode {
 
   return (
     <form onSubmit={submit} className="card p-3" aria-labelledby="start-h">
-      <h2 id="start-h" className="mb-2 text-[13px] font-semibold">
+      <h2 id="start-h" className="mb-2 text-note font-semibold">
         Start a run
       </h2>
       {loading ? (
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]" aria-busy="true" aria-label="Loading the form">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="skeleton h-8 rounded-md" />
+            <div key={i} className="skeleton h-8 rounded-input" />
           ))}
         </div>
       ) : failed !== undefined && failed.state === "error" ? (
@@ -168,7 +168,7 @@ function StartRun(): ReactNode {
       ) : (
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
           <div className="space-y-1">
-            <label htmlFor="start-strategy" className="block text-[12px] font-medium text-text-2">
+            <label htmlFor="start-strategy" className="block text-small font-medium text-text-2">
               Strategy
             </label>
             <select id="start-strategy" className={field} value={chosenStrategy} onChange={(e) => setStrategy(e.target.value)}>
@@ -180,7 +180,7 @@ function StartRun(): ReactNode {
             </select>
           </div>
           <div className="space-y-1">
-            <label htmlFor="start-tape" className="block text-[12px] font-medium text-text-2">
+            <label htmlFor="start-tape" className="block text-small font-medium text-text-2">
               Tape
             </label>
             <select id="start-tape" className={field} value={chosenTape} onChange={(e) => setTape(e.target.value)}>
@@ -192,7 +192,7 @@ function StartRun(): ReactNode {
             </select>
           </div>
           <div className="space-y-1">
-            <label htmlFor="start-scenario" className="block text-[12px] font-medium text-text-2">
+            <label htmlFor="start-scenario" className="block text-small font-medium text-text-2">
               Scenario
             </label>
             <select id="start-scenario" className={field} value={scenario} onChange={(e) => setScenario(e.target.value)}>

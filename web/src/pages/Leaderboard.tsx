@@ -14,7 +14,7 @@ import { useBoard, useMine, usePlaybooks } from "../hooks/queries.js";
 function Problem(props: { of: Pick<Action<never[]>, "error"> }): ReactNode {
   const { error } = props.of;
   return error === null ? null : (
-    <p role="alert" className="mt-2 text-[13px] text-loss">
+    <p role="alert" className="mt-2 text-note text-loss">
       {error.message}
       {error.fix === undefined ? "" : ` ${error.fix}`}
     </p>
@@ -37,7 +37,7 @@ export function LeaderboardPage(): ReactNode {
       <PageHead title="Leaderboard">Validated strategies, ranked by how hard their results are to explain by luck.</PageHead>
       {board.state === "loading" ? <Loading label="Loading the leaderboard" rows={5} /> : null}
       {board.state === "error" ? <Failure what="The leaderboard" error={board.error} retry={board.retry} /> : null}
-      {board.state === "ready" && board.data.entries.length === 0 ? <p className="border-y border-border py-8 text-[17px]">No one is on it yet. Validate a strategy, then list it below.</p> : null}
+      {board.state === "ready" && board.data.entries.length === 0 ? <p className="border-y border-border py-8 text-large">No one is on it yet. Validate a strategy, then list it below.</p> : null}
       {board.state === "ready" && board.data.entries.length > 0 ? <BoardList entries={board.data.entries} action={(e) => <RowAction entry={e} me={me} open={() => setOpen(e)} />} /> : null}
       {open === null ? null : <Ask key={open.id} entry={open} close={() => setOpen(null)} refresh={refresh} />}
       {me === null ? null : <Yours me={me} refresh={refresh} />}
@@ -83,7 +83,7 @@ function Ask(props: { entry: Entry; close: () => void; refresh: () => void }): R
   return (
     <section aria-labelledby="ask-h" className="card max-w-2xl p-5">
       <div className="flex items-start justify-between gap-3">
-        <h2 id="ask-h" className="text-[17px] font-semibold">
+        <h2 id="ask-h" className="text-large font-semibold">
           {paid ? `Get ${entry.title}` : `Ask ${entry.author} for ${entry.title}`}
         </h2>
         <IconButton icon={X} label="Close" onClick={props.close} />
@@ -113,7 +113,7 @@ function Ask(props: { entry: Entry; close: () => void; refresh: () => void }): R
           }}
         >
           <label className="block">
-            <span className="mb-1 block text-[13px] text-text-2">A note to them (optional)</span>
+            <span className="mb-1 block text-note text-text-2">A note to them (optional)</span>
             <input className="field" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
           <div className="mt-3">
@@ -133,15 +133,15 @@ function Pay(props: { pay: NonNullable<Access["pay"]>; author: string; busy: boo
   const qr = useMemo(() => `data:image/svg+xml,${encodeURIComponent(renderSVG(pay.link, { border: 2 }))}`, [pay.link]);
   return (
     <div className="mt-4 grid gap-6 sm:grid-cols-[200px_1fr]">
-      <img src={qr} alt="Payment code for a Solana wallet" className="size-[200px] rounded-[10px] bg-white" />
+      <img src={qr} alt="Payment code for a Solana wallet" className="size-[200px] rounded-card bg-white" />
       <div>
-        <p className="display text-[28px] leading-8">{pay.usdc} USDC</p>
+        <p className="display text-figure leading-8">{pay.usdc} USDC</p>
         <p className="mt-1 text-text-2">
-          to {props.author}, <span className="break-all font-mono text-[12px]">{pay.pay_to}</span>
+          to {props.author}, <span className="break-all font-mono text-small">{pay.pay_to}</span>
         </p>
-        <p className="mt-3 text-[13px] text-text-2">Scan it with your wallet app, or open it here. Pay with this code only: a plain transfer cannot be matched to you.</p>
+        <p className="mt-3 text-note text-text-2">Scan it with your wallet app, or open it here. Pay with this code only: a plain transfer cannot be matched to you.</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <a href={pay.link} className="inline-flex h-8 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-medium text-accent-ink hover:bg-accent-strong">
+          <a href={pay.link} className="inline-flex h-8 items-center gap-2 rounded-full bg-accent px-4 text-body font-medium text-accent-ink hover:bg-accent-strong">
             Open wallet <ExternalLink aria-hidden size={16} strokeWidth={1.75} />
           </a>
           <Button kind="secondary" busy={props.busy} onClick={props.check}>
@@ -162,7 +162,7 @@ function Yours(props: { me: Mine; refresh: () => void }): ReactNode {
     <>
       {me.requests.length === 0 ? null : (
         <section aria-labelledby="req-h">
-          <h2 id="req-h" className="text-[17px] font-semibold">
+          <h2 id="req-h" className="text-large font-semibold">
             Asking for yours
           </h2>
           <ul className="card mt-3 divide-y divide-border">
@@ -187,7 +187,7 @@ function Yours(props: { me: Mine; refresh: () => void }): ReactNode {
       )}
       {me.listed.length === 0 ? null : (
         <section aria-labelledby="own-h">
-          <h2 id="own-h" className="text-[17px] font-semibold">
+          <h2 id="own-h" className="text-large font-semibold">
             Yours on the board
           </h2>
           <ul className="card mt-3 divide-y divide-border">
@@ -200,7 +200,7 @@ function Yours(props: { me: Mine; refresh: () => void }): ReactNode {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-[13px] text-text-2">People who already have access keep it.</p>
+          <p className="mt-2 text-note text-text-2">People who already have access keep it.</p>
           <Problem of={withdraw} />
         </section>
       )}
@@ -232,14 +232,14 @@ function ListForm(props: { canSell: boolean; refresh: () => void }): ReactNode {
   return (
     <form onSubmit={submit} className="card max-w-2xl space-y-4 p-5" aria-labelledby="list-h">
       <div>
-        <h2 id="list-h" className="text-[17px] font-semibold">
+        <h2 id="list-h" className="text-large font-semibold">
           Put one of yours up
         </h2>
         <p className="mt-1 text-text-2">Everyone sees its results, its market and the name you give. Nobody sees its rules. It has to have passed validation.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
-          <span className="mb-1 block text-[13px] text-text-2">Strategy</span>
+          <span className="mb-1 block text-note text-text-2">Strategy</span>
           <select className="field" value={chosen} onChange={(e) => setPlaybook(e.target.value)}>
             {options.map((p) => (
               <option key={p.id} value={`${p.id}@${String(p.version)}`}>
@@ -249,31 +249,31 @@ function ListForm(props: { canSell: boolean; refresh: () => void }): ReactNode {
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-[13px] text-text-2">Your name on the board</span>
+          <span className="mb-1 block text-note text-text-2">Your name on the board</span>
           <input className="field" required maxLength={30} value={author} onChange={(e) => setAuthor(e.target.value)} />
         </label>
         <label className="block sm:col-span-2">
-          <span className="mb-1 block text-[13px] text-text-2">Title</span>
+          <span className="mb-1 block text-note text-text-2">Title</span>
           <input className="field" required maxLength={60} value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label className="block sm:col-span-2">
-          <span className="mb-1 block text-[13px] text-text-2">What it does, as much as you want to say (optional)</span>
+          <span className="mb-1 block text-note text-text-2">What it does, as much as you want to say (optional)</span>
           <textarea className="field !h-20 py-2" maxLength={280} value={about} onChange={(e) => setAbout(e.target.value)} />
         </label>
         {props.canSell ? (
           <>
             <label className="block">
-              <span className="mb-1 block text-[13px] text-text-2">Price in USDC (empty: you let people in)</span>
+              <span className="mb-1 block text-note text-text-2">Price in USDC (empty: you let people in)</span>
               <input className="field num" type="number" min={1} max={10_000} step={1} value={price} onChange={(e) => setPrice(e.target.value)} />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[13px] text-text-2">Solana address that gets paid</span>
+              <span className="mb-1 block text-note text-text-2">Solana address that gets paid</span>
               <input className="field" autoComplete="off" required={price !== ""} disabled={price === ""} value={payTo} onChange={(e) => setPayTo(e.target.value)} />
             </label>
           </>
         ) : null}
       </div>
-      {props.canSell && price !== "" ? <p className="text-[13px] text-text-2">Many countries regulate selling trading strategies. Check the rules where you and your buyers live.</p> : null}
+      {props.canSell && price !== "" ? <p className="text-note text-text-2">Many countries regulate selling trading strategies. Check the rules where you and your buyers live.</p> : null}
       <Button kind="primary" type="submit" busy={list.busy}>
         List it
       </Button>
