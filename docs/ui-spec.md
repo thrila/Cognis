@@ -45,23 +45,25 @@ Figma's UI3 redesign supplies the workspace layout; its own rule is that the wor
 
 ## Visual system
 
-All values below are Cognis tokens (CSS variables), defined once and used everywhere; the hex values are our choices in an Apple-like palette, not Apple's own specs.
+Every value is a token in `web/src/styles/tokens.css`, the only file that may hold a colour, a pixel text size or a pixel corner; `styles.test.ts` fails when a screen writes its own. A new look is a change to that file. `/app/ui` shows every shared part in every state and lets the sizes be tried on the whole app.
 
 **Colour tokens**
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
 | `--bg` | #F5F5F7 | #0B0B0C | Page and canvas background |
-| `--surface` | #FFFFFF | #161618 | Panels, cards, tables |
-| `--border` | #D2D2D7 | #2C2C2E | 1 px dividers and panel edges |
+| `--surface` | #FFFFFF | #141416 | Panels, cards, tables |
+| `--surface-2` | #ECECEF | #1B1B1E | Bands and wells inside a panel |
+| `--border` | #D9D9DE | #2C2C2E | 1 px dividers and panel edges |
 | `--text` | #1D1D1F | #F5F5F7 | Primary text |
-| `--text-2` | #6E6E73 | #A1A1A6 | Secondary text, labels |
-| `--accent` | #0066CC | #2997FF | Primary buttons, links, selection, focus ring |
-| `--gain` | #1E7D36 | #30D158 | Positive P&L (always with + sign and ↑) |
-| `--loss` | #D70015 | #FF453A | Negative P&L (always with − sign and ↓) |
-| `--warn` | #C93400 | #FF9F0A | Warnings, "Approximate" badge |
+| `--text-2` | #65656A | #A1A1A6 | Secondary text, labels |
+| `--accent` | #AEF244 | #AEF244 | The logo's lime: a fill, never text on light |
+| `--accent-text` / `--accent-line` | #4F7000 / #5F8A00 | #C9F77A / #AEF244 | The accent as words / as a drawn line |
+| `--gain` | #187030 | #30D158 | Positive P&L (always with + sign and ↑) |
+| `--loss` | #C4261D | #FF453A | Negative P&L (always with − sign and ↓) |
+| `--warn` | #9A5B00 | #FF9F0A | Warnings, "Live" |
 
-Light `--accent` and `--gain` are a shade darker than Apple's #0071E3 and #248A3D, which measure 4.31:1 and 4.04:1 on `--bg`, under the 4.5:1 text minimum below; #0066CC and #1E7D36 measure 5.11:1 and 5.20:1. Text on a dark-mode `--accent` fill is black (6.96:1), not white (3.02:1).
+Every word colour is at least 4.5:1 on all three surfaces, and every line that identifies a control at least 3:1, in both themes. A test measures them.
 
 **Shock colours** (used for timeline bands, chips and legend; each also has its own Feather icon so colour is never the only cue): liquidity drain orange #FF9500, price wick purple #AF52DE, rug pull red #FF3B30, fake volume yellow #FFCC00, stale feed grey #8E8E93.
 
@@ -71,22 +73,25 @@ Light `--accent` and `--gain` are a shade darker than Apple's #0071E3 and #248A3
 - Code and JSON: `"JetBrains Mono", ui-monospace, monospace`, 13 px.
 - JetBrains Mono is bundled with the app (`@fontsource-variable/jetbrains-mono`), never fetched from a third party; the browser downloads only the scripts a page uses (latin: 40 kB).
 
-| Style | Size / line height | Weight | Used for |
-| --- | --- | --- | --- |
-| Display | 56 / 60 | 700 | Home hero only |
-| Title | 32 / 38 | 700 | Home section headings |
-| Headline | 20 / 26 | 600 | Screen titles, dialog titles |
-| Body (marketing) | 19 / 28 | 400 | Home sublines |
-| Body (app) | 14 / 20 | 400 | Panels, tables, forms |
-| Label | 12 / 16 | 500 | Panel section headers, column headers |
-| Caption | 11 / 14 | 400 | Timestamps, chart axes |
+| Role | Size | Used for |
+| --- | --- | --- |
+| `micro` | 11 | Badges, chart axes |
+| `small` | 12 | Labels, column heads |
+| `note` | 13 | Notes under a control |
+| `body` | 14 | Panels, tables, forms |
+| `lead` | 15 | A row's name |
+| `large` | 17 | Section heads, large buttons |
+| `head` | 20 | Panel heads |
+| `sum`, `big`, `figure`, `giant` | 22, 24, 28, 32 | Figures and heads, by weight on the page |
+
+The public site's own heads (`text-display`, `text-title`, `text-headline`) scale with the window.
 
 **Space, shape, depth, motion**
 
 - Spacing on a 4 px grid: 4, 8, 12, 16, 24, 32, 48, 64, 96 (96 only between Home sections).
-- Radius: 6 px inputs, 10 px cards and panels, 14 px floating toolbar, 999 px pills and buttons.
+- Corners, by role: `mark` 4, `input` 6, `item` 8, `card` 10, `tile` 14, `panel` 18, `stage` 28, `button` 999.
 - Depth: panels are flat with a 1 px border. Only floating things (toolbar, popovers, inbox, toasts) get the glass material: 72% opaque surface, `backdrop-filter: blur(20px) saturate(180%)`, shadow `0 8px 32px rgb(0 0 0 / 0.12)`.
-- Motion: 150 ms for hovers and toggles, 250 ms ease-out for panels and popovers. Respect `prefers-reduced-motion` (no slide, fade only).
+- Motion: `--dur-fast` (150 ms) for hovers and toggles, `--dur-slow` (600 ms) for things that draw themselves. Respect `prefers-reduced-motion` (no slide, fade only).
 
 **Icons**
 
@@ -140,7 +145,7 @@ Fifteen components build every screen; each has default, hover, focus, active, d
 
 | Component | Spec |
 | --- | --- |
-| Button | Pill, 32 px tall in the app, 44 px on Home. Primary: `--accent` fill, white text (black in dark mode). Secondary: 1 px `--accent` outline. Ghost: no border, for toolbars. Destructive: `--loss` text, confirm on click |
+| Button | Pill, 32 px tall in the app, 44 px on Home. One recipe for the whole product (`components/ui/recipe.ts`). Primary: `--accent` fill, `--accent-ink` text. Secondary: 1 px `--accent-line` outline. Ghost: no border, for toolbars. Destructive: `--loss` text, confirm on click |
 | Icon button | 28 px square, 16 px Feather icon, tooltip with name and shortcut after 400 ms |
 | Input / Select | 32 px, 6 px radius, 1 px `--border`, focus ring 2 px `--accent` at 40%; inline error text under the field |
 | Segmented control | Apple-style pill track; used for Replay / Live, Light / Dark, chart ranges |

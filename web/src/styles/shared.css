@@ -1,0 +1,220 @@
+/* Home page motion. Each element's resting style is its finished state, so with reduced
+   motion (animation: none) the page shows the final frame instead of an empty one. */
+@layer components {
+  .m-draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+    animation: m-draw 9s ease-out infinite;
+  }
+  .m-appear {
+    animation: m-appear 9s ease-out infinite;
+    animation-delay: var(--d, 0s);
+  }
+  .m-grow {
+    transform-origin: bottom;
+  }
+  .in-view .m-grow {
+    animation: m-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: var(--d, 0s);
+  }
+  .in-view .m-line {
+    animation: m-line 0.35s ease-out both;
+    animation-delay: var(--d, 0s);
+  }
+}
+@keyframes m-draw {
+  0% { stroke-dashoffset: 1; opacity: 1; }
+  45% { stroke-dashoffset: 0; }
+  90% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes m-appear {
+  0%, 30% { opacity: 0; transform: translateY(4px); }
+  38%, 90% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+@keyframes m-grow {
+  from { transform: scaleY(0); }
+}
+@keyframes m-line {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-draw, .m-appear, .in-view .m-grow, .in-view .m-line {
+    animation: none !important;
+  }
+}
+
+/* Floating panels in the workspace stand off the canvas. */
+.workspace .glass {
+  box-shadow: var(--shadow);
+}
+
+/* Brand images drawn for one theme (components/brand/Wordmark.tsx, tone "auto"). */
+.on-dark-theme {
+  display: none !important;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .on-dark-theme {
+    display: inline !important;
+  }
+  :root:not([data-theme="light"]) .on-light-theme {
+    display: none !important;
+  }
+}
+:root[data-theme="dark"] .on-dark-theme {
+  display: inline !important;
+}
+:root[data-theme="dark"] .on-light-theme {
+  display: none !important;
+}
+
+/* Headings are set wide in Archivo; text stays in Inter. */
+.display {
+  font-family: var(--font-display);
+  font-stretch: 116%;
+  font-weight: 640;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.workspace h1,
+.text-title,
+.text-headline {
+  font-family: var(--font-display);
+  font-stretch: 110%;
+}
+
+/* The corridor (components/corridor.tsx). */
+.corridor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.corridor-plot {
+  position: relative;
+  min-width: 0;
+}
+.corridor-plot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.corridor-labels {
+  position: relative;
+  width: 156px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
+  line-height: 18px;
+}
+.corridor-labels li {
+  position: absolute;
+  left: 10px;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.corridor-labels b {
+  font-weight: 500;
+  color: var(--text);
+}
+.corridor-labels li[data-tone="yours"] {
+  color: var(--accent-text);
+}
+.corridor-labels li[data-tone="program"] {
+  color: var(--loss);
+}
+.corridor-touch {
+  border-radius: var(--r-mark);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.corridor-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.corridor-cross {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--control-border);
+}
+@media (max-width: 560px) {
+  .corridor-labels {
+    width: 62px;
+  }
+  .corridor-labels span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+}
+
+/* Form fields in the workspace's builder. */
+.field {
+  height: 36px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--control-border);
+  border-radius: var(--r-item);
+  background: var(--bg);
+  color: var(--text);
+  padding: 0 10px;
+}
+.field:disabled {
+  opacity: 0.5;
+}
+@media (pointer: coarse) {
+  .field {
+    height: 44px;
+    font-size: 16px;
+  }
+}
+
+/* Always dark, whatever the page's theme: the brand's own ground. */
+.ink {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* A rounded panel set into the page. overflow is clip, not hidden: hidden would make the panel
+   a scroller and break the scroll timelines inside it. */
+.inset {
+  position: relative;
+  isolation: isolate;
+  margin: 0 12px;
+  border-radius: var(--r-stage);
+  overflow: clip;
+}
+/* Fine grain over the dots, so large flat areas do not look like plastic. */
+.inset::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.inset.ink {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.hero-title {
+  margin: 0;
+  text-wrap: nowrap;
+}

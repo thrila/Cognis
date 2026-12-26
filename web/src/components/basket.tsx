@@ -20,7 +20,7 @@ export function BasketView(props: { basket: Basket }): ReactNode {
   return (
     <section aria-labelledby="bk-h">
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <h2 id="bk-h" className="display text-[24px] leading-7">
+        <h2 id="bk-h" className="display text-big leading-7">
           {b.held_floor ? "The floor held" : "It fell through the floor"}
         </h2>
         <Badge>Simulated</Badge>
@@ -33,15 +33,15 @@ export function BasketView(props: { basket: Basket }): ReactNode {
             <path d={line((c) => c.plain_bps)} fill="none" stroke="var(--text-2)" strokeWidth="1.5" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
             <path d={line((c) => c.value_bps)} fill="none" stroke="var(--accent-line)" strokeWidth="2.25" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
           </svg>
-          <span className="absolute right-0 -translate-y-full pb-0.5 text-[12px] text-loss" style={{ top: `${String(s.y(b.floor_bps))}%` }}>
+          <span className="absolute right-0 -translate-y-full pb-0.5 text-small text-loss" style={{ top: `${String(s.y(b.floor_bps))}%` }}>
             Floor, {pct(b.floor_bps)} down
           </span>
         </div>
-        <p className="mt-4 text-[12px] text-text-2">Share invested</p>
+        <p className="mt-4 text-small text-text-2">Share invested</p>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="h-12 w-full">
           <path d={invested} fill="var(--accent-line)" opacity="0.35" />
         </svg>
-        <figcaption className="mt-2 flex flex-wrap justify-between gap-x-6 gap-y-1 text-[12px] text-text-2">
+        <figcaption className="mt-2 flex flex-wrap justify-between gap-x-6 gap-y-1 text-small text-text-2">
           <span>
             <b className="font-medium text-accent-text">Solid</b>: with the floor. <b className="font-medium">Dashed</b>: without it.
           </span>
@@ -50,9 +50,9 @@ export function BasketView(props: { basket: Basket }): ReactNode {
           </span>
         </figcaption>
       </figure>
-      <table className="mt-6 w-full max-w-xl text-right text-[14px]">
+      <table className="mt-6 w-full max-w-xl text-right text-body">
         <thead>
-          <tr className="text-[12px] text-text-2">
+          <tr className="text-small text-text-2">
             <th scope="col" className="text-left font-normal">
               <span className="sr-only">Measure</span>
             </th>
@@ -96,7 +96,7 @@ export function BasketView(props: { basket: Basket }): ReactNode {
           ))}
         </tbody>
       </table>
-      <p className="mt-3 max-w-xl text-[13px] text-text-2">{b.note}</p>
+      <p className="mt-3 max-w-xl text-note text-text-2">{b.note}</p>
     </section>
   );
 }

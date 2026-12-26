@@ -13,7 +13,7 @@ export function Venues() {
     <section className="inset ink" aria-labelledby="venues-title">
       <Texture seed={4} cell={9} className="par inset-x-0 -top-[15%] h-[130%] w-full text-white/8" />
       <div className="container-page relative py-20 sm:py-32">
-        <h2 id="venues-title" className="max-w-xl text-[17px] leading-7 text-muted">
+        <h2 id="venues-title" className="max-w-xl text-large leading-7 text-muted">
           One loop for every market where an edge might live.
         </h2>
         <ul className="m-0 mt-8 list-none p-0">
@@ -24,7 +24,7 @@ export function Venues() {
               </h3>
               <div className="rise">
                 <p className={v.to === null ? 'text-muted' : 'font-medium text-accent-text'}>{v.status}</p>
-                <p className="mt-1 max-w-md text-[15px] leading-6 text-muted">{v.text}</p>
+                <p className="mt-1 max-w-md text-lead leading-6 text-muted">{v.text}</p>
                 {v.to === null ? null : (
                   <Link to={v.to} className="mt-2 inline-flex min-h-11 items-center gap-2 font-medium hover:text-accent-text">
                     {v.link}

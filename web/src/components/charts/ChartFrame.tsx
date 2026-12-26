@@ -39,7 +39,7 @@ export function ChartFrame({
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
           aria-controls={tableId}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 self-start rounded-md border border-border px-2.5 text-xs text-muted transition-colors hover:bg-surface-2 hover:text-text"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 self-start rounded-input border border-border px-2.5 text-xs text-muted transition-colors hover:bg-surface-2 hover:text-text"
         >
           {open ? 'Hide data' : 'Show data'}
           <ChevronDown aria-hidden="true" className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />

@@ -655,6 +655,11 @@ bps. No money is computed from them.
 - Any wait the user can see moves: the first load, a backtest, a sweep (each test appears as its
   market finishes), a validation and a hunt preview. Reduced motion stops the movement.
 - In the interface a playbook is called a strategy; the API and tools keep "playbook".
+- Build every screen from one set of tokens (colour, type size, corner, motion) and shared parts, so
+  the whole app can be given a new look by changing the tokens (owner, 2026-12-26: "lay foundation
+  for extreme ui revamping"). A colour, a pixel text size or a pixel corner written straight into a
+  screen fails a test. Every text and line colour keeps its contrast on every surface, in both
+  themes. `/app/ui` shows every part in every state, with the tokens adjustable on the page.
 - Meet `docs/ui-spec.md` for layout, states, keyboard access and `prefers-reduced-motion`.
 
 **Must never** (invariants)

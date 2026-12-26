@@ -45,7 +45,7 @@ export function DataPage(): ReactNode {
       />
       <PricePanel title={symbol} symbol={symbol} timeframe={timeframe} from={opened - SHOWN * barMs(timeframe)} to={null} height={420} live />
       <section aria-labelledby="st-h">
-        <h2 id="st-h" className="text-[17px] font-semibold">
+        <h2 id="st-h" className="text-large font-semibold">
           Stored {symbol} bars
         </h2>
         {stored.state === "loading" ? <Loading label="Loading what is stored" rows={3} /> : null}

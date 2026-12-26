@@ -12,7 +12,7 @@ export function Closing() {
           Break it here first.
         </h2>
         <div>
-          <p className="max-w-sm text-[17px] leading-7">Validation and paper trading cost nothing and need no venue account.</p>
+          <p className="max-w-sm text-large leading-7">Validation and paper trading cost nothing and need no venue account.</p>
           <Link to="/app/playbooks" className={buttonClass('primary', 'lg', 'mt-5 bg-accent-ink text-white hover:bg-black')}>
             Test a strategy
             <ArrowRight aria-hidden="true" className="h-4 w-4" />

@@ -62,7 +62,7 @@ export function Hero() {
           </span>
         </h1>
         <div className="hero-copy">
-          <p className="max-w-lg text-[17px] leading-7 text-text">
+          <p className="max-w-lg text-large leading-7 text-text">
             Put your trading model through data it has never seen, then through live paper with real fees. Only what survives gets to trade, inside hard limits.
           </p>
           <div className="flex flex-wrap gap-3">
@@ -87,13 +87,13 @@ export function Hero() {
               type="button"
               aria-pressed={p === picked}
               onClick={() => setPicked(p)}
-              className={`min-h-11 border-b-2 text-[15px] transition-colors duration-150 ${p === picked ? 'border-accent-line font-medium text-text' : 'border-transparent text-muted hover:text-text'}`}
+              className={`min-h-11 border-b-2 text-lead transition-colors duration-(--dur-fast) ${p === picked ? 'border-accent-line font-medium text-text' : 'border-transparent text-muted hover:text-text'}`}
             >
               {p}
             </button>
           ))}
         </div>
-        <p aria-live="polite" className="flex flex-wrap gap-x-5 text-[14px]">
+        <p aria-live="polite" className="flex flex-wrap gap-x-5 text-body">
           {active.map((r) => (
             <span key={r.symbol}>
               {r.symbol} <span className={`num ${r.pnl < 0 ? 'text-loss' : 'text-gain'}`}>{signed(r.pnl)}</span>
@@ -110,7 +110,7 @@ export function Hero() {
             <span
               key={e.name}
               aria-hidden="true"
-              className="absolute whitespace-nowrap rounded bg-bg/85 px-1.5 text-[12px] font-medium leading-[18px]"
+              className="absolute whitespace-nowrap rounded-mark bg-bg/85 px-1.5 text-small font-medium leading-[18px]"
               style={{ left: `${String(e.x)}%`, top: `${String(e.y)}%`, transform: e.stopped ? 'translate(4px, 6px)' : 'translate(-100%, -28px)' }}
             >
               {e.name}
@@ -124,7 +124,7 @@ export function Hero() {
             <path key={`${r.playbook}${r.symbol}`} d={path(r.equity)} fill="none" stroke="var(--accent-line)" strokeWidth="2.25" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
           ))}
         </CorridorFrame>
-        <figcaption className="mt-5 max-w-3xl text-[14px] leading-6 text-muted">
+        <figcaption className="mt-5 max-w-3xl text-body leading-6 text-muted">
           <b className="font-medium text-text">
             {word(CORRIDOR_RUNS.length)} backtests, no validation. {word(passed)} reached the target. {word(stopped)} hit our stop with the account still alive.
           </b>{' '}

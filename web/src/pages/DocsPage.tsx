@@ -40,7 +40,7 @@ export function DocsPage() {
 
   return (
     <Page>
-      <div className="grid gap-10 lg:grid-cols-[220px_1fr]">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[220px_1fr]">
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <p className="eyebrow hidden lg:block">Guide</p>
           <nav aria-label="On this page" className="flex gap-2 overflow-x-auto pb-1 text-sm lg:mt-4 lg:block lg:space-y-1 lg:overflow-visible lg:pb-0">
@@ -86,7 +86,7 @@ export function DocsPage() {
               </p>
               <p>
                 Limits are per key: concurrent runs, daily runs and maximum replay length. The current values are in
-                <code className="mx-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8em] text-text">get_guide</code>,
+                <code className="mx-1 rounded-mark bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8em] text-text">get_guide</code>,
                 and quota is appended to every API response.
               </p>
             </div>
@@ -141,9 +141,9 @@ export function DocsPage() {
             <p className="mt-2 text-sm leading-6 text-muted">
               Create a key, then add the server to your client. The endpoint speaks Streamable HTTP. Ask your agent to
               call
-              <code className="mx-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8em] text-text">get_guide</code>
+              <code className="mx-1 rounded-mark bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8em] text-text">get_guide</code>
               first; the same guide is also the resource
-              <code className="mx-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8em] text-text">cognis://guide</code>.
+              <code className="mx-1 rounded-mark bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8em] text-text">cognis://guide</code>.
             </p>
             <div className="mt-4 overflow-hidden rounded-card border border-border bg-surface">
               <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
@@ -183,9 +183,9 @@ export function DocsPage() {
             <div className="mt-4 rounded-card border border-border bg-surface">
               {loading && guide === null ? (
                 <div className="space-y-2 p-5" aria-busy="true">
-                  <div className="h-3 w-2/3 rounded bg-surface-2" />
-                  <div className="h-3 w-full rounded bg-surface-2" />
-                  <div className="h-3 w-5/6 rounded bg-surface-2" />
+                  <div className="h-3 w-2/3 rounded-mark bg-surface-2" />
+                  <div className="h-3 w-full rounded-mark bg-surface-2" />
+                  <div className="h-3 w-5/6 rounded-mark bg-surface-2" />
                 </div>
               ) : (
                 <pre className="max-h-[540px] overflow-auto whitespace-pre-wrap p-5 font-mono text-xs leading-6 text-muted">

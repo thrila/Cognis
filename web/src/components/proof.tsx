@@ -31,9 +31,9 @@ export function ProofView(props: { validation: Validation }): ReactNode {
   ];
   return (
     <div>
-      <div className="ink rounded-[16px] p-4 sm:p-6">
+      <div className="ink rounded-panel p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-3">
-          <h3 className="display text-[22px] leading-7">{result.passed ? "It held up" : "It did not hold up"}</h3>
+          <h3 className="display text-sum leading-7">{result.passed ? "It held up" : "It did not hold up"}</h3>
           <Badge tone={result.passed ? "gain" : "loss"}>{result.passed ? "Validated" : "Not validated"}</Badge>
         </div>
         {result.reasons.length === 0 ? null : <p className="mt-1 text-text-2">{result.reasons.join(" ")}</p>}
@@ -69,12 +69,12 @@ export function ProofView(props: { validation: Validation }): ReactNode {
         <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-5">
           {facts.map(([k, v]) => (
             <div key={k}>
-              <dt className="text-[12px] text-text-2">{k}</dt>
-              <dd className="text-[15px] font-medium num">{v}</dd>
+              <dt className="text-small text-text-2">{k}</dt>
+              <dd className="text-lead font-medium num">{v}</dd>
             </div>
           ))}
         </dl>
-        <p className="mt-3 max-w-2xl text-[13px] text-text-2">
+        <p className="mt-3 max-w-2xl text-note text-text-2">
           {BASIS[result.sizing.basis]} R is the amount risked on a trade.
           {props.validation.times_sealed_piece_played > 1 ? ` The sealed piece has now been played ${String(props.validation.times_sealed_piece_played)} times for this strategy. Each extra look makes a pass mean less.` : ""}
         </p>

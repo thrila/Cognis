@@ -88,7 +88,7 @@ function LiveBar(props: { run: Run; stop: Action<[string]> }): ReactNode {
   const { run, stop } = props;
   const w = run.live;
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-border bg-surface px-3 py-2 text-[13px]" role="status">
+    <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-3 py-2 text-note" role="status">
       <Badge tone="accent">
         <Radio aria-hidden size={12} /> Live
       </Badge>
@@ -119,7 +119,7 @@ function Canvas(props: { names: Names; run: Run; report: Report; timeline: Retur
   return (
     <div className="space-y-3 p-3 pb-24">
       <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-[20px] font-semibold leading-[26px]">{props.names.scenario(run.scenario)}</h1>
+        <h1 className="text-head font-semibold leading-[26px]">{props.names.scenario(run.scenario)}</h1>
         <span className="text-text-2">
           {props.names.strategy(run.strategy)} on {props.names.tape(run.tape)}
         </span>
@@ -179,7 +179,7 @@ function EventLog(props: { explain: ReturnType<typeof useExplain>; cursor: numbe
   const e = props.explain;
   return (
     <section aria-labelledby="events" className="card">
-      <h2 id="events" className="px-3 pt-2 text-[13px] font-semibold">
+      <h2 id="events" className="px-3 pt-2 text-note font-semibold">
         What happened
       </h2>
       {e.state === "loading" ? <Loading label="Loading the event log" rows={3} /> : null}
@@ -195,7 +195,7 @@ function EventLog(props: { explain: ReturnType<typeof useExplain>; cursor: numbe
                 {tick === null ? (
                   <p className="px-2 py-1">{line}</p>
                 ) : (
-                  <button type="button" onClick={() => props.seek(tick)} className={cx("flex w-full gap-3 rounded-md px-2 py-1 text-left hover:bg-text/6", past && "text-text-2")}>
+                  <button type="button" onClick={() => props.seek(tick)} className={cx("flex w-full gap-3 rounded-input px-2 py-1 text-left hover:bg-text/6", past && "text-text-2")}>
                     <span className="w-14 shrink-0 num text-text-2">{tickClock(tick)}</span>
                     <span>{m?.[2]}</span>
                   </button>
@@ -229,7 +229,7 @@ function Inspector(props: { run: Run; report: Report }): ReactNode {
           <Metric label="Trades">{r.trades}</Metric>
           <Metric label="Win rate">{r.win_rate_pct}</Metric>
         </div>
-        <p className="mt-2 text-[12px] text-text-2">
+        <p className="mt-2 text-small text-text-2">
           Final equity {r.final_equity.text}. In the market {r.time_in_market_pct} of the time.
         </p>
       </Section>
@@ -242,7 +242,7 @@ function Inspector(props: { run: Run; report: Report }): ReactNode {
               <span>
                 <span className="sr-only">{c.passed ? "Passed: " : "Failed: "}</span>
                 {checkLabel(c.name)}
-                {!c.passed && c.evidence_ticks.length > 0 ? <span className="block text-[12px] text-text-2">at {c.evidence_ticks.slice(0, 5).map(tickClock).join(", ")}</span> : null}
+                {!c.passed && c.evidence_ticks.length > 0 ? <span className="block text-small text-text-2">at {c.evidence_ticks.slice(0, 5).map(tickClock).join(", ")}</span> : null}
               </span>
             </li>
           ))}
@@ -257,7 +257,7 @@ function Inspector(props: { run: Run; report: Report }): ReactNode {
             {r.shocks.map((s, i) => (
               <li key={i} className="space-y-1">
                 <ShockChip kind={s.kind} suffix={s.start_tick === null ? "never fired" : `at ${tickClock(s.start_tick)}`} />
-                <p className="text-[12px] text-text-2">
+                <p className="text-small text-text-2">
                   {!s.exposed
                     ? "Not exposed when it hit."
                     : s.ticks_to_close === null
@@ -292,7 +292,7 @@ function Inspector(props: { run: Run; report: Report }): ReactNode {
           </a>
         )}
         {run.report_hash === null ? null : (
-          <p className="mt-1 break-all font-mono text-[11px] text-text-2" title="SHA-256 of the canonical report">
+          <p className="mt-1 break-all font-mono text-micro text-text-2" title="SHA-256 of the canonical report">
             {run.report_hash}
           </p>
         )}
@@ -305,7 +305,7 @@ function Toolbar(props: { playback: Playback; first: number; last: number; shock
   const p = props.playback;
   const next = props.shockStarts.find((s) => s > (p.cursor ?? -1));
   return (
-    <div role="toolbar" aria-label="Replay" className="glass pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-[14px] border border-border px-2 py-1.5">
+    <div role="toolbar" aria-label="Replay" className="glass pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-tile border border-border px-2 py-1.5">
       <IconButton icon={p.playing ? Pause : Play} label={p.playing ? "Pause" : "Play"} shortcut="Space" onClick={p.toggle} />
       <IconButton icon={SkipForward} label="Step one tick" shortcut="ArrowRight" onClick={p.step} />
       <IconButton icon={FastForward} label="Jump to next shock" shortcut="N" disabled={next === undefined} onClick={() => (next === undefined ? undefined : p.seek(next))} />
@@ -317,13 +317,13 @@ function Toolbar(props: { playback: Playback; first: number; last: number; shock
             role="radio"
             aria-checked={p.speed === s}
             onClick={() => p.setSpeed(s)}
-            className={cx("h-7 min-w-9 rounded-full px-2 text-[12px] num", p.speed === s ? "bg-surface font-semibold shadow-sm" : "text-text-2 hover:text-text")}
+            className={cx("h-7 min-w-9 rounded-full px-2 text-small num", p.speed === s ? "bg-surface font-semibold shadow-sm" : "text-text-2 hover:text-text")}
           >
             {s}×
           </button>
         ))}
       </div>
-      <label className="flex min-w-0 flex-1 basis-40 items-center gap-2 px-1 text-[12px] text-text-2">
+      <label className="flex min-w-0 flex-1 basis-40 items-center gap-2 px-1 text-small text-text-2">
         <span className="sr-only">Position</span>
         <input
           type="range"

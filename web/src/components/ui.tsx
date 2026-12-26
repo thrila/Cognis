@@ -4,6 +4,7 @@ import type { ApiError } from "../api/schemas.js";
 import { arrowOf, directionOf } from "../domain/format.js";
 import { SHOCK_LABEL, type ShockKind } from "../domain/runs.js";
 import { router } from "../platform/router.js";
+import { button, type ButtonKind as RecipeKind } from "./ui/recipe.js";
 
 // The shared pieces every screen is built from (docs/ui-spec.md "Components"). Render only:
 // props in, markup out.
@@ -11,13 +12,7 @@ import { router } from "../platform/router.js";
 const cx = (...parts: (string | false | null | undefined)[]): string => parts.filter(Boolean).join(" ");
 
 type ButtonKind = "primary" | "secondary" | "ghost" | "destructive";
-
-const BUTTON: Record<ButtonKind, string> = {
-  primary: "bg-accent text-accent-ink hover:bg-accent-strong active:brightness-95",
-  secondary: "border border-accent text-accent-text hover:bg-accent/10 active:bg-accent/20",
-  ghost: "text-text hover:bg-text/8 active:bg-text/12",
-  destructive: "text-loss hover:bg-loss/10 active:bg-loss/15",
-};
+const KIND: Record<ButtonKind, RecipeKind> = { primary: "primary", secondary: "outline", ghost: "ghost", destructive: "danger" };
 
 /** Same-site links route without a reload; a modified click (new tab) is left to the browser. */
 function follow(e: MouseEvent<HTMLAnchorElement>, href: string, onClick: (() => void) | undefined): void {
@@ -46,11 +41,7 @@ export function Button(props: {
   label?: string;
 }): ReactNode {
   const Icon = props.icon;
-  const cls = cx(
-    "inline-flex select-none items-center justify-center gap-2 rounded-full font-medium transition-[filter,background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-45",
-    props.size === "large" ? "h-11 px-6 text-[17px]" : "h-8 min-w-8 px-4 text-[14px]",
-    BUTTON[props.kind ?? "secondary"],
-  );
+  const cls = button(KIND[props.kind ?? "secondary"], props.size === "large" ? "hero" : "app");
   const body = (
     <>
       {props.busy === true ? <RotateCw aria-hidden size={16} strokeWidth={1.75} className="animate-spin" /> : Icon === undefined ? null : <Icon aria-hidden size={16} strokeWidth={1.75} />}
@@ -84,7 +75,7 @@ export function IconButton(props: { icon: LucideIcon; label: string; shortcut?: 
       disabled={props.disabled}
       onClick={props.onClick}
       className={cx(
-        "inline-flex size-7 items-center justify-center rounded-md text-text transition-colors duration-150 hover:bg-text/8 active:bg-text/12 disabled:opacity-40",
+        "inline-flex size-7 items-center justify-center rounded-input text-text transition-colors duration-(--dur-fast) hover:bg-text/8 active:bg-text/12 disabled:opacity-40",
         props.pressed === true && "bg-accent/15 text-accent-text",
       )}
     >
@@ -104,7 +95,7 @@ const BADGE: Record<BadgeTone, string> = {
 
 export function Badge(props: { tone?: BadgeTone; children: ReactNode; title?: string }): ReactNode {
   return (
-    <span title={props.title} className={cx("inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11px] font-medium leading-none", BADGE[props.tone ?? "neutral"])}>
+    <span title={props.title} className={cx("inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-full px-2 text-micro font-medium leading-none", BADGE[props.tone ?? "neutral"])}>
       {props.children}
     </span>
   );
@@ -126,9 +117,9 @@ export function Signed(props: { value: string; text?: string; className?: string
 export function Metric(props: { label: string; children: ReactNode; hint?: string }): ReactNode {
   return (
     <div className="card p-3">
-      <div className="text-[12px] font-medium leading-4 text-text-2">{props.label}</div>
-      <div className="mt-1 whitespace-nowrap text-[20px] font-semibold leading-7 num">{props.children}</div>
-      {props.hint === undefined ? null : <div className="mt-0.5 text-[11px] leading-[14px] text-text-2">{props.hint}</div>}
+      <div className="text-small font-medium leading-4 text-text-2">{props.label}</div>
+      <div className="mt-1 whitespace-nowrap text-head font-semibold leading-7 num">{props.children}</div>
+      {props.hint === undefined ? null : <div className="mt-0.5 text-micro leading-[14px] text-text-2">{props.hint}</div>}
     </div>
   );
 }
@@ -140,9 +131,9 @@ export function Section(props: { title: string; children: ReactNode; action?: Re
   return (
     <section aria-labelledby={id} className="border-b border-border p-3 last:border-b-0">
       <div className={cx("flex items-center justify-between gap-2", open && "mb-2")}>
-        <h2 id={id} className="text-[12px] font-medium leading-4 text-text-2">
-          <button type="button" aria-expanded={open} aria-controls={`${id}-body`} onClick={() => setOpen((o) => !o)} className="-ml-1 inline-flex items-center gap-1 rounded px-1 hover:text-text">
-            <ChevronDown aria-hidden size={14} strokeWidth={1.75} className={cx("transition-transform duration-150", !open && "-rotate-90")} />
+        <h2 id={id} className="text-small font-medium leading-4 text-text-2">
+          <button type="button" aria-expanded={open} aria-controls={`${id}-body`} onClick={() => setOpen((o) => !o)} className="-ml-1 inline-flex items-center gap-1 rounded-mark px-1 hover:text-text">
+            <ChevronDown aria-hidden size={14} strokeWidth={1.75} className={cx("transition-transform duration-(--dur-fast)", !open && "-rotate-90")} />
             {props.title}
           </button>
         </h2>
@@ -160,7 +151,7 @@ export function Empty(props: { icon: LucideIcon; title: string; children?: React
   return (
     <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
       <Icon aria-hidden size={48} strokeWidth={1.25} className="text-text-2" />
-      <p className="text-[15px] font-medium">{props.title}</p>
+      <p className="text-lead font-medium">{props.title}</p>
       {props.children === undefined ? null : <div className="max-w-sm text-text-2">{props.children}</div>}
       {props.action}
     </div>
@@ -170,7 +161,7 @@ export function Empty(props: { icon: LucideIcon; title: string; children?: React
 /** An error inline where it happened, with the reason, the fix and a retry. */
 export function Failure(props: { error: ApiError; retry?: () => void; what?: string }): ReactNode {
   return (
-    <div role="alert" className="m-3 flex items-start gap-3 rounded-[10px] border border-loss/40 bg-loss/6 p-3">
+    <div role="alert" className="m-3 flex items-start gap-3 rounded-card border border-loss/40 bg-loss/6 p-3">
       <AlertTriangle aria-hidden size={18} strokeWidth={1.75} className="mt-0.5 shrink-0 text-loss" />
       <div className="min-w-0 flex-1">
         <p className="font-medium">{props.what === undefined ? "This did not load." : `${props.what} did not load.`}</p>
@@ -190,7 +181,7 @@ export function Failure(props: { error: ApiError; retry?: () => void; what?: str
 export function Stale(props: { error: ApiError | undefined }): ReactNode {
   if (props.error === undefined) return null;
   return (
-    <p role="alert" className="flex items-center gap-2 rounded-[10px] bg-warn/12 px-3 py-2 text-warn">
+    <p role="alert" className="flex items-center gap-2 rounded-card bg-warn/12 px-3 py-2 text-warn">
       <WifiOff aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
       {props.error.message} These numbers may be out of date. Trying again.
     </p>
@@ -224,7 +215,7 @@ export const SHOCK_ICON: Readonly<Record<ShockKind, LucideIcon>> = {
 export function ShockChip(props: { kind: ShockKind; suffix?: string }): ReactNode {
   const Icon = SHOCK_ICON[props.kind];
   return (
-    <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-surface px-2 text-[12px] font-medium">
+    <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-surface px-2 text-small font-medium">
       <span aria-hidden className="inline-flex size-4 items-center justify-center rounded-full" style={{ background: `var(--shock-${props.kind})` }}>
         <Icon size={11} strokeWidth={2.25} color="#000" />
       </span>

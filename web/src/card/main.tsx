@@ -68,7 +68,7 @@ function DeploymentCard(props: { d: DeploymentDetail; chart: z.infer<typeof Char
 function Title(props: { d: Deployment }): ReactNode {
   return (
     <div>
-      <h2 className="display text-[22px] leading-7">{props.d.name}</h2>
+      <h2 className="display text-sum leading-7">{props.d.name}</h2>
       <p className="mt-1 flex flex-wrap items-center gap-2 text-text-2">
         <ModeBadge mode={props.d.mode} />
         <Badge tone={STATUS[props.d.status].tone}>{STATUS[props.d.status].label}</Badge>
@@ -112,7 +112,7 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
       const m = Match.parse(data);
       return (
         <>
-          <h2 className="display text-[22px] leading-7">Which challenge it fits</h2>
+          <h2 className="display text-sum leading-7">Which challenge it fits</h2>
           <p className="mt-1 mb-3 text-text-2">{m.why}</p>
           <List
             empty="No tiers."
@@ -211,7 +211,7 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
       return (
         <div className="grid gap-6">
           <div>
-            <h2 className="display text-[22px] leading-7">{h.name}</h2>
+            <h2 className="display text-sum leading-7">{h.name}</h2>
             <p className="mt-1 flex flex-wrap items-center gap-2">
               <HuntBadges h={h} />
               {h.reason ?? h.why}
@@ -278,7 +278,7 @@ function Card(): ReactNode {
     else if (href.startsWith("/") && home.success) chat.current?.openLink(`${home.data.home}${href}`);
   };
   return (
-    <div onClickCapture={click} className="p-4 text-[14px] leading-5">
+    <div onClickCapture={click} className="p-4 text-body leading-5">
       {result !== null ? <Drawn result={result} /> : cancelled ? <p className="text-text-2">Stopped.</p> : <Waiting tool={tool} />}
     </div>
   );

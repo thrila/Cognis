@@ -62,7 +62,7 @@ function NavLink(props: { place: Place; path: string }): ReactNode {
   const Icon = place.icon;
   const on = here(props.path, place.to);
   return (
-    <Link to={place.to} current={on} className={cx("flex h-9 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-[14px] transition-colors duration-150", on ? "nav-on font-medium text-text" : "text-text-2 hover:bg-text/6 hover:text-text")}>
+    <Link to={place.to} current={on} className={cx("flex h-9 items-center gap-2.5 whitespace-nowrap rounded-item px-2.5 text-body transition-colors duration-(--dur-fast)", on ? "nav-on font-medium text-text" : "text-text-2 hover:bg-text/6 hover:text-text")}>
       <Icon aria-hidden size={16} strokeWidth={1.75} />
       {place.label}
     </Link>
@@ -72,7 +72,7 @@ function NavLink(props: { place: Place; path: string }): ReactNode {
 function MoreList(props: { path: string }): ReactNode {
   return MORE.map((g) => (
     <div key={g.group}>
-      <p className="px-2.5 pb-1 pt-3 text-[12px] text-text-2">{g.group}</p>
+      <p className="px-2.5 pb-1 pt-3 text-small text-text-2">{g.group}</p>
       <ul aria-label={g.group} className="grid gap-0.5">
         {g.items.map((n) => (
           <li key={n.to}>
@@ -98,8 +98,8 @@ function SideNav(props: { path: string }): ReactNode {
             </li>
           ))}
         </ul>
-        <button type="button" aria-expanded={open || inMore} onClick={() => setOpen((o) => !o)} className="mt-3 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-text-2 hover:bg-text/6 hover:text-text">
-          <ChevronDown aria-hidden size={16} strokeWidth={1.75} className={cx("transition-transform duration-150", !(open || inMore) && "-rotate-90")} />
+        <button type="button" aria-expanded={open || inMore} onClick={() => setOpen((o) => !o)} className="mt-3 flex h-9 items-center gap-2.5 rounded-item px-2.5 text-text-2 hover:bg-text/6 hover:text-text">
+          <ChevronDown aria-hidden size={16} strokeWidth={1.75} className={cx("transition-transform duration-(--dur-fast)", !(open || inMore) && "-rotate-90")} />
           More
         </button>
         {open || inMore ? <MoreList path={props.path} /> : null}
@@ -143,10 +143,10 @@ function TabBar(props: { path: string }): ReactNode {
 
 export function Logo(props: { to?: string }): ReactNode {
   return (
-    <Link to={props.to ?? "/"} className="inline-flex items-center gap-2 rounded-md font-semibold tracking-tight" label="Cognis home">
+    <Link to={props.to ?? "/"} className="inline-flex items-center gap-2 rounded-input font-semibold tracking-tight" label="Cognis home">
       {/* The mark follows the theme: --logo-mark in styles.css (web/scripts/brand.py makes both). */}
       <span aria-hidden className="inline-block size-[22px] bg-contain bg-center bg-no-repeat" style={{ backgroundImage: "var(--logo-mark)" }} />
-      <span className="display text-[17px]">Cognis</span>
+      <span className="display text-large">Cognis</span>
     </Link>
   );
 }
@@ -175,7 +175,7 @@ export function ThemeSwitch(): ReactNode {
             aria-label={t.label}
             title={t.label}
             onClick={() => setChoice(t.value)}
-            className={cx("inline-flex h-7 w-8 items-center justify-center rounded-full transition-colors duration-150", on ? "bg-surface text-text shadow-sm" : "text-text-2 hover:text-text")}
+            className={cx("inline-flex h-7 w-8 items-center justify-center rounded-full transition-colors duration-(--dur-fast)", on ? "bg-surface text-text shadow-sm" : "text-text-2 hover:text-text")}
           >
             <Icon aria-hidden size={15} strokeWidth={1.75} />
           </button>
@@ -187,7 +187,7 @@ export function ThemeSwitch(): ReactNode {
 
 export function Footer(props: { wide?: boolean }): ReactNode {
   return (
-    <footer className={cx("border-t border-border text-[12px] leading-4 text-text-2", props.wide === true ? "px-6 py-10" : "px-4 py-3")}>
+    <footer className={cx("border-t border-border text-small leading-4 text-text-2", props.wide === true ? "px-6 py-10" : "px-4 py-3")}>
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <span>
           Data by{" "}
@@ -225,7 +225,7 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
       <header className="glass sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-border px-3 shadow-none">
         <Logo to="/app/desk" />
         <nav aria-label="Breadcrumb" className="hidden min-w-0 flex-1 md:block">
-          <ol className="flex min-w-0 items-center gap-1.5 text-[13px] text-text-2">
+          <ol className="flex min-w-0 items-center gap-1.5 text-note text-text-2">
             {props.crumbs.map((c, i) => (
               <li key={i} className="flex min-w-0 items-center gap-1.5">
                 {i > 0 ? <span aria-hidden>/</span> : null}

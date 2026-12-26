@@ -172,10 +172,10 @@ export function TimeChart(props: {
   return (
     <figure className="m-0 card" aria-labelledby={`${id}-t`} aria-describedby={`${id}-s`}>
       <div className="flex items-center justify-between gap-2 px-3 pt-2">
-        <h3 id={`${id}-t`} className="truncate text-[13px] font-semibold">
+        <h3 id={`${id}-t`} className="truncate text-note font-semibold">
           {props.title}
         </h3>
-        <button type="button" className="h-7 shrink-0 rounded-full px-2 text-[12px] text-accent-text hover:bg-accent/10" aria-expanded={table} aria-controls={`${id}-d`} onClick={() => setTable((v) => !v)}>
+        <button type="button" className="h-7 shrink-0 rounded-full px-2 text-small text-accent-text hover:bg-accent/10" aria-expanded={table} aria-controls={`${id}-d`} onClick={() => setTable((v) => !v)}>
           {table ? "Show chart" : "Show data table"}
         </button>
       </div>
@@ -185,7 +185,7 @@ export function TimeChart(props: {
       <div hidden={table} ref={setEl} style={{ height: props.height ?? 180 }} className="px-1" aria-hidden="true" />
       {table ? (
         <div id={`${id}-d`} className="max-h-60 overflow-auto px-3">
-          <table className="w-full text-[12px]">
+          <table className="w-full text-small">
             <caption className="sr-only">{props.tableLabel}</caption>
             <thead className="sticky top-0 bg-surface text-text-2">
               <tr>
@@ -221,13 +221,13 @@ export function TimeChart(props: {
           </table>
         </div>
       ) : null}
-      <figcaption className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border px-3 py-1.5 text-[11px] leading-[14px] text-text-2">
+      <figcaption className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border px-3 py-1.5 text-micro leading-[14px] text-text-2">
         <span>{props.source}</span>
         {props.bands !== undefined && props.bands.length > 0 ? (
           <span className="flex flex-wrap gap-x-3">
             {props.bands.map((b, i) => (
               <span key={i} className="inline-flex items-center gap-1">
-                <span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SHOCK_COLOR[b.kind] }} />
+                <span aria-hidden className="inline-block size-2.5 rounded-mark" style={{ background: SHOCK_COLOR[b.kind] }} />
                 {SHOCK_LABEL[b.kind]} {tickClock(b.from)}–{tickClock(b.to)}
               </span>
             ))}

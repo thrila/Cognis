@@ -83,10 +83,10 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
   return (
     <figure aria-labelledby={`${id}-t`} aria-describedby={`${id}-s`}>
       <div className="flex items-baseline justify-between gap-3">
-        <h3 id={`${id}-t`} className="text-[15px] font-semibold">
+        <h3 id={`${id}-t`} className="text-lead font-semibold">
           {props.title}
         </h3>
-        <button type="button" className="rounded-full px-2 py-1 text-[12px] text-text-2 hover:bg-text/8 hover:text-text" aria-expanded={table} onClick={() => setTable((v) => !v)}>
+        <button type="button" className="rounded-full px-2 py-1 text-small text-text-2 hover:bg-text/8 hover:text-text" aria-expanded={table} onClick={() => setTable((v) => !v)}>
           {table ? "Show chart" : "Show numbers"}
         </button>
       </div>
@@ -96,7 +96,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
       <div hidden={table} ref={setEl} style={{ height: props.height ?? 320 }} className="mt-2" aria-hidden="true" />
       {table ? (
         <div className="mt-2 overflow-auto" style={{ height: props.height ?? 320 }}>
-          <table className="w-full text-right text-[12px]">
+          <table className="w-full text-right text-small">
             <thead className="sticky top-0 bg-bg text-text-2">
               <tr>
                 {["Time", "Open", "High", "Low", "Close"].map((h, i) => (
@@ -123,7 +123,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
           </table>
         </div>
       ) : null}
-      <figcaption className="mt-1 text-[12px] leading-4 text-text-2">{props.source}</figcaption>
+      <figcaption className="mt-1 text-small leading-4 text-text-2">{props.source}</figcaption>
     </figure>
   );
 }

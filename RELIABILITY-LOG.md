@@ -42,6 +42,39 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-26 — one set of tokens and parts, ready for a new look
+- **Type:** refactor, with small visible changes listed below
+- **Spec:** "Web app"; owner asked to "lay foundation for extreme ui revamping"; owner confirmed: not yet
+  for the wording.
+- **What changed:** styles.css (2,294 lines) is eight files in the same order; the built CSS was byte for
+  byte the same after the split. Text sizes, corners, quick and slow motion, and faces are tokens by role
+  in styles/tokens.css; more than 400 one-off classes and values now use them. The two button systems are one.
+  /app/ui shows every shared part in every state and tries text size, corners and space on the whole app.
+  docs/ui-spec.md had described a blue accent and system fonts; it now says what the app has.
+- **Visible changes:** in-between sizes moved to the nearest step (16 to 17, 19 to 20, 21 to 22, 26 to 28,
+  38 to 32; corners 3 to 4, 12 to 14, 16 to 18, 22 to 28); large public buttons and small ones share the
+  workspace's hover; outlined buttons have a darker outline on light.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 2 | layers: components importing lib, platform importing domain |
+  | contrast test | yes | 2 | light theme: secondary text and gain green were 4.30:1 on --surface-2, below 4.5 |
+  | no one-off values test | yes | 1 | a size inside an @apply the rewrite had missed |
+  | property tests (fast-check) | yes | 0 | the scale stays in order; a size survives a colour after it; contrast is symmetric |
+  | reference model, race, crash | no | | no stored or concurrent state |
+  | Stryker | no | | no file in src/core changed |
+  | npm audit | yes | 0 | 1 low, below the bar; no dependency added |
+  | looking at it in the browser | yes | 5 | contrast read NaN for #fff, which a build writes for #ffffff; public buttons hid the keyboard's focus ring; the ring was lime on white; the outlined button's edge was too faint on light; /docs and /app/ui ran wider than a 320 px phone |
+- **Counterexamples / seeds:** #fff, kept as an example test.
+- **Shown to fail on a planted bug:** seven by hand, all caught: a colour in a screen, a size changed in one
+  place, the two dark blocks differing, faint text, the merger not knowing the sizes, a scale out of order,
+  short colours unread.
+- **Rules bent or disabled:** one house/no-dynamic-import line in Workspace.tsx (fixed path, splits /app/ui out).
+- **Not verified:** cards inside a chat app after the change (they build). Phones other than by width.
+- **Time:** not measured.
+- **Proposed spec changes:** none.
+
 ### 2026-12-26 — Pump.fun is a venue
 - **Type:** fix
 - **Spec:** "Web app" and "Venues"; owner confirmed: **yes** for Pump.fun being a venue ("pump fun is

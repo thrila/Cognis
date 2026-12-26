@@ -113,7 +113,7 @@ function FirstRun(): ReactNode {
         {ROADS.map((r) => (
           <li key={r.to} className="panel grid content-start gap-5">
             <div>
-              <h2 className="display text-[24px] leading-7">{r.title}</h2>
+              <h2 className="display text-big leading-7">{r.title}</h2>
               <p className="mt-1 text-text-2">{r.text}</p>
             </div>
             <ol className="road">
@@ -183,19 +183,19 @@ function RunCard(props: { d: Deployment }): ReactNode {
   return (
     <Link to={`/app/desk/${d.id}`} className="run-card">
       <span className="block min-w-0">
-        <span className="block truncate text-[17px] font-semibold">{d.name}</span>
+        <span className="block truncate text-large font-semibold">{d.name}</span>
         <span className="mt-1.5 flex flex-wrap items-center gap-2 text-text-2">
           <ModeBadge mode={d.mode} />
           {d.symbol} · {d.program}
         </span>
         <span className="mt-3 flex items-baseline gap-3">
-          <span className="display text-[26px] leading-none">{money(d.equity)}</span>
+          <span className="display text-figure leading-none">{money(d.equity)}</span>
           <PnlOf d={d} />
         </span>
       </span>
       <span className="block min-w-0">
         <Runway end={Number(d.floors.program_drawdown)} stop={Number(d.floors.drawdown)} start={Number(d.starting)} target={Number(d.floors.target)} equity={Number(d.equity)} />
-        <span className="mt-2 block text-[13px] text-text-2">{d.last?.why ?? "Waiting for the first price."}</span>
+        <span className="mt-2 block text-note text-text-2">{d.last?.why ?? "Waiting for the first price."}</span>
       </span>
     </Link>
   );
@@ -206,19 +206,19 @@ function HuntCard(props: { h: Hunt }): ReactNode {
   return (
     <Link to={strategyPath(h.id)} className="run-card">
       <span className="block min-w-0">
-        <span className="block truncate text-[17px] font-semibold">{h.name}</span>
+        <span className="block truncate text-large font-semibold">{h.name}</span>
         <span className="mt-1.5 flex flex-wrap items-center gap-2 text-text-2">
           <HuntBadges h={h} />
           Pump.fun
         </span>
         <span className="mt-3 flex items-baseline gap-3">
-          <span className="display text-[26px] leading-none">{h.equity_sol} SOL</span>
+          <span className="display text-figure leading-none">{h.equity_sol} SOL</span>
           <Sol value={h.pnl_sol} />
         </span>
       </span>
       <span className="block min-w-0">
         {h.trial === null ? null : <Meter label="Trial time" live value={share(h.trial.ran_ms, h.trial.needs_ms)} done={h.trial.passed} left={trialWords(h.trial)} right={timeLeft(h.trial.ran_ms, h.trial.needs_ms)} />}
-        <span className="mt-2 block text-[13px] text-text-2">{h.why ?? "Starting."}</span>
+        <span className="mt-2 block text-note text-text-2">{h.why ?? "Starting."}</span>
       </span>
     </Link>
   );
@@ -265,7 +265,7 @@ export function StrategyRow(props: { p: Playbook; runs: readonly Deployment[] })
   return (
     <Link to={`/app/playbooks/${p.id}?step=${nextStep(at)}`} className="strategy-row">
       <span className="min-w-0">
-        <span className="block truncate text-[15px] font-medium">{p.name}</span>
+        <span className="block truncate text-lead font-medium">{p.name}</span>
         <span className="block text-text-2">
           Garuda · {p.spec.side === "long" ? "Buys" : "Shorts"} {p.symbol}, {p.spec.timeframe} bars
         </span>
@@ -286,7 +286,7 @@ export function PumpRow(props: { h: Hunt }): ReactNode {
   return (
     <Link to={strategyPath(h.id)} className="strategy-row">
       <span className="min-w-0">
-        <span className="block truncate text-[15px] font-medium">{h.name}</span>
+        <span className="block truncate text-lead font-medium">{h.name}</span>
         <span className="block text-text-2">Pump.fun · {pumpWords(h.hunt)}</span>
       </span>
       <PumpTrack done={at.done} next={at.next} />
@@ -402,7 +402,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
           {d.symbol} · {d.program}
           {d.own ? null : " · from the leaderboard"}
         </span>
-        <span role="status" className="mt-3 block text-[15px] text-text">
+        <span role="status" className="mt-3 block text-lead text-text">
           {d.status_reason ?? d.last?.why ?? "Started. First check on the way."}
         </span>
         <Problem error={stop.error} />
@@ -424,7 +424,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
               ...(d.last === null ? [] : [{ label: "Price now", value: `$${d.last.price}` }]),
             ]}
           />
-          {d.mode === "paper" ? null : <p className="mt-2 text-[13px] text-text-2">Cognis sends the closing order. If Cognis is unreachable, close it at the venue.</p>}
+          {d.mode === "paper" ? null : <p className="mt-2 text-note text-text-2">Cognis sends the closing order. If Cognis is unreachable, close it at the venue.</p>}
         </section>
       )}
 
@@ -450,7 +450,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
                     {o.price === null ? null : <span className="text-text-2 num"> at ${o.price}</span>}
                   </span>
                   {o.pnl === null ? <span className="text-text-2">{o.status}</span> : <Signed value={o.pnl} text={money(o.pnl)} />}
-                  <span className="col-span-2 text-[13px] text-text-2">
+                  <span className="col-span-2 text-note text-text-2">
                     {o.note ?? o.reason} · {when(o.created_at)}
                   </span>
                 </li>
@@ -466,7 +466,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
             {d.events.map((e, i) => (
               <li key={`${String(e.at)}-${String(i)}`} className="flex items-baseline justify-between gap-4 py-2.5">
                 {e.text}
-                <time dateTime={new Date(e.at).toISOString()} className="shrink-0 text-[13px] text-text-2 num">
+                <time dateTime={new Date(e.at).toISOString()} className="shrink-0 text-note text-text-2 num">
                   {when(e.at)}
                 </time>
               </li>

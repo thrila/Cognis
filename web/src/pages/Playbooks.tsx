@@ -71,13 +71,13 @@ export function PlaybooksPage(): ReactNode {
             <li key={t.id}>
               <Link to={newStrategy("garuda", t.id)} className="setup">
                 <SetupSketch id={t.id} />
-                <span className="mt-4 block text-[16px] font-semibold">{t.title}</span>
+                <span className="mt-4 block text-large font-semibold">{t.title}</span>
                 <span className="mt-0.5 block text-text-2">{t.idea}</span>
               </Link>
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-[13px] text-text-2">Most of these lost money over the last 90 days. Change them.</p>
+        <p className="mt-3 text-note text-text-2">Most of these lost money over the last 90 days. Change them.</p>
       </section>
       <section aria-labelledby="pump-h">
         <h2 id="pump-h" className="section-h">
@@ -87,7 +87,7 @@ export function PlaybooksPage(): ReactNode {
           {PRESETS.map((p) => (
             <li key={p.id}>
               <Link to={newStrategy("pumpfun", p.id)} className="setup">
-                <span className="block text-[16px] font-semibold">{p.label}</span>
+                <span className="block text-large font-semibold">{p.label}</span>
                 <span className="mt-0.5 block text-text-2">{pumpWords(p.spec)}</span>
               </Link>
             </li>
@@ -219,7 +219,7 @@ function Guards(props: { programs: readonly Program[]; program: Program | null; 
   return (
     <section aria-labelledby="grd-h" className="panel">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="grd-h" className="text-[17px] font-semibold">
+        <h2 id="grd-h" className="text-large font-semibold">
           Guardrails
         </h2>
         <span className="flex items-center gap-2">
@@ -258,7 +258,7 @@ function TestStep(props: { spec: Spec; tier: string; policy: Guardrails | null; 
   if (prove.proof === null)
     return (
       <div className="grid justify-items-start gap-4 py-8">
-        <p className="display text-[24px] leading-7">Run it over up to 3,000 past bars, fees included.</p>
+        <p className="display text-big leading-7">Run it over up to 3,000 past bars, fees included.</p>
         <Button kind="primary" size="large" icon={FlaskConical} onClick={props.test}>
           Run the backtest
         </Button>
@@ -332,7 +332,7 @@ function Compare(props: { spec: Spec; tier: string; policy: Guardrails | null; u
           {sweep.busy ? `Testing ${run?.now ?? ""}` : `Run ${String(Math.min(4, plan.length) * 9)} backtests`}
         </Button>
       </div>
-      {plan.length > 4 ? <p className="mt-2 text-[13px] text-text-2">Four market and bar pairs at a time: {plan.slice(0, 4).map((p) => `${p.symbol} ${p.timeframe}`).join(", ")}.</p> : null}
+      {plan.length > 4 ? <p className="mt-2 text-note text-text-2">Four market and bar pairs at a time: {plan.slice(0, 4).map((p) => `${p.symbol} ${p.timeframe}`).join(", ")}.</p> : null}
       <div className="mt-3">
         <Problem error={sweep.error} />
       </div>
@@ -354,7 +354,7 @@ function ValidateStep(props: { ready: Readiness | null; program: Program | null;
   if (v === null)
     return (
       <div className="grid justify-items-start gap-4 py-8">
-        <p className="display max-w-xl text-[24px] leading-7">A backtest can flatter rules you tuned to it. This one plays them on data they never saw.</p>
+        <p className="display max-w-xl text-big leading-7">A backtest can flatter rules you tuned to it. This one plays them on data they never saw.</p>
         <Button kind="primary" size="large" icon={ShieldCheck} disabled={props.program === null} onClick={props.run}>
           Validate on {props.program?.name ?? "this account"}
         </Button>
@@ -405,7 +405,7 @@ function PaperStep(props: { spec: Spec; ready: Readiness | null; program: Progra
               <Link to={`/app/desk/${r.deployment}`} className="run-card">
                 <span className="grid gap-3">
                   <Meter label="Paper time" live={r.status === "active"} done={r.passed} value={share(r.ran_ms, paper.needs_ms)} left={r.passed ? "Trial passed" : `${hoursOf(paper.needs_ms)} hours on paper`} right={timeLeft(r.ran_ms, paper.needs_ms)} />
-                  <span className="text-[13px] text-text-2">{r.passed ? "" : r.waiting_for.join(" ")}</span>
+                  <span className="text-note text-text-2">{r.passed ? "" : r.waiting_for.join(" ")}</span>
                 </span>
                 <span className="flex items-center justify-between gap-4">
                   <span className="num">{r.closed_trades} closed trades</span>
@@ -425,7 +425,7 @@ function PaperStep(props: { spec: Spec; ready: Readiness | null; program: Progra
       ) : running.length > 0 ? null : (
         <section className="panel grid gap-5" aria-labelledby="pap-h">
           <div>
-            <h2 id="pap-h" className="display text-[22px] leading-7">
+            <h2 id="pap-h" className="display text-sum leading-7">
               {passed ? "Run it for 12 hours on live prices" : "Practice run"}
             </h2>
             <p className="mt-1 text-text-2">{passed ? "It must also close a trade and not lose money. Nothing is sent anywhere." : "Not validated, so this run will not count towards going live."}</p>
@@ -486,14 +486,14 @@ function LiveStep(props: { spec: Spec; ready: Readiness | null; save: ReturnType
       {!open || account === null ? null : (
         <section className="panel grid gap-5" aria-labelledby="live-h">
           <div>
-            <h2 id="live-h" className="display text-[22px] leading-7">
+            <h2 id="live-h" className="display text-sum leading-7">
               Trade {account.label}
             </h2>
             <p className="mt-1 text-text-2">Orders are real, on a challenge you paid for. Guardrails stop at your limits, but a fast market can fill past a stop.</p>
           </div>
           {mine.length < 2 ? null : (
             <label className="block">
-              <span className="mb-1 block text-[13px] text-text-2">Account</span>
+              <span className="mb-1 block text-note text-text-2">Account</span>
               <select className="field" value={account.id} onChange={(e) => setWhere(e.target.value)}>
                 {mine.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -504,7 +504,7 @@ function LiveStep(props: { spec: Spec; ready: Readiness | null; save: ReturnType
             </label>
           )}
           <label className="block max-w-xs">
-            <span className="mb-1 block text-[13px] text-text-2">
+            <span className="mb-1 block text-note text-text-2">
               Type <b className="text-text">TRADE LIVE</b>
             </span>
             <input className="field" autoComplete="off" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
@@ -539,7 +539,7 @@ function NumField(props: NumProps & { value: number | undefined; required: boole
   const [text, setText] = useState(props.value === undefined ? "" : String(props.value));
   return (
     <label htmlFor={id} className="block min-w-0">
-      <span className="mb-1 block text-[12px] text-text-2">
+      <span className="mb-1 block text-small text-text-2">
         {props.label}
         {props.unit === undefined ? "" : ` (${props.unit})`}
       </span>
@@ -574,14 +574,14 @@ function Rules(props: { spec: Spec; change: (s: Spec) => void }): ReactNode {
   return (
     <>
       <div>
-        <label htmlFor="pb-name" className="mb-1 block text-[12px] text-text-2">
+        <label htmlFor="pb-name" className="mb-1 block text-small text-text-2">
           Name
         </label>
-        <input id="pb-name" className="field text-[15px] font-medium" required maxLength={80} value={spec.name} onChange={(e) => change({ ...spec, name: e.target.value })} />
+        <input id="pb-name" className="field text-lead font-medium" required maxLength={80} value={spec.name} onChange={(e) => change({ ...spec, name: e.target.value })} />
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         <label className="block min-w-0">
-          <span className="mb-1 block text-[12px] text-text-2">Market</span>
+          <span className="mb-1 block text-small text-text-2">Market</span>
           <select className="field" value={spec.symbol} onChange={(e) => change({ ...spec, symbol: e.target.value })}>
             {options.map((s) => (
               <option key={s}>{s}</option>
@@ -589,7 +589,7 @@ function Rules(props: { spec: Spec; change: (s: Spec) => void }): ReactNode {
           </select>
         </label>
         <label className="block min-w-0">
-          <span className="mb-1 block text-[12px] text-text-2">Bars</span>
+          <span className="mb-1 block text-small text-text-2">Bars</span>
           <select className="field" value={spec.timeframe} onChange={(e) => change({ ...spec, timeframe: e.target.value })}>
             {TIMEFRAMES.map((t) => (
               <option key={t.value} value={t.value}>
@@ -599,7 +599,7 @@ function Rules(props: { spec: Spec; change: (s: Spec) => void }): ReactNode {
           </select>
         </label>
         <label className="block min-w-0">
-          <span className="mb-1 block text-[12px] text-text-2">Side</span>
+          <span className="mb-1 block text-small text-text-2">Side</span>
           <select className="field" value={spec.side} onChange={(e) => change({ ...spec, side: e.target.value === "short" ? "short" : "long" })}>
             <option value="long">Buy</option>
             <option value="short">Sell short</option>
@@ -608,9 +608,9 @@ function Rules(props: { spec: Spec; change: (s: Spec) => void }): ReactNode {
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="mb-2 flex w-full items-center gap-2 text-[14px] font-semibold">
+        <legend className="mb-2 flex w-full items-center gap-2 text-body font-semibold">
           Get in when
-          <select aria-label="How rules combine" className="field !h-7 !w-auto text-[13px]" value={mode} onChange={(e) => setRules(rules, e.target.value === "any" ? "any" : "all")}>
+          <select aria-label="How rules combine" className="field !h-7 !w-auto text-note" value={mode} onChange={(e) => setRules(rules, e.target.value === "any" ? "any" : "all")}>
             <option value="all">all of these</option>
             <option value="any">any of these</option>
           </select>
@@ -631,7 +631,7 @@ function Rules(props: { spec: Spec; change: (s: Spec) => void }): ReactNode {
       </fieldset>
 
       <fieldset>
-        <legend className="mb-2 text-[14px] font-semibold">Get out at</legend>
+        <legend className="mb-2 text-body font-semibold">Get out at</legend>
         <div className="grid grid-cols-3 gap-2">
           <Num label="Stop" unit="%" min={0.1} max={20} step={0.1} value={spec.exit.stop_loss_pct} change={(v) => change({ ...spec, exit: { ...spec.exit, stop_loss_pct: v } })} />
           <NumField label="Profit" unit="%" required={false} min={0.1} max={100} step={0.1} value={spec.exit.take_profit_pct} change={(v) => change({ ...spec, exit: { ...spec.exit, take_profit_pct: v } })} />
@@ -655,7 +655,7 @@ function RuleRow(props: { rule: Rule; change: (r: Rule) => void; remove: (() => 
   const { rule, change } = props;
   const metric = METRICS.find((m) => m.value === rule.metric);
   return (
-    <div className="rounded-[10px] border border-border bg-bg p-2">
+    <div className="rounded-card border border-border bg-bg p-2">
       <div className="flex items-center gap-1">
         <select
           aria-label="Measure"
@@ -676,7 +676,7 @@ function RuleRow(props: { rule: Rule; change: (r: Rule) => void; remove: (() => 
       </div>
       <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 items-end gap-2">
         <label className="block min-w-0">
-          <span className="mb-1 block text-[12px] text-text-2">Test</span>
+          <span className="mb-1 block text-small text-text-2">Test</span>
           <select
             className="field"
             value={rule.op}
@@ -695,7 +695,7 @@ function RuleRow(props: { rule: Rule; change: (r: Rule) => void; remove: (() => 
         <Num label="Value" {...(metric === undefined || metric.unit === "" ? {} : { unit: metric.unit })} min={-1e9} max={1e9} step={0.01} value={rule.value} change={(v) => change({ ...rule, value: v })} />
         {metric?.bars === true ? <Num key={rule.metric} label="Look back" unit="bars" min={2} max={200} step={1} value={rule.bars ?? 14} change={(v) => change({ ...rule, bars: v })} /> : null}
       </div>
-      <p className="mt-1.5 text-[12px] text-text-2">{metric?.hint}</p>
+      <p className="mt-1.5 text-small text-text-2">{metric?.hint}</p>
     </div>
   );
 }

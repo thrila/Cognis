@@ -83,7 +83,7 @@ export function BacktestView(props: { backtest: Backtest; children?: ReactNode }
   return (
     <section aria-labelledby="res-h">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h2 id="res-h" className="display text-[24px] leading-7">
+        <h2 id="res-h" className="display text-big leading-7">
           {v.label}
         </h2>
         <Badge tone={v.tone}>{program.name}</Badge>
@@ -94,8 +94,8 @@ export function BacktestView(props: { backtest: Backtest; children?: ReactNode }
       <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-3">
         {facts.map(([k, val]) => (
           <div key={k}>
-            <dt className="text-[12px] text-text-2">{k}</dt>
-            <dd className="text-[15px] font-medium num">{val}</dd>
+            <dt className="text-small text-text-2">{k}</dt>
+            <dd className="text-lead font-medium num">{val}</dd>
           </div>
         ))}
       </dl>

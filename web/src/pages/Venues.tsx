@@ -79,7 +79,7 @@ function AccountCard(props: { c: Connection; removed: () => void }): ReactNode {
     <article className="panel h-full space-y-5" aria-label={c.label}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-[17px] font-semibold">{c.label}</h3>
+          <h3 className="text-large font-semibold">{c.label}</h3>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-text-2">
             <Badge tone={c.mode === "live" ? "warn" : "neutral"}>{c.mode === "live" ? "Live evaluation" : "Sandbox"}</Badge>
             {res.state === "ready" ? <Badge tone={STATE[res.data.status].tone}>{STATE[res.data.status].label}</Badge> : null}
@@ -92,7 +92,7 @@ function AccountCard(props: { c: Connection; removed: () => void }): ReactNode {
         </span>
       </div>
       {sure ? (
-        <div role="alertdialog" aria-label="Remove this account" className="flex flex-wrap items-center gap-2 rounded-[12px] bg-surface-2 p-3">
+        <div role="alertdialog" aria-label="Remove this account" className="flex flex-wrap items-center gap-2 rounded-tile bg-surface-2 p-3">
           <span className="mr-auto">Remove it and delete its key here? Your account at the venue stays.</span>
           <Button kind="destructive" busy={remove.busy} onClick={() => void remove.run(c.id)}>
             Remove
@@ -127,12 +127,12 @@ function Reading(props: { a: VenueAccount }): ReactNode {
     <>
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
         <p>
-          <span className="block text-[13px] text-text-2">Equity, {a.program}</span>
-          <span className="display block text-[38px] leading-none">{money(a.equity)}</span>
+          <span className="block text-note text-text-2">Equity, {a.program}</span>
+          <span className="display block text-giant leading-none">{money(a.equity)}</span>
         </p>
         <p className="text-right">
-          <span className="block text-[13px] text-text-2">Today</span>
-          <Signed value={today} text={money(today)} className="text-[17px]" />
+          <span className="block text-note text-text-2">Today</span>
+          <Signed value={today} text={money(today)} className="text-large" />
         </p>
       </div>
       {a.floors === null ? null : <Runway end={Number(a.floors.program_drawdown)} stop={Number(a.floors.drawdown)} start={Number(a.starting)} target={Number(a.floors.target)} equity={Number(a.equity)} />}
@@ -153,7 +153,7 @@ function Reading(props: { a: VenueAccount }): ReactNode {
           ))}
         </ul>
       )}
-      <p className="text-[13px] text-text-2">
+      <p className="text-note text-text-2">
         Your day stops at {a.floors === null ? "the venue's limit" : money(a.floors.daily)}. Read {ago(a.read_at, Date.now())}.
       </p>
     </>
@@ -189,7 +189,7 @@ function Board(props: { venues: readonly Venue[]; data: Connections; refresh: ()
           v.status === "live" ? null : (
             <li key={v.id} data-soon="" className="board-row">
               <span className="board-name display">{v.name}</span>
-              <span className="text-[13px] text-text-2">Coming soon</span>
+              <span className="text-note text-text-2">Coming soon</span>
               <span className="text-text-2">{about(v)}</span>
             </li>
           ),
@@ -210,11 +210,11 @@ function Pumpfun(): ReactNode {
   return (
     <div className="panel grid gap-6">
       <div>
-        <h3 className="display text-[24px] leading-7">{wallet === null ? "Connect your Solana wallet" : "Wallet connected"}</h3>
-        <p className="mt-2 max-w-lg text-[15px] leading-6 text-text-2">{wallet === null ? "Your SOL stays in it. Connecting only shares your address, and you sign every live trade. Paper needs no wallet." : "Nothing trades until you start a strategy, and you sign every live trade."}</p>
+        <h3 className="display text-big leading-7">{wallet === null ? "Connect your Solana wallet" : "Wallet connected"}</h3>
+        <p className="mt-2 max-w-lg text-lead leading-6 text-text-2">{wallet === null ? "Your SOL stays in it. Connecting only shares your address, and you sign every live trade. Paper needs no wallet." : "Nothing trades until you start a strategy, and you sign every live trade."}</p>
       </div>
       {wallet === null ? null : (
-        <p className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-surface-2 p-3">
+        <p className="flex flex-wrap items-center justify-between gap-3 rounded-tile bg-surface-2 p-3">
           <span>
             {wallet.name} <span className="num text-text-2">{`${wallet.address.slice(0, 4)}...${wallet.address.slice(-4)}`}</span>
           </span>
@@ -295,15 +295,15 @@ function Connect(props: { venue: Venue; data: Connections; refresh: () => void }
       </ol>
       {step === "ask" ? (
         <>
-          <h3 className="display text-[24px] leading-7">Do you have a {venue.name} account?</h3>
-          <p className="mt-2 max-w-lg text-[15px] leading-6 text-text-2">{venue.about}</p>
+          <h3 className="display text-big leading-7">Do you have a {venue.name} account?</h3>
+          <p className="mt-2 max-w-lg text-lead leading-6 text-text-2">{venue.about}</p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             <button type="button" className="pick" onClick={() => setStep("open")}>
-              <span className="block text-[16px] font-semibold">No, open one</span>
+              <span className="block text-large font-semibold">No, open one</span>
               <span className="mt-1 block text-text-2">Takes you to {venue.name}, then back here.</span>
             </button>
             <button type="button" className="pick" onClick={() => setStep("key")}>
-              <span className="block text-[16px] font-semibold">Yes, connect it</span>
+              <span className="block text-large font-semibold">Yes, connect it</span>
               <span className="mt-1 block text-text-2">You will need an API key from it.</span>
             </button>
           </div>
@@ -313,8 +313,8 @@ function Connect(props: { venue: Venue; data: Connections; refresh: () => void }
       {step === "key" ? <KeyForm venue={venue} data={data} back={() => setStep("ask")} open={() => setStep("open")} done={() => (props.refresh(), setStep("done"))} /> : null}
       {step === "done" ? (
         <>
-          <h3 className="display text-[24px] leading-7">Connected.</h3>
-          <p className="mt-2 max-w-lg text-[15px] leading-6 text-text-2">Nothing trades until you start a strategy on it.</p>
+          <h3 className="display text-big leading-7">Connected.</h3>
+          <p className="mt-2 max-w-lg text-lead leading-6 text-text-2">Nothing trades until you start a strategy on it.</p>
           <div className="mt-5 flex flex-wrap gap-2">
             <Button kind="primary" size="large" icon={ArrowRight} href="/app/playbooks">
               Choose a strategy
@@ -339,14 +339,14 @@ function Open(props: { venue: Venue; signup: NonNullable<Venue["signup"]>; data:
   const confirm = signup.affiliate && data.signup.required && data.signup.stated_at === null;
   return (
     <>
-      <h3 className="display text-[24px] leading-7">Open your {venue.name} account</h3>
-      <ol className="mt-3 max-w-lg list-decimal space-y-1.5 pl-5 text-[15px] leading-6 text-text-2">
+      <h3 className="display text-big leading-7">Open your {venue.name} account</h3>
+      <ol className="mt-3 max-w-lg list-decimal space-y-1.5 pl-5 text-lead leading-6 text-text-2">
         <li>Sign up at {venue.name}. Its practice account is enough to try this.</li>
         <li>To trade for funding, buy a challenge there. The fee is yours to lose, so test on paper first.</li>
         <li>Come back here with an API key.</li>
       </ol>
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
-        <a href={signup.url} target="_blank" rel={signup.affiliate ? "noreferrer sponsored" : "noreferrer"} className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-6 text-[17px] font-medium text-accent-ink hover:bg-accent-strong">
+        <a href={signup.url} target="_blank" rel={signup.affiliate ? "noreferrer sponsored" : "noreferrer"} className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-6 text-large font-medium text-accent-ink hover:bg-accent-strong">
           Open {venue.name} <ExternalLink aria-hidden size={18} strokeWidth={1.75} />
         </a>
         <Button size="large" busy={state.busy} onClick={() => (confirm ? void state.run() : props.next())}>
@@ -356,7 +356,7 @@ function Open(props: { venue: Venue; signup: NonNullable<Venue["signup"]>; data:
           Back
         </Button>
       </div>
-      {signup.disclosure === null ? null : <p className="mt-4 max-w-lg text-[13px] leading-5 text-text-2">{signup.disclosure}</p>}
+      {signup.disclosure === null ? null : <p className="mt-4 max-w-lg text-note leading-5 text-text-2">{signup.disclosure}</p>}
       {state.error === null ? null : (
         <p role="alert" className="mt-3 text-loss">
           {state.error.message}
@@ -384,12 +384,12 @@ function KeyForm(props: { venue: Venue; data: Connections; back: () => void; ope
   const needsLink = data.signup.required && data.signup.stated_at === null;
   return (
     <form onSubmit={submit} aria-labelledby="key-h">
-      <h3 id="key-h" className="display text-[24px] leading-7">
+      <h3 id="key-h" className="display text-big leading-7">
         Paste a {venue.name} key
       </h3>
-      <p className="mt-2 max-w-lg text-[15px] leading-6 text-text-2">Make one at {venue.name} with the read and trade scopes, for one challenge or your practice account. Cognis stores it encrypted, never shows it again, and deletes it when you remove the account.</p>
+      <p className="mt-2 max-w-lg text-lead leading-6 text-text-2">Make one at {venue.name} with the read and trade scopes, for one challenge or your practice account. Cognis stores it encrypted, never shows it again, and deletes it when you remove the account.</p>
       {needsLink ? (
-        <p className="mt-3 max-w-lg rounded-[12px] bg-surface-2 p-3">
+        <p className="mt-3 max-w-lg rounded-tile bg-surface-2 p-3">
           A practice account connects now. Live challenges need an account opened through Cognis&rsquo;s link, which is how Cognis is paid.{" "}
           <button type="button" className="text-accent-text underline underline-offset-2" onClick={props.open}>
             Open one
@@ -398,22 +398,22 @@ function KeyForm(props: { venue: Venue; data: Connections; back: () => void; ope
       ) : null}
       <div className="mt-5 grid gap-4">
         <label className="block">
-          <span className="mb-1 block text-[13px] text-text-2">API key</span>
+          <span className="mb-1 block text-note text-text-2">API key</span>
           <input id="v-key" type="password" className="field num" required autoComplete="off" placeholder={prefix ?? ""} value={key} aria-invalid={wrong} aria-describedby={wrong ? "v-key-e" : undefined} onChange={(e) => setKey(e.target.value)} />
           {wrong ? (
-            <span id="v-key-e" className="mt-1 block text-[13px] text-loss">
+            <span id="v-key-e" className="mt-1 block text-note text-loss">
               A {venue.name} key starts with {prefix}
             </span>
           ) : null}
         </label>
         <label className="block">
-          <span className="mb-1 block text-[13px] text-text-2">Name it, for you</span>
+          <span className="mb-1 block text-note text-text-2">Name it, for you</span>
           <input id="v-label" className="field" required maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
         </label>
         <details>
           <summary className="cursor-pointer text-text-2 hover:text-text">My key covers my whole {venue.name} login</summary>
           <label className="mt-3 block">
-            <span className="mb-1 block text-[13px] text-text-2">Challenge id to trade</span>
+            <span className="mb-1 block text-note text-text-2">Challenge id to trade</span>
             <input id="v-account" className="field" autoComplete="off" value={account} onChange={(e) => setAccount(e.target.value)} />
           </label>
         </details>

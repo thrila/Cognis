@@ -38,7 +38,7 @@ export function CopyButton({
       type="button"
       onClick={() => void copy()}
       className={cn(
-        'inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-xs text-muted transition-colors hover:bg-surface-2 hover:text-text',
+        'inline-flex h-8 items-center gap-1.5 rounded-input border border-border bg-surface px-2.5 text-xs text-muted transition-colors hover:bg-surface-2 hover:text-text',
         className,
       )}
       aria-live="polite"

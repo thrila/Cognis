@@ -140,7 +140,7 @@ export function HowItWorks() {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveStep(item.id)}
-                  className={`flex w-full gap-4 rounded-card border p-5 text-left transition-colors duration-150 ${
+                  className={`flex w-full gap-4 rounded-card border p-5 text-left transition-colors duration-(--dur-fast) ${
                     selected
                       ? 'border-accent/60 bg-surface'
                       : 'border-border bg-surface/50 hover:border-muted hover:bg-surface'
@@ -174,7 +174,7 @@ export function HowItWorks() {
                   <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 text-accent-text" />
                   {step.artifactTitle}
                 </span>
-                <span className="font-mono text-[11px] text-accent-text">{step.artifactBadge}</span>
+                <span className="font-mono text-micro text-accent-text">{step.artifactBadge}</span>
               </div>
               <pre className="overflow-x-auto bg-bg p-5 font-mono text-xs leading-6 text-text">
                 <code>{step.code}</code>
@@ -192,7 +192,7 @@ export function HowItWorks() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div role="tablist" aria-label="MCP client format" className="inline-flex rounded-lg border border-border bg-bg p-0.5">
+              <div role="tablist" aria-label="MCP client format" className="inline-flex rounded-item border border-border bg-bg p-0.5">
                 {(['claude', 'cursor', 'curl'] as const).map((tab) => (
                   <button
                     key={tab}
@@ -200,7 +200,7 @@ export function HowItWorks() {
                     role="tab"
                     aria-selected={clientTab === tab}
                     onClick={() => setClientTab(tab)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                    className={`rounded-input px-2.5 py-1 text-xs font-medium transition-colors duration-(--dur-fast) ${
                       clientTab === tab ? 'bg-accent text-accent-ink' : 'text-muted hover:text-text'
                     }`}
                   >
