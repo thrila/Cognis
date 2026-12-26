@@ -62,8 +62,8 @@ export const marksOf = (trades: Backtest["result"]["recent_trades"]): TradeMark[
     ];
   });
 
-/** `children` goes between the equity and the numbers: the price chart. */
-export function BacktestView(props: { backtest: Backtest; children?: ReactNode }): ReactNode {
+/** `brief`: the screen already says the verdict and the numbers. `children` goes between the equity and the numbers: the price chart. */
+export function BacktestView(props: { backtest: Backtest; children?: ReactNode; brief?: boolean }): ReactNode {
   const { program, result } = props.backtest;
   const stopped = result.verdict === "not_yet" && Number(result.final_equity) <= Number(program.your_drawdown_floor) * 1.0005;
   const v = stopped ? { label: "Stopped at your loss limit", tone: "loss" as const } : VERDICT[result.verdict];
@@ -81,14 +81,16 @@ export function BacktestView(props: { backtest: Backtest; children?: ReactNode }
     ["Guardrail pauses", String(result.guardrail_pauses)],
   ];
   return (
-    <section aria-labelledby="res-h">
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h2 id="res-h" className="display text-big leading-7">
-          {v.label}
-        </h2>
-        <Badge tone={v.tone}>{program.name}</Badge>
-        <Badge>Simulated</Badge>
-      </div>
+    <section aria-label={`Backtest on ${program.name}`}>
+      {props.brief === true ? (
+        <h3 className="section-h">Your account, day by day</h3>
+      ) : (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <h2 className="display text-big leading-7">{v.label}</h2>
+          <Badge tone={v.tone}>{program.name}</Badge>
+          <Badge>Simulated</Badge>
+        </div>
+      )}
       <Corridor points={result.curve.map((c) => ({ at: c.at, equity: Number(c.equity) }))} lines={lines} height={320} label={`Backtest equity on ${program.name}: ends at ${money(result.final_equity)}`} />
       {props.children === undefined ? null : <div className="mt-8">{props.children}</div>}
       <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-3">

@@ -64,7 +64,6 @@
 .stage-figures dd {
   margin: 6px 0 0;
   font-family: var(--font-display);
-  font-stretch: 112%;
   font-size: var(--fs-figure);
   font-weight: 640;
   line-height: 1.1;

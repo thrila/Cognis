@@ -264,6 +264,11 @@ describe("validation and the forward run", () => {
     expect(one.data).toMatchObject({ bars: 320, to: r.markets[0]?.to, missing: 0 });
     expect(one.regimes.reduce((n, g) => n + g.trades, 0)).toBeGreaterThanOrEqual(one.result.trades - 1);
     expect(await s.sweep(U, { playbook: p, program: "squire", symbols: ["A", "B", "C"], timeframes: ["1h", "4h"] })).toMatchObject({ ok: false, error: { path: "symbols" } });
+    // A map: four requests, 144 different tests, one of them the playbook's own.
+    const parts = await Promise.all([0, 1, 2, 3].map(async (map_part) => Value(Sweep, await s.sweep(U, { playbook: p, program: "squire", map_part }))));
+    expect(parts.map((x) => x.tests_run)).toEqual([36, 36, 36, 36]);
+    expect(parts.flatMap((x) => x.tests).filter((t) => t.own)).toHaveLength(1);
+    expect(await s.sweep(U, { playbook: p, program: "squire", map_part: 0, symbols: ["A", "B"] })).toMatchObject({ ok: false, error: { path: "symbols" } });
     expect((await s.sweep("usr_bbbbbbbbbb", { playbook: p, program: "squire" })).ok).toBe(false);
   });
 

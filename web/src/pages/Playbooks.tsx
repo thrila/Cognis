@@ -1,11 +1,11 @@
-import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import { Bot, Check, FlaskConical, LayoutGrid, Play, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
-import type { Backtest, Guardrails, Match, Program, Readiness } from "../api/schemas.js";
-import { BacktestView, marksOf, money, VERDICT } from "../components/backtest.js";
+import type { Guardrails, Match, Program, Readiness } from "../api/schemas.js";
+import { money, VERDICT } from "../components/backtest.js";
 import { Facts, Meter, PageHead, Problem, Segmented } from "../components/controls.js";
 import { GuardrailSliders } from "../components/guardrails.js";
 import { StepTabs } from "../components/path.js";
-import { PricePanel } from "./PricePanel.js";
+import { TestResult } from "./TestResult.js";
 import { PumpRow, StrategyRow } from "./Desk.js";
 import { hunting } from "../components/hunt.js";
 import { VenueSwitch } from "../components/venue.js";
@@ -21,7 +21,7 @@ import { controlsFor, fit, same } from "../domain/guardrails.js";
 import { METRICS, OPS, readOut, rulesOf, TEMPLATES, TIMEFRAMES, type Rule, type Spec } from "../domain/playbook.js";
 import { hoursOf, isStep, share, STEPS, timeLeft, type Step } from "../domain/steps.js";
 import type { Test } from "../domain/sweep.js";
-import { proofKey, replaceUrl, useLaunch, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
+import { proofKey, replaceUrl, useLaunch, useMap, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
 import { useConnections, useDeployments, useHunts, useMarkets, usePlaybook, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
 
@@ -141,6 +141,7 @@ function Builder(props: { initial: Spec; saved: string | null; tier: string | nu
     useCallback(() => latest.current?.(), []),
   );
   const fresh = prove.proof !== null && prove.proof.key === proofKey(spec, policy) && prove.proof.backtest.program.id === tier;
+  const map = useMap(prove.proof === null || prove.busy ? null : `${prove.proof.key} ${prove.proof.backtest.program.id}`, fresh ? spec : null, tier, policy);
   const profitable = fresh && prove.proof?.backtest.result.net_pnl.startsWith("-") === false && prove.proof.backtest.result.trades > 0;
   const go = (s: Step): void => {
     setStep(s);
@@ -164,7 +165,7 @@ function Builder(props: { initial: Spec; saved: string | null; tier: string | nu
 
   return (
     <div className="screen !gap-6">
-      {props.saved === null && saved.ref === null ? <VenueSwitch at="garuda" /> : null}
+      {props.saved === null && saved.ref === null && step === "build" ? <VenueSwitch at="garuda" /> : null}
       <PageHead
         title={spec.name === "" ? "Untitled" : spec.name}
         actions={
@@ -198,7 +199,7 @@ function Builder(props: { initial: Spec; saved: string | null; tier: string | nu
             </div>
           </form>
         ) : null}
-        {step === "test" ? <TestStep spec={spec} tier={tier} policy={policy} prove={prove} fresh={fresh} test={() => test()} move={move} next={() => go("validate")} use={(t) => {
+        {step === "test" ? <TestStep spec={spec} tier={tier} policy={policy} prove={prove} map={map} fresh={fresh} test={() => test()} move={move} next={() => go("validate")} use={(t) => {
           const s: Spec = { ...spec, symbol: t.symbol, timeframe: t.timeframe, exit: { ...spec.exit, stop_loss_pct: t.stop_loss_pct, take_profit_pct: t.take_profit_pct } };
           setSpec(s);
           test(s);
@@ -242,7 +243,7 @@ function Guards(props: { programs: readonly Program[]; program: Program | null; 
   );
 }
 
-function TestStep(props: { spec: Spec; tier: string; policy: Guardrails | null; prove: ReturnType<typeof useProve>; fresh: boolean; test: () => void; move: (id: string) => void; next: () => void; use: (t: Test) => void }): ReactNode {
+function TestStep(props: { spec: Spec; tier: string; policy: Guardrails | null; prove: ReturnType<typeof useProve>; map: ReturnType<typeof useMap>; fresh: boolean; test: () => void; move: (id: string) => void; next: () => void; use: (t: Test) => void }): ReactNode {
   const { prove, fresh } = props;
   const [view, setView] = useState<"one" | "many">("one");
   if (prove.busy)
@@ -267,7 +268,7 @@ function TestStep(props: { spec: Spec; tier: string; policy: Guardrails | null; 
     );
   return (
     <div className="grid gap-7">
-      <Segmented label="View" value={view} options={[{ value: "one", label: "This version" }, { value: "many", label: "Compare versions" }]} change={setView} />
+      <Segmented label="View" value={view} options={[{ value: "one", label: "This version" }, { value: "many", label: "Other markets" }]} change={setView} />
       <Problem error={prove.error} />
       {fresh ? null : (
         <div className="need">
@@ -278,7 +279,7 @@ function TestStep(props: { spec: Spec; tier: string; policy: Guardrails | null; 
         </div>
       )}
       <div hidden={view !== "one"} className={cx("space-y-10", !fresh && "opacity-60")}>
-        <Tested backtest={prove.proof.backtest} />
+        <TestResult backtest={prove.proof.backtest} map={props.map} use={props.use} />
         <Tiers match={prove.proof.match} shown={props.tier} pick={props.move} />
       </div>
       <div hidden={view !== "many"}>
@@ -697,16 +698,6 @@ function RuleRow(props: { rule: Rule; change: (r: Rule) => void; remove: (() => 
       </div>
       <p className="mt-1.5 text-small text-text-2">{metric?.hint}</p>
     </div>
-  );
-}
-
-function Tested(props: { backtest: Backtest }): ReactNode {
-  const { symbol, timeframe, result } = props.backtest;
-  const marks = useMemo(() => marksOf(result.recent_trades), [result]);
-  return (
-    <BacktestView backtest={props.backtest}>
-      <PricePanel title={`${symbol}, where it traded`} symbol={symbol} timeframe={timeframe} from={result.from} to={result.to} marks={marks} />
-    </BacktestView>
   );
 }
 

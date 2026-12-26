@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { Activity, ChevronDown, Columns, Cpu, Database, Droplet, Ellipsis, GitBranch, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Route, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
+import { Activity, Columns, Cpu, Database, Droplet, Ellipsis, GitBranch, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
 import { router } from "../platform/router.js";
 import { Button, cx, IconButton } from "./ui.js";
@@ -84,25 +84,29 @@ function MoreList(props: { path: string }): ReactNode {
   ));
 }
 
-/** The desktop's side of the navigation. "More" opens by itself on one of its own pages. */
+/** The desktop's side of the navigation: a narrow rail, so the work has the width. */
 function SideNav(props: { path: string }): ReactNode {
   const inMore = MORE.some((g) => g.items.some((n) => here(props.path, n.to)));
-  const [open, setOpen] = useState(inMore);
   return (
-    <nav aria-label="Workspace" className="hidden w-[208px] shrink-0 border-r border-border bg-surface lg:block">
-      <div className="sticky top-12 grid gap-0.5 p-3">
-        <ul className="grid gap-0.5">
-          {NAV.map((n) => (
-            <li key={n.to}>
-              <NavLink place={n} path={props.path} />
-            </li>
-          ))}
-        </ul>
-        <button type="button" aria-expanded={open || inMore} onClick={() => setOpen((o) => !o)} className="mt-3 flex h-9 items-center gap-2.5 rounded-item px-2.5 text-text-2 hover:bg-text/6 hover:text-text">
-          <ChevronDown aria-hidden size={16} strokeWidth={1.75} className={cx("transition-transform duration-(--dur-fast)", !(open || inMore) && "-rotate-90")} />
+    <nav aria-label="Workspace" className="rail">
+      <div className="rail-in">
+        {NAV.map((n) => {
+          const Icon = n.icon;
+          return (
+            <Link key={n.to} to={n.to} current={here(props.path, n.to)}>
+              <Icon aria-hidden size={20} strokeWidth={1.6} />
+              {n.label}
+            </Link>
+          );
+        })}
+        <button type="button" popoverTarget="more-menu" aria-current={inMore ? "page" : undefined}>
+          <Ellipsis aria-hidden size={20} strokeWidth={1.6} />
           More
         </button>
-        {open || inMore ? <MoreList path={props.path} /> : null}
+        <Link to="/app/playbooks/new" className="rail-new" label="New strategy">
+          <Plus aria-hidden size={20} strokeWidth={1.8} />
+          New
+        </Link>
       </div>
     </nav>
   );

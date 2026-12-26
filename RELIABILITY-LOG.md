@@ -42,6 +42,41 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-26 — the dark, chart-first look: landscape, Home stage and front page
+- **Type:** feature
+- **Spec:** "Many backtests at once" (MN-SW-2), "Web app" (MN-WEB-6, dark by default); owner approved the
+  design ("Push it further", then "Build it"); the wording of the new "must never" lines: not yet.
+- **What changed:** sweep_playbook takes `map_part` 0 to 3 for a quarter of a 12 by 12 map of stops and
+  targets, each part within the old limit of 36. The test step draws those 144 tests as ridges. Home opens on
+  the main run at full width. The front page's landscape is a checked-in map of our own ETH starter, all 144
+  tests, and says that none beat luck. Navigation is a narrow rail. Dark is the default. Numbers are in Geist.
+- **Dependency added:** `@fontsource-variable/geist` 5.3.0, the approved design's face, served from our own
+  site. OFL-1.1; last release 2026-12-25 (6.0.0; 5.3.0 is from 2026-07-19 and matches the other two faces).
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 0 | |
+  | no one-off values test | yes | 1 | two pixel corners in stage.css |
+  | property tests (fast-check) | yes | 0 | map parts cover every pair once; ridges pass through every test and stay between neighbours; trades pair up; everything drawn stays in view; room left is never overstated |
+  | reference model (fc.commands) | no | | no stored state added |
+  | race test (fc.scheduler) | no | | see "Not verified" |
+  | crash / fault tests | no | | nothing durable is written |
+  | Stryker | yes | 1 gap | sweep.ts 83.1% (108 of 130). One survivor in new lines, the 100% target cap for a long, now has a test; score not measured again after it. A first run scored 0%: a wrong config root tested the unchanged code, so it was thrown away |
+  | npm audit | yes | 0 | 1 low, below the bar |
+  | looking at it in the browser | yes | 4 | the front ridge's fill hid the caption under it, including "None beat luck"; prices that failed to load on Home never came back; the price tag covered the last candles on a phone; the ridges ran through the front page's text |
+  | map against single backtests, real prices | yes | 0 | six of the 144 pairs, equal to the cent on the same bars. Between two runs new bars can arrive and the numbers differ (seen: +0.1% against +0.3%), so the screen now says when that happened |
+- **Shown to fail on a planted bug:** 23 by hand in terrain.ts, stage.ts and neighbours.ts. Four survived at
+  first: two were real gaps (moving up a ridge; an entry closed twice), now caught; two only change the
+  drawing's scale or the curve's shape between two tests, which the spec leaves open. The wide map's tests
+  were checked by Stryker.
+- **Rules bent or disabled:** none.
+- **Not verified:** the order of replies in `useMap` when a strategy is changed while its map is loading: it
+  drops late replies, by reading only, with no fc.scheduler test. The cards in a chat app after the font
+  change (they build). Safari and Firefox. A real phone.
+- **Time:** not measured. About ten minutes lost to the two failed Stryker runs.
+- **Proposed spec changes:** none.
+
 ### 2026-12-26 — one set of tokens and parts, ready for a new look
 - **Type:** refactor, with small visible changes listed below
 - **Spec:** "Web app"; owner asked to "lay foundation for extreme ui revamping"; owner confirmed: not yet

@@ -283,6 +283,8 @@ export const Sweep = z.object({
   note: z.string(),
   markets: z.array(z.object({ symbol: z.string(), timeframe: z.string(), from: z.number(), to: z.number(), bars: z.number(), missing: z.number() })),
   skipped: z.array(z.object({ symbol: z.string(), timeframe: z.string(), why: z.string() })),
+  /** A part of a map: every stop and target the whole map has. */
+  map: z.object({ stops: z.array(z.number()), takes: z.array(z.number()) }).optional(),
   tests: z.array(
     z.object({
       symbol: z.string(),

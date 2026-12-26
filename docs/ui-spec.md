@@ -47,20 +47,26 @@ Figma's UI3 redesign supplies the workspace layout; its own rule is that the wor
 
 Every value is a token in `web/src/styles/tokens.css`, the only file that may hold a colour, a pixel text size or a pixel corner; `styles.test.ts` fails when a screen writes its own. A new look is a change to that file. `/app/ui` shows every shared part in every state and lets the sizes be tried on the whole app.
 
+**The look (approved 2026-12-26).** Dark first: a new visitor gets dark, and light and "system" are there to pick. The market is grey (`--bar-up`, `--bar-down`); colour is kept for the user's own trades, limits and results. One big picture per screen with its figure on top, glass cards (`.glass-card`) under it, little text.
+
+- **Landscape** (`components/landscape.tsx`): a strategy's 144 tested neighbours. One ridge per stop, targets along it, height is the return, lime where it made money. Every test is a dot to hover, tap or reach with the arrow keys. Ridges rise from the back as they fill in; untested ground is flat and dim. It never draws higher or lower than the tests on either side (MN-WEB-6).
+- **Stage** (`components/stage-chart.tsx`): Home's main run at full width. The open trade is filled between its entry and the price, its stop and target are dashed with a tag at the edge, and the line under it says how much is left before we stop it.
+- **Rail**: 92 px of icon and label on the left from 1024 px up, tabs along the bottom below that.
+
 **Colour tokens**
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--bg` | #F5F5F7 | #0B0B0C | Page and canvas background |
-| `--surface` | #FFFFFF | #141416 | Panels, cards, tables |
-| `--surface-2` | #ECECEF | #1B1B1E | Bands and wells inside a panel |
-| `--border` | #D9D9DE | #2C2C2E | 1 px dividers and panel edges |
-| `--text` | #1D1D1F | #F5F5F7 | Primary text |
-| `--text-2` | #65656A | #A1A1A6 | Secondary text, labels |
+| `--bg` | #F5F5F7 | #08090A | Page and canvas background |
+| `--surface` | #FFFFFF | #0F1112 | Panels, cards, tables |
+| `--surface-2` | #ECECEF | #16191B | Bands and wells inside a panel |
+| `--border` | #D9D9DE | #262B2D | 1 px dividers and panel edges |
+| `--text` | #1D1D1F | #F3F5F4 | Primary text |
+| `--text-2` | #65656A | #A0A8A5 | Secondary text, labels |
 | `--accent` | #AEF244 | #AEF244 | The logo's lime: a fill, never text on light |
 | `--accent-text` / `--accent-line` | #4F7000 / #5F8A00 | #C9F77A / #AEF244 | The accent as words / as a drawn line |
-| `--gain` | #187030 | #30D158 | Positive P&L (always with + sign and ↑) |
-| `--loss` | #C4261D | #FF453A | Negative P&L (always with − sign and ↓) |
+| `--gain` | #187030 | #AEF244 | Positive P&L (always with + sign and ↑) |
+| `--loss` | #C4261D | #FF7264 | Negative P&L (always with − sign and ↓) |
 | `--warn` | #9A5B00 | #FF9F0A | Warnings, "Live" |
 
 Every word colour is at least 4.5:1 on all three surfaces, and every line that identifies a control at least 3:1, in both themes. A test measures them.
@@ -69,9 +75,9 @@ Every word colour is at least 4.5:1 on all three surfaces, and every line that i
 
 **Type**
 
-- Font: system stack (`-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif`), so Apple devices get San Francisco and others get Inter. Numbers (amounts, percentages, counts, ids, clocks, chart axes): JetBrains Mono with `font-variant-numeric: tabular-nums slashed-zero`, at 0.93 em of the text around them so they look the same size as the words beside them.
+- Font: Geist (`@fontsource-variable/geist`), for words, headings and numbers. Numbers have digits of one width (`tabular-nums`) so columns line up. The main figure of a screen is huge and light (`.hero-figure`, weight 300), with its cents quieter.
 - Code and JSON: `"JetBrains Mono", ui-monospace, monospace`, 13 px.
-- JetBrains Mono is bundled with the app (`@fontsource-variable/jetbrains-mono`), never fetched from a third party; the browser downloads only the scripts a page uses (latin: 40 kB).
+- Both faces are bundled with the app (`@fontsource-variable/geist`, `@fontsource-variable/jetbrains-mono`), never fetched from a third party; the browser downloads only the scripts a page uses (latin only for most).
 
 | Role | Size | Used for |
 | --- | --- | --- |
@@ -171,7 +177,7 @@ Home is the only Apple-style page; every other screen lives inside the workspace
 
 What Cognis is must be clear at a glance to someone who trades crypto but has never heard of it: a simulator that stress-tests their trading strategy, with their AI agent doing the testing so it takes minutes. Apple-style: one plain headline (no gradient text, no badge above it), short copy, one large picture per section, plenty of space (112 px between sections), sections alternating `--bg` and `--surface`. Section titles are 48 / 52, weight 600, with a full stop. (Owner direction, 2026-12-11.)
 
-1. Hero, centred: "Cognis", then Display headline "Stress-test your strategy before you risk a cent.", subline "Real Solana markets. Rugs and crashes on demand. Your AI agent runs the tests, so you know where it breaks in minutes.", a primary "Test a strategy" button and a "See how it works ›" text link. Below: a large window showing an example run (price, a rug pull band, the buy and the late sell, equity, stress score), animated in a loop.
+1. Hero, left: "Trade the one that holds up" (approved 2026-12-26) over a landscape of 144 real tests of one of our own starters, with a primary "Build a strategy" and a secondary "See how it works". The line under it says how many made money and that none beat luck, and carries "Simulated". Then twelve starter runs against the account's limits.
 2. "Pilots crash in simulators, not planes." One line on why: the market is real, disasters are on demand, losing costs nothing.
 3. "How it works." Three columns, each a small picture over a title and two lines: a recorded market (one-second bars), shocks on purpose (the five shock chips), a result you can check (stress score and report hash on devnet).
 4. "Your agent does the grind." An example MCP tool-call log next to a chart of stress score by strategy version, ending with a held-back test bar.

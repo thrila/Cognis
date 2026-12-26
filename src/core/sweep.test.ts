@@ -4,7 +4,7 @@ import type { Candle } from "../model/venue.js";
 import type { BacktestTrade } from "./backtest.js";
 import { defaultPolicy, tighter, type Policy } from "./guardrails.js";
 import { TIERS } from "../../test/fake-garuda.js";
-import { byRegime, coverage, luckBar, tOf, variants } from "./sweep.js";
+import { byRegime, coverage, luckBar, MAP_PARTS, mapOf, mapPart, MAX_TESTS, tOf, variants } from "./sweep.js";
 
 const HOUR = 3_600_000;
 const bars = (closes: bigint[]): Candle[] => closes.map((c, i) => ({ time: i * HOUR, open: c, high: c, low: c, close: c }));
@@ -25,6 +25,31 @@ describe("sweeps", () => {
           expect(x.stop >= 0.1 && x.stop <= 20 && x.take >= 0.1 && x.take <= (side === "short" ? 99 : 100)).toBe(true);
           expect(Math.abs(x.stop * 100 - Math.round(x.stop * 100))).toBeLessThan(1e-6);
         }
+      }),
+    );
+  });
+  it("MN-SW-2: the parts of a map are every stop with every target, once, each within a request", () => {
+    const parts = Array.from({ length: MAP_PARTS }, (_, n) => mapPart(2, 4, "long", n));
+    expect(parts.map((p) => p.length)).toEqual([36, 36, 36, 36]);
+    expect(parts.flat().filter((v) => v.stop === 2 && v.take === 4)).toHaveLength(1);
+    // A long can aim to double its money; a short cannot gain all of a price.
+    expect(Math.max(...variants(10, 100, "long").map((v) => v.take))).toBe(100);
+    expect(Math.max(...variants(10, 100, "short").map((v) => v.take))).toBe(99);
+    expect(Math.min(...parts.flat().map((v) => v.stop))).toBe(0.71);
+    expect(Math.max(...parts.flat().map((v) => v.stop))).toBe(4.76);
+    fc.assert(
+      fc.property(fc.integer({ min: 10, max: 2_000 }), fc.option(fc.integer({ min: 10, max: 10_000 })), fc.constantFrom("long", "short"), (s, t, side) => {
+        const each = Array.from({ length: MAP_PARTS }, (_, n) => mapPart(s / 100, t === null ? null : t / 100, side, n));
+        const all = each.flat();
+        const stops = new Set(all.map((v) => v.stop));
+        const takes = new Set(all.map((v) => v.take));
+        expect(new Set(all.map((v) => `${String(v.stop)} ${String(v.take)}`)).size).toBe(all.length);
+        expect(all.length).toBe(stops.size * takes.size);
+        expect(stops.has(s / 100)).toBe(true);
+        const said = mapOf(s / 100, t === null ? null : t / 100, side);
+        expect(said).toEqual({ stops: [...stops].sort((a, b) => a - b), takes: [...takes].sort((a, b) => a - b) });
+        for (const p of each) expect(p.length).toBeLessThanOrEqual(MAX_TESTS);
+        for (const v of all) expect(v.stop >= 0.1 && v.stop <= 20 && v.take >= 0.1 && v.take <= (side === "short" ? 99 : 100)).toBe(true);
       }),
     );
   });

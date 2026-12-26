@@ -318,20 +318,12 @@ body {
   border: 3px solid var(--bg);
 }
 
-/* Numbers (amounts, prices, percentages, ticks, clocks) are set in JetBrains Mono, so digits line
-   up in columns and read as data. Mono glyphs are wider than the text face, so they run a touch
-   smaller to sit at the same visual size as the words around them. */
+/* Numbers are in the text face with digits of one width, so they line up in columns. Code, keys
+   and addresses use the typewriter face (font-mono). */
 @layer components {
   /* In the components layer, so an explicit size utility (text-big) still wins. */
   .num {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums slashed-zero;
-    font-size: 0.93em;
-    letter-spacing: -0.01em;
-  }
-  /* A number inside a number (a signed value in a metric tile) does not shrink twice. */
-  .num .num {
-    font-size: 1em;
+    font-variant-numeric: tabular-nums;
   }
 }
 

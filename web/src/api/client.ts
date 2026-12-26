@@ -125,6 +125,8 @@ export const api = {
   playbook: (ref: string, signal?: AbortSignal) => call(`/playbooks/${encodeURIComponent(ref)}`, Playbook, signal === undefined ? {} : { signal }),
   savePlaybook: (playbook: unknown, id: string | null) => call("/tools/create_playbook", z.object({ playbook: z.string() }), { method: "POST", body: id === null ? { playbook } : { playbook, id } }),
   backtest: (body: { playbook: string } | { draft: unknown }, program: string, policy: Guardrails | null) => call("/tools/backtest_playbook", Backtest, { method: "POST", body: { ...body, program, ...(policy === null ? {} : { policy }) } }),
+  mapPart: (draft: unknown, program: string, policy: Guardrails | null, part: number) =>
+    call("/tools/sweep_playbook", Sweep, { method: "POST", body: { draft, program, map_part: part, ...(policy === null ? {} : { policy }) } }),
   sweep: (draft: unknown, program: string, policy: Guardrails | null, symbol: string, timeframe: string) =>
     call("/tools/sweep_playbook", Sweep, { method: "POST", body: { draft, program, symbols: [symbol], timeframes: [timeframe], ...(policy === null ? {} : { policy }) } }),
   tighten: (deployment: string, policy: Partial<Guardrails>) => call("/tools/tighten_guardrails", z.object({ note: z.string() }), { method: "POST", body: { deployment, policy } }),

@@ -552,9 +552,12 @@ button.sweep-cell:hover {
   box-shadow: var(--shadow);
 }
 @media (min-width: 1024px) {
-  .tabbar,
-  .more-menu {
+  .tabbar {
     display: none;
+  }
+  .more-menu {
+    inset: 60px auto auto 100px;
+    width: 240px;
   }
 }
 @media (max-width: 1023px) {

@@ -1,6 +1,6 @@
 import { strategyPath } from "../domain/venue.js";
 import { venueWallet } from "../platform/venue-wallet.js";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client.js";
 import type { Access, ApiError, Backtest, Basket, BasketStarted, Guardrails, HuntPreview, Match, Sweep } from "../api/schemas.js";
 import { base58Encode } from "../domain/base58.js";
@@ -216,6 +216,45 @@ export function useSweep(): Action<[string, unknown, string, Guardrails | null, 
     }, []),
   );
   return { ...action, sweep };
+}
+
+const MAP_PARTS = [0, 1, 2, 3];
+export interface MapRun {
+  readonly key: string;
+  readonly parts: readonly Sweep[];
+  readonly busy: boolean;
+  readonly error: ApiError | null;
+}
+/** The 144 tests around a strategy, a quarter at a time. `draft`: null while it is not what `key` was tested with. */
+export function useMap(key: string | null, draft: object | null, program: string, policy: Guardrails | null): MapRun & { retry: () => void } {
+  const [run, setRun] = useState<MapRun>({ key: "", parts: [], busy: false, error: null });
+  const [tries, setTries] = useState(0);
+  const latest = useRef({ draft, program, policy });
+  latest.current = { draft, program, policy };
+  const whole = useRef("");
+  const can = draft !== null;
+  useEffect(() => {
+    if (key === null || !can || whole.current === key) return;
+    let gone = false;
+    const { draft: d, program: p, policy: g } = latest.current;
+    void (async () => {
+      const parts: Sweep[] = [];
+      setRun({ key, parts: [], busy: true, error: null });
+      for (const part of MAP_PARTS) {
+        const r = await api.mapPart(d, p, g, part);
+        if (gone) return;
+        if (!r.ok) return setRun({ key, parts: [...parts], busy: false, error: r.error });
+        parts.push(r.data);
+        if (part === MAP_PARTS.length - 1) whole.current = key;
+        setRun({ key, parts: [...parts], busy: part !== MAP_PARTS.length - 1, error: null });
+      }
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [key, can, tries]);
+  const retry = useCallback(() => setTries((n) => n + 1), []);
+  return run.key === key ? { ...run, retry } : { key: key ?? "", parts: [], busy: key !== null && can, error: null, retry };
 }
 
 /** Makes running guardrails tighter; `then` reloads the run. */
