@@ -42,6 +42,21 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-26 — deploy steps: build the web app, and the venue settings
+- **Type:** fix (documentation)
+- **Spec:** none touched; owner confirmed: not needed
+- **What changed:** the README's deploy steps never built `web/dist`, which is not in git, so a deploy from a
+  fresh clone had no web app or an old one. They now install, build, migrate, then deploy, and list the five
+  venue settings and what happens without each.
+- **Gates and what each caught:** no code changed, so no gate was run again. `main` had the same files that
+  passed the full check. `wrangler deploy --dry-run` passed, and migrations 0001 to 0014 applied in order to
+  an empty SQLite database.
+- **Shown to fail on a planted bug:** no test added.
+- **Rules bent or disabled:** none.
+- **Not verified:** the steps against the production account, and the migrations on production data.
+- **Time:** not measured.
+- **Proposed spec changes:** none.
+
 ### 2026-12-26 — the dark, chart-first look: landscape, Home stage and front page
 - **Type:** feature
 - **Spec:** "Many backtests at once" (MN-SW-2), "Web app" (MN-WEB-6, dark by default); owner approved the

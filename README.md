@@ -170,12 +170,26 @@ Run it with no arguments to see every option.
    | `DEVNET_RPC_URL` | Solana Devnet RPC reachable from Cloudflare Workers (e.g. Helius). | Falls back to default RPC (public RPC blocks Workers). |
    | `TELEGRAM_BOT_TOKEN` | Sends Telegram notifications. | Telegram deliveries fail and are recorded as failed. |
    | `TELEGRAM_WEBHOOK_SECRET` | Secret token on the bot webhook. Use at least 16 characters. | Telegram chats cannot be linked. |
+   | `VENUE_KEY_SECRET` | Seals the Garuda keys people connect. 32 random bytes as hex (`openssl rand -hex 32`). Check `npx wrangler secret list` first: replacing one makes every stored key unreadable. | Garuda runs on paper only. |
+   | `GARUDA_REF_CODE` | Your referral code on Garuda sign-up links: 4 to 16 capitals and digits. | There is no referral link. |
+   | `SOLANA_RPC_URL` | A Solana mainnet endpoint, read only, for paid leaderboard access. | Authors let people in by hand. |
+   | `PUMP_LIVE` | `1`, together with `SOLANA_RPC_URL`, opens live Pump.fun trading. | Pump.fun runs on paper only. |
+   | `JUPITER_API_KEY` | Your own Jupiter rate limit for Pump.fun prices and swaps. | The free tier is used. |
 
    ```powershell
    npx wrangler secret put DEVNET_KEYPAIR
    ```
 
-5. Apply the migrations and deploy:
+5. Install, build the web app (`web/dist` is not in git, and the Worker serves it), apply the
+   migrations, then deploy. Migrate first: the new code needs the new tables.
+
+   ```powershell
+   npm ci
+   ```
+
+   ```powershell
+   npm run web:build
+   ```
 
    ```powershell
    npx wrangler d1 migrations apply cognis --remote
