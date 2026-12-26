@@ -1,0 +1,38 @@
+import type { Hunt, HuntSpec } from "../api/schemas.js";
+import { shortUsd } from "./hunt.js";
+
+// The two venues a strategy can be built for, and where each one's pages are. A Pump.fun strategy
+// is called a token hunt in the API; people only ever see a strategy on Pump.fun.
+
+export const TRADED = ["garuda", "pumpfun"] as const;
+export type Traded = (typeof TRADED)[number];
+export const VENUE_NAME: Record<Traded, string> = { garuda: "Garuda", pumpfun: "Pump.fun" };
+
+const param = (search: string, name: string): string | null => new URLSearchParams(search).get(name);
+export const venueIn = (search: string): Traded => (param(search, "venue") === "pumpfun" ? "pumpfun" : "garuda");
+export const newStrategy = (v: Traded, from?: string): string => `/app/playbooks/new?venue=${v}${from === undefined ? "" : `&from=${from}`}`;
+export const strategyPath = (id: string): string => `/app/playbooks/${id}`;
+export const onPumpfun = (id: string): boolean => id.startsWith("hunt_");
+
+/** Where a page from before Pump.fun was a venue lives now, or null. */
+export function movedTo(path: string): string | null {
+  if (path === "/app/garuda") return "/app/venues";
+  if (path === "/app/hunts") return "/app/venues?venue=pumpfun";
+  if (path === "/app/hunts/new") return newStrategy("pumpfun");
+  return path.startsWith("/app/hunts/") ? strategyPath(path.slice("/app/hunts/".length)) : null;
+}
+
+/** "Buys tokens up to 24 h old with $10K+ liquidity". */
+export function pumpWords(h: HuntSpec): string {
+  const m = h.filters.max_age_min;
+  const old = m < 60 ? `${String(m)} min` : m < 2_880 ? `${String(Math.round(m / 60))} h` : `${String(Math.round(m / 1_440))} days`;
+  return `Buys tokens up to ${old} old with ${shortUsd(h.filters.min_liquidity_usd)}+ liquidity`;
+}
+
+export type PumpStep = "build" | "paper" | "live";
+/** Steps behind it, the one it is on, and what to do. Nothing is offered live before its trial has passed. */
+export function pumpStanding(h: Pick<Hunt, "mode" | "status" | "trial" | "live_open">): { done: readonly PumpStep[]; next: PumpStep | null; words: string } {
+  if (h.mode === "live") return { done: ["build", "paper", "live"], next: null, words: h.status === "stopped" ? "Stopped" : "Trading live" };
+  if (h.trial?.passed === true) return { done: ["build", "paper"], next: "live", words: h.live_open ? "Take it live" : "Passed on paper" };
+  return { done: ["build"], next: "paper", words: h.status === "stopped" ? "Stopped" : "On paper" };
+}

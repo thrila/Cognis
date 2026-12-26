@@ -458,8 +458,8 @@ Requested by the owner on 2026-12-25: "replace garuda with venues", full onboard
 reads, and a way for someone without an account to open one through the affiliate link.
 
 **Must**
-- List every venue with its state, live or coming. Garuda takes accounts; Pump.fun opens the token
-  hunts, which use the user's own wallet; nothing can be pressed for the others.
+- List every venue with its state, live or coming. Garuda connects by an account key and
+  Pump.fun by the user's own wallet; nothing can be pressed for the others.
 - Take a person from "no account" to "connected" in one place: choose the venue, open an account
   through Cognis's link or say they have one, paste a key, see the account.
 - Read a connected account from the venue on request: balance, equity, today's start, positions,
@@ -646,8 +646,10 @@ bps. No money is computed from them.
 - Take a strategy through five steps in one place, each a tab: Build, Test, Validate, Paper, Live.
   A step is ticked only when it is done, and a test that lost money is not ticked. Home shows what
   is running, what needs the user, and each strategy's next step. (Owner, 2026-12-26.)
-- Keep the workspace's main navigation at five places (Home, Strategies, Pump.fun, Venues,
-  Leaderboard), the rest under More; on a phone it is a bar at the bottom.
+- Treat Pump.fun as a venue, like Garuda (owner, 2026-12-26): it is picked and its wallet connected
+  under Venues, a new strategy says which venue it is for, and its strategies sit in the same list
+  as the rest. "Hunt" is the API's word only.
+- Keep the workspace's main navigation at four places (Home, Strategies, Venues, Leaderboard), the rest under More; on a phone it is a bar at the bottom.
 - Let the user set every guardrail with a slider before a run, each showing where the account
   itself would end, and tighten it during one.
 - Any wait the user can see moves: the first load, a backtest, a sweep (each test appears as its

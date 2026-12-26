@@ -5,11 +5,12 @@ import { useApiKey, useLocation } from "./hooks/data.js";
 import { DeploymentPage, DeskPage } from "./pages/Desk.js";
 import { BasketsPage } from "./pages/Baskets.js";
 import { DataPage } from "./pages/Data.js";
-import { HuntPage, HuntsPage, NewHuntPage } from "./pages/Hunts.js";
+import { HuntPage, NewHuntPage } from "./pages/Hunts.js";
 import { VenuesPage } from "./pages/Venues.js";
 import { LeaderboardPage } from "./pages/Leaderboard.js";
 import { NewPlaybookPage, PlaybookPage, PlaybooksPage } from "./pages/Playbooks.js";
 import { SignInPage } from "./pages/SignIn.js";
+import { movedTo, onPumpfun, venueIn } from "./domain/venue.js";
 import { match } from "./platform/router.js";
 import { Screen, useTitle } from "./Screen.js";
 
@@ -29,7 +30,7 @@ export default function WorkspaceApp(): ReactNode {
     const wanted = new URLSearchParams(search).get("next");
     if (!wantsSignIn && !signedIn) navigate(path === "/app" ? "/app/sign-in" : `/app/sign-in?next=${encodeURIComponent(`${path}${search}`)}`);
     else if (wantsSignIn && signedIn) navigate(wanted !== null && /^\/app\/[\w/?=&%.~-]*$/.test(wanted) ? wanted : "/app/desk");
-    else if (path === "/app/garuda") navigate("/app/venues");
+    else if (movedTo(path) !== null) navigate(movedTo(path) ?? "/app/desk");
     else if (path === "/app" || path === "/app/") navigate("/app/desk");
   }, [wantsSignIn, signedIn, path, search]);
 
@@ -53,34 +54,20 @@ function Pages(props: { path: string; search: string }): ReactNode {
   if (path === "/app/playbooks/new")
     return (
       <Screen path="/app/playbooks" crumbs={["Strategies", "New strategy"]}>
-        <NewPlaybookPage search={search} />
+        {venueIn(search) === "pumpfun" ? <NewHuntPage key={search} search={search} /> : <NewPlaybookPage search={search} />}
       </Screen>
     );
   const playbook = match("/app/playbooks/:id", path);
   if (playbook !== null)
     return (
       <Screen path="/app/playbooks" crumbs={["Strategies", "Strategy"]}>
-        <PlaybookPage key={playbook["id"]} id={playbook["id"] ?? ""} search={search} />
-      </Screen>
-    );
-  const hunt = path === "/app/hunts/new" ? null : match("/app/hunts/:id", path);
-  if (hunt !== null)
-    return (
-      <Screen path="/app/hunts" crumbs={["Pump.fun", "Hunt"]}>
-        <HuntPage key={hunt["id"]} id={hunt["id"] ?? ""} />
-      </Screen>
-    );
-  if (path === "/app/hunts/new")
-    return (
-      <Screen path="/app/hunts" crumbs={["Pump.fun", "New hunt"]}>
-        <NewHuntPage />
+        {onPumpfun(playbook["id"] ?? "") ? <HuntPage key={playbook["id"]} id={playbook["id"] ?? ""} /> : <PlaybookPage key={playbook["id"]} id={playbook["id"] ?? ""} search={search} />}
       </Screen>
     );
   const simple: Record<string, [string, () => ReactNode]> = {
     "/app/desk": ["Home", () => <DeskPage />],
     "/app/playbooks": ["Strategies", () => <PlaybooksPage />],
-    "/app/hunts": ["Pump.fun", () => <HuntsPage />],
-    "/app/venues": ["Venues", () => <VenuesPage />],
+    "/app/venues": ["Venues", () => <VenuesPage key={search} search={search} />],
     "/app/baskets": ["Baskets", () => <BasketsPage />],
     "/app/leaderboard": ["Leaderboard", () => <LeaderboardPage />],
     "/app/data": ["Market data", () => <DataPage />],

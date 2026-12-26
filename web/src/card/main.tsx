@@ -187,13 +187,13 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
     case "hunts":
       return (
         <List
-          empty="No token hunts yet."
+          empty="No Pump.fun strategies yet."
           rows={z
             .array(Hunt)
             .parse(data)
             .map((h) => ({
               key: h.id,
-              href: `/app/hunts/${h.id}`,
+              href: `/app/playbooks/${h.id}`,
               left: (
                 <>
                   <span className="flex flex-wrap items-center gap-1.5">

@@ -1,80 +1,18 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Crosshair, OctagonX, PenLine, Play, Plus, Search } from "lucide-react";
+import { OctagonX, PenLine, Play, Search } from "lucide-react";
 import type { Hunt, HuntDetail, HuntSpec } from "../api/schemas.js";
-import { Facts, Meter, PageHead, Problem, Segmented, SliderField, Switch } from "../components/controls.js";
-import { Funnel, HuntBadges, HuntFacts, hunting, Sol, Trial } from "../components/hunt.js";
-import { Link } from "../components/shell.js";
+import { Facts, PageHead, Problem, Segmented, SliderField, Switch } from "../components/controls.js";
+import { Funnel, HuntBadges, HuntFacts, hunting, Trial } from "../components/hunt.js";
+import { VenueSwitch } from "../components/venue.js";
 import { Button, Failure, Loading, Stale } from "../components/ui.js";
 import { Working } from "../components/working.js";
-import { exitWords, PRESETS, shortUsd, START, trialWords } from "../domain/hunt.js";
-import { share, timeLeft } from "../domain/steps.js";
+import { exitWords, PRESETS, shortUsd, START } from "../domain/hunt.js";
 import { useDeclineSwap, usePreviewHunt, useSignSwap, useStartHunt, useStartLiveHunt, useStopHunt } from "../hooks/actions.js";
-import { usePolling, useWallets } from "../hooks/data.js";
-import { useHunt, useHunts } from "../hooks/queries.js";
+import { usePolling, useVenueWallet, useWallets } from "../hooks/data.js";
+import { useHunt } from "../hooks/queries.js";
 
-// Pump.fun: set filters and limits, see what matches now, run it on paper, then trade it from
+// A strategy on Pump.fun (a token hunt in the API): set filters and limits, see what matches now, run it on paper, then trade it from
 // your own wallet, signing each trade.
-
-export function HuntsPage(): ReactNode {
-  const list = useHunts("all");
-  usePolling(list, list.state === "ready" && list.data.some(hunting), 5000);
-  if (list.state === "loading") return <Loading label="Loading your hunts" rows={4} />;
-  if (list.state === "error") return <Failure what="Your hunts" error={list.error} retry={list.retry} />;
-  return (
-    <div className="screen">
-      <PageHead
-        title="Pump.fun"
-        actions={
-          <Button kind="primary" icon={Plus} href="/app/hunts/new">
-            New hunt
-          </Button>
-        }
-      >
-        A hunt buys new tokens that pass your filters and stops at your limits.
-      </PageHead>
-      <Stale error={list.stale} />
-      {list.data.length === 0 ? (
-        <div className="panel grid justify-items-start gap-4">
-          <p className="display text-[22px] leading-7">No hunts yet</p>
-          <p className="text-text-2">Set your filters and see which tokens match right now. Nothing starts until you press start.</p>
-          <Button kind="primary" size="large" icon={Crosshair} href="/app/hunts/new">
-            Set up a hunt
-          </Button>
-        </div>
-      ) : (
-        <ul className="grid gap-3">
-          {list.data.map((h) => (
-            <li key={h.id}>
-              <Row h={h} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function Row(props: { h: Hunt }): ReactNode {
-  const { h } = props;
-  return (
-    <Link to={`/app/hunts/${h.id}`} className="run-card">
-      <span className="block min-w-0">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 truncate text-[17px] font-semibold">{h.name}</span>
-          <HuntBadges h={h} />
-        </span>
-        <span className="mt-2 flex items-baseline gap-3">
-          <span className="display text-[24px] leading-none">{h.equity_sol} SOL</span>
-          <Sol value={h.pnl_sol} />
-        </span>
-      </span>
-      <span className="block min-w-0">
-        {h.trial === null ? null : <Meter label="Trial time" live={hunting(h)} value={share(h.trial.ran_ms, h.trial.needs_ms)} done={h.trial.passed} left={trialWords(h.trial)} right={timeLeft(h.trial.ran_ms, h.trial.needs_ms)} />}
-        <span className="mt-2 block text-[13px] text-text-2">{h.reason ?? h.why ?? "Starting."}</span>
-      </span>
-    </Link>
-  );
-}
 
 const percent = (v: number): string => `${String(v)}%`;
 const sols = (v: number): string => `${String(v)} SOL`;
@@ -97,9 +35,10 @@ const BANK = [1, 2, 5, 10, 20, 50];
 const SIZES = [0.02, 0.05, 0.1, 0.2, 0.5, 1];
 const LOSSES = [0.1, 0.25, 0.5, 1, 2, 5, 10];
 
-export function NewHuntPage(): ReactNode {
-  const [preset, setPreset] = useState<string>("new");
-  const [h, setH] = useState<HuntSpec>(PRESETS[0]?.spec ?? START);
+export function NewHuntPage(props: { search: string }): ReactNode {
+  const first = PRESETS.find((p) => p.id === new URLSearchParams(props.search).get("from")) ?? PRESETS[0];
+  const [preset, setPreset] = useState<string>(first?.id ?? "new");
+  const [h, setH] = useState<HuntSpec>(first?.spec ?? START);
   const preview = usePreviewHunt();
   const start = useStartHunt();
   const shown = preview.result;
@@ -111,7 +50,8 @@ export function NewHuntPage(): ReactNode {
   const { filters: f, entry: e, exit: x, guardrails: g } = h;
   return (
     <div className="screen !gap-6">
-      <PageHead title="New hunt">
+      <VenueSwitch at="pumpfun" />
+      <PageHead title="New strategy">
         <Segmented
           label="Start from"
           value={preset}
@@ -217,8 +157,8 @@ export function HuntPage(props: { id: string }): ReactNode {
   usePolling(res, on, 5000);
   const refresh = res.state === "ready" ? res.refresh : () => undefined;
   const stop = useStopHunt(refresh);
-  if (res.state === "loading") return <Loading label="Loading the hunt" rows={5} />;
-  if (res.state === "error") return <Failure what="This hunt" error={res.error} retry={res.retry} />;
+  if (res.state === "loading") return <Loading label="Loading the strategy" rows={5} />;
+  if (res.state === "error") return <Failure what="This strategy" error={res.error} retry={res.retry} />;
   const h = res.data;
   return (
     <div className="screen">
@@ -282,7 +222,8 @@ function Setup(props: { spec: HuntSpec }): ReactNode {
 function useWalletChoice(): { name: string | null; picker: ReactNode } {
   const all = useWallets();
   const [name, setName] = useState<string | null>(null);
-  const chosen = all.find((w) => w.name === name)?.name ?? all[0]?.name ?? null;
+  const kept = useVenueWallet();
+  const chosen = all.find((w) => w.name === (name ?? kept?.name))?.name ?? all[0]?.name ?? null;
   if (chosen === null) return { name: null, picker: <p className="text-text-2">No Solana wallet found in this browser. Install one, such as Phantom, and reload.</p> };
   return { name: chosen, picker: all.length < 2 ? null : <Segmented label="Wallet" value={chosen} options={all.map((w) => ({ value: w.name, label: w.name }))} change={setName} /> };
 }

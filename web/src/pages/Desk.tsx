@@ -5,7 +5,7 @@ import { Facts, Meter, PageHead, Problem } from "../components/controls.js";
 import { DeploymentFacts, deskMarks, levelsOf, ModeBadge, money, PnlOf, running, STATUS } from "../components/deployment.js";
 import { GuardrailSliders } from "../components/guardrails.js";
 import { HuntBadges, hunting, Sol } from "../components/hunt.js";
-import { StepTrack } from "../components/path.js";
+import { PumpTrack, StepTrack } from "../components/path.js";
 import { Runway } from "../components/runway.js";
 import { Link } from "../components/shell.js";
 import { Badge, Button, Failure, Loading, Signed, Skeleton, Stale } from "../components/ui.js";
@@ -13,6 +13,7 @@ import { ago } from "../domain/format.js";
 import { controlsFor, same } from "../domain/guardrails.js";
 import { trialWords } from "../domain/hunt.js";
 import { nextStep, nextWords, share, timeLeft, type Standing } from "../domain/steps.js";
+import { newStrategy, pumpStanding, pumpWords, strategyPath } from "../domain/venue.js";
 import { useStopDeployment, useTighten } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
 import { barMs } from "../domain/prices.js";
@@ -30,7 +31,7 @@ export function DeskPage(): ReactNode {
   usePolling(hunts, hunts.state === "ready" && hunts.data.some(hunting), 5000);
   if (list.state === "loading" || hunts.state === "loading" || books.state === "loading") return <HomeLoading />;
   if (list.state === "error") return <Failure what="Your runs" error={list.error} retry={list.retry} />;
-  if (hunts.state === "error") return <Failure what="Your hunts" error={hunts.error} retry={hunts.retry} />;
+  if (hunts.state === "error") return <Failure what="Your Pump.fun strategies" error={hunts.error} retry={hunts.retry} />;
   if (books.state === "error") return <Failure what="Your strategies" error={books.error} retry={books.retry} />;
   if (list.data.length === 0 && hunts.data.length === 0 && books.data.length === 0) return <FirstRun />;
   const on = list.data.filter(running);
@@ -66,7 +67,7 @@ export function DeskPage(): ReactNode {
           ))}
         </ul>
       </section>
-      {books.data.length === 0 ? null : <Strategies books={books.data} runs={list.data} />}
+      {books.data.length + hunts.data.length === 0 ? null : <Strategies books={books.data} hunts={hunts.data} runs={list.data} />}
       {over.length === 0 ? null : (
         <details className="group">
           <summary className="section-h cursor-pointer">Finished ({over.length})</summary>
@@ -99,8 +100,8 @@ function HomeLoading(): ReactNode {
 }
 
 const ROADS = [
-  { to: "/app/playbooks", title: "Trade a market", text: "Crypto, stocks and FX, on a prop firm's account.", steps: ["Build rules", "Backtest", "Validate", "12 h on paper", "Go live"], action: "Build a strategy" },
-  { to: "/app/hunts/new", title: "Hunt pump.fun tokens", text: "New Solana tokens, from your own wallet.", steps: ["Set filters", "Set limits", "12 h on paper", "Sign each trade"], action: "Set up a hunt" },
+  { to: newStrategy("garuda"), title: "Trade on Garuda", text: "Crypto, stocks and FX, on a prop firm's account.", steps: ["Build rules", "Backtest", "Validate", "12 h on paper", "Go live"], action: "Build a strategy" },
+  { to: newStrategy("pumpfun"), title: "Trade on Pump.fun", text: "New Solana tokens, from your own wallet.", steps: ["Set filters", "Set limits", "12 h on paper", "Sign each trade"], action: "Build a strategy" },
 ] as const;
 
 /** Nothing here yet: the two things to do, and what each takes. */
@@ -157,7 +158,7 @@ function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
               </b>{" "}
               {h.name}
             </span>
-            <Button kind="primary" href={`/app/hunts/${h.id}`}>
+            <Button kind="primary" href={strategyPath(h.id)}>
               Open
             </Button>
           </li>
@@ -167,7 +168,7 @@ function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
             <span>
               <b>{h.name}</b> passed its trial
             </span>
-            <Button kind="primary" href={`/app/hunts/${h.id}`}>
+            <Button kind="primary" href={strategyPath(h.id)}>
               Take it live
             </Button>
           </li>
@@ -203,7 +204,7 @@ function RunCard(props: { d: Deployment }): ReactNode {
 function HuntCard(props: { h: Hunt }): ReactNode {
   const { h } = props;
   return (
-    <Link to={`/app/hunts/${h.id}`} className="run-card">
+    <Link to={strategyPath(h.id)} className="run-card">
       <span className="block min-w-0">
         <span className="block truncate text-[17px] font-semibold">{h.name}</span>
         <span className="mt-1.5 flex flex-wrap items-center gap-2 text-text-2">
@@ -224,24 +225,23 @@ function HuntCard(props: { h: Hunt }): ReactNode {
 }
 
 const SHOWN = 5;
-function Strategies(props: { books: readonly Playbook[]; runs: readonly Deployment[] }): ReactNode {
+function Strategies(props: { books: readonly Playbook[]; hunts: readonly Hunt[]; runs: readonly Deployment[] }): ReactNode {
+  const all = [...props.books.map((p) => ({ id: p.id, at: p.created_at, node: <StrategyRow p={p} runs={props.runs} /> })), ...props.hunts.map((h) => ({ id: h.id, at: h.created_at, node: <PumpRow h={h} /> }))].sort((a, b) => b.at - a.at);
   return (
     <section aria-labelledby="str-h">
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="str-h" className="section-h">
           Your strategies
         </h2>
-        {props.books.length > SHOWN ? (
+        {all.length > SHOWN ? (
           <Link to="/app/playbooks" className="text-text-2 hover:text-text">
-            See all {props.books.length}
+            See all {all.length}
           </Link>
         ) : null}
       </div>
       <ul className="divide-y divide-border border-y border-border">
-        {props.books.slice(0, SHOWN).map((p) => (
-          <li key={p.id}>
-            <StrategyRow p={p} runs={props.runs} />
-          </li>
+        {all.slice(0, SHOWN).map((r) => (
+          <li key={r.id}>{r.node}</li>
         ))}
       </ul>
     </section>
@@ -267,12 +267,31 @@ export function StrategyRow(props: { p: Playbook; runs: readonly Deployment[] })
       <span className="min-w-0">
         <span className="block truncate text-[15px] font-medium">{p.name}</span>
         <span className="block text-text-2">
-          {p.spec.side === "long" ? "Buys" : "Shorts"} {p.symbol}, {p.spec.timeframe} bars
+          Garuda · {p.spec.side === "long" ? "Buys" : "Shorts"} {p.symbol}, {p.spec.timeframe} bars
         </span>
       </span>
       {loading ? <Skeleton className="h-8 w-[310px] max-w-full" /> : <StepTrack standing={at} />}
       <span className="flex items-center justify-end gap-1.5 font-medium">
         {loading ? "" : nextWords(at)}
+        <ArrowRight aria-hidden size={16} strokeWidth={1.75} />
+      </span>
+    </Link>
+  );
+}
+
+/** The same row for a strategy on Pump.fun. */
+export function PumpRow(props: { h: Hunt }): ReactNode {
+  const { h } = props;
+  const at = pumpStanding(h);
+  return (
+    <Link to={strategyPath(h.id)} className="strategy-row">
+      <span className="min-w-0">
+        <span className="block truncate text-[15px] font-medium">{h.name}</span>
+        <span className="block text-text-2">Pump.fun · {pumpWords(h.hunt)}</span>
+      </span>
+      <PumpTrack done={at.done} next={at.next} />
+      <span className="flex items-center justify-end gap-1.5 font-medium">
+        {at.words}
         <ArrowRight aria-hidden size={16} strokeWidth={1.75} />
       </span>
     </Link>
@@ -292,7 +311,7 @@ function OverRow(props: { to: string; name: string; badge: ReactNode; at: number
   );
 }
 const OverRun = ({ d }: { d: Deployment }): ReactNode => <OverRow to={`/app/desk/${d.id}`} name={d.name} badge={<Badge tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Badge>} at={d.ended_at ?? d.created_at} result={<PnlOf d={d} />} />;
-const OverHunt = ({ h }: { h: Hunt }): ReactNode => <OverRow to={`/app/hunts/${h.id}`} name={h.name} badge={<HuntBadges h={h} />} at={h.ended_at ?? h.created_at} result={<Sol value={h.pnl_sol} />} />;
+const OverHunt = ({ h }: { h: Hunt }): ReactNode => <OverRow to={strategyPath(h.id)} name={h.name} badge={<HuntBadges h={h} />} at={h.ended_at ?? h.created_at} result={<Sol value={h.pnl_sol} />} />;
 
 /** Bars of price before the start, for context. */
 const LEAD = 60;

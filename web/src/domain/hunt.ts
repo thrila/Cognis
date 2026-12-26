@@ -4,7 +4,7 @@ import type { Hunt, HuntSpec } from "../api/schemas.js";
 // where a trial stands. The server owns every rule.
 
 export const START: HuntSpec = {
-  name: "My token hunt",
+  name: "My strategy",
   filters: { stage: "any", min_age_min: 5, max_age_min: 1_440, min_liquidity_usd: 10_000, min_mcap_usd: 20_000, max_mcap_usd: 5_000_000, min_holders: 150, min_traders_1h: 50, min_volume_1h_usd: 10_000, max_dev_pct: 5, max_top_holders_pct: 30, safe_rights: true },
   entry: { min_change_5m_pct: 5, max_change_5m_pct: 60, min_buy_share_pct: 55 },
   exit: { stop_loss_pct: 20, take_profit_pct: 50, trailing_pct: 15, max_hold_min: 60 },

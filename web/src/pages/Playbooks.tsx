@@ -6,7 +6,11 @@ import { Facts, Meter, PageHead, Problem, Segmented } from "../components/contro
 import { GuardrailSliders } from "../components/guardrails.js";
 import { StepTabs } from "../components/path.js";
 import { PricePanel } from "./PricePanel.js";
-import { StrategyRow } from "./Desk.js";
+import { PumpRow, StrategyRow } from "./Desk.js";
+import { hunting } from "../components/hunt.js";
+import { VenueSwitch } from "../components/venue.js";
+import { PRESETS } from "../domain/hunt.js";
+import { newStrategy, pumpWords } from "../domain/venue.js";
 import { ProofView } from "../components/proof.js";
 import { Link } from "../components/shell.js";
 import { SetupSketch } from "../components/sketch.js";
@@ -19,7 +23,7 @@ import { hoursOf, isStep, share, STEPS, timeLeft, type Step } from "../domain/st
 import type { Test } from "../domain/sweep.js";
 import { proofKey, replaceUrl, useLaunch, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
-import { useConnections, useDeployments, useMarkets, usePlaybook, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
+import { useConnections, useDeployments, useHunts, useMarkets, usePlaybook, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
 
 // Strategies: the list with each one's next step, and one strategy as five steps in order:
 // build, test, validate, paper, live. ("Playbook" is the same thing's name in the API.)
@@ -27,7 +31,12 @@ import { useConnections, useDeployments, useMarkets, usePlaybook, usePlaybooks, 
 export function PlaybooksPage(): ReactNode {
   const list = usePlaybooks("all");
   const runs = useDeployments("all");
-  const mine = list.state === "ready" ? list.data : [];
+  const hunts = useHunts("all");
+  usePolling(hunts, hunts.state === "ready" && hunts.data.some(hunting), 15_000);
+  const rows = [
+    ...(list.state === "ready" ? list.data.map((p) => ({ id: p.id, at: p.created_at, node: <StrategyRow p={p} runs={runs.state === "ready" ? runs.data : []} /> })) : []),
+    ...(hunts.state === "ready" ? hunts.data.map((h) => ({ id: h.id, at: h.created_at, node: <PumpRow h={h} /> })) : []),
+  ].sort((a, b) => b.at - a.at);
   return (
     <div className="screen">
       <PageHead
@@ -45,23 +54,22 @@ export function PlaybooksPage(): ReactNode {
       />
       {list.state === "loading" ? <Loading label="Loading strategies" rows={3} /> : null}
       {list.state === "error" ? <Failure what="Your strategies" error={list.error} retry={list.retry} /> : null}
-      {mine.length === 0 ? null : (
+      {hunts.state === "error" ? <Failure what="Your Pump.fun strategies" error={hunts.error} retry={hunts.retry} /> : null}
+      {rows.length === 0 ? null : (
         <ul className="divide-y divide-border border-y border-border" aria-label="Your strategies">
-          {mine.map((p) => (
-            <li key={p.id}>
-              <StrategyRow p={p} runs={runs.state === "ready" ? runs.data : []} />
-            </li>
+          {rows.map((r) => (
+            <li key={r.id}>{r.node}</li>
           ))}
         </ul>
       )}
       <section aria-labelledby="tpl-h">
         <h2 id="tpl-h" className="section-h">
-          Start from a setup
+          Start on Garuda
         </h2>
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {TEMPLATES.map((t) => (
             <li key={t.id}>
-              <Link to={`/app/playbooks/new?from=${t.id}`} className="setup">
+              <Link to={newStrategy("garuda", t.id)} className="setup">
                 <SetupSketch id={t.id} />
                 <span className="mt-4 block text-[16px] font-semibold">{t.title}</span>
                 <span className="mt-0.5 block text-text-2">{t.idea}</span>
@@ -70,6 +78,21 @@ export function PlaybooksPage(): ReactNode {
           ))}
         </ul>
         <p className="mt-3 text-[13px] text-text-2">Most of these lost money over the last 90 days. Change them.</p>
+      </section>
+      <section aria-labelledby="pump-h">
+        <h2 id="pump-h" className="section-h">
+          Start on Pump.fun
+        </h2>
+        <ul className="grid gap-3 sm:grid-cols-3">
+          {PRESETS.map((p) => (
+            <li key={p.id}>
+              <Link to={newStrategy("pumpfun", p.id)} className="setup">
+                <span className="block text-[16px] font-semibold">{p.label}</span>
+                <span className="mt-0.5 block text-text-2">{pumpWords(p.spec)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   );
@@ -141,6 +164,7 @@ function Builder(props: { initial: Spec; saved: string | null; tier: string | nu
 
   return (
     <div className="screen !gap-6">
+      {props.saved === null && saved.ref === null ? <VenueSwitch at="garuda" /> : null}
       <PageHead
         title={spec.name === "" ? "Untitled" : spec.name}
         actions={

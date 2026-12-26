@@ -91,8 +91,8 @@ firm on Phoenix Perps. It has a timeframe, a side, entry and exit rules and a re
    tighten_guardrails makes a running deployment stricter; nothing can loosen one.
 The paper run in step 4 needs at least twelve hours.
 
-## Token hunts (pump.fun)
-A hunt buys pump.fun tokens that pass the user's filters. preview_token_hunt shows what matches
+## Strategies on the Pump.fun venue ("token hunts" in the tools)
+Pump.fun is a venue like Garuda. A strategy there buys pump.fun tokens that pass the user's filters. preview_token_hunt shows what matches
 now; start with {"hunt": {"name": "First hunt", "filters": {}, "entry": {}, "exit": {},
 "guardrails": {}}} and change what you need. start_token_hunt runs it on paper for its trial.
 Most such tokens go to zero: every buy is sized as if it will. Only the user can go live.

@@ -1,15 +1,18 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, ExternalLink, KeyRound, RotateCw, Trash2 } from "lucide-react";
+import { ArrowRight, ExternalLink, KeyRound, RotateCw, Trash2, Wallet } from "lucide-react";
 import type { Connections, Venue, VenueAccount } from "../api/schemas.js";
 import { money } from "../components/deployment.js";
-import { PageHead } from "../components/controls.js";
+import { Facts, PageHead, Problem } from "../components/controls.js";
 import { KeptRules, ProgramTable } from "../components/programs.js";
+import { hunting, Sol } from "../components/hunt.js";
+import { Link } from "../components/shell.js";
 import { Runway } from "../components/runway.js";
 import { Badge, Button, Failure, IconButton, Loading, Signed, Stale } from "../components/ui.js";
 import { ago } from "../domain/format.js";
-import { useConnectVenue, useDisconnectVenue, useStateSignup } from "../hooks/actions.js";
-import { usePolling } from "../hooks/data.js";
-import { useConnections, usePrograms, useVenueAccount, useVenues } from "../hooks/queries.js";
+import { newStrategy, strategyPath, TRADED, venueIn, type Traded } from "../domain/venue.js";
+import { forgetPumpWallet, useConnectPumpWallet, useConnectVenue, useDisconnectVenue, useStateSignup } from "../hooks/actions.js";
+import { usePolling, useVenueWallet, useWallets } from "../hooks/data.js";
+import { useConnections, useHunts, usePrograms, useVenueAccount, useVenues } from "../hooks/queries.js";
 
 // Venues: the accounts you trade, read from the venue, and the way from no account to a
 // connected one.
@@ -17,14 +20,15 @@ import { useConnections, usePrograms, useVenueAccount, useVenues } from "../hook
 type Connection = Connections["connections"][number];
 const READ_EVERY_MS = 30_000;
 
-export function VenuesPage(): ReactNode {
+export function VenuesPage(props: { search: string }): ReactNode {
+  const [picked, setPicked] = useState<Traded>(venueIn(props.search));
   const res = useConnections("all");
   const venues = useVenues("all");
   const programs = usePrograms("all");
   const mine = res.state === "ready" ? res.data.connections : [];
   return (
     <div className="screen">
-      <PageHead title="Venues">{mine.length === 0 ? "Where Cognis trades for you. Paper needs none of them." : "Read from each venue while this page is open."}</PageHead>
+      <PageHead title="Venues">{mine.length === 0 ? "Where your strategies trade. On paper you need no account." : "Read from each venue while this page is open."}</PageHead>
 
       {mine.length === 0 ? null : (
         <ul className="grid gap-4 xl:grid-cols-2">
@@ -38,15 +42,15 @@ export function VenuesPage(): ReactNode {
 
       <section id="connect" aria-labelledby="connect-h" className="scroll-mt-16">
         <h2 id="connect-h" className="section-h">
-          {mine.length === 0 ? "Choose where to trade" : "Connect another"}
+          {mine.length === 0 ? "Choose where to trade" : "All venues"}
         </h2>
         {res.state === "loading" || venues.state === "loading" ? <Loading label="Loading venues" rows={5} /> : null}
         {res.state === "error" ? <Failure what="Your accounts" error={res.error} retry={res.retry} /> : null}
         {venues.state === "error" ? <Failure what="The venues" error={venues.error} retry={venues.retry} /> : null}
-        {res.state === "ready" && venues.state === "ready" ? <Board venues={venues.data} data={res.data} refresh={res.refresh} /> : null}
+        {res.state === "ready" && venues.state === "ready" ? <Board venues={venues.data} data={res.data} refresh={res.refresh} picked={picked} pick={setPicked} /> : null}
       </section>
 
-      <section aria-labelledby="limits-h">
+      {picked === "garuda" ? <section aria-labelledby="limits-h">
         <h2 id="limits-h" className="section-h">
           Garuda&rsquo;s limits, and where Cognis stops
         </h2>
@@ -54,7 +58,7 @@ export function VenuesPage(): ReactNode {
         {programs.state === "error" ? <Failure what="The challenges" error={programs.error} retry={programs.retry} /> : null}
         {programs.state === "ready" && !programs.data.current ? <KeptRules at={programs.data.as_of} /> : null}
         {programs.state === "ready" ? <ProgramTable programs={programs.data.programs} /> : null}
-      </section>
+      </section> : null}
     </div>
   );
 }
@@ -156,30 +160,117 @@ function Reading(props: { a: VenueAccount }): ReactNode {
   );
 }
 
-function Board(props: { venues: readonly Venue[]; data: Connections; refresh: () => void }): ReactNode {
-  const live = props.venues.find((v) => v.status === "live" && v.key_prefix !== null);
+function Board(props: { venues: readonly Venue[]; data: Connections; refresh: () => void; picked: Traded; pick: (v: Traded) => void }): ReactNode {
+  const wallet = useVenueWallet();
+  const venue = props.venues.find((v) => v.id === props.picked);
+  const connected = (v: Traded): boolean => (v === "pumpfun" ? wallet !== null : props.data.connections.length > 0);
+  const about = (v: Venue): string => `${v.kind}. ${v.trades}.`;
   return (
     <div className="board">
       <ul className="board-list">
-        {props.venues.map((v) => (
-          <li key={v.id} data-soon={v.status === "soon" ? "" : undefined}>
-            <h3 className="display">{v.name}</h3>
-            {v.status === "soon" ? (
-              <span className="text-[13px] text-text-2">Coming soon</span>
-            ) : v.id === "pumpfun" ? (
-              <Button kind="secondary" href="/app/hunts">
-                Open hunts
-              </Button>
-            ) : (
-              <Badge tone="accent">Live</Badge>
-            )}
-            <p className="text-text-2">
-              {v.kind}. {v.trades}.
-            </p>
-          </li>
-        ))}
+        {props.venues.map((v) => {
+          const id = TRADED.find((t) => t === v.id && v.status === "live");
+          return id === undefined ? null : (
+            <li key={v.id}>
+              <button type="button" className="board-row" aria-pressed={id === props.picked} onClick={() => props.pick(id)}>
+                <span className="board-name display">{v.name}</span>
+                <Badge tone={connected(id) ? "gain" : "accent"}>{connected(id) ? "Connected" : "Available"}</Badge>
+                <span className="text-text-2">{about(v)}</span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      {live === undefined ? null : props.data.ready ? <Connect venue={live} data={props.data} refresh={props.refresh} /> : <p className="panel text-text-2">Connecting accounts is switched off on this server. Paper trading works without it.</p>}
+      <div className="board-panel">
+        {venue === undefined ? null : props.picked === "pumpfun" ? <Pumpfun /> : props.data.ready ? <Connect venue={venue} data={props.data} refresh={props.refresh} /> : <p className="panel text-text-2">Connecting accounts is switched off on this server. Paper trading works without it.</p>}
+      </div>
+      <ul className="board-list" aria-label="Coming soon">
+        {props.venues.map((v) =>
+          v.status === "live" ? null : (
+            <li key={v.id} data-soon="" className="board-row">
+              <span className="board-name display">{v.name}</span>
+              <span className="text-[13px] text-text-2">Coming soon</span>
+              <span className="text-text-2">{about(v)}</span>
+            </li>
+          ),
+        )}
+      </ul>
+    </div>
+  );
+}
+
+/** Pump.fun trades from the person's own wallet: picking it is the whole of connecting. */
+function Pumpfun(): ReactNode {
+  const all = useWallets();
+  const wallet = useVenueWallet();
+  const connect = useConnectPumpWallet();
+  const hunts = useHunts("all");
+  usePolling(hunts, hunts.state === "ready" && hunts.data.some(hunting), 15_000);
+  const running = hunts.state === "ready" ? hunts.data.filter(hunting) : [];
+  return (
+    <div className="panel grid gap-6">
+      <div>
+        <h3 className="display text-[24px] leading-7">{wallet === null ? "Connect your Solana wallet" : "Wallet connected"}</h3>
+        <p className="mt-2 max-w-lg text-[15px] leading-6 text-text-2">{wallet === null ? "Your SOL stays in it. Connecting only shares your address, and you sign every live trade. Paper needs no wallet." : "Nothing trades until you start a strategy, and you sign every live trade."}</p>
+      </div>
+      {wallet === null ? null : (
+        <p className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-surface-2 p-3">
+          <span>
+            {wallet.name} <span className="num text-text-2">{`${wallet.address.slice(0, 4)}...${wallet.address.slice(-4)}`}</span>
+          </span>
+          <Button kind="ghost" onClick={forgetPumpWallet}>
+            Disconnect
+          </Button>
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2.5">
+        {wallet === null
+          ? all.map((w) => (
+              <Button key={w.name} kind="primary" size="large" icon={Wallet} busy={connect.busy} onClick={() => void connect.run(w.name)}>
+                Connect {w.name}
+              </Button>
+            ))
+          : null}
+        <Button kind={wallet === null && all.length > 0 ? "secondary" : "primary"} size="large" icon={ArrowRight} href={newStrategy("pumpfun")}>
+          Build a strategy
+        </Button>
+      </div>
+      {wallet === null && all.length === 0 ? (
+        <p className="text-text-2">
+          No Solana wallet in this browser.{" "}
+          <a href="https://phantom.app/download" target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-2">
+            Get Phantom
+          </a>
+          , then reload.
+        </p>
+      ) : null}
+      <Problem error={connect.error} />
+      {hunts.state === "error" ? <Failure what="Your Pump.fun strategies" error={hunts.error} retry={hunts.retry} /> : null}
+      {running.length === 0 ? null : (
+        <div>
+          <h4 className="font-semibold">Running here</h4>
+          <ul className="mt-2 divide-y divide-border border-y border-border">
+            {running.map((h) => (
+              <li key={h.id}>
+                <Link to={strategyPath(h.id)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 hover:bg-text/4">
+                  <span className="flex items-center gap-2">
+                    <span className="font-medium">{h.name}</span>
+                    <Badge tone={h.mode === "live" ? "warn" : "neutral"}>{h.mode === "live" ? "Live" : "Paper"}</Badge>
+                  </span>
+                  <Sol value={h.pnl_sol} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <Facts
+        items={[
+          { label: "On paper first", value: "12 hours" },
+          { label: "Closed trades", value: "10 or more" },
+          { label: "Result", value: "A profit" },
+        ]}
+      />
     </div>
   );
 }

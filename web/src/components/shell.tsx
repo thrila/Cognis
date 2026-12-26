@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { Activity, ChevronDown, Columns, Cpu, Crosshair, Database, Droplet, Ellipsis, GitBranch, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Route, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
+import { Activity, ChevronDown, Columns, Cpu, Database, Droplet, Ellipsis, GitBranch, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Route, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
 import { router } from "../platform/router.js";
 import { Button, cx, IconButton } from "./ui.js";
@@ -31,11 +31,10 @@ interface Place {
 export const NAV: readonly Place[] = [
   { to: "/app/desk", label: "Home", icon: House },
   { to: "/app/playbooks", label: "Strategies", icon: Route },
-  { to: "/app/hunts", label: "Pump.fun", icon: Crosshair },
   { to: "/app/venues", label: "Venues", icon: Landmark },
   { to: "/app/leaderboard", label: "Leaderboard", icon: Trophy },
 ];
-/** Used now and then: behind "More", so the five stay easy to find. */
+/** Used now and then: behind "More", so the four stay easy to find. */
 export const MORE: readonly { group: string; items: readonly Place[] }[] = [
   {
     group: "Tools",

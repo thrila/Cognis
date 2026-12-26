@@ -42,6 +42,34 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-26 — Pump.fun is a venue
+- **Type:** fix
+- **Spec:** "Web app" and "Venues"; owner confirmed: **yes** for Pump.fun being a venue ("pump fun is
+  a venue"), said after the change below gave it its own menu item.
+- **What changed:** Pump.fun is picked and its wallet connected under Venues; a new strategy says which
+  venue it is for; its strategies are in the same list, with their own shorter track; the menu item and
+  the word "hunt" are gone from the pages. Old /app/hunts addresses lead to the new ones. The API and
+  tool names are unchanged.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a missing import |
+  | oxlint | yes | 2 | an unused parameter, an unbound method |
+  | zod parse at boundary | yes | 0 | the kept wallet is parsed when read back |
+  | property tests (fast-check) | yes | 0 | live is never offered before a passed trial (MN-PF-3) |
+  | reference model, race, crash | no | | nothing stateful changed |
+  | Stryker | no | | no file in src/core changed |
+  | npm audit | no | | no dependency changed since the entry below |
+  | looking at it in the browser | yes | 1 | on a phone the panel opened below the fold, under the venues that are not ready; scripted scrolling did not fix it, so the panel now sits right under the two that trade |
+- **Shown to fail on a planted bug:** two by hand in venue.ts, both caught: live offered before the
+  trial passed, and an old address left without a new one.
+- **Rules bent or disabled:** none.
+- **Not verified:** a real wallet; connecting was seen with a stand-in one. All 522 tests ran before the
+  last layout change; after it, type check, lint, the 67 web tests and the build. Sideways overflow was
+  measured (none, five pages at three widths) before that change; after it, only Venues at 1280 was.
+- **Time:** not measured.
+- **Proposed spec changes:** none.
+
 ### 2026-12-26 — escape: validating again threw away paper time
 - **Type:** escape
 - **Found by:** using it. A second `run_validation` on a strategy with a paper run in progress made

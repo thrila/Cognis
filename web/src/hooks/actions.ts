@@ -1,3 +1,5 @@
+import { strategyPath } from "../domain/venue.js";
+import { venueWallet } from "../platform/venue-wallet.js";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.js";
 import type { Access, ApiError, Backtest, Basket, BasketStarted, Guardrails, HuntPreview, Match, Sweep } from "../api/schemas.js";
@@ -238,12 +240,24 @@ export const useStartHunt = (): Action<[unknown]> =>
     useCallback(async (hunt: unknown) => {
       const r = await api.startHunt(hunt);
       if (!r.ok) return r.error;
-      router.go(`/app/hunts/${r.data.hunt}`);
+      router.go(strategyPath(r.data.hunt));
       return null;
     }, []),
   );
 export const useStopHunt = (then: () => void): Action<[string]> => useSimple(api.stopHunt, then);
 export const useDeclineSwap = (then: () => void): Action<[string, string]> => useSimple(api.declineSwap, then);
+
+/** Picks the wallet Pump.fun strategies trade from. It gives an address; it approves nothing. */
+export const useConnectPumpWallet = (): Action<[string]> =>
+  useAction(
+    useCallback(async (name: string) => {
+      const w = await connectWallet(name);
+      if (!w.ok) return { code: "wallet", message: w.message };
+      venueWallet.set({ name, address: w.value.address });
+      return null;
+    }, []),
+  );
+export const forgetPumpWallet = (): void => venueWallet.set(null);
 
 /** Connects the wallet a live hunt trades from, then starts it. */
 export const useStartLiveHunt = (): Action<[string, string, string]> =>
@@ -253,7 +267,7 @@ export const useStartLiveHunt = (): Action<[string, string, string]> =>
       if (!w.ok) return { code: "wallet", message: w.message };
       const r = await api.startLiveHunt({ trial, wallet: w.value.address, confirm });
       if (!r.ok) return r.error;
-      router.go(`/app/hunts/${r.data.hunt}`);
+      router.go(strategyPath(r.data.hunt));
       return null;
     }, []),
   );
@@ -278,7 +292,7 @@ export function useSignSwap(then: () => void): Action<[string, string, string, s
             if (!w.ok) return { code: "wallet", message: w.message };
             from = w.value;
           }
-          if (from.address !== address) return { code: "wallet", message: "That is a different wallet account.", fix: "Switch to the one this hunt was started with." };
+          if (from.address !== address) return { code: "wallet", message: "That is a different wallet account.", fix: "Switch to the one this strategy was started with." };
           setAccount(from);
           const built = await api.buildSwap(hunt, ask);
           if (!built.ok) return built.error;

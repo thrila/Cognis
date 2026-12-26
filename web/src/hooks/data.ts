@@ -1,3 +1,4 @@
+import { venueWallet, type VenueWallet } from "../platform/venue-wallet.js";
 import { wallets, type WalletInfo } from "../platform/wallet.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, apiKey, type Outcome } from "../api/client.js";
@@ -62,6 +63,9 @@ export function resource<T>(fetcher: (key: string, signal: AbortSignal) => Promi
 
 /** Solana wallets in this browser, as they announce themselves. */
 export const useWallets = (): readonly WalletInfo[] => useSyncExternalStore(wallets.subscribe, wallets.get);
+
+/** The wallet picked for Pump.fun in this tab. */
+export const useVenueWallet = (): VenueWallet | null => useSyncExternalStore(venueWallet.subscribe, venueWallet.get);
 
 /** The sign-in providers this server has set up ("github", "google"). */
 export const useProviders = resource((_key, signal) => api.providers(signal));
