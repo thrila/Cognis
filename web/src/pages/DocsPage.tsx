@@ -96,13 +96,13 @@ export function DocsPage() {
             <h2 className="text-headline font-semibold tracking-tight">Validate and trade</h2>
             <div className="mt-3 space-y-3 text-sm leading-6 text-muted">
               <p>
-                A playbook is a set of rules for one perp market. Validation sizes it on earlier prices, tests it on
+                A strategy is a set of rules for one perp market. Validation sizes it on earlier prices, tests it on
                 later ones three times, then plays the last fifth of the history once. That piece stays sealed until
                 then, and every play of it is counted.
               </p>
               <p>
-                A playbook that passes gets a position size from its own results, capped by your guardrails. Then it runs
-                on paper with fees for two hours, or six bars if that is longer. It needs a closed trade and no loss before a
+                A strategy that passes gets a position size from its own results, capped by your guardrails. Then it runs
+                on paper with fees for twelve hours, or six bars if that is longer. It needs a closed trade and no loss before a
                 live evaluation is allowed.
               </p>
               <p>

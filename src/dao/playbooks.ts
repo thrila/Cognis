@@ -30,7 +30,11 @@ export interface PlaybookDao {
   listLatest(userId: string): Promise<PlaybookRow[]>;
   saveProof(row: ProofRow): Promise<void>;
   /** The latest validation of a version on a program. */
+  /** The program each version was validated on: a pass before a miss, then the newest. */
+  provenOn(userId: string): Promise<ReadonlyMap<string, string>>;
   proof(userId: string, playbookId: string, version: number, program: string): Promise<ProofRow | null>;
+  /** When the unbroken row of passes that ends in this proof began: same guardrails, no miss between (MN-VAL-2). */
+  passingSince(p: ProofRow): Promise<number>;
   /** The playbook a deployment runs: its owner's, or on paper one they were given access to (MN-LB-2). */
   runnable(userId: string, id: string, version: number, mode: string): Promise<PlaybookRow | null>;
   /** How often the sealed piece was played for any version of a playbook. */
@@ -86,6 +90,25 @@ class Playbooks implements PlaybookDao {
       .run();
   }
 
+  async provenOn(userId: string): Promise<ReadonlyMap<string, string>> {
+    const rows = await this.db.prepare("SELECT playbook_id, version, program FROM playbook_proofs WHERE user_id = ? ORDER BY passed DESC, created_at DESC, rowid DESC LIMIT 1000").bind(userId).all();
+    const out = new Map<string, string>();
+    for (const r of rows.results) {
+      const p = parseRow("playbook_proofs", z.object({ playbook_id: z.string(), version: z.number().int(), program: z.string() }), r);
+      const key = `${p.playbook_id}@${String(p.version)}`;
+      if (!out.has(key)) out.set(key, p.program);
+    }
+    return out;
+  }
+  async passingSince(p: ProofRow): Promise<number> {
+    const same = "user_id = ?1 AND playbook_id = ?2 AND version = ?3 AND program = ?4";
+    const row = await this.db
+      .prepare(`SELECT MIN(created_at) AS since FROM playbook_proofs WHERE ${same} AND created_at > COALESCE((SELECT MAX(created_at) FROM playbook_proofs WHERE ${same} AND (passed = 0 OR policy_json <> ?5)), -1)`)
+      .bind(p.userId, p.playbookId, p.version, p.program, p.policyJson)
+      .first();
+    // Nothing found means a break in the same millisecond as this proof: count from the proof itself.
+    return parseRow("playbook_proofs", z.object({ since: z.number().int().nullable() }), row).since ?? p.createdAt;
+  }
   async proof(userId: string, playbookId: string, version: number, program: string): Promise<ProofRow | null> {
     const row = await this.db.prepare("SELECT * FROM playbook_proofs WHERE user_id = ? AND playbook_id = ? AND version = ? AND program = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(userId, playbookId, version, program).first();
     return parseOptionalRow("playbook_proofs", Proof, row);

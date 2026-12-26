@@ -172,6 +172,16 @@ export class ExecutionDao {
     return this.db.prepare("UPDATE deployments SET status = 'stopping', lease_until = CASE WHEN lease_token IS NULL THEN 0 ELSE lease_until END WHERE user_id = ? AND id = ? AND status = 'active'").bind(userId, id);
   }
 
+  /** Swaps one set of guardrails for another, only if nobody changed them since (MN-GR-1). */
+  replacePolicy(userId: string, id: string, was: string, next: string): SqlStatement {
+    return this.db.prepare("UPDATE deployments SET policy_json = ? WHERE user_id = ? AND id = ? AND status = 'active' AND policy_json = ?").bind(next, userId, id, was);
+  }
+  policyEvent(userId: string, id: string, was: string, e: EventRow): SqlStatement {
+    return this.db
+      .prepare("INSERT INTO execution_events (deployment_id, at, kind, text) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM deployments WHERE user_id = ? AND id = ? AND status = 'active' AND policy_json = ?)")
+      .bind(id, e.at, e.kind, e.text, userId, id, was);
+  }
+
   async due(now: number, limit: number): Promise<string[]> {
     const { results } = await this.db.prepare(`SELECT id FROM deployments WHERE status IN ${RUNNING} AND lease_until <= ? ORDER BY lease_until LIMIT ?`).bind(now, limit).all();
     return parseRows("deployments", z.object({ id: z.string() }), results).map((r) => r.id);

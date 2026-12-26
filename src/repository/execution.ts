@@ -55,6 +55,8 @@ export class ExecutionRepository {
   paperRuns = (userId: string, playbookId: string, version: number, policyJson: string, since: number) => this.dao.paperRuns(userId, playbookId, version, policyJson, since);
   deployments = (userId: string, limit: number) => this.dao.deployments(userId, limit);
   requestStop = async (userId: string, id: string): Promise<boolean> => (await this.dao.requestStop(userId, id).run()).meta.changes === 1;
+  /** The new guardrails and the note of them, together. False when they changed under us. */
+  replacePolicy = async (userId: string, id: string, was: string, next: string, event: EventRow): Promise<boolean> => (await this.db.batch([this.dao.policyEvent(userId, id, was, event), this.dao.replacePolicy(userId, id, was, next)])).at(-1)?.meta.changes === 1;
   due = (now: number, limit: number) => this.dao.due(now, limit);
   anyRunning = () => this.dao.anyRunning();
   claim = (id: string, token: string, now: number, until: number): Promise<DeploymentRow | null> => this.dao.claim(id, token, now, until);

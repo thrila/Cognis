@@ -30,6 +30,8 @@ export const useChart = resource((key, signal) => {
   const [symbol = "", timeframe = "", bars = "300", to] = key.split(" ");
   return api.chart({ symbol, timeframe, bars: Number(bars), ...(to === undefined ? {} : { to: Number(to) }) }, signal);
 });
+export const useHunts = resource((_k, signal) => api.hunts(signal));
+export const useHunt = resource((id, signal) => api.hunt(id, signal));
 export const useStored = resource((_k, signal) => api.stored(signal));
 export const useBoard = resource((_k, signal) => api.board(signal));
 export const useMine = resource((_k, signal) => api.mine(signal));

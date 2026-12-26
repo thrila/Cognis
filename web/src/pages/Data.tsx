@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Download } from "lucide-react";
-import { Stage } from "../components/stage.js";
+import { PageHead } from "../components/controls.js";
 import { Button, Failure, Loading } from "../components/ui.js";
 import { barMs } from "../domain/prices.js";
 import { TIMEFRAMES } from "../domain/playbook.js";
@@ -24,9 +24,8 @@ export function DataPage(): ReactNode {
   const series = stored.state === "ready" ? stored.data.series.filter((s) => s.symbol === symbol) : [];
   return (
     <div className="screen">
-      <Stage
-        seed={6}
-        title="The prices you are tested on."
+      <PageHead
+        title="Market data"
         actions={
           <>
           <select aria-label="Market" className="field !w-auto" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
@@ -43,9 +42,7 @@ export function DataPage(): ReactNode {
           </select>
         </>
         }
-      >
-        Every market the venue trades, on 5-minute to 4-hour bars. Yours to look through or take away as CSV.
-      </Stage>
+      />
       <PricePanel title={symbol} symbol={symbol} timeframe={timeframe} from={opened - SHOWN * barMs(timeframe)} to={null} height={420} live />
       <section aria-labelledby="st-h">
         <h2 id="st-h" className="text-[17px] font-semibold">
@@ -56,7 +53,7 @@ export function DataPage(): ReactNode {
         {stored.state === "ready" ? (
           <>
             <p className="mt-1 max-w-2xl text-text-2">
-              Cognis saves the venue&rsquo;s bars a few pages a minute, working back to where its history begins. {stored.data.bars.toLocaleString("en-US")} bars so far, across {new Set(stored.data.series.map((s) => s.symbol)).size} markets.
+              {stored.data.bars.toLocaleString("en-US")} bars from {new Set(stored.data.series.map((s) => s.symbol)).size} markets, growing every minute.
             </p>
             {series.length === 0 ? (
               <p className="mt-4 border-y border-border py-4">None for {symbol} yet. They will appear here as they are saved.</p>

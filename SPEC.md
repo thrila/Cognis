@@ -334,7 +334,9 @@ Applies to every feature below.
 
 **Must never** (invariants)
 - MN-SOL-1: The hash on chain always equals the hash of the stored report.
-- MN-SOL-2: No transaction is ever sent to a cluster other than devnet.
+- MN-SOL-2: Cognis itself never sends a transaction to a cluster other than devnet, and never
+  signs for a user. A live pump.fun trade is signed and sent by the user's own wallet
+  (section "Pump.fun (token hunts)").
 - MN-SOL-3: Sign-in never asks the user to sign a transaction or move funds.
 - MN-SOL-4: The server keypair is never logged, returned or written to disk outside its env
   var.
@@ -403,21 +405,38 @@ on an account the user owns at the venue. It never holds funds.
 - Size is a quarter of Kelly, E[R] / E[R squared], times 1 - 1/t squared where t is the
   per-trade Sharpe times the root of the trade count. Under ten trades, or t at most 1, it is
   0.1% of equity.
-- The paper run needs two hours or six bars, whichever is longer, of time the worker was seen
-  running, one closed trade, and no loss after fees.
+- The paper run needs twelve hours or six bars, whichever is longer, of time the worker was seen
+  running, one closed trade, and no loss after fees. (Twelve hours: owner, 2026-12-26.)
 - MN-VAL-1: No round, size or decision before the seal depends on a sealed bar. Backtests and
   tier matches stop before the seal too.
 - MN-VAL-2: Paper time counts only between equity points, at most 15 minutes a gap, and only for
-  runs started after the validation with its exact guardrails.
+  runs started after the validation with its exact guardrails. Validating the same version,
+  program and guardrails again and passing again keeps the paper time served since the first of
+  those passes; a miss, or a pass with other guardrails, starts it over.
 - MN-VAL-3: Sizing never raises risk above the playbook's or the guardrails' own cap.
 - MN-VAL-4: The sealed piece is not played after a failed test, its trades and curve are never
   returned, and every play is counted and shown.
 - Known limits: the seal is a share of a moving window, so sealed bars become visible as time
   passes; and a user can validate many playbooks until one passes by luck.
 
+**Guardrails in the user's hands** (owner, 2026-12-26)
+- Every guardrail can be read and set before a test, a validation or a start, inside MN-EX-2.
+- On a running deployment each one can be tightened, never loosened; the next step uses it.
+- MN-GR-1: A change to a running deployment never makes any guardrail looser, whatever two people
+  or tabs send at once. A paper run whose guardrails changed no longer counts towards going live,
+  because it is no longer the run that was validated.
+
+**Many backtests at once** (owner, 2026-12-26)
+- One playbook over up to four markets, two bar lengths and nine stop and target pairs, at most 36
+  tests a request, on the bars before the seal, ranked by how hard the result is to explain by
+  luck. The bar a result must clear rises with the number of tests: the square root of 2 ln(tests).
+- Each backtest says how it did while the market rose, fell and went sideways, and which bars it
+  used: how many, from when, and how many are missing.
+- MN-SW-1: A sweep never reads a sealed bar, and always says how many tests were run.
+
 **Out of scope**
 - Funded accounts (Garuda's API refuses them), payouts, checkout, moving funds.
-- Signing on-chain transactions. MN-SOL-2 still holds: nothing is sent to mainnet.
+- Signing on-chain transactions for a user. MN-SOL-2 still holds: Cognis sends nothing to mainnet.
 - Checking with Garuda that a user signed up through the referral link: it has no API for
   this, so Cognis records what the user states and never claims it is verified.
 
@@ -439,8 +458,8 @@ Requested by the owner on 2026-12-25: "replace garuda with venues", full onboard
 reads, and a way for someone without an account to open one through the affiliate link.
 
 **Must**
-- List every venue with its state, live or coming. Garuda is the only live one; nothing can be
-  pressed for the others.
+- List every venue with its state, live or coming. Garuda takes accounts; Pump.fun opens the token
+  hunts, which use the user's own wallet; nothing can be pressed for the others.
 - Take a person from "no account" to "connected" in one place: choose the venue, open an account
   through Cognis's link or say they have one, paste a key, see the account.
 - Read a connected account from the venue on request: balance, equity, today's start, positions,
@@ -458,6 +477,54 @@ reads, and a way for someone without an account to open one through the affiliat
 **Out of scope**
 - Creating the account for the person, or paying for it. They do that at the venue.
 - A venue's private API beyond Garuda's.
+
+**Confirmed by owner:** not yet
+
+## Pump.fun (token hunts)
+
+Requested by the owner on 2026-12-26: a venue where a person trades pump.fun tokens with their own
+Solana wallet. They set token filters and guardrails; tokens that match are traded.
+
+**Must**
+- Take a hunt as data: filters on a token (stage, age, liquidity, market cap, holders, traders,
+  volume, what the developer and the top holders own, mint and freeze rights), an entry on its
+  last five minutes, exits (stop, target, trailing stop, longest hold) and guardrails in SOL.
+- Show which tokens match now, and which filter turned the others away, before anything starts.
+- Run a hunt on paper by itself, every 20 seconds, filling at Jupiter's real quotes for that size,
+  with 1% extra slippage, and network costs of 0.003 SOL to buy and 0.001 SOL to sell.
+- Pass a trial only after twelve hours of time the worker was seen running, ten closed trades and
+  a profit after costs.
+- After a passed trial, run the same rules live: Cognis asks for each trade, the person signs it in
+  their own wallet, and Cognis reads the result off the chain.
+
+**Must never**
+- MN-PF-1: A buy is never made or asked for unless losing it whole, with every other open token
+  going to zero, still leaves the cash above the total-loss line. Tokens can go to zero in seconds,
+  so a stop is not counted as protection.
+- MN-PF-2: Cognis never holds, asks for or sees a wallet's key, and never sends a transaction. It
+  hands over an unsigned swap whose only signer is the user's wallet and whose programs are all on
+  a fixed list; anything else is refused.
+- MN-PF-3: A live hunt never starts without a passed trial of exactly those rules, the typed
+  confirmation and the wallet. MCP tools cannot start one or answer a request to trade.
+- MN-PF-4: A token is never bought unless the same size could be sold back at that moment for less
+  than the user's largest round-trip cost. A held token with no price for ten minutes counts as
+  worth nothing, never as its last price.
+- MN-PF-5: A step is one write. A crash or a second worker never books a trade twice.
+- MN-PF-6: Trial time counts only between steps at most five minutes apart that had prices.
+- MN-PF-7: A purchase the user signed is never lost sight of. Its request stays bookable for three
+  minutes past its 90-second deadline, keeps its room meanwhile, and a hunt does not end before then.
+  The page keeps each signature until it is booked, so a reload never sends the same trade twice.
+
+**Known limits**
+- A live exit waits for a signature. A stop cannot act while the person is away, and the page and
+  every request say so.
+- Paper fills assume the quote holds for the few seconds it takes to land.
+- Live is off until the operator sets PUMP_LIVE and SOLANA_RPC_URL. It has never traded real money.
+
+**Out of scope:** bundles, sniping in the first block, copying other wallets, keys held by Cognis.
+
+**Representation:** SOL is `bigint` lamports. A token's mark is whole bps of its entry price.
+Filters compare the feed's own floating-point statistics; no money is computed from them.
 
 **Confirmed by owner:** not yet
 
@@ -544,6 +611,10 @@ bps. No money is computed from them.
 - Answer chosen MCP tools with a card as well as text, by the MCP Apps standard (2026-01-26):
   one self-contained HTML page at ui://cognis/card, no network access. The model still gets the
   full text result; chart prices go only to the card.
+- While a tool runs, show moving bars, what is being done and the seconds so far. The words come
+  from the tool's name; a tool the card does not know gets plain ones.
+- Cards exist for backtests, sweeps, validation, readiness, deployments, candles, the leaderboard,
+  products, a token hunt, the list of hunts and a hunt preview.
 
 **Must never**
 - MN-CARD-1: A card never starts, stops or changes anything by itself, and never holds a key.
@@ -572,6 +643,16 @@ bps. No money is computed from them.
   data-table view; every illustrative series carries a visible "Simulated" label.
 - End the home page with a 50vh footer reveal carrying the brand mark, link columns, the
   CoinGecko credit, the devnet note and "Simulated results; no real funds".
+- Take a strategy through five steps in one place, each a tab: Build, Test, Validate, Paper, Live.
+  A step is ticked only when it is done, and a test that lost money is not ticked. Home shows what
+  is running, what needs the user, and each strategy's next step. (Owner, 2026-12-26.)
+- Keep the workspace's main navigation at five places (Home, Strategies, Pump.fun, Venues,
+  Leaderboard), the rest under More; on a phone it is a bar at the bottom.
+- Let the user set every guardrail with a slider before a run, each showing where the account
+  itself would end, and tighten it during one.
+- Any wait the user can see moves: the first load, a backtest, a sweep (each test appears as its
+  market finishes), a validation and a hunt preview. Reduced motion stops the movement.
+- In the interface a playbook is called a strategy; the API and tools keep "playbook".
 - Meet `docs/ui-spec.md` for layout, states, keyboard access and `prefers-reduced-motion`.
 
 **Must never** (invariants)
@@ -585,7 +666,8 @@ bps. No money is computed from them.
 - MN-WEB-5: No OAuth client secret, server key or CoinGecko key is ever bundled into `web/`.
 
 **Out of scope**
-- Wallet signing of swaps, funds and on-chain trading.
+- Wallet signing of swaps, funds and on-chain trading, except a hunt's own trades (section
+  "Pump.fun (token hunts)").
 - Teams and shared workspaces.
 - Server-side rendering.
 

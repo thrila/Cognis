@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { Texture } from './Texture';
 
 const VENUES = [
-  { name: 'Meme pools', status: 'Test now', text: 'Replay recorded Solana pools and break them on purpose: a rug, a drain, a wick, fake volume. Testing only; Cognis does not trade these yet.', to: '/app/pools', link: 'Open the stress lab' },
-  { name: 'Perps', status: 'Trade now', text: 'Validate on real venue prices, then run on paper or in a prop-firm challenge, inside limits tighter than theirs.', to: '/app/playbooks', link: 'Build a playbook' },
+  { name: 'Pump.fun', status: 'Paper now', text: 'Set filters for new pump.fun tokens and limits on what you can lose. It hunts on paper at live quotes; after twelve hours and a profit you can sign trades from your own Solana wallet, where the server allows it.', to: '/app/hunts', link: 'Start a hunt' },
+  { name: 'Perps', status: 'Trade now', text: 'Validate on real venue prices, then run on paper or in a prop-firm challenge, inside limits tighter than theirs.', to: '/app/playbooks', link: 'Build a strategy' },
   { name: 'Options', status: 'Coming soon', text: 'The same loop, for trades with a known worst case.', to: null, link: null },
 ] as const;
 

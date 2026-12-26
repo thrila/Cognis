@@ -13,7 +13,7 @@ const STAGES = [
   { name: 'Size', text: 'The first bars set how much to risk per trade. Nothing is judged here.' },
   { name: 'Test, three times', text: 'Each round trades bars the sizing has never seen, with fees and slippage. Fewer than ten trades, or a loss, and it ends here.' },
   { name: 'Sealed', text: 'The last fifth of the tape is played once. You see the result, never the trades, so nobody can tune to it.' },
-  { name: 'Paper', text: 'Live prices, real fee accounting, at least two hours. Only then can it trade.' },
+  { name: 'Paper', text: 'Live prices, real fee accounting, at least twelve hours. Only then can it trade.' },
 ] as const;
 
 const LANE = 10;
@@ -100,7 +100,7 @@ export function Gauntlet() {
             </div>
           </figure>
           <p className="mt-3 text-[13px] leading-5 text-muted">
-            Our own starter playbooks on Garuda&rsquo;s hourly prices, 90 days to 24 December, simulated. R is the amount risked on a trade.
+            Our own starter strategies on Garuda&rsquo;s hourly prices, 90 days to 24 December, simulated. R is the amount risked on a trade.
           </p>
         </div>
       </div>

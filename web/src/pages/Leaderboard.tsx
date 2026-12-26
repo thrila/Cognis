@@ -3,7 +3,7 @@ import { Check, ExternalLink, Play, X } from "lucide-react";
 import { renderSVG } from "uqr";
 import type { Access, Mine } from "../api/schemas.js";
 import { BoardList, type Entry } from "../components/board.js";
-import { Stage } from "../components/stage.js";
+import { PageHead } from "../components/controls.js";
 import { Button, Failure, IconButton, Loading } from "../components/ui.js";
 import { useAccess, useAnswer, useFollow, useList, useWithdraw, type Action } from "../hooks/actions.js";
 import { useBoard, useMine, usePlaybooks } from "../hooks/queries.js";
@@ -34,12 +34,10 @@ export function LeaderboardPage(): ReactNode {
   const me = mine.state === "ready" ? mine.data : null;
   return (
     <div className="screen">
-      <Stage seed={25} title="Ranked by evidence, not by profit.">
-        Strategies that passed validation, ordered by how hard their results are to explain by luck. With access you can run one on paper. You see its trades; its rules stay with its author.
-      </Stage>
+      <PageHead title="Leaderboard">Validated strategies, ranked by how hard their results are to explain by luck.</PageHead>
       {board.state === "loading" ? <Loading label="Loading the leaderboard" rows={5} /> : null}
       {board.state === "error" ? <Failure what="The leaderboard" error={board.error} retry={board.retry} /> : null}
-      {board.state === "ready" && board.data.entries.length === 0 ? <p className="border-y border-border py-8 text-[17px]">No one is on it yet. Validate a playbook, then list it below.</p> : null}
+      {board.state === "ready" && board.data.entries.length === 0 ? <p className="border-y border-border py-8 text-[17px]">No one is on it yet. Validate a strategy, then list it below.</p> : null}
       {board.state === "ready" && board.data.entries.length > 0 ? <BoardList entries={board.data.entries} action={(e) => <RowAction entry={e} me={me} open={() => setOpen(e)} />} /> : null}
       {open === null ? null : <Ask key={open.id} entry={open} close={() => setOpen(null)} refresh={refresh} />}
       {me === null ? null : <Yours me={me} refresh={refresh} />}
@@ -241,7 +239,7 @@ function ListForm(props: { canSell: boolean; refresh: () => void }): ReactNode {
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
-          <span className="mb-1 block text-[13px] text-text-2">Playbook</span>
+          <span className="mb-1 block text-[13px] text-text-2">Strategy</span>
           <select className="field" value={chosen} onChange={(e) => setPlaybook(e.target.value)}>
             {options.map((p) => (
               <option key={p.id} value={`${p.id}@${String(p.version)}`}>

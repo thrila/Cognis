@@ -80,7 +80,7 @@ export function Hero() {
       <figure className="hero-panel container-page relative m-0 mx-auto">
         <div className="rounded-t-[22px] border border-b-0 border-border bg-bg p-4 sm:p-7">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
-        <div role="group" aria-label="Playbook to highlight" className="flex flex-wrap gap-x-5 gap-y-1">
+        <div role="group" aria-label="Strategy to highlight" className="flex flex-wrap gap-x-5 gap-y-1">
           {PLAYBOOKS.map((p) => (
             <button
               key={p}
@@ -128,7 +128,7 @@ export function Hero() {
           <b className="font-medium text-text">
             {word(CORRIDOR_RUNS.length)} backtests, no validation. {word(passed)} reached the target. {word(stopped)} hit our stop with the account still alive.
           </b>{' '}
-          These are our own starter playbooks on SOL, BTC and ETH, {day(CORRIDOR_FROM)} to {day(CORRIDOR_TO)}, on a simulated $5,000 account with Garuda&rsquo;s hourly prices.
+          These are our own starter strategies on SOL, BTC and ETH, {day(CORRIDOR_FROM)} to {day(CORRIDOR_TO)}, on a simulated $5,000 account with Garuda&rsquo;s hourly prices.
         </figcaption>
         </div>
       </figure>

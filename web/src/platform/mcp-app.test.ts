@@ -6,9 +6,10 @@ const rpc = (m: object) => ({ jsonrpc: "2.0", ...m });
 
 describe("what the chat says to the card", () => {
   it("takes the answer to its own hello, and no other", () => {
-    expect(hear(rpc({ id: 1, result: { hostContext: { theme: "dark" } } }), 1)).toEqual({ kind: "ready", theme: "dark" });
+    expect(hear(rpc({ id: 1, result: { hostContext: { theme: "dark" } } }), 1)).toEqual({ kind: "ready", theme: "dark", tool: null });
+    expect(hear(rpc({ id: 1, result: { hostContext: { toolInfo: { tool: { name: "sweep_playbook" } } } } }), 1)).toEqual({ kind: "ready", theme: null, tool: "sweep_playbook" });
     expect(hear(rpc({ id: 2, result: { hostContext: { theme: "dark" } } }), 1)).toEqual({ kind: "nothing" });
-    expect(hear(rpc({ id: 1, result: {} }), 1)).toEqual({ kind: "ready", theme: null });
+    expect(hear(rpc({ id: 1, result: {} }), 1)).toEqual({ kind: "ready", theme: null, tool: null });
   });
   it("reads a tool result with its hidden data", () => {
     const h = hear(rpc({ method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: "{}" }], _meta: { "cognis/card": { kind: "x" } } } }), 1);

@@ -18,6 +18,39 @@ export const VERDICT: Record<Match["tiers"][number]["result"]["verdict"], { labe
   breached: { label: "Would have breached", tone: "loss" },
 };
 
+const REGIME = { rising: "Rising market", falling: "Falling market", sideways: "Sideways market" } as const;
+const day = (at: number): string => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/** What the test ran on, and whether it only works in one kind of market. */
+function Evidence(props: { b: Backtest }): ReactNode {
+  const { data, regimes } = props.b;
+  return (
+    <div className="mt-6 grid gap-6 border-t border-border pt-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <div>
+        <h3 className="font-semibold">Data</h3>
+        <p className="mt-1 num">
+          {data.bars.toLocaleString("en-US")} bars, {day(data.from)} to {day(data.to)}
+        </p>
+        <p className={data.missing === 0 ? "text-text-2" : "text-warn"}>{data.missing === 0 ? "No bars missing" : `${String(data.missing)} bars missing`}</p>
+      </div>
+      <div>
+        <h3 className="font-semibold">By market</h3>
+        <ul className="mt-1 divide-y divide-border">
+          {regimes.map((r) => (
+            <li key={r.regime} className="grid grid-cols-[1fr_auto_88px] gap-3 py-1.5">
+              <span>{REGIME[r.regime]}</span>
+              <span className="text-text-2 num">
+                {r.wins} of {r.trades} won
+              </span>
+              {r.trades === 0 ? <span className="text-right text-text-2">None</span> : <Signed value={r.pnl} text={money(r.pnl.replace("-", ""))} className="text-right" />}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 const cents = (v: string): string => `${v.startsWith("-") ? "-" : "+"}$${Math.abs(Number(v)).toFixed(0)}`;
 /** Where each trade went in and came out. */
 export const marksOf = (trades: Backtest["result"]["recent_trades"]): TradeMark[] =>
@@ -31,8 +64,9 @@ export const marksOf = (trades: Backtest["result"]["recent_trades"]): TradeMark[
 
 /** `children` goes between the equity and the numbers: the price chart. */
 export function BacktestView(props: { backtest: Backtest; children?: ReactNode }): ReactNode {
-  const { program, policy, result } = props.backtest;
-  const v = VERDICT[result.verdict];
+  const { program, result } = props.backtest;
+  const stopped = result.verdict === "not_yet" && Number(result.final_equity) <= Number(program.your_drawdown_floor) * 1.0005;
+  const v = stopped ? { label: "Stopped at your loss limit", tone: "loss" as const } : VERDICT[result.verdict];
   const lines: ToneLine[] = [
     { key: "target", label: "Target", value: Number(program.target), tone: "target" },
     { key: "yours", label: "Your stop", value: Number(program.your_drawdown_floor), tone: "yours" },
@@ -42,7 +76,7 @@ export function BacktestView(props: { backtest: Backtest; children?: ReactNode }
     ["Result", <Signed key="r" value={result.net_pnl} text={money(result.net_pnl.replace("-", ""))} />],
     ["Trades", `${String(result.trades)}, ${String(result.wins)} won`],
     ["Worst day", `${pct(result.worst_day_bps)} of ${pct(program.daily_loss_bps)}`],
-    ["Worst drawdown", `${pct(result.worst_drawdown_bps)} of ${pct(program.max_drawdown_bps)}`],
+    ["Most below the start", `${pct(result.worst_drawdown_bps)} of ${pct(program.max_drawdown_bps)}`],
     ["Trading days", `${String(result.trading_days)}, needs ${String(program.min_trading_days)}`],
     ["Guardrail pauses", String(result.guardrail_pauses)],
   ];
@@ -65,9 +99,7 @@ export function BacktestView(props: { backtest: Backtest; children?: ReactNode }
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-[13px] text-text-2">
-        Your guardrails stop the day at {pct(policy.daily_stop_bps)} and the run at {pct(policy.drawdown_stop_bps)}, inside the program&rsquo;s {pct(program.daily_loss_bps)} and {pct(program.max_drawdown_bps)}. Past prices say nothing certain about the next ones.
-      </p>
+      <Evidence b={props.backtest} />
     </section>
   );
 }

@@ -87,6 +87,17 @@ firm on Phoenix Perps. It has a timeframe, a side, entry and exit rules and a re
 8. mode sandbox runs on the user's own sandbox account, once they connect a key in the web
    app. A live evaluation can only be started by the user, in the web app. Do not ask for
    their venue key, and do not try to work around this.
+9. sweep_playbook runs up to 36 backtests in one call and says whether the best beats luck.
+   tighten_guardrails makes a running deployment stricter; nothing can loosen one.
+The paper run in step 4 needs at least twelve hours.
+
+## Token hunts (pump.fun)
+A hunt buys pump.fun tokens that pass the user's filters. preview_token_hunt shows what matches
+now; start with {"hunt": {"name": "First hunt", "filters": {}, "entry": {}, "exit": {},
+"guardrails": {}}} and change what you need. start_token_hunt runs it on paper for its trial.
+Most such tokens go to zero: every buy is sized as if it will. Only the user can go live.
+
+## Playbook rules
 Every entry is sized so that its loss at the stop, with costs, stays above the guardrail floor.
 A price that jumps past the stop can still lose more. Results on past prices are not a forecast.
 Garuda allows your own strategy; it does not allow third-party copy trading.

@@ -1,3 +1,6 @@
+import { FakeJupiter, token } from "../../test/fake-jupiter.js";
+import { HuntRepository } from "../repository/hunts.js";
+import { HuntService, TokenLists } from "../service/hunts.js";
 import fc from "fast-check";
 import { Run as WebRun } from "../../web/src/api/schemas.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -100,6 +103,8 @@ beforeEach(async () => {
     ownHost: "cognis.example",
     telegramSecret: "telegram-secret-0123456789",
   });
+  const jupiter = new FakeJupiter();
+  jupiter.tokensNow = [token({ createdAt: clock.now() - 1_800_000 })];
   const data = newMarketData(garuda, clock);
   const executionRepo = new ExecutionRepository(db);
   const execution = new ExecutionService({ repo: executionRepo, venue: garuda, data, store: new MarketStore(new MarketStoreDao(db), data, garuda, clock), vault: await newVault("cd".repeat(32)), clock, random, notify, refCode: "COGNIS", reads: newAccountReads(clock), wake: () => undefined });
@@ -110,6 +115,7 @@ beforeEach(async () => {
     watches: newWatchService({ watches: newWatchRepository(db), notify, clock, random }),
     execution,
     listings: new ListingService({ listings: new ListingRepository(db), execution: executionRepo, runner: execution, payments: null, clock, random, bytes: () => new Uint8Array(32).fill(7) }),
+    hunts: new HuntService({ repo: new HuntRepository(db), feed: jupiter, lists: new TokenLists(jupiter, clock), chain: null, clock, random, notify, wake: () => undefined }),
     card: () => Promise.resolve("<!doctype html><title>card</title>"),
     home: "https://cognis.example",
   };

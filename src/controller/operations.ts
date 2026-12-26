@@ -4,11 +4,12 @@ import { idSchema, versionedRef } from "../model/ids.js";
 import type { Caller } from "../service/auth.js";
 import { GUIDE } from "../service/guide.js";
 import { DETAILS, StartRunInput } from "../service/runs.js";
+import { StartHuntInput } from "../service/hunts.js";
 import type { Services } from "../service/services.js";
 import { NotifyInput } from "../service/notify.js";
 import { CreateStudyInput } from "../service/studies.js";
 import { WatchInput } from "../service/watches.js";
-import { BacktestPlaybookInput, CandlesInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput } from "../service/execution.js";
+import { BacktestPlaybookInput, CandlesInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
 
 // Every agent operation, defined once. The HTTP API (POST /api/v1/tools/:name) and the MCP
 // server register the same table, so "the same operations over MCP and /api/v1" holds by
@@ -121,6 +122,8 @@ const Empty = z.strictObject({});
 
 const withResult = async <T>(p: Promise<T>): Promise<Result<T>> => ok(await p);
 
+const huntRef = z.strictObject({ hunt: z.string().describe("hunt_ id from list_token_hunts") });
+const huntId = z.strictObject({ hunt: idSchema("hunt") });
 const productWire = z.strictObject({
   legs: z.array(z.strictObject({ playbook: playbookRef, weight_pct: z.number().int() })).describe("weights add up to 100"),
   max_loss_pct: z.number().optional().describe("where the floor sits, 1 to 6 (default 4)"),
@@ -287,6 +290,13 @@ export const OPERATIONS: readonly Operation[] = [
     BacktestPlaybookInput,
     (ctx, i) => ctx.services.execution.backtest(ctx.caller.userId, i),
   ),
+  op(
+    "sweep_playbook",
+    "Many backtests at once: one playbook over up to 4 markets, 2 bar lengths and 9 stop and target pairs, at most 36 tests a call, before the sealed fifth. Ranked by how hard each result is to explain by luck, with the bar the best of that many must clear. Simulated. A winner still needs run_validation.",
+    z.strictObject({ ...testWire, symbols: z.array(z.string()).optional().describe('e.g. ["SOL","ETH"]; the playbook\'s own if omitted'), timeframes: z.array(z.enum(["5m", "15m", "1h", "4h"])).optional(), program: z.string().optional(), policy: policyWire }),
+    SweepInput,
+    (ctx, i) => ctx.services.execution.sweep(ctx.caller.userId, i),
+  ),
   op("match_programs", "Test a playbook against every challenge and name the cheapest it fits. Simulated; a fit on past prices is not a prediction.", z.strictObject(testWire), MatchInput, (ctx, i) =>
     ctx.services.execution.match(ctx.caller.userId, i),
   ),
@@ -332,6 +342,23 @@ export const OPERATIONS: readonly Operation[] = [
   ),
   same("list_deployments", "Your deployments, newest first: equity, floors, open position and why the last step did what it did.", Empty, (ctx) => withResult(ctx.services.execution.deployments(ctx.caller.userId))),
   op("get_deployment", "One deployment with its orders, events and equity points.", deploymentRef, deploymentId, (ctx, i) => ctx.services.execution.deployment(ctx.caller.userId, i.deployment)),
+  op(
+    "tighten_guardrails",
+    "Make a running deployment's guardrails tighter, for example fewer trades a day. They cannot be loosened while it runs. A paper run changed this way no longer counts towards going live.",
+    z.strictObject({ deployment: z.string().describe("dep_ id"), policy: PolicyInput.partial() }),
+    TightenInput,
+    (ctx, i) => ctx.services.execution.tighten(ctx.caller.userId, i),
+  ),
+  same("preview_token_hunt", "Which pump.fun tokens a hunt's filters let through right now, and which filter turned the others away. Starts nothing. Every field has a default, so send only what you want to change.", StartHuntInput, (ctx, i) => ctx.services.hunts.preview(i.hunt)),
+  same(
+    "start_token_hunt",
+    "Run a hunt on paper: Cognis buys pump.fun tokens that match, at real quotes with costs, and exits by its rules. It passes after 12 hours, 10 closed trades and a profit. Only the user can take it live, in the web app, signing each trade in their own wallet.",
+    StartHuntInput,
+    (ctx, i) => ctx.services.hunts.start(ctx.caller.userId, i),
+  ),
+  same("list_token_hunts", "Your token hunts, newest first: equity, open tokens, trial progress and what each is doing.", Empty, (ctx) => withResult(ctx.services.hunts.list(ctx.caller.userId))),
+  op("get_token_hunt", "One token hunt with its closed trades and equity points.", huntRef, huntId, (ctx, i) => ctx.services.hunts.get(ctx.caller.userId, i.hunt)),
+  op("stop_token_hunt", "Stop a token hunt: nothing new is bought, and what it holds is sold (live: the user signs each sale).", huntRef, huntId, (ctx, i) => ctx.services.hunts.stop(ctx.caller.userId, i.hunt)),
   op("stop_deployment", "Stop a deployment of any mode: no new trades from now, and the trade it opened is closed.", deploymentRef, deploymentId, (ctx, i) => ctx.services.execution.stop(ctx.caller.userId, i.deployment)),
 ];
 

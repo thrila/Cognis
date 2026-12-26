@@ -12,6 +12,15 @@ const WorkspaceApp = lazy(() => import("./Workspace.js")); // oxlint-disable-lin
 // react-router routes in the site's header and footer. Everything under /app is the workspace
 // (Workspace.tsx), routed by platform/router.ts, which react-router drives.
 
+/** The same bars index.html shows, so the two waits read as one. */
+function Boot() {
+  return (
+    <div className="boot" role="status" aria-label="Loading">
+      <i /><i /><i /><i /><i />
+    </div>
+  );
+}
+
 export function App(): ReactNode {
   const location = useLocation();
   const goTo = useNavigate();
@@ -26,7 +35,7 @@ export function App(): ReactNode {
 
   if (location.pathname === "/app" || location.pathname.startsWith("/app/")) {
     return (
-      <Suspense fallback={<div className="min-h-screen" />}>
+      <Suspense fallback={<Boot />}>
         <WorkspaceApp />
       </Suspense>
     );
@@ -39,7 +48,7 @@ export function App(): ReactNode {
       </a>
       <Header />
       <main id="main" className="site-main focus:outline-none" tabIndex={-1}>
-        <Suspense fallback={<div className="min-h-screen" />}>
+        <Suspense fallback={<Boot />}>
           <AppRoutes />
         </Suspense>
       </main>

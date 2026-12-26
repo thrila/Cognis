@@ -30,12 +30,12 @@ const DEEPEN_PAGES = 4;
  * this isolate serves. Without a ceiling, one person testing many markets would leave the
  * executor none of the thirty Garuda allows (MN-ST-5).
  */
-export function newSpare(clock: Clock, perMinute: number): () => boolean {
+export function newSpare(clock: Clock, perWindow: number, windowMs = 60_000): () => boolean {
   let spent: number[] = [];
   return () => {
     const now = clock.now();
-    spent = spent.filter((at) => now - at < 60_000);
-    if (spent.length >= perMinute) return false;
+    spent = spent.filter((at) => now - at < windowMs);
+    if (spent.length >= perWindow) return false;
     spent.push(now);
     return true;
   };

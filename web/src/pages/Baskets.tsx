@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { FlaskConical, Play, Plus, Trash2 } from "lucide-react";
 import { BasketView } from "../components/basket.js";
 import { Link } from "../components/shell.js";
-import { Stage } from "../components/stage.js";
+import { PageHead } from "../components/controls.js";
 import { Button, cx, Failure, IconButton, Loading } from "../components/ui.js";
 import { useBasket } from "../hooks/actions.js";
 import { usePlaybooks, usePrograms } from "../hooks/queries.js";
@@ -23,8 +23,8 @@ export function BasketsPage(): ReactNode {
   const [lean, setLean] = useState(10);
   const [program, setProgram] = useState("squire");
   const { test, start, result, started } = useBasket();
-  if (list.state === "loading") return <Loading label="Loading your playbooks" />;
-  if (list.state === "error") return <Failure what="Your playbooks" error={list.error} retry={list.retry} />;
+  if (list.state === "loading") return <Loading label="Loading your strategies" />;
+  if (list.state === "error") return <Failure what="Your strategies" error={list.error} retry={list.retry} />;
   const all = list.data.map((p) => ({ ref: `${p.id}@${String(p.version)}`, label: `${p.name}, ${p.symbol}` }));
   const legs = picked ?? even(all.slice(0, 2).map((p) => ({ playbook: p.ref, weight: 0 })));
   const total = legs.reduce((sum, l) => sum + l.weight, 0);
@@ -35,17 +35,16 @@ export function BasketsPage(): ReactNode {
   if (all.length === 0)
     return (
       <div className="screen">
-        <Stage
-          seed={4}
-          title="Baskets are made of playbooks."
+        <PageHead
+          title="Baskets"
           actions={
-            <Button kind="primary" size="large" icon={Plus} href="/app/playbooks">
-              Choose a playbook
+            <Button kind="primary" icon={Plus} href="/app/playbooks">
+              Choose a strategy
             </Button>
           }
         >
-          Save one or two first. Then mix them here and set how much the mix may lose.
-        </Stage>
+          A basket mixes saved strategies under one loss limit. Save one first.
+        </PageHead>
       </div>
     );
   return (
@@ -122,8 +121,8 @@ export function BasketsPage(): ReactNode {
       <div className="min-w-0 p-4 pb-16 lg:p-8">
         {result === null ? (
           <div className="flex h-full min-h-[280px] flex-col justify-center">
-            <h1 className="display max-w-md text-[28px] leading-8">Several strategies, one line they should not cross.</h1>
-            <p className="mt-3 max-w-md text-[15px] leading-6 text-text-2">You set the floor. As the basket falls towards it, less of it stays invested; as it climbs away, more goes back in.</p>
+            <h1 className="display max-w-md text-[28px] leading-8">Hold several strategies above one floor</h1>
+            <p className="mt-3 max-w-md text-[15px] leading-6 text-text-2">Less stays invested as the basket nears the floor, more as it climbs away.</p>
           </div>
         ) : (
           <div className={cx("space-y-8", !fresh && "opacity-60")}>
@@ -137,7 +136,7 @@ export function BasketsPage(): ReactNode {
               <h2 id="bs-h" className="text-[17px] font-semibold">
                 Put it on paper
               </h2>
-              <p className="mt-1 max-w-xl text-text-2">Each playbook starts as its own paper account, risking its share of the basket. They stop on their own limits; the floor across all of them is only in the test above for now.</p>
+              <p className="mt-1 max-w-xl text-text-2">Each strategy starts as its own paper account, risking its share of the basket. They stop on their own limits; the floor across all of them is only in the test above for now.</p>
               <div className="mt-4">
                 <Button kind="primary" icon={Play} busy={start.busy} disabled={!fresh} onClick={() => void start.run(body)}>
                   Start on paper

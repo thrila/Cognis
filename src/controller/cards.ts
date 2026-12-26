@@ -22,6 +22,10 @@ const CARDS: Readonly<Record<string, string>> = {
   get_candles: "candles",
   get_leaderboard: "leaderboard",
   test_product: "product",
+  sweep_playbook: "sweep",
+  preview_token_hunt: "hunt_preview",
+  list_token_hunts: "hunts",
+  get_token_hunt: "hunt",
 };
 export const hasCard = (tool: string): boolean => Object.hasOwn(CARDS, tool);
 

@@ -170,7 +170,7 @@ export const PlaybookSpec = z.object({
   exit: z.object({ stop_loss_pct: z.number(), take_profit_pct: z.number().optional(), max_hold_bars: z.number().optional(), any: z.array(PlaybookRule).optional() }),
   risk: z.object({ risk_per_trade_pct: z.number(), max_leverage: z.number(), cooldown_bars: z.number().default(1) }),
 });
-export const Playbook = z.object({ id: z.string(), version: z.number(), name: z.string(), symbol: z.string(), spec: PlaybookSpec, created_by: z.string(), created_at: z.number() });
+export const Playbook = z.object({ id: z.string(), version: z.number(), name: z.string(), symbol: z.string(), spec: PlaybookSpec, created_by: z.string(), created_at: z.number(), validated_on: z.string().nullable() });
 export type Playbook = z.infer<typeof Playbook>;
 
 export const Guardrails = z.object({
@@ -240,8 +240,9 @@ export type VenueAccount = z.infer<typeof VenueAccount>;
 
 export const VenueMarket = z.object({ symbol: z.string(), class: z.string(), max_leverage: z.number(), tradable: z.boolean() });
 
+const Verdict = z.enum(["passed", "breached", "target_banked", "no_trades", "not_yet"]);
 const BacktestSummary = z.object({
-  verdict: z.enum(["passed", "breached", "target_banked", "no_trades", "not_yet"]),
+  verdict: Verdict,
   from: z.number(),
   to: z.number(),
   bars: z.number(),
@@ -263,12 +264,43 @@ export const Backtest = z.object({
   timeframe: z.string(),
   program: Program,
   policy: Guardrails,
+  data: z.object({ from: z.number(), to: z.number(), bars: z.number(), missing: z.number() }),
+  regimes: z.array(z.object({ regime: z.enum(["rising", "falling", "sideways"]), trades: z.number(), wins: z.number(), pnl: z.string() })),
   result: BacktestSummary.extend({
     curve: z.array(z.object({ at: z.number(), equity: z.string() })),
     recent_trades: z.array(z.object({ side: z.string(), opened_at: z.number(), closed_at: z.number(), entry: z.string(), exit: z.string(), size: z.string(), pnl: z.string(), reason: z.string() })),
   }),
 });
 export type Backtest = z.infer<typeof Backtest>;
+
+/** Many backtests of one playbook, best evidence first. `curve` is equity in bps of the start. */
+export const Sweep = z.object({
+  name: z.string(),
+  program: z.object({ id: z.string(), name: z.string() }),
+  tests_run: z.number(),
+  luck_bar: z.number(),
+  beats_luck: z.boolean(),
+  note: z.string(),
+  markets: z.array(z.object({ symbol: z.string(), timeframe: z.string(), from: z.number(), to: z.number(), bars: z.number(), missing: z.number() })),
+  skipped: z.array(z.object({ symbol: z.string(), timeframe: z.string(), why: z.string() })),
+  tests: z.array(
+    z.object({
+      symbol: z.string(),
+      timeframe: z.string(),
+      stop_loss_pct: z.number(),
+      take_profit_pct: z.number(),
+      own: z.boolean(),
+      verdict: Verdict,
+      net_pnl: z.string(),
+      trades: z.number(),
+      wins: z.number(),
+      worst_drawdown_bps: z.number(),
+      t: z.number().nullable(),
+      curve: z.array(z.number()),
+    }),
+  ),
+});
+export type Sweep = z.infer<typeof Sweep>;
 export const Match = z.object({ playbook: z.string().nullable(), suggested: z.string().nullable(), why: z.string(), tiers: z.array(z.object({ program: Program, result: BacktestSummary })), referral: Referral });
 export type Match = z.infer<typeof Match>;
 
@@ -409,3 +441,79 @@ export const Basket = z.object({
 export type Basket = z.infer<typeof Basket>;
 export const BasketStarted = z.object({ started: z.array(z.unknown()), refused: z.array(z.object({ playbook: z.string(), why: z.string() })) });
 export type BasketStarted = z.infer<typeof BasketStarted>;
+
+// Token hunts on pump.fun. Amounts are SOL as text; statistics about tokens are the feed's own.
+export const HuntSpec = z.object({
+  name: z.string(),
+  filters: z.object({
+    stage: z.enum(["any", "curve", "graduated"]),
+    min_age_min: z.number(),
+    max_age_min: z.number(),
+    min_liquidity_usd: z.number(),
+    min_mcap_usd: z.number(),
+    max_mcap_usd: z.number(),
+    min_holders: z.number(),
+    min_traders_1h: z.number(),
+    min_volume_1h_usd: z.number(),
+    max_dev_pct: z.number(),
+    max_top_holders_pct: z.number(),
+    safe_rights: z.boolean(),
+  }),
+  entry: z.object({ min_change_5m_pct: z.number(), max_change_5m_pct: z.number(), min_buy_share_pct: z.number() }),
+  exit: z.object({ stop_loss_pct: z.number(), take_profit_pct: z.number(), trailing_pct: z.number().nullable(), max_hold_min: z.number() }),
+  guardrails: z.object({
+    bankroll_sol: z.number(),
+    per_trade_sol: z.number(),
+    max_open: z.number(),
+    max_trades_per_day: z.number(),
+    max_losses_in_row: z.number(),
+    daily_loss_sol: z.number(),
+    total_loss_sol: z.number(),
+    max_round_trip_pct: z.number(),
+  }),
+});
+export type HuntSpec = z.infer<typeof HuntSpec>;
+export const HuntPreview = z.object({
+  at: z.number(),
+  looked_at: z.number(),
+  matched: z.number(),
+  turned_away: z.array(z.object({ filter: z.string(), tokens: z.number() })),
+  tokens: z.array(z.object({ mint: z.string(), symbol: z.string(), icon: z.string().nullable(), age_min: z.number(), stage: z.string(), mcap_usd: z.number(), liquidity_usd: z.number(), holders: z.number(), volume_1h_usd: z.number(), change_5m_pct: z.number() })),
+});
+export type HuntPreview = z.infer<typeof HuntPreview>;
+export const Hunt = z.object({
+  id: z.string(),
+  name: z.string(),
+  mode: z.enum(["paper", "live"]),
+  status: z.enum(["active", "stopping", "stopped"]),
+  reason: z.string().nullable(),
+  hunt: HuntSpec,
+  wallet: z.string().nullable(),
+  created_at: z.number(),
+  ended_at: z.number().nullable(),
+  last_at: z.number().nullable(),
+  why: z.string().nullable(),
+  matched: z.number(),
+  looked_at: z.number(),
+  start_sol: z.string(),
+  equity_sol: z.string(),
+  pnl_sol: z.string(),
+  loss_line_sol: z.string(),
+  day_line_sol: z.string(),
+  trades_today: z.number(),
+  closed: z.number(),
+  wins: z.number(),
+  held: z.array(z.object({ mint: z.string(), symbol: z.string(), cost_sol: z.string(), change_pct: z.number().nullable(), opened_at: z.number(), priced: z.boolean() })),
+  asks: z.array(z.object({ id: z.string(), kind: z.enum(["buy", "sell"]), mint: z.string(), symbol: z.string(), amount_sol: z.string().nullable(), exit: z.string().nullable(), at: z.number(), expires_at: z.number().nullable() })),
+  trial: z.object({ ran_ms: z.number(), needs_ms: z.number(), trades: z.number(), needs_trades: z.number(), needs: z.array(z.string()), passed: z.boolean() }).nullable(),
+  live_open: z.boolean(),
+});
+export type Hunt = z.infer<typeof Hunt>;
+export const HuntDetail = Hunt.extend({
+  trades: z.array(z.object({ mint: z.string(), symbol: z.string(), cost_sol: z.string(), pnl_sol: z.string(), opened_at: z.number(), closed_at: z.number(), exit: z.string() })),
+  points: z.array(z.object({ at: z.number(), equity_sol: z.string() })),
+});
+export type HuntDetail = z.infer<typeof HuntDetail>;
+export const HuntStarted = z.object({ hunt: z.string() });
+export const BuiltSwap = z.object({ transaction: z.string(), wallet: z.string(), receives: z.string().nullable() });
+export const Booked = z.object({ booked: z.boolean(), waiting: z.boolean() });

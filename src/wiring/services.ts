@@ -27,6 +27,9 @@ import { MarketStore, newSpare } from "../service/market-store.js";
 import { ListingService } from "../service/listings.js";
 import { ListingRepository } from "../repository/listings.js";
 import { newPaymentReader, type RpcFetch } from "../platform/solana-pay.js";
+import { newChainReader, newJupiter, type SwapFetch } from "../platform/jupiter.js";
+import { HuntRepository } from "../repository/hunts.js";
+import { HuntService, TokenLists } from "../service/hunts.js";
 import { newVault, type Vault } from "../platform/vault.js";
 import { newStudyService } from "../service/studies.js";
 import { newWatchService } from "../service/watches.js";
@@ -83,6 +86,10 @@ export const Bindings = z.object({
   ASSETS: z.custom<Fetcher>(has("fetch"), "ASSETS binding missing").optional(),
   /** Solana mainnet JSON-RPC, read only, to see USDC payments. Without it, access cannot be sold. */
   SOLANA_RPC_URL: z.url({ protocol: /^https$/ }).optional(),
+  /** "1" opens live pump.fun hunts, signed in the user's own wallet. Also needs SOLANA_RPC_URL. */
+  PUMP_LIVE: z.string().optional(),
+  /** Jupiter API key (secret). Without it the free tier is used. */
+  JUPITER_API_KEY: z.string().min(10).max(200).optional(),
   /** Cognis's own Garuda referral code. Without it there is no referral link and no sign-up step. */
   GARUDA_REF_CODE: z.string().regex(/^[A-Z0-9]{4,16}$/, "GARUDA_REF_CODE is 4 to 16 capitals and digits").optional(),
 });
@@ -197,6 +204,21 @@ const accountReads = newAccountReads(systemClock);
 const spare = newSpare(systemClock, 8);
 export const marketStoreFor = (env: Bindings): MarketStore => new MarketStore(new MarketStoreDao(sqlDb(env.DB)), marketData, garuda, systemClock, spare);
 
+const swapFetch: SwapFetch = (url, init) => fetch(url, init);
+/** Jupiter's free tier takes about five requests in ten seconds. A refusal is retried on a later step. */
+const swapSpare = newSpare(systemClock, 5, 10_000);
+/** The token lists, kept for every request this isolate serves. */
+let hunting: { key: string | null; feed: ReturnType<typeof newJupiter>; lists: TokenLists } | null = null;
+function huntsFor(env: Bindings, notify: Services["notify"], random: () => ReturnType<typeof seededRandom>, wake: () => void): HuntService {
+  const key = env.JUPITER_API_KEY ?? null;
+  if (hunting === null || hunting.key !== key) {
+    const feed = newJupiter(swapFetch, key, swapSpare);
+    hunting = { key, feed, lists: new TokenLists(feed, systemClock) };
+  }
+  const chain = env.PUMP_LIVE === "1" && env.SOLANA_RPC_URL !== undefined ? newChainReader(env.SOLANA_RPC_URL, swapFetch) : null;
+  return new HuntService({ repo: new HuntRepository(sqlDb(env.DB)), feed: hunting.feed, lists: hunting.lists, chain, clock: systemClock, random, notify, wake });
+}
+
 const rpcFetch: RpcFetch = (url, init) => fetch(url, init);
 
 /** The built card page. The asset server answers an unknown path with the app's own page, so look for the card's mark. */
@@ -221,9 +243,9 @@ export const wakeExecutor = async (env: Bindings): Promise<void> => {
   await env.EXECUTOR.get(env.EXECUTOR.idFromName("executor")).fetch("https://executor/", { method: "POST" });
 };
 
-export async function buildExecutor(env: Bindings, background: (work: Promise<unknown>) => void): Promise<Executor> {
+export async function buildExecutor(env: Bindings, background: (work: Promise<unknown>) => void): Promise<{ executor: Executor; hunts: HuntService }> {
   const services = buildServices(env, null, background);
-  return new Executor({
+  const executor = new Executor({
     repo: new ExecutionRepository(sqlDb(env.DB)),
     venue: garuda,
     data: newMarketData(garuda, systemClock, true),
@@ -234,6 +256,7 @@ export async function buildExecutor(env: Bindings, background: (work: Promise<un
     notify: services.notify,
     token: () => randomHex(16),
   });
+  return { executor, hunts: services.hunts };
 }
 
 export function buildServices(env: Bindings, anchor: ChainAnchor | null, background: (work: Promise<unknown>) => void, sealer: Vault | null = null): Services {
@@ -290,7 +313,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
     random,
     bytes: () => crypto.getRandomValues(new Uint8Array(32)),
   });
-  return { auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
+  return { auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts: huntsFor(env, notify, random, () => background(wakeExecutor(env))), card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the

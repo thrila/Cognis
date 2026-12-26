@@ -197,7 +197,7 @@ export function Stale(props: { error: ApiError | undefined }): ReactNode {
   );
 }
 
-export function Skeleton(props: { className: string; label?: string }): ReactNode {
+export function Skeleton(props: { className: string }): ReactNode {
   return <div aria-hidden className={cx("skeleton", props.className)} />;
 }
 
@@ -206,7 +206,7 @@ export function Loading(props: { label: string; rows?: number }): ReactNode {
     <div role="status" aria-live="polite" className="space-y-2 p-3">
       <span className="sr-only">{props.label}</span>
       {Array.from({ length: props.rows ?? 5 }, (_, i) => (
-        <Skeleton key={i} className="h-8 w-full" />
+        <Skeleton key={i} className={i === 0 ? "h-8 w-2/5" : "h-14 w-full"} />
       ))}
     </div>
   );

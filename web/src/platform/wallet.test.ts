@@ -32,6 +32,18 @@ describe("wallets found by the Wallet Standard", () => {
     expect(await open?.sign(message)).toBe(sig);
     expect(signer.asked).toEqual(["abc", { account: { address: "Addr1", own: true }, message }]);
   });
+  it("sends a prepared transaction only through a wallet that can, for the same account", async () => {
+    const plain = await standardWallet(make().wallet)?.open();
+    expect(plain?.send).toBeNull();
+    const asked: unknown[] = [];
+    const sender = { secret: 1, signAndSendTransaction(this: { secret: number }, input: unknown) { asked.push(this.secret, input); return Promise.resolve([{ signature: sig }]); } };
+    const { signer } = make();
+    const able = make({ features: { "standard:connect": new Connector(), "solana:signMessage": signer, "solana:signAndSendTransaction": sender } });
+    const open = await standardWallet(able.wallet)?.open();
+    const transaction = new Uint8Array([9]);
+    expect(await open?.send?.(transaction)).toBe(sig);
+    expect(asked).toEqual([1, { account: { address: "Addr1", own: true }, transaction, chain: "solana:mainnet" }]);
+  });
   it("leaves out other chains and wallets that cannot sign a message", () => {
     expect(standardWallet(make({ chains: ["eip155:1"] }).wallet)).toBeNull();
     expect(standardWallet(make({ features: {} }).wallet)).toBeNull();

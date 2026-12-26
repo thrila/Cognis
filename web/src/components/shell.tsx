@@ -1,11 +1,11 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { Activity, BookOpen, ChartNoAxesCombined, Columns, Cpu, Database, Droplet, GitBranch, Landmark, LogOut, type LucideIcon, Monitor, Moon, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
+import { Activity, ChevronDown, Columns, Cpu, Crosshair, Database, Droplet, Ellipsis, GitBranch, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Route, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
 import { router } from "../platform/router.js";
 import { Button, cx, IconButton } from "./ui.js";
 
 // The workspace shell (docs/ui-spec.md "App shell and navigation"): a 48 px top bar, the
-// navigation on the left, the canvas in the middle, the inspector on the right. Shift + \
+// navigation on the left (along the bottom on a phone), the canvas in the middle, the inspector on the right. Shift + \
 // hides both side panels. Every page ends with the CoinGecko credit.
 
 /** An in-app link: a real <a href> (so it opens in a new tab), routed without a reload. */
@@ -22,32 +22,125 @@ export function Link(props: { to: string; className?: string; children: ReactNod
   );
 }
 
-/** Trading first, then the stress lab it grew from. "Connect agent" lives in the top bar; the
- * nav repeats it only on narrow screens, where the top bar has no room for it. */
-export const NAV: readonly { group: string; items: readonly { to: string; label: string; icon: LucideIcon; narrowOnly?: boolean }[] }[] = [
+interface Place {
+  readonly to: string;
+  readonly label: string;
+  readonly icon: LucideIcon;
+}
+/** Where the work happens. Five places, and the same five on a phone but for the last. */
+export const NAV: readonly Place[] = [
+  { to: "/app/desk", label: "Home", icon: House },
+  { to: "/app/playbooks", label: "Strategies", icon: Route },
+  { to: "/app/hunts", label: "Pump.fun", icon: Crosshair },
+  { to: "/app/venues", label: "Venues", icon: Landmark },
+  { to: "/app/leaderboard", label: "Leaderboard", icon: Trophy },
+];
+/** Used now and then: behind "More", so the five stay easy to find. */
+export const MORE: readonly { group: string; items: readonly Place[] }[] = [
   {
-    group: "Trade",
+    group: "Tools",
     items: [
-      { to: "/app/desk", label: "Desk", icon: ChartNoAxesCombined },
-      { to: "/app/playbooks", label: "Playbooks", icon: BookOpen },
       { to: "/app/baskets", label: "Baskets", icon: Umbrella },
-      { to: "/app/leaderboard", label: "Leaderboard", icon: Trophy },
-      { to: "/app/venues", label: "Venues", icon: Landmark },
       { to: "/app/data", label: "Market data", icon: Database },
+      { to: "/app/connect", label: "Connect agent", icon: Cpu },
     ],
   },
   {
     group: "Stress lab",
     items: [
-      { to: "/app/pools", label: "Pools & tapes", icon: Droplet },
-      { to: "/app/scenarios", label: "Scenarios", icon: Zap },
-      { to: "/app/strategies", label: "Strategies", icon: GitBranch },
       { to: "/app/runs", label: "Runs", icon: Activity },
+      { to: "/app/strategies", label: "Lab strategies", icon: GitBranch },
+      { to: "/app/scenarios", label: "Scenarios", icon: Zap },
+      { to: "/app/pools", label: "Pools & tapes", icon: Droplet },
       { to: "/app/compare", label: "Compare", icon: Columns },
-      { to: "/app/connect", label: "Connect agent", icon: Cpu, narrowOnly: true },
     ],
   },
 ];
+const here = (path: string, to: string): boolean => path === to || path.startsWith(`${to}/`);
+
+function NavLink(props: { place: Place; path: string }): ReactNode {
+  const { place } = props;
+  const Icon = place.icon;
+  const on = here(props.path, place.to);
+  return (
+    <Link to={place.to} current={on} className={cx("flex h-9 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-[14px] transition-colors duration-150", on ? "nav-on font-medium text-text" : "text-text-2 hover:bg-text/6 hover:text-text")}>
+      <Icon aria-hidden size={16} strokeWidth={1.75} />
+      {place.label}
+    </Link>
+  );
+}
+
+function MoreList(props: { path: string }): ReactNode {
+  return MORE.map((g) => (
+    <div key={g.group}>
+      <p className="px-2.5 pb-1 pt-3 text-[12px] text-text-2">{g.group}</p>
+      <ul aria-label={g.group} className="grid gap-0.5">
+        {g.items.map((n) => (
+          <li key={n.to}>
+            <NavLink place={n} path={props.path} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  ));
+}
+
+/** The desktop's side of the navigation. "More" opens by itself on one of its own pages. */
+function SideNav(props: { path: string }): ReactNode {
+  const inMore = MORE.some((g) => g.items.some((n) => here(props.path, n.to)));
+  const [open, setOpen] = useState(inMore);
+  return (
+    <nav aria-label="Workspace" className="hidden w-[208px] shrink-0 border-r border-border bg-surface lg:block">
+      <div className="sticky top-12 grid gap-0.5 p-3">
+        <ul className="grid gap-0.5">
+          {NAV.map((n) => (
+            <li key={n.to}>
+              <NavLink place={n} path={props.path} />
+            </li>
+          ))}
+        </ul>
+        <button type="button" aria-expanded={open || inMore} onClick={() => setOpen((o) => !o)} className="mt-3 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-text-2 hover:bg-text/6 hover:text-text">
+          <ChevronDown aria-hidden size={16} strokeWidth={1.75} className={cx("transition-transform duration-150", !(open || inMore) && "-rotate-90")} />
+          More
+        </button>
+        {open || inMore ? <MoreList path={props.path} /> : null}
+      </div>
+    </nav>
+  );
+}
+
+function TabBar(props: { path: string }): ReactNode {
+  const inMore = ![...NAV.slice(0, 4)].some((n) => here(props.path, n.to));
+  return (
+    <>
+      <nav aria-label="Workspace" className="tabbar">
+        {NAV.slice(0, 4).map((n) => {
+          const Icon = n.icon;
+          return (
+            <Link key={n.to} to={n.to} current={here(props.path, n.to)}>
+              <Icon aria-hidden size={20} strokeWidth={1.75} />
+              {n.label}
+            </Link>
+          );
+        })}
+        <button type="button" popoverTarget="more-menu" aria-current={inMore ? "page" : undefined}>
+          <Ellipsis aria-hidden size={20} strokeWidth={1.75} />
+          More
+        </button>
+      </nav>
+      <div id="more-menu" popover="auto" key={props.path} className="more-menu">
+        <ul>
+          {NAV.slice(4).map((n) => (
+            <li key={n.to}>
+              <NavLink place={n} path={props.path} />
+            </li>
+          ))}
+        </ul>
+        <MoreList path={props.path} />
+      </div>
+    </>
+  );
+}
 
 export function Logo(props: { to?: string }): ReactNode {
   return (
@@ -125,11 +218,6 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // On a phone the navigation is one long row: bring the current screen's tab into it.
-  useEffect(() => {
-    if (window.innerWidth < 1024) document.querySelector(".nav-on")?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [props.path]);
-
   return (
     <div className="flex min-h-full flex-col">
       <a className="skip-link" href="#canvas">
@@ -151,46 +239,18 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <span className="hidden sm:inline-flex">
-            <Button kind="secondary" icon={Cpu} href="/app/connect">
+            <Button kind="ghost" icon={Cpu} href="/app/connect">
               Connect agent
             </Button>
           </span>
           <ThemeSwitch />
-          <IconButton icon={Sidebar} label={minimized ? "Show panels" : "Hide panels"} shortcut="Shift+\" pressed={minimized} onClick={() => setMinimized((m) => !m)} />
+          {props.inspector === undefined ? null : <IconButton icon={Sidebar} label={minimized ? "Show panels" : "Hide panels"} shortcut="Shift+\" pressed={minimized} onClick={() => setMinimized((m) => !m)} />}
           <IconButton icon={LogOut} label="Sign out" onClick={props.onSignOut} />
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        {minimized ? null : (
-          <nav aria-label="Workspace" className="shrink-0 border-b border-border bg-surface lg:w-[220px] lg:border-r lg:border-b-0">
-            <div className="flex gap-1 overflow-x-auto p-2 lg:sticky lg:top-12 lg:flex-col lg:gap-5 lg:overflow-visible lg:p-3">
-              {NAV.map((g) => (
-                <div key={g.group} className="flex shrink-0 gap-1 lg:block">
-                  <p className="hidden px-2.5 pb-1.5 text-[12px] text-text-2 lg:block">{g.group}</p>
-                  <ul aria-label={g.group} className="flex gap-1 lg:flex-col">
-                    {g.items.map((n) => {
-                      const Icon = n.icon;
-                      const on = props.path === n.to || props.path.startsWith(`${n.to}/`);
-                      return (
-                        <li key={n.to} className={n.narrowOnly === true ? "sm:hidden" : undefined}>
-                          <Link
-                            to={n.to}
-                            current={on}
-                            className={cx("flex h-9 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-[14px] transition-colors duration-150", on ? "nav-on font-medium text-text" : "text-text-2 hover:bg-text/6 hover:text-text")}
-                          >
-                            <Icon aria-hidden size={16} strokeWidth={1.75} />
-                            {n.label}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </nav>
-        )}
+        {minimized && props.inspector !== undefined ? null : <SideNav path={props.path} />}
 
         <main id="canvas" tabIndex={-1} className="relative min-w-0 flex-1 outline-none">
           {props.children}
@@ -204,6 +264,7 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
         )}
       </div>
       <Footer />
+      <TabBar path={props.path} />
     </div>
   );
 }

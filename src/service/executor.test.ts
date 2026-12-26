@@ -10,7 +10,8 @@ import type { SqlDb, SqlStatement } from "../dao/db.js";
 import { fixedClock } from "../platform/clock.js";
 import { newVault, type Vault } from "../platform/vault.js";
 import { ExecutionRepository } from "../repository/execution.js";
-import { AFFILIATE_NOTE, ExecutionService, LIVE_CONFIRMATION, newAccountReads, newMarketData, READ_MS } from "./execution.js";
+import { TIMEFRAMES } from "../model/venue.js";
+import { AFFILIATE_NOTE, ExecutionService, forwardMs, LIVE_CONFIRMATION, newAccountReads, newMarketData, READ_MS } from "./execution.js";
 import { MarketStoreDao } from "../repository/market-store.js";
 import { MarketStore } from "./market-store.js";
 import { Executor, LEASE_MS, SETTLE_MS } from "./executor.js";
@@ -90,9 +91,9 @@ const forward = async (s: ExecutionService, x: Executor, p: ReturnType<typeof re
   garuda.price = was;
   return id;
 };
-/** Six hours of steps, as the executor would make them. */
-const sixHours = async (x: Executor, id: string) => {
-  for (let i = 0; i < 37; i += 1) await step(x, id, 600_000);
+/** Twelve hours of steps, as the executor would make them. */
+const twelveHours = async (x: Executor, id: string) => {
+  for (let i = 0; i < 73; i += 1) await step(x, id, 600_000);
 };
 const cleared = async (s: ExecutionService, p: ReturnType<typeof ref>) => {
   const x = new Executor(deps());
@@ -100,8 +101,8 @@ const cleared = async (s: ExecutionService, p: ReturnType<typeof ref>) => {
   const id = await forward(s, x, p);
   Value(z.unknown(), await s.stop(U, id));
   await step(x, id);
-  // The equity points six hours of steps leave behind; `sixHours` makes them for real.
-  for (let i = 1; i <= 25; i += 1) await db.prepare("INSERT INTO execution_points (deployment_id, at, equity, start_of_day) VALUES (?, ?, '0', '0')").bind(id, clock.now() + i * 900_000).run();
+  // The equity points twelve hours of steps leave behind; `twelveHours` makes them for real.
+  for (let i = 1; i <= 49; i += 1) await db.prepare("INSERT INTO execution_points (deployment_id, at, equity, start_of_day) VALUES (?, ?, '0', '0')").bind(id, clock.now() + i * 900_000).run();
   told.length = 0;
 };
 const live = async (s: ExecutionService, spec: unknown = ALWAYS) => {
@@ -172,6 +173,7 @@ describe("validation and the forward run", () => {
     const v2 = ref(Value(Made, await s.create(U, { ...ALWAYS, name: "two" }, "test", p.id)).playbook);
     expect((await validate(s, v2)).times_sealed_piece_played).toBe(2);
     expect((await s.prove("usr_bbbbbbbbbb", { playbook: p, program: "squire" })).ok).toBe(false);
+    expect(await s.list(U)).toMatchObject([{ validated_on: "squire" }]);
   });
 
   // MN-VAL-2
@@ -183,7 +185,7 @@ describe("validation and the forward run", () => {
     const ready = async () => Value(Ready, await s.readiness(U, { playbook: p, program: "squire" }));
     // A paper run from before the validation does not count.
     const early = await forward(s, x, p);
-    await sixHours(x, early);
+    await twelveHours(x, early);
     Value(z.unknown(), await s.stop(U, early));
     await step(x, early);
     expect(await ready()).toMatchObject({ tradable: false, next: "run_validation", paper: null });
@@ -195,11 +197,74 @@ describe("validation and the forward run", () => {
     expect(short.paper?.runs[0]).toMatchObject({ passed: false, closed_trades: 1, waiting_for: ["It has not run long enough."] });
     expect(Number(short.paper?.runs[0]?.fees)).toBeGreaterThan(0);
     expect(short.tradable).toBe(false);
-    // Six hours pass, but the worker was only seen at the end: an outage is not paper time.
-    await step(x, id, 6 * HOUR);
+    // Twelve hours pass, but the worker was only seen at the end: an outage is not paper time.
+    await step(x, id, 12 * HOUR);
     expect((await ready()).tradable).toBe(false);
-    await sixHours(x, id);
+    await twelveHours(x, id);
     expect(await ready()).toMatchObject({ tradable: true });
+    // Passing again with the same guardrails does not throw the hours away.
+    await validate(s, p);
+    expect(await ready()).toMatchObject({ tradable: true, paper: { runs: [{ passed: true, closed_trades: 1 }] } });
+    // A miss does, or a pass with other guardrails, even once it passes again.
+    const proof = await d.repo.playbooks.proof(U, p.id, p.version ?? 1, "squire");
+    if (proof === null) throw new Error("no proof");
+    for (const broken of [{ passed: false }, { policyJson: "{}" }]) {
+      clock.advance(1);
+      await d.repo.playbooks.saveProof({ ...proof, ...broken, id: `prf_${Object.keys(broken).join("")}`, createdAt: clock.now() });
+      clock.advance(1);
+      await validate(s, p);
+      expect(await ready()).toMatchObject({ tradable: false, paper: { runs: [] } });
+      await db.prepare("DELETE FROM playbook_proofs WHERE created_at >= ?").bind(clock.now() - 1).run();
+      expect(await ready()).toMatchObject({ tradable: true });
+    }
+  });
+
+  it("asks twelve hours of a fast playbook and six bars of a slow one", () => {
+    expect(["5m", "1h", "4h"].map((t) => forwardMs(z.enum(TIMEFRAMES).parse(t)) / HOUR)).toEqual([12, 12, 24]);
+  });
+
+  // MN-GR-1
+  it("lets a running deployment be tightened, never loosened, and stops counting it", async () => {
+    const d = deps();
+    const s = new ExecutionService(d);
+    const x = new Executor(d);
+    const p = await save(s);
+    await validate(s, p);
+    const id = await forward(s, x, p);
+    const policy = async () => Value(z.object({ policy: z.object({ max_trades_per_day: z.number(), max_leverage_x100: z.number(), daily_stop_bps: z.number() }) }), await s.deployment(U, id)).policy;
+    const was = await policy();
+    expect(await s.tighten(U, { deployment: id, policy: { max_trades_per_day: 50, max_leverage_x100: 2_500 } })).toMatchObject({ ok: false, error: { path: "policy" } });
+    // Two people at once: each field keeps the tighter of the two, or one is told to try again.
+    const both = await Promise.all([s.tighten(U, { deployment: id, policy: { max_trades_per_day: 2, max_leverage_x100: 2_500 } }), s.tighten(U, { deployment: id, policy: { daily_stop_bps: 50 } })]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    const now = await policy();
+    expect(now.max_trades_per_day <= was.max_trades_per_day && now.daily_stop_bps <= was.daily_stop_bps && now.max_leverage_x100 === was.max_leverage_x100).toBe(true);
+    expect((await look(s, id)).events.filter((e) => e.text.includes("tightened"))).toHaveLength(1);
+    expect((await s.tighten("usr_bbbbbbbbbb", { deployment: id, policy: { max_trades_per_day: 1 } })).ok).toBe(false);
+    await twelveHours(x, id);
+    expect(Value(Ready, await s.readiness(U, { playbook: p, program: "squire" }))).toMatchObject({ tradable: false, paper: { runs: [] } });
+    Value(z.unknown(), await s.stop(U, id));
+    expect((await s.tighten(U, { deployment: id, policy: { max_trades_per_day: 1 } })).ok).toBe(false);
+  });
+
+  // MN-SW-1
+  it("sweeps the bars before the seal only, and counts every test", async () => {
+    const s = new ExecutionService(deps());
+    const p = await save(s);
+    garuda.rising = true;
+    const Sweep = z.object({ tests_run: z.number(), luck_bar: z.number(), beats_luck: z.boolean(), markets: z.array(z.object({ bars: z.number(), to: z.number() })), tests: z.array(z.object({ t: z.number().nullable(), own: z.boolean(), trades: z.number(), stop_loss_pct: z.number() })) });
+    const r = Value(Sweep, await s.sweep(U, { playbook: p, program: "squire" }));
+    expect(r).toMatchObject({ tests_run: 9, luck_bar: 2.1, markets: [{ bars: 320 }] });
+    expect(r.tests).toHaveLength(9);
+    expect(r.tests.filter((t) => t.own)).toHaveLength(1);
+    const ts = r.tests.map((t) => t.t ?? -Infinity);
+    expect(ts).toEqual([...ts].sort((a, b) => b - a));
+    expect(r.beats_luck).toBe((ts[0] ?? 0) > 2.1);
+    const one = Value(z.object({ data: z.object({ bars: z.number(), to: z.number(), missing: z.number() }), regimes: z.array(z.object({ trades: z.number() })), result: z.object({ trades: z.number() }) }), await s.backtest(U, { playbook: p, program: "squire" }));
+    expect(one.data).toMatchObject({ bars: 320, to: r.markets[0]?.to, missing: 0 });
+    expect(one.regimes.reduce((n, g) => n + g.trades, 0)).toBeGreaterThanOrEqual(one.result.trades - 1);
+    expect(await s.sweep(U, { playbook: p, program: "squire", symbols: ["A", "B", "C"], timeframes: ["1h", "4h"] })).toMatchObject({ ok: false, error: { path: "symbols" } });
+    expect((await s.sweep("usr_bbbbbbbbbb", { playbook: p, program: "squire" })).ok).toBe(false);
   });
 
   it("does not clear a paper run that lost", async () => {
@@ -209,7 +274,7 @@ describe("validation and the forward run", () => {
     const p = await save(s);
     await validate(s, p);
     const id = Value(Started, await s.start(U, { playbook: p, mode: "paper", program: "squire" })).deployment;
-    await sixHours(x, id);
+    await twelveHours(x, id);
     Value(z.unknown(), await s.stop(U, id));
     await step(x, id);
     const r = Value(Ready, await s.readiness(U, { playbook: p, program: "squire" }));
@@ -331,9 +396,9 @@ describe("live deployments", () => {
   it("say what Cognis earns beside its own link, and nothing beside a plain one", () => {
     for (const code of ["COGNIS", null]) {
       const venues = new ExecutionService(deps(db, code)).venues();
-      expect(venues.filter((v) => v.status === "live").map((v) => v.id)).toEqual(["garuda"]);
+      expect(venues.filter((v) => v.status === "live").map((v) => v.id)).toEqual(["garuda", "pumpfun"]);
       for (const v of venues) {
-        if (v.status === "soon") expect(v.signup).toBeNull();
+        if (v.id !== "garuda") expect(v.signup).toBeNull();
         else expect(v.signup).toEqual(code === null ? { url: "https://garuda.markets", affiliate: false, disclosure: null } : { url: "https://garuda.markets/?ref=COGNIS", affiliate: true, disclosure: AFFILIATE_NOTE });
       }
     }

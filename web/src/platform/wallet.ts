@@ -1,8 +1,9 @@
 import { z } from "zod";
 
 // Solana wallets in the browser. Wallets announce themselves by the Wallet Standard (events on
-// `window`); Phantom's older injected object is the fallback. Cognis asks for a public key and
-// one signed text message, never a transaction.
+// `window`); Phantom's older injected object is the fallback. Signing in asks for a public key and
+// one signed text message. Only a live token hunt asks for a transaction, one at a time, and the
+// wallet shows it, signs it and sends it: Cognis never holds a key.
 
 const fn = z.custom<(...args: unknown[]) => unknown>((v) => typeof v === "function", "not a function");
 // Icons are drawn by us, so only pictures carried in the text itself: nothing is fetched.
@@ -17,17 +18,21 @@ const Accounts = z.object({ accounts: z.array(z.object({ address: z.string() }))
 const SignedList = z.array(z.object({ signature: z.instanceof(Uint8Array) })).min(1);
 const Injected = z.object({ connect: fn, signMessage: fn });
 const Connected = z.object({ publicKey: z.object({ toBase58: fn }) });
+const Sender = z.object({ signAndSendTransaction: fn });
 const Signed = z.object({ signature: z.instanceof(Uint8Array) });
 
 export type WalletResult<T> = { ok: true; value: T } | { ok: false; message: string };
 export interface Account {
   address: string;
   sign: (text: string) => Promise<WalletResult<Uint8Array>>;
+  /** Shows a prepared transaction for signing, and sends it. Gives its signature. */
+  send: (transaction: Uint8Array) => Promise<WalletResult<Uint8Array>>;
 }
 interface Found {
   name: string;
   icon: string | null;
-  open: () => Promise<{ address: string; sign: (m: Uint8Array) => Promise<Uint8Array> }>;
+  /** `send` is null when the wallet cannot send a transaction handed to it as bytes. */
+  open: () => Promise<{ address: string; sign: (m: Uint8Array) => Promise<Uint8Array>; send: ((t: Uint8Array) => Promise<Uint8Array>) | null }>;
 }
 export interface WalletInfo {
   name: string;
@@ -44,6 +49,8 @@ export function standardWallet(raw: unknown): Found | null {
   const features = field(raw, "features");
   const connector = field(features, "standard:connect");
   const signer = field(features, "solana:signMessage");
+  const sender = field(features, "solana:signAndSendTransaction");
+  const sends = Sender.safeParse(sender);
   const icon = Icon.safeParse(w.data.icon);
   return {
     name: w.data.name,
@@ -63,6 +70,14 @@ export function standardWallet(raw: unknown): Found | null {
           if (first === undefined) throw new Error("no signature");
           return first.signature;
         },
+        send: !sends.success
+          ? null
+          : async (transaction) => {
+              const sent = SignedList.parse(await sends.data.signAndSendTransaction.call(sender, { account, transaction, chain: "solana:mainnet" }));
+              const first = sent[0];
+              if (first === undefined) throw new Error("no signature");
+              return first.signature;
+            },
       };
     },
   };
@@ -81,6 +96,7 @@ function injected(): Found | null {
         return {
           address: z.string().parse(address),
           sign: async (m) => Signed.parse(await p.data.signMessage.call(c, m, "utf8")).signature,
+          send: null,
         };
       },
     };
@@ -139,6 +155,15 @@ export async function connectWallet(name: string): Promise<WalletResult<Account>
             return { ok: true, value: await a.sign(new TextEncoder().encode(text)) };
           } catch {
             return { ok: false, message: "Signing was cancelled in the wallet." };
+          }
+        },
+        send: async (transaction) => {
+          if (a.send === null) return { ok: false, message: "This wallet cannot send a prepared trade. Update it, or use another." };
+          try {
+            return { ok: true, value: await a.send(transaction) };
+          } catch {
+            // The wallet does not always say which: it may have been sent and then failed to answer.
+            return { ok: false, message: "The wallet did not confirm it was sent. Check the wallet before trying again." };
           }
         },
       },

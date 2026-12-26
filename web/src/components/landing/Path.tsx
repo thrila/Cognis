@@ -1,7 +1,7 @@
 // What happens to a strategy, and what can turn it back at each step.
 
 const STEPS = [
-  { title: 'Write it', body: 'Use the builder, or let Claude, Cursor or any MCP client write it. A playbook is plain rules, never code.', gate: 'No stop loss, no playbook. Position size is worked out from it.' },
+  { title: 'Write it', body: 'Use the builder, or let Claude, Cursor or any MCP client write it. A strategy is plain rules, never code.', gate: 'No stop loss, no playbook. Position size is worked out from it.' },
   { title: 'Test it', body: 'Replay about 90 days of Garuda’s prices with fees and slippage, under every challenge’s limits at once.', gate: 'If it lost money or ran close to a limit, Cognis suggests no challenge.' },
   { title: 'Run it on paper', body: 'Live prices, simulated account. It keeps trading while your laptop is shut.', gate: 'A daily stop, a drawdown stop, a trade cap and a losing-streak pause.' },
   { title: 'Trade the challenge', body: 'Connect your Garuda key and start the exact version you tested.', gate: 'You type a confirmation. One button stops it and closes the trade.' },

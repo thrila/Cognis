@@ -1,5 +1,4 @@
 import type { DurableObjectState } from "@cloudflare/workers-types";
-import type { Executor } from "../service/executor.js";
 import { Bindings, buildExecutor } from "./services.js";
 
 // The Executor Durable Object: one for the whole app. While any deployment runs, its alarm steps
@@ -9,33 +8,40 @@ import { Bindings, buildExecutor } from "./services.js";
 const STEP_MS = 5_000;
 
 export class ExecutorObject {
-  private executor: Promise<Executor> | null = null;
+  private work: ReturnType<typeof buildExecutor> | null = null;
 
   constructor(
     private readonly ctx: DurableObjectState,
     private readonly env: unknown,
   ) {}
 
-  private get(): Promise<Executor> {
+  private get(): ReturnType<typeof buildExecutor> {
     const parsed = Bindings.safeParse(this.env);
     if (!parsed.success) throw new Error(`executor bindings: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
-    this.executor ??= buildExecutor(parsed.data, (work) => this.ctx.waitUntil(work));
-    return this.executor;
+    this.work ??= buildExecutor(parsed.data, (work) => this.ctx.waitUntil(work));
+    return this.work;
+  }
+
+  private async running(): Promise<boolean> {
+    const w = await this.get();
+    return (await w.executor.running()) || (await w.hunts.running());
   }
 
   /** A wake: a deployment started or was asked to stop, or the minute cron came round. */
   async fetch(): Promise<Response> {
-    if (await (await this.get()).running()) await this.ctx.storage.setAlarm(Date.now());
+    if (await this.running()) await this.ctx.storage.setAlarm(Date.now());
     return new Response(null, { status: 204 });
   }
 
   async alarm(): Promise<void> {
-    const executor = await this.get();
+    const w = await this.get();
     try {
-      await executor.tickDue();
+      // Side by side: a slow token feed must not hold up the venue deployments.
+      const done = await Promise.allSettled([w.executor.tickDue(), w.hunts.tickDue()]);
+      for (const d of done) if (d.status === "rejected") console.error("executor step", d.reason instanceof Error ? d.reason.message : "failed");
     } finally {
       // Set the next step even when this one failed; with nothing running, sleep until a wake.
-      if (await executor.running().catch(() => true)) await this.ctx.storage.setAlarm(Date.now() + STEP_MS);
+      if (await this.running().catch(() => true)) await this.ctx.storage.setAlarm(Date.now() + STEP_MS);
     }
   }
 }

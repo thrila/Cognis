@@ -60,6 +60,21 @@ export function policyIssues(p: Policy, r: ProgramRules): { path: string; messag
   return out;
 }
 
+/** The tighter of the two on every guardrail, so a change can never loosen one (MN-GR-1). */
+export const tighter = (now: Policy, asked: { readonly [K in keyof Policy]?: Policy[K] | undefined }): Policy => {
+  const least = (a: number, b: number | null | undefined): number => (b === null || b === undefined ? a : Math.min(a, b));
+  const cap = asked.daily_profit_cap_bps ?? null;
+  return {
+    daily_stop_bps: least(now.daily_stop_bps, asked.daily_stop_bps),
+    drawdown_stop_bps: least(now.drawdown_stop_bps, asked.drawdown_stop_bps),
+    risk_per_trade_bps: least(now.risk_per_trade_bps, asked.risk_per_trade_bps),
+    max_leverage_x100: least(now.max_leverage_x100, asked.max_leverage_x100),
+    max_trades_per_day: least(now.max_trades_per_day, asked.max_trades_per_day),
+    max_losses_in_row: least(now.max_losses_in_row, asked.max_losses_in_row),
+    daily_profit_cap_bps: now.daily_profit_cap_bps === null ? cap : least(now.daily_profit_cap_bps, cap),
+  };
+};
+
 export interface Floors {
   /** The program's own limits. */
   readonly programDaily: bigint;

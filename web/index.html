@@ -25,9 +25,21 @@
     <meta name="twitter:image" content="https://cognis.thrila.dev/og.png" />
     <meta name="twitter:image:alt" content="Cognis: a strategy's price and equity lines through a rug pull and a price wick, with a stress score of 72 out of 100." />
     <title>Cognis: put your trading strategy to work inside hard limits</title>
+    <style>
+      /* Shown until the app's code has loaded. Waits a beat, so a fast load never flashes it. */
+      .boot { min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 5px; color: #8a9a6a; opacity: 0; animation: boot-in 200ms 250ms forwards; }
+      .boot i { width: 5px; height: 28px; border-radius: 2px; background: currentColor; transform: scaleY(0.35); animation: boot-bar 1s ease-in-out infinite; }
+      .boot i:nth-child(2) { animation-delay: 120ms; }
+      .boot i:nth-child(3) { animation-delay: 240ms; }
+      .boot i:nth-child(4) { animation-delay: 360ms; }
+      .boot i:nth-child(5) { animation-delay: 480ms; }
+      @keyframes boot-in { to { opacity: 1; } }
+      @keyframes boot-bar { 0%, 100% { transform: scaleY(0.35); } 40% { transform: scaleY(1); } }
+      @media (prefers-reduced-motion: reduce) { .boot i { animation: none; transform: scaleY(0.6); } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" role="status" aria-label="Loading"><i></i><i></i><i></i><i></i><i></i></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

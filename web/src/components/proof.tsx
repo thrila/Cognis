@@ -1,15 +1,13 @@
 import type { ReactNode } from "react";
-import type { Readiness, Validation } from "../api/schemas.js";
+import type { Validation } from "../api/schemas.js";
 import { pathOf } from "../domain/corridor.js";
-import { Link } from "./shell.js";
 import { Badge, cx, Signed } from "./ui.js";
 
-// The validation loop's outcome for one playbook version: the tape and its rounds, what the
-// edge supports, and the paper run that still stands between it and a live start.
+// The validation loop's outcome for one playbook version: the tape and its rounds, and what the
+// edge supports.
 
 const pct = (bps: number): string => `${(bps / 100).toFixed(2)}%`;
 const score = (r: number): string => `${r < 0 ? "-" : "+"}${Math.abs(r).toFixed(2)}R`;
-const hours = (ms: number): string => `${(ms / 3_600_000).toFixed(ms < 36_000_000 && ms % 3_600_000 !== 0 ? 1 : 0)} h`;
 
 const BASIS: Record<Validation["result"]["sizing"]["basis"], string> = {
   none: "The tests lost money, so there is no edge to size.",
@@ -17,7 +15,7 @@ const BASIS: Record<Validation["result"]["sizing"]["basis"], string> = {
   measured: "A quarter of Kelly, cut by how sure the record is, and never above your own limit.",
 };
 
-export function ProofView(props: { validation: Validation; readiness: Readiness }): ReactNode {
+export function ProofView(props: { validation: Validation }): ReactNode {
   const { result } = props.validation;
   const from = result.rounds[0]?.train_from ?? 0;
   const span = Math.max(1, result.to - from);
@@ -32,7 +30,7 @@ export function ProofView(props: { validation: Validation; readiness: Readiness 
     ["Risk it gets", pct(result.sizing.risk_per_trade_bps)],
   ];
   return (
-    <div className="mt-5 space-y-6">
+    <div>
       <div className="ink rounded-[16px] p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-3">
           <h3 className="display text-[22px] leading-7">{result.passed ? "It held up" : "It did not hold up"}</h3>
@@ -51,7 +49,7 @@ export function ProofView(props: { validation: Validation; readiness: Readiness 
                   <path d={pathOf(r.curve.map((c, k) => ({ x: (k / Math.max(1, r.curve.length - 1)) * 100, y: 50 - (c.bps / most) * 44 })))} fill="none" stroke={r.test.expectancy_r > 0 ? "var(--accent-line)" : "var(--loss)"} strokeWidth="2" vectorEffect="non-scaling-stroke" />
                 </svg>
               </div>
-              <span className="proof-score num" style={{ left: `${String(x(r.test_from) + sealX / 4)}%` }}>
+              <span className="proof-score num" style={{ left: `${String(i === 2 ? x(r.test_from) : x(r.test_from) + sealX / 4)}%` }}>
                 {r.test.trades === 0 ? "no trades" : score(r.test.expectancy_r)}
               </span>
             </div>
@@ -78,47 +76,9 @@ export function ProofView(props: { validation: Validation; readiness: Readiness 
         </dl>
         <p className="mt-3 max-w-2xl text-[13px] text-text-2">
           {BASIS[result.sizing.basis]} R is the amount risked on a trade.
-          {props.validation.times_sealed_piece_played > 1 ? ` The sealed piece has now been played ${String(props.validation.times_sealed_piece_played)} times for this playbook. Each extra look makes a pass mean less.` : ""}
+          {props.validation.times_sealed_piece_played > 1 ? ` The sealed piece has now been played ${String(props.validation.times_sealed_piece_played)} times for this strategy. Each extra look makes a pass mean less.` : ""}
         </p>
       </div>
-      {props.readiness.paper === null ? null : <Forward paper={props.readiness.paper} />}
-    </div>
-  );
-}
-
-function Forward(props: { paper: NonNullable<Readiness["paper"]> }): ReactNode {
-  const { paper } = props;
-  return (
-    <div>
-      <h3 className="text-[15px] font-semibold">{paper.passed ? "Paper run done. It can go live." : "Next, a paper run"}</h3>
-      <p className="mt-1 max-w-xl text-text-2">
-        It needs {hours(paper.needs_ms)} of running time, at least one closed trade, and no loss after fees.
-      </p>
-      {paper.runs.length === 0 ? null : (
-        <ul className="mt-3 divide-y divide-border border-y border-border">
-          {paper.runs.map((r) => (
-            <li key={r.deployment}>
-              <Link to={`/app/desk/${r.deployment}`} className="grid gap-x-6 gap-y-2 px-2 py-3 hover:bg-surface-2 sm:grid-cols-[1.2fr_auto_auto] sm:items-center">
-                <span>
-                  <span className="mb-1.5 flex justify-between gap-4">
-                    <span className="font-medium">{r.passed ? "Cleared" : r.waiting_for.join(" ")}</span>
-                    <span className="num text-text-2">
-                      {hours(Math.min(r.ran_ms, paper.needs_ms))} of {hours(paper.needs_ms)}
-                    </span>
-                  </span>
-                  <span className="block h-1.5 overflow-hidden rounded-full bg-surface-2">
-                    <span className="block h-full rounded-full bg-accent-line" style={{ width: `${String(Math.min(100, (r.ran_ms / paper.needs_ms) * 100))}%` }} />
-                  </span>
-                </span>
-                <span className="text-text-2">
-                  <span className="num">{r.closed_trades}</span> closed, <span className="num">${r.fees}</span> fees
-                </span>
-                <Signed value={r.net_pnl} text={`$${r.net_pnl.replace("-", "")}`} className="text-right" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }

@@ -42,6 +42,57 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-26 — escape: validating again threw away paper time
+- **Type:** escape
+- **Found by:** using it. A second `run_validation` on a strategy with a paper run in progress made
+  `get_readiness` list no runs at all.
+- **Introduced in:** the validation loop (2026-12-24): paper runs counted from the newest proof.
+- **Should have been caught by:** the MN-VAL-2 test, which never validated twice. With a twelve-hour
+  trial, "Validate again" would have cost a user those hours.
+- **Fix and new check:** hours count from the first of an unbroken row of passes with the same
+  version, program and guardrails; a miss or other guardrails starts over. The MN-VAL-2 test now
+  covers all three. Four bugs planted by hand in the query, all caught.
+
+### 2026-12-26 — five-step flow, sweeps, guardrail control, pump.fun hunts, 12-hour paper
+- **Type:** feature, with fixes
+- **Spec:** "Execution" (twelve hours, MN-GR-1, MN-SW-1), "Pump.fun (token hunts)" (new, MN-PF-1 to
+  MN-PF-7), "Venues", "Cards in agent chat", "Web app", MN-SOL-2 reworded; owner confirmed: **no**,
+  the new "must never" lists need their yes.
+- **What changed:** the workspace is one path (Build, Test, Validate, Paper, Live) with five places in
+  the navigation; up to 36 backtests at once, judged against luck; sliders for every guardrail,
+  tightened while running; token hunts on paper, and live only by the user's own wallet; moving
+  waiting states in the app and in chat; new chat cards for sweeps and hunts.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | several | while writing; clean at the end, root and web |
+  | oxlint | yes | 1 | an unused import in Venues.tsx |
+  | zod parse at boundary | yes | 1 | `beats_luck` was a boolean where the web expected a number |
+  | property tests (fast-check) | yes | 1 | MN-PF-1: a hunt could claim more than the daily limit left |
+  | reference model (fc.commands) | yes | 0 | hunts: what is held and why each trade ended |
+  | race test (fc.scheduler) | yes | 0 | two workers never book a trade twice |
+  | crash / fault tests | yes | 0 | a crash at any statement of a hunt step |
+  | Stryker | yes | | 87.3% over hunt.ts (88.1), sweep.ts (81.7) and `tighter` in guardrails.ts (100). Not run on the rest of guardrails.ts, which did not change. sweep.ts survivors are mostly checks for bars that cannot be missing |
+  | npm audit | yes | 0 high | 1 low, in hono, for its AWS Lambda adapter, which is not used |
+- **Found by reading and using it, fixed here:** a live purchase signed at the last second could land
+  unbooked and unwatched (MN-PF-7); the page could have sent a live trade twice after an error; one
+  failing token list failed the whole feed; a losing test was ticked as done; the landing page still
+  said Cognis does not trade meme pools.
+- **Shown to fail on a planted bug:** 18 planted by hand in a copy. 17 caught at once. "The same
+  signature booked twice" was missed: the table's key still refused it, but no test offered one
+  purchase to two hunts. That test was added and then caught it.
+- **Data check:** stored 4-hour closes for BTC, ETH and SOL (about 3,456 each, 28 May 2025 to
+  25 Dec 2026) against Bitfinex spot: median gap 0.07 to 0.08%, 99th percentile 0.9 to 1.8%, widest
+  5.7%, in the crash of 10 October 2025. Closes only, one exchange, three coins.
+- **Rules bent or disabled:** none new.
+- **Not verified:** no live hunt was ever run: no wallet signed and nothing was sent; only an unsigned
+  swap was checked. No twelve-hour trial has finished yet. Chat cards were seen with real results in a
+  stand-in chat window, not in a real chat app. Keyboard and screen-reader use was not tested by hand.
+  Nothing is deployed. shadcn's patterns were followed on native elements; its package was not added.
+- **Time:** not measured. Much was lost to an overloaded machine (load up to 360): one test file took
+  over a minute, so planted bugs were batched, one per test file and run.
+- **Proposed spec changes:** none.
+
 ### 2026-12-25 — venues, account reads, deeper backtests, new workspace look
 - **Type:** feature, with one fix
 - **Spec:** "Venues" (new), "Market store" (MN-ST-5 new); owner confirmed: **no**, the MN-VN list

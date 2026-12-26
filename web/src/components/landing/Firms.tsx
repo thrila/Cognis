@@ -2,7 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const FIRMS = [
-  { name: 'Garuda', status: 'Live', text: 'Challenges on Phoenix perps, from a $10 fee. Your playbook trades it through your own key.' },
+  { name: 'Garuda', status: 'Live', text: 'Challenges on Phoenix perps, from a $10 fee. Your strategy trades it through your own key.' },
   { name: 'HyroTrader', status: 'Coming soon', text: 'Crypto challenges.' },
   { name: 'Breakout', status: 'Coming soon', text: 'Crypto challenges.' },
   { name: 'FTMO', status: 'Coming soon', text: 'FX, indexes and metals.' },

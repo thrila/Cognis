@@ -5,12 +5,12 @@ import { z } from "zod";
 
 const VERSION = "2026-01-26";
 const Message = z.object({ jsonrpc: z.literal("2.0"), id: z.union([z.string(), z.number()]).optional(), method: z.string().optional(), params: z.unknown().optional(), result: z.unknown().optional() });
-const HostContext = z.object({ theme: z.enum(["light", "dark"]).optional() });
+const HostContext = z.object({ theme: z.enum(["light", "dark"]).optional(), toolInfo: z.object({ tool: z.object({ name: z.string() }) }).optional().catch(undefined) });
 const Initialized = z.object({ hostContext: HostContext.optional() });
 const ToolResult = z.object({ isError: z.boolean().optional(), content: z.array(z.object({ type: z.string(), text: z.string().optional() })).default([]), _meta: z.record(z.string(), z.unknown()).optional() });
 export type ToolResult = z.infer<typeof ToolResult>;
 
-export type Heard = { kind: "theme"; theme: "light" | "dark" } | { kind: "ready"; theme: "light" | "dark" | null } | { kind: "result"; result: ToolResult } | { kind: "cancelled" } | { kind: "answer"; id: string | number } | { kind: "nothing" };
+export type Heard = { kind: "theme"; theme: "light" | "dark" } | { kind: "ready"; theme: "light" | "dark" | null; tool: string | null } | { kind: "result"; result: ToolResult } | { kind: "cancelled" } | { kind: "answer"; id: string | number } | { kind: "nothing" };
 
 /** What a message from the chat means. Anything not understood is nothing. */
 export function hear(data: unknown, initId: number): Heard {
@@ -20,7 +20,7 @@ export function hear(data: unknown, initId: number): Heard {
   if (method === undefined) {
     if (id !== initId) return { kind: "nothing" };
     const r = Initialized.safeParse(result);
-    return r.success ? { kind: "ready", theme: r.data.hostContext?.theme ?? null } : { kind: "nothing" };
+    return r.success ? { kind: "ready", theme: r.data.hostContext?.theme ?? null, tool: r.data.hostContext?.toolInfo?.tool.name ?? null } : { kind: "nothing" };
   }
   if (method === "ui/notifications/tool-result") {
     const r = ToolResult.safeParse(params);
@@ -34,7 +34,7 @@ export function hear(data: unknown, initId: number): Heard {
   return (method === "ping" || method === "ui/resource-teardown") && id !== undefined ? { kind: "answer", id } : { kind: "nothing" };
 }
 
-export function joinChat(on: { theme: (t: "light" | "dark") => void; result: (r: ToolResult) => void; cancelled: () => void }): { openLink: (url: string) => void; resize: () => void } {
+export function joinChat(on: { theme: (t: "light" | "dark") => void; tool: (name: string) => void; result: (r: ToolResult) => void; cancelled: () => void }): { openLink: (url: string) => void; resize: () => void } {
   let next = 1;
   // The chat's origin is not known to us; nothing sent here is private to the person.
   const send = (m: object): void => window.parent.postMessage({ jsonrpc: "2.0", ...m }, "*");
@@ -51,6 +51,7 @@ export function joinChat(on: { theme: (t: "light" | "dark") => void; result: (r:
     const h = hear(e.data, init);
     if (h.kind === "ready") {
       if (h.theme !== null) on.theme(h.theme);
+      if (h.tool !== null) on.tool(h.tool);
       send({ method: "ui/notifications/initialized", params: {} });
       new ResizeObserver(size).observe(document.body);
       size();

@@ -1,16 +1,22 @@
 import { StrictMode, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { z } from "zod";
-import { Backtest, Basket, Board, Chart, Deployment, DeploymentDetail, Match, Programs, Readiness, Validation } from "../api/schemas.js";
+import { Backtest, Basket, Board, Chart, Deployment, DeploymentDetail, Hunt, HuntDetail, HuntPreview, Match, Programs, Readiness, Sweep, Validation } from "../api/schemas.js";
 import { BacktestView, marksOf, money, VERDICT } from "../components/backtest.js";
 import { BasketView } from "../components/basket.js";
 import { BoardList } from "../components/board.js";
 import { DeploymentFacts, deskMarks, levelsOf, ModeBadge, running, STATUS, PnlOf } from "../components/deployment.js";
+import { Meter } from "../components/controls.js";
+import { Funnel, HuntBadges, HuntFacts, Sol, Trial } from "../components/hunt.js";
 import PriceChart from "../components/price-chart.js";
 import { KeptRules, ProgramTable } from "../components/programs.js";
 import { ProofView } from "../components/proof.js";
+import { SweepView } from "../components/sweep.js";
 import { Badge, Signed } from "../components/ui.js";
+import { Working } from "../components/working.js";
 import { priceText } from "../domain/prices.js";
+import { trialWords } from "../domain/hunt.js";
+import { hoursOf, share, timeLeft } from "../domain/steps.js";
 import { joinChat, type ToolResult } from "../platform/mcp-app.js";
 import "./card.css";
 
@@ -130,11 +136,20 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
     }
     case "validation": {
       const v = Validation.parse(data);
-      return <ProofView validation={v} readiness={{ playbook: v.playbook, validation: v, paper: null, tradable: false }} />;
+      return <ProofView validation={v} />;
     }
     case "readiness": {
       const r = Readiness.parse(data);
-      return r.validation === null ? <p>Not validated yet. Ask for run_validation first.</p> : <ProofView validation={r.validation} readiness={r} />;
+      return r.validation === null ? (
+        <p>Not validated yet. Ask to validate it next.</p>
+      ) : (
+        <div className="grid gap-6">
+          <ProofView validation={r.validation} />
+          {r.paper?.runs.map((p) => (
+            <Meter key={p.deployment} label="Paper time" live={p.status === "active"} done={p.passed} value={share(p.ran_ms, r.paper?.needs_ms ?? 0)} left={p.passed ? "Paper trial passed" : `${hoursOf(r.paper?.needs_ms ?? 0)} hours on paper`} right={timeLeft(p.ran_ms, r.paper?.needs_ms ?? 0)} />
+          ))}
+        </div>
+      );
     }
     case "deployment":
       return <DeploymentCard d={DeploymentDetail.parse(data)} chart={prices} />;
@@ -165,6 +180,48 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
       const b = Board.parse(data);
       return b.entries.length === 0 ? <p>No one is on the leaderboard yet.</p> : <BoardList entries={b.entries} />;
     }
+    case "sweep":
+      return <SweepView parts={[Sweep.parse(data)]} />;
+    case "hunt_preview":
+      return <Funnel p={HuntPreview.parse(data)} />;
+    case "hunts":
+      return (
+        <List
+          empty="No token hunts yet."
+          rows={z
+            .array(Hunt)
+            .parse(data)
+            .map((h) => ({
+              key: h.id,
+              href: `/app/hunts/${h.id}`,
+              left: (
+                <>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <b className="font-medium">{h.name}</b> <HuntBadges h={h} />
+                  </span>
+                  <span className="mt-1 block text-text-2">{h.trial === null ? h.why : trialWords(h.trial)}</span>
+                </>
+              ),
+              right: <Sol value={h.pnl_sol} />,
+            }))}
+        />
+      );
+    case "hunt": {
+      const h = HuntDetail.parse(data);
+      return (
+        <div className="grid gap-6">
+          <div>
+            <h2 className="display text-[22px] leading-7">{h.name}</h2>
+            <p className="mt-1 flex flex-wrap items-center gap-2">
+              <HuntBadges h={h} />
+              {h.reason ?? h.why}
+            </p>
+          </div>
+          <Trial h={h} />
+          <HuntFacts h={h} />
+        </div>
+      );
+    }
     case "product":
       return <BasketView basket={Basket.parse(data)} />;
     default:
@@ -184,17 +241,31 @@ function Drawn(props: { result: ToolResult }): ReactNode {
   return body ?? <p className="text-text-2">There is nothing to draw for this one. The answer is in the chat.</p>;
 }
 
+const WAITING: Readonly<Record<string, [title: string, step: string]>> = {
+  backtest_playbook: ["Running the backtest", "Up to 3,000 bars, fees included"],
+  sweep_playbook: ["Comparing versions", "Nine stops and targets for each market"],
+  match_programs: ["Trying every account size", "The same rules under each one's limits"],
+  run_validation: ["Testing on data it has not seen", "Three rounds, then the sealed last fifth"],
+  test_product: ["Testing the basket", "Every strategy in it, together"],
+  preview_token_hunt: ["Reading the newest tokens", "Each one against your filters"],
+};
+function Waiting(props: { tool: string | null }): ReactNode {
+  const [title, step] = WAITING[props.tool ?? ""] ?? ["Reading Cognis", "One moment"];
+  return <Working title={title} steps={[{ label: step, state: "now" }]} />;
+}
+
 function Card(): ReactNode {
   const [result, setResult] = useState<ToolResult | null>(null);
   const [cancelled, setCancelled] = useState(false);
+  const [tool, setTool] = useState<string | null>(null);
   const chat = useRef<ReturnType<typeof joinChat> | null>(null);
   useEffect(() => {
     // Strict mode runs this twice in development; the chat should be greeted once.
     if (chat.current !== null) return;
-    chat.current = joinChat({ theme: (t) => document.documentElement.setAttribute("data-theme", t), result: setResult, cancelled: () => setCancelled(true) });
+    chat.current = joinChat({ theme: (t) => document.documentElement.setAttribute("data-theme", t), tool: setTool, result: setResult, cancelled: () => setCancelled(true) });
   }, []);
   // The observer waits for a painted frame, which a chat may not give a card out of view.
-  useEffect(() => chat.current?.resize(), [result, cancelled]);
+  useEffect(() => chat.current?.resize(), [result, cancelled, tool]);
   const home = z.object({ home: z.string() }).safeParse(result?._meta?.["cognis/card"]);
   // The card cannot leave its frame: links go through the chat, which may ask first.
   const click = (e: MouseEvent<HTMLDivElement>): void => {
@@ -208,7 +279,7 @@ function Card(): ReactNode {
   };
   return (
     <div onClickCapture={click} className="p-4 text-[14px] leading-5">
-      {result === null ? <p className="text-text-2">{cancelled ? "Stopped." : "Working on it."}</p> : <Drawn result={result} />}
+      {result !== null ? <Drawn result={result} /> : cancelled ? <p className="text-text-2">Stopped.</p> : <Waiting tool={tool} />}
     </div>
   );
 }

@@ -1,10 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, ExternalLink, KeyRound, Link2, RotateCw, Trash2 } from "lucide-react";
+import { ArrowRight, ExternalLink, KeyRound, RotateCw, Trash2 } from "lucide-react";
 import type { Connections, Venue, VenueAccount } from "../api/schemas.js";
 import { money } from "../components/deployment.js";
+import { PageHead } from "../components/controls.js";
 import { KeptRules, ProgramTable } from "../components/programs.js";
 import { Runway } from "../components/runway.js";
-import { Stage } from "../components/stage.js";
 import { Badge, Button, Failure, IconButton, Loading, Signed, Stale } from "../components/ui.js";
 import { ago } from "../domain/format.js";
 import { useConnectVenue, useDisconnectVenue, useStateSignup } from "../hooks/actions.js";
@@ -24,24 +24,7 @@ export function VenuesPage(): ReactNode {
   const mine = res.state === "ready" ? res.data.connections : [];
   return (
     <div className="screen">
-      <Stage
-        seed={23}
-        title={mine.length === 0 ? "Bring the strategy. A venue brings the account." : "Your venue accounts"}
-        actions={
-          <>
-            <Button kind="primary" size="large" icon={Link2} onClick={() => document.getElementById("connect")?.scrollIntoView({ behavior: "smooth" })}>
-              {mine.length === 0 ? "Get connected" : "Connect another"}
-            </Button>
-            <Button kind="ghost" size="large" href="/app/playbooks">
-              Stay on paper
-            </Button>
-          </>
-        }
-      >
-        {mine.length === 0
-          ? "A prop firm sells you a challenge on its own account. Pass it inside the loss limits and you get funded. Cognis trades the challenge for you and stops well before those limits."
-          : "Read from each venue while this page is open. The hatched end is where the venue closes the account; the line before it is where Cognis stops."}
-      </Stage>
+      <PageHead title="Venues">{mine.length === 0 ? "Where Cognis trades for you. Paper needs none of them." : "Read from each venue while this page is open."}</PageHead>
 
       {mine.length === 0 ? null : (
         <ul className="grid gap-4 xl:grid-cols-2">
@@ -54,8 +37,8 @@ export function VenuesPage(): ReactNode {
       )}
 
       <section id="connect" aria-labelledby="connect-h" className="scroll-mt-16">
-        <h2 id="connect-h" className="display mb-6 text-[28px] leading-8">
-          {mine.length === 0 ? "Choose where to trade" : "Connect another account"}
+        <h2 id="connect-h" className="section-h">
+          {mine.length === 0 ? "Choose where to trade" : "Connect another"}
         </h2>
         {res.state === "loading" || venues.state === "loading" ? <Loading label="Loading venues" rows={5} /> : null}
         {res.state === "error" ? <Failure what="Your accounts" error={res.error} retry={res.retry} /> : null}
@@ -64,10 +47,9 @@ export function VenuesPage(): ReactNode {
       </section>
 
       <section aria-labelledby="limits-h">
-        <h2 id="limits-h" className="display mb-2 text-[28px] leading-8">
-          What each challenge allows
+        <h2 id="limits-h" className="section-h">
+          Garuda&rsquo;s limits, and where Cognis stops
         </h2>
-        <p className="mb-6 max-w-2xl text-[15px] leading-6 text-text-2">Garuda&rsquo;s own rules, with the tighter ones Cognis starts you on.</p>
         {programs.state === "loading" ? <Loading label="Loading the challenges" rows={4} /> : null}
         {programs.state === "error" ? <Failure what="The challenges" error={programs.error} retry={programs.retry} /> : null}
         {programs.state === "ready" && !programs.data.current ? <KeptRules at={programs.data.as_of} /> : null}
@@ -175,14 +157,22 @@ function Reading(props: { a: VenueAccount }): ReactNode {
 }
 
 function Board(props: { venues: readonly Venue[]; data: Connections; refresh: () => void }): ReactNode {
-  const live = props.venues.find((v) => v.status === "live");
+  const live = props.venues.find((v) => v.status === "live" && v.key_prefix !== null);
   return (
     <div className="board">
       <ul className="board-list">
         {props.venues.map((v) => (
           <li key={v.id} data-soon={v.status === "soon" ? "" : undefined}>
             <h3 className="display">{v.name}</h3>
-            {v.status === "live" ? <Badge tone="accent">Live</Badge> : <span className="text-[13px] text-text-2">Coming soon</span>}
+            {v.status === "soon" ? (
+              <span className="text-[13px] text-text-2">Coming soon</span>
+            ) : v.id === "pumpfun" ? (
+              <Button kind="secondary" href="/app/hunts">
+                Open hunts
+              </Button>
+            ) : (
+              <Badge tone="accent">Live</Badge>
+            )}
             <p className="text-text-2">
               {v.kind}. {v.trades}.
             </p>
@@ -233,10 +223,10 @@ function Connect(props: { venue: Venue; data: Connections; refresh: () => void }
       {step === "done" ? (
         <>
           <h3 className="display text-[24px] leading-7">Connected.</h3>
-          <p className="mt-2 max-w-lg text-[15px] leading-6 text-text-2">Its balance and limits are at the top of this page. Nothing trades until you start a playbook on it.</p>
+          <p className="mt-2 max-w-lg text-[15px] leading-6 text-text-2">Nothing trades until you start a strategy on it.</p>
           <div className="mt-5 flex flex-wrap gap-2">
             <Button kind="primary" size="large" icon={ArrowRight} href="/app/playbooks">
-              Choose a playbook
+              Choose a strategy
             </Button>
             <Button kind="ghost" size="large" onClick={() => setStep("ask")}>
               Connect another

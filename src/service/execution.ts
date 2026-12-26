@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { headroomBps, runBacktest, type BacktestResult } from "../core/backtest.js";
 import { decodeState, encodeState, newState, type ExecState } from "../core/exec-state.js";
-import { defaultPolicy, feeOn, floorsOf, PolicyInput, policyIssues, type Policy } from "../core/guardrails.js";
+import { defaultPolicy, feeOn, floorsOf, PolicyInput, policyIssues, tighter, type Policy } from "../core/guardrails.js";
 import { openPaper } from "../core/paper.js";
 import { closedCandles, EXAMPLE_PLAYBOOK, MAX_LOOKBACK, parsePlaybook, playbookJsonSchema, type Playbook } from "../core/playbook.js";
 import { beforeSeal, MIN_SEALED_TRADES, MIN_TEST_TRADES, prove, type Proof, type ProofFailure } from "../core/proof.js";
@@ -19,6 +19,7 @@ import type { ConnectionRow, DeploymentRow, ExecutionRepository, Mode, NewDeploy
 import type { NotifyService } from "./notify.js";
 import type { MarketStore } from "./market-store.js";
 import { basket, deepestFall } from "../core/product.js";
+import { byRegime, coverage, luckBar, MAX_TESTS, MIN_RANKED_TRADES, tOf, variants } from "../core/sweep.js";
 
 // Playbooks, program matching, venue connections and deployments (SPEC.md "Execution"): what a
 // person or agent asks for. The worker that trades is ./executor.ts.
@@ -163,6 +164,15 @@ export const StartDeploymentInput = z.strictObject({
 });
 const Symbol = z.string().regex(/^[A-Z0-9]{1,16}$/, "a market symbol, such as SOL");
 export const CandlesInput = z.strictObject({ symbol: Symbol, timeframe: z.enum(TIMEFRAMES).default("1h"), bars: z.number().int().min(10).max(1_000).default(300), to: z.number().int().min(0).optional() });
+export const SweepInput = z.strictObject({
+  ...DraftOrRef,
+  /** Left out: the playbook's own market and bar length. */
+  symbols: z.array(Symbol).min(1).max(4).optional(),
+  timeframes: z.array(z.enum(TIMEFRAMES)).min(1).max(2).optional(),
+  program: z.string().min(1).max(40).default("squire"),
+  policy: PolicyArg,
+});
+export const TightenInput = z.strictObject({ deployment: idSchema("dep"), policy: PolicyInput.partial() });
 const ProductLeg = z.strictObject({ playbook: versionedRef("play"), weight_pct: z.number().int().min(5).max(100) });
 export const ProductInput = z
   .strictObject({
@@ -284,8 +294,8 @@ const proofView = (p: Proof) => ({
   sealed: p.sealed === null ? null : { ...edgeView(p.sealed.edge), return_bps: p.sealed.returnBps, breached: p.sealed.breached },
 });
 
-/** A forward paper run must last this long: two hours, or six bars when bars are longer. */
-export const forwardMs = (tf: Timeframe): number => Math.max(2 * 3_600_000, 6 * BAR_MS[tf]);
+/** A forward paper run must last this long: twelve hours, or six bars when bars are longer. */
+export const forwardMs = (tf: Timeframe): number => Math.max(12 * 3_600_000, 6 * BAR_MS[tf]);
 
 export const orderView = (o: OrderRow) => ({
   id: o.id,
@@ -371,18 +381,20 @@ export class ExecutionService {
     return ok({ playbook: `${row.id}@${String(version)}`, name: row.name, symbol: row.symbol });
   }
 
-  private playbookView(r: PlaybookRow) {
+  /** `validated_on`: the program this version was last validated on, passed or not. */
+  private playbookView(r: PlaybookRow, proven: ReadonlyMap<string, string>) {
     const spec: unknown = JSON.parse(r.specJson);
-    return { id: r.id, version: r.version, name: r.name, symbol: r.symbol, spec, created_by: r.createdBy, created_at: r.createdAt };
+    return { validated_on: proven.get(`${r.id}@${String(r.version)}`) ?? null, id: r.id, version: r.version, name: r.name, symbol: r.symbol, spec, created_by: r.createdBy, created_at: r.createdAt };
   }
 
   async list(userId: string) {
-    return (await this.d.repo.playbooks.listLatest(userId)).map((r) => this.playbookView(r));
+    const [rows, proven] = await Promise.all([this.d.repo.playbooks.listLatest(userId), this.d.repo.playbooks.provenOn(userId)]);
+    return rows.map((r) => this.playbookView(r, proven));
   }
 
   async get(userId: string, ref: { id: string; version: number | null }): Promise<Result<unknown>> {
     const r = await this.d.repo.playbooks.get(userId, ref.id, ref.version);
-    return r === null ? fail(notFound("playbook", "list_playbooks shows yours")) : ok(this.playbookView(r));
+    return r === null ? fail(notFound("playbook", "list_playbooks shows yours")) : ok(this.playbookView(r, await this.d.repo.playbooks.provenOn(userId)));
   }
 
   /** A saved playbook of this user's, or a draft that is not saved. */
@@ -428,9 +440,87 @@ export class ExecutionService {
     if (!policy.ok) return policy;
     const h = await this.history(playbook);
     if (!h.ok) return h;
-    const r = runBacktest({ playbook, rules, policy: policy.value, market: h.value.market, candles: beforeSeal(h.value.candles) });
+    const candles = beforeSeal(h.value.candles);
+    const r = runBacktest({ playbook, rules, policy: policy.value, market: h.value.market, candles });
     const scores = rMultiples(r.trades, playbook.stopBps);
-    return ok({ label: "Simulated", playbook: row === null ? null : `${row.id}@${String(row.version)}`, symbol: playbook.symbol, timeframe: playbook.timeframe, program: programView(rules, this.refUrl()), policy: policy.value, result: resultView(r, rules, true), edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.value.risk_per_trade_bps))) });
+    return ok({ label: "Simulated", playbook: row === null ? null : `${row.id}@${String(row.version)}`, symbol: playbook.symbol, timeframe: playbook.timeframe, program: programView(rules, this.refUrl()), policy: policy.value, result: resultView(r, rules, true), data: coverage(candles, playbook.timeframe), regimes: byRegime(r.trades, candles, playbook.timeframe).map((g) => ({ regime: g.regime, trades: g.trades, wins: g.wins, pnl: usd(g.pnl) })), edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.value.risk_per_trade_bps))) });
+  }
+
+  /**
+   * One playbook over markets, bar lengths, stops and targets, ranked by how hard each result is
+   * to explain by luck. Every test stops before the seal (MN-SW-1).
+   */
+  async sweep(userId: string, i: z.output<typeof SweepInput>): Promise<Result<unknown>> {
+    const picked = await this.pick(userId, i);
+    if (!picked.ok) return picked;
+    const { playbook, row } = picked.value;
+    let rules: ProgramRules | undefined;
+    try {
+      rules = (await this.d.store.rules()).value.find((r) => r.id === i.program);
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+    if (rules === undefined) return fail(notFound(`program ${i.program}`, "list_programs shows the ids"));
+    const policy = this.policy(i.policy, rules);
+    if (!policy.ok) return policy;
+    const symbols = [...new Set(i.symbols ?? [playbook.symbol])];
+    const timeframes = [...new Set(i.timeframes ?? [playbook.timeframe])];
+    const tries = variants(playbook.stopBps / 100, playbook.takeBps === null ? null : playbook.takeBps / 100, playbook.side);
+    const count = symbols.length * timeframes.length * tries.length;
+    if (count > MAX_TESTS) return fail(appError("invalid_input", `that is ${String(count)} tests; at most ${String(MAX_TESTS)} at once`, { path: "symbols", fix: "send fewer markets or one bar length, and call again for the rest" }));
+    const tests: { score: number; view: unknown }[] = [];
+    const markets: unknown[] = [];
+    const skipped: { symbol: string; timeframe: Timeframe; why: string }[] = [];
+    for (const symbol of symbols)
+      for (const timeframe of timeframes) {
+        const h = await this.history({ ...playbook, symbol, timeframe });
+        if (!h.ok) {
+          skipped.push({ symbol, timeframe, why: h.error.message });
+          continue;
+        }
+        const candles = beforeSeal(h.value.candles);
+        markets.push({ symbol, timeframe, ...coverage(candles, timeframe) });
+        for (const v of tries) {
+          const p: Playbook = { ...playbook, symbol, timeframe, stopBps: Math.round(v.stop * 100), takeBps: Math.round(v.take * 100) };
+          const r = runBacktest({ playbook: p, rules, policy: policy.value, market: h.value.market, candles });
+          const e = edgeOf(rMultiples(r.trades, p.stopBps));
+          const ranked = e.trades >= MIN_RANKED_TRADES;
+          const every = Math.max(1, Math.ceil(r.curve.length / 40));
+          tests.push({
+            score: ranked ? tOf(e) : -Infinity,
+            view: { symbol, timeframe, stop_loss_pct: v.stop, take_profit_pct: v.take, own: v.stop * 100 === playbook.stopBps && v.take * 100 === playbook.takeBps && symbol === playbook.symbol && timeframe === playbook.timeframe, verdict: r.verdict, net_pnl: usd(r.netPnl), trades: e.trades, wins: r.wins, worst_drawdown_bps: r.worstDrawdownBps, expectancy_r: round(e.expectancy, 3), t: ranked ? round(tOf(e), 2) : null, curve: r.curve.filter((_, n) => n % every === 0 || n === r.curve.length - 1).map((c) => Math.round(Number(((c.equity - rules.accountSize) * 10_000n) / rules.accountSize))) },
+          });
+        }
+      }
+    if (tests.length === 0) return fail(appError("conflict", skipped[0]?.why ?? "no market had enough bars", { fix: "try another market or a longer bar length" }));
+    tests.sort((a, b) => (a.score === b.score ? 0 : b.score > a.score ? 1 : -1));
+    const bar = luckBar(tests.length);
+    const best = tests[0]?.score ?? -Infinity;
+    return ok({
+      label: "Simulated",
+      playbook: row === null ? null : `${row.id}@${String(row.version)}`,
+      name: playbook.name,
+      program: { id: rules.id, name: rules.name },
+      policy: policy.value,
+      tests_run: tests.length,
+      luck_bar: round(bar, 2),
+      beats_luck: best > bar,
+      note: `The best of ${String(tests.length)} tests with no edge at all lands near t = ${bar.toFixed(1)}. ${best > bar ? "The best here is above that. Validate it before believing it." : "None here is clearly above that."}`,
+      markets,
+      skipped,
+      tests: tests.map((t) => t.view),
+    });
+  }
+
+  /** Makes a running deployment's guardrails tighter; what would loosen one is ignored (MN-GR-1). */
+  async tighten(userId: string, i: z.output<typeof TightenInput>): Promise<Result<unknown>> {
+    const d = await this.d.repo.deployment(userId, i.deployment);
+    if (d === null) return fail(notFound("deployment", "list_deployments shows yours"));
+    if (d.status !== "active") return fail(appError("conflict", "it is not running", { fix: "set guardrails when you start the next one" }));
+    const next = policyJson(tighter(policyOf(d), PolicyInput.partial().parse(i.policy)));
+    if (next === d.policyJson) return fail(appError("invalid_input", "nothing there is tighter than now", { path: "policy", fix: "guardrails on a running deployment can only be tightened" }));
+    const done = await this.d.repo.replacePolicy(userId, d.id, d.policyJson, next, { at: this.d.clock.now(), kind: "started", text: "You tightened the guardrails. They apply from the next step." });
+    return done ? ok({ deployment: d.id, policy: PolicyInput.parse(JSON.parse(next)), note: d.mode === "paper" ? "In force from the next step. This run no longer counts towards going live: it is not the one that was validated." : "In force from the next step." }) : fail(appError("conflict", "it changed while you were editing", { fix: "read it again and retry" }));
   }
 
   /** Prices for a chart: numbers to draw with, never to count money with. */
@@ -598,10 +688,10 @@ export class ExecutionService {
     return { label: "Simulated", proof: r.id, playbook: `${r.playbookId}@${String(r.version)}`, program: r.program, policy: PolicyInput.parse(JSON.parse(r.policyJson)), at: r.createdAt, times_sealed_piece_played: await this.d.repo.playbooks.timesOpened(r.userId, r.playbookId), result };
   }
 
-  /** The paper runs that count towards a live start: same version, tier and guardrails, begun after the proof. */
+  /** The paper runs that count towards a live start: same version, tier and guardrails, begun after its first pass in a row. */
   private async forward(userId: string, row: PlaybookRow, proof: ProofRow) {
     const need = forwardMs(playbookOf(row).timeframe);
-    const runs = (await this.d.repo.paperRuns(userId, row.id, row.version, proof.policyJson, proof.createdAt)).filter((r) => programOf(r.row).id === proof.program);
+    const runs = (await this.d.repo.paperRuns(userId, row.id, row.version, proof.policyJson, await this.d.repo.playbooks.passingSince(proof))).filter((r) => programOf(r.row).id === proof.program);
     const views = await Promise.all(
       runs.map(async ({ row: d, ranMs: ran }) => {
         const filled = (await this.d.repo.orders(d.id, 1_000)).filter((o) => o.status === "filled" && o.price !== null);

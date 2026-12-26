@@ -52,7 +52,7 @@ function ConnectScreen(props: { path: string }): ReactNode {
 function StrategiesScreen(props: { path: string }): ReactNode {
   const page = useStrategiesPage();
   return (
-    <Screen path={props.path} crumbs={["Strategies"]} inspector={page.inspector}>
+    <Screen path={props.path} crumbs={["Lab strategies"]} inspector={page.inspector}>
       {page.canvas}
     </Screen>
   );

@@ -36,7 +36,7 @@ export function LivePrograms() {
 
 const QUESTIONS = [
   { q: 'What is a challenge?', a: 'You pay Garuda a fee for a simulated account. Reach the profit target without breaking a loss limit and you get a funded account and a share of its profits.' },
-  { q: 'Who trades it?', a: 'Your playbook does, through your own Garuda key. You write or approve every rule. Garuda allows your own automated strategy, and forbids copying someone else’s trades.' },
+  { q: 'Who trades it?', a: 'Your strategy does, through your own Garuda key. You write or approve every rule. Garuda allows your own automated strategy, and forbids copying someone else’s trades.' },
   { q: 'Can Cognis trade the funded account?', a: 'No. Garuda’s API covers the challenge only. Once you are funded, you trade by hand on Garuda.' },
   { q: 'Does Cognis stop every breach?', a: 'No. It sizes trades from the stop and stops at your limits, which sit inside Garuda’s. A price gap, an outage or a trade you place yourself can still end the account.' },
 ] as const;
