@@ -57,6 +57,25 @@ const sound = (rows: { time: number; close: string }[], now: number): void => {
   expect(rows).toEqual(history(first, last + 1).map((c) => ({ time: c.time, close: String(c.close) })));
 };
 
+describe("reading the newest bars", () => {
+  it("MN-ST-6: charts and backtests read them from the shared source; filling asks Garuda itself", async () => {
+    let direct = 0;
+    let shared = 0;
+    const count = (add: () => void) => ({ candles: (...a: Parameters<typeof source.candles>) => (add(), source.candles(...a)) });
+    const venue = count(() => (direct += 1));
+    const g = new FakeGaruda(clock);
+    const s = new MarketStore(new MarketStoreDao(db), { rules: g.rules, markets: g.markets, window: () => Promise.reject(new Error("not needed")) }, venue, clock, undefined, count(() => (shared += 1)));
+    for (let i = 0; i < 12; i += 1) await s.fillOne("SOL", "1h");
+    expect([direct > 0, shared]).toEqual([true, 0]);
+    clock.advance(3 * HOUR);
+    direct = 0;
+    await s.history("SOL", "1h");
+    await s.latest("SOL", "1h", 100, null);
+    await s.latest("ETH", "1h", 100, null);
+    expect([direct, shared]).toEqual([0, 3]);
+  });
+});
+
 describe("filling", () => {
   it("MN-ST-1, MN-ST-2: reaches the start of history, then keeps up", async () => {
     const s = storeOn();

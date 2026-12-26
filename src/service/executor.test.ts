@@ -398,6 +398,16 @@ describe("live deployments", () => {
   });
 
   // MN-VN-3, over both kinds of link.
+  // MN-VN-4, over every combination of the two switches.
+  it("MN-VN-4: says a venue is paper only exactly when no real trade can be placed there", () => {
+    for (const keys of [true, false])
+      for (const pumpLive of [true, false, undefined]) {
+        const venues = new ExecutionService({ ...deps(), vault: keys ? deps().vault : null, ...(pumpLive === undefined ? {} : { pumpLive }) }).venues();
+        const paper = (id: string) => venues.find((v) => v.id === id)?.paper_only;
+        expect([paper("garuda"), paper("pumpfun"), paper("ftmo")]).toEqual([!keys, pumpLive !== true, false]);
+      }
+  });
+
   it("say what Cognis earns beside its own link, and nothing beside a plain one", () => {
     for (const code of ["COGNIS", null]) {
       const venues = new ExecutionService(deps(db, code)).venues();

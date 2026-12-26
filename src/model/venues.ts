@@ -32,7 +32,7 @@ export const PUMPFUN: VenueInfo = {
   status: "live",
   kind: "Your Solana wallet",
   trades: "New Solana tokens",
-  about: "Set token filters and limits. Tokens that match are traded on paper, then from your own wallet.",
+  about: "Set token filters and limits. Tokens that match are traded on paper first, at live quotes.",
   site: null,
   keyPrefix: null,
 };

@@ -218,6 +218,8 @@ export const Venue = z.object({
   trades: z.string(),
   about: z.string(),
   key_prefix: z.string().nullable(),
+  /** Real trades are not open here on this server. */
+  paper_only: z.boolean(),
   signup: z.object({ url: z.url({ protocol: /^https$/ }), affiliate: z.boolean(), disclosure: z.string().nullable() }).nullable(),
 });
 export type Venue = z.infer<typeof Venue>;

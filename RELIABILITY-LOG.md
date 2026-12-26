@@ -42,6 +42,36 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-26 — launch readiness: shared prices, traffic limits, paper-only labels
+- **Type:** fix
+- **Spec:** MN-ST-6, MN-API-5 and MN-VN-4 added; owner confirmed: **not yet**
+- **What changed:** charts and backtests share Garuda's newest bars (at most ten requests a minute per
+  instance). Sign-in and API calls have a limit per caller. The site sends security headers. Venues say
+  "Paper only" where real trades are off, and Pump.fun then asks for no wallet. Privacy and terms cover
+  Pump.fun, the leaderboard and Jupiter. New link preview picture. `docs/LAUNCH.md`.
+- **Escape it fixes:** every visitor's chart and every part of a map cost its own Garuda request (ten
+  people on one chart: ten requests), so a small crowd could starve the running deployments. No gate looked
+  at requests over many users; a simulation found it.
+- **Gates and what each caught:**
+  | Gate | Run? | Caught | What |
+  | --- | --- | --- | --- |
+  | typecheck, lint | yes | 0 | |
+  | tests (554) | yes | 0 | |
+  | property tests | yes | 0 | shared bars; one caller's share |
+  | Stryker | no | | nothing in src/core changed; planted by hand instead |
+  | npm audit | yes | 0 | |
+  | fresh copy with production's settings | yes | 2 | Pump.fun asked for a wallet to sign trades that were off; both venues said "Available" |
+- **Shown to fail on a planted bug:** 19 by hand. Three survived at first (the end and the start of the asked
+  range in the shared key, and agents counted by key); each now has a test that catches it.
+- **Measured:** one map part, 36 backtests on 2,400 bars, 291 ms of CPU on a busy laptop.
+- **Rules bent or disabled:** none.
+- **Not verified:** anything in production; which plan the account is on; the limits on Cloudflare itself (seen
+  only in the local server: 60 passed, 10 refused); whether Garuda counts by address; real crowds. The
+  shared answers are per server instance, so several instances each ask. A made-up key on /mcp gets its own
+  count, so that limit slows a careless agent, not an attacker.
+- **Time:** not measured. Some lost to this machine's router failing to look up Garuda's address.
+- **Proposed spec changes:** none.
+
 ### 2026-12-26 — deploy steps: build the web app, and the venue settings
 - **Type:** fix (documentation)
 - **Spec:** none touched; owner confirmed: not needed

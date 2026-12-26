@@ -285,6 +285,9 @@ Applies to every feature below.
   notifications.
 - MN-API-3: API keys are never stored or logged in plain text; only a hash is kept.
 - MN-API-4: Daily and concurrent limits are never exceeded, under concurrent calls.
+- MN-API-5: One address never makes more than about 60 sign-in requests or 600 requests in all a
+  minute; on /mcp, where agents share addresses, one key never more than 600. The count is
+  Cloudflare's, so it is approximate and kept per location. If it fails, requests go through.
 
 **Out of scope**
 - Teams and shared workspaces.
@@ -478,6 +481,7 @@ reads, and a way for someone without an account to open one through the affiliat
   with a reason, and every reading carries the time the venue gave it.
 - MN-VN-3: A link that carries Cognis's referral code always comes with what Cognis earns, and a
   link without one never says Cognis earns anything.
+- MN-VN-4: A venue where this server cannot place real trades is always shown as paper only.
 
 **Out of scope**
 - Creating the account for the person, or paying for it. They do that at the venue.
@@ -556,6 +560,10 @@ Filters compare the feed's own floating-point statistics; no money is computed f
 - MN-ST-4: A copy is never shown as current: it carries the time it was saved.
 - MN-ST-5: Backtests never spend more than eight requests a minute (per server instance) on older
   bars, however many markets are tested, so running deployments keep their share of Garuda's thirty.
+- MN-ST-6: People's charts and backtests never spend more than ten requests a minute (per server
+  instance) on the newest bars: visitors asking for the same bars within 20 seconds share one
+  answer. When Garuda fails or the ten are spent, an answer up to two minutes old is used. A bar
+  that was still forming when it was read is never used as a closed one.
 
 **Out of scope**
 - Order-book and trade ticks from Garuda (its API has none). On-chain pool ticks stay in tapes.

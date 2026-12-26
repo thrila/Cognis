@@ -113,7 +113,7 @@ function HomeLoading(): ReactNode {
 
 const ROADS = [
   { to: newStrategy("garuda"), title: "Trade on Garuda", text: "Crypto, stocks and FX, on a prop firm's account.", steps: ["Build rules", "Backtest", "Validate", "12 h on paper", "Go live"], action: "Build a strategy" },
-  { to: newStrategy("pumpfun"), title: "Trade on Pump.fun", text: "New Solana tokens, from your own wallet.", steps: ["Set filters", "Set limits", "12 h on paper", "Sign each trade"], action: "Build a strategy" },
+  { to: newStrategy("pumpfun"), title: "Trade on Pump.fun", text: "New Solana tokens, on paper at live quotes.", steps: ["Set filters", "Set limits", "12 h on paper"], action: "Build a strategy" },
 ] as const;
 
 /** Nothing here yet: the two things to do, and what each takes. */

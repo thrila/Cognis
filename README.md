@@ -139,6 +139,8 @@ Run it with no arguments to see every option.
 
 ## Deploy
 
+Launching or updating the live site? Follow [docs/LAUNCH.md](docs/LAUNCH.md).
+
 1. Create the Cloudflare resources:
 
    ```powershell

@@ -11,7 +11,7 @@ import { appError, fail, ok, type AppError, type Result } from "../model/errors.
 import { MICRO_USD, notional, PRICE_SCALE, SIZE_SCALE } from "../model/fixed.js";
 import { idSchema, newId, versionedRef } from "../model/ids.js";
 import { BAR_MS, TIMEFRAMES, ProgramJson, programJson, type Candle, type Market, type ProgramRules, type Timeframe, type VenueAccount } from "../model/venue.js";
-import { GARUDA, VENUES } from "../model/venues.js";
+import { GARUDA, PUMPFUN, VENUES } from "../model/venues.js";
 import type { Clock } from "../platform/clock.js";
 import { VenueError, type Venue, type VenueKey } from "../platform/garuda.js";
 import type { Vault } from "../platform/vault.js";
@@ -210,6 +210,8 @@ export interface ExecutionDeps {
   notify: Pick<NotifyService, "system">;
   /** Cognis's own Garuda referral code. Null: no referral link and no sign-up step. */
   refCode: string | null;
+  /** Pump.fun trades from people's own wallets are open on this server. */
+  pumpLive?: boolean;
   /** Wakes the executor; a lost wake is picked up by the minute cron. */
   wake: () => void;
 }
@@ -331,6 +333,7 @@ export class ExecutionService {
       id: v.id,
       name: v.name,
       status: v.status,
+      paper_only: v === GARUDA ? this.d.vault === null : v === PUMPFUN ? this.d.pumpLive !== true : false,
       kind: v.kind,
       trades: v.trades,
       about: v.about,

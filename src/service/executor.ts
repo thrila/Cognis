@@ -26,7 +26,7 @@ const POINT_MS = 300_000;
 const MAX_REJECTIONS = 3;
 const TELL_AFTER_FAILURES = 5;
 
-export type ExecutorDeps = Omit<ExecutionDeps, "wake" | "refCode" | "reads"> & { token: () => string };
+export type ExecutorDeps = Omit<ExecutionDeps, "wake" | "refCode" | "reads" | "pumpLive"> & { token: () => string };
 
 type Tell = { severity: "info" | "notable" | "urgent"; title: string; body: string };
 interface Ctx {

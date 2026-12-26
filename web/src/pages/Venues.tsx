@@ -174,7 +174,7 @@ function Board(props: { venues: readonly Venue[]; data: Connections; refresh: ()
             <li key={v.id}>
               <button type="button" className="board-row" aria-pressed={id === props.picked} onClick={() => props.pick(id)}>
                 <span className="board-name display">{v.name}</span>
-                <Badge tone={connected(id) ? "gain" : "accent"}>{connected(id) ? "Connected" : "Available"}</Badge>
+                <Badge tone={connected(id) ? "gain" : "accent"}>{connected(id) ? "Connected" : v.paper_only ? "Paper only" : "Available"}</Badge>
                 <span className="text-text-2">{about(v)}</span>
               </button>
             </li>
@@ -182,7 +182,7 @@ function Board(props: { venues: readonly Venue[]; data: Connections; refresh: ()
         })}
       </ul>
       <div className="board-panel">
-        {venue === undefined ? null : props.picked === "pumpfun" ? <Pumpfun /> : props.data.ready ? <Connect venue={venue} data={props.data} refresh={props.refresh} /> : <p className="panel text-text-2">Connecting accounts is switched off on this server. Paper trading works without it.</p>}
+        {venue === undefined ? null : props.picked === "pumpfun" ? <Pumpfun paper={venue.paper_only} /> : props.data.ready ? <Connect venue={venue} data={props.data} refresh={props.refresh} /> : <p className="panel text-text-2">Connecting accounts is switched off on this server. Paper trading works without it.</p>}
       </div>
       <ul className="board-list" aria-label="Coming soon">
         {props.venues.map((v) =>
@@ -200,8 +200,10 @@ function Board(props: { venues: readonly Venue[]; data: Connections; refresh: ()
 }
 
 /** Pump.fun trades from the person's own wallet: picking it is the whole of connecting. */
-function Pumpfun(): ReactNode {
-  const all = useWallets();
+function Pumpfun(props: { paper: boolean }): ReactNode {
+  const wallets = useWallets();
+  // No wallet is asked for while there is nothing to sign.
+  const all = props.paper ? [] : wallets;
   const wallet = useVenueWallet();
   const connect = useConnectPumpWallet();
   const hunts = useHunts("all");
@@ -210,8 +212,8 @@ function Pumpfun(): ReactNode {
   return (
     <div className="panel grid gap-6">
       <div>
-        <h3 className="display text-big leading-7">{wallet === null ? "Connect your Solana wallet" : "Wallet connected"}</h3>
-        <p className="mt-2 max-w-lg text-lead leading-6 text-text-2">{wallet === null ? "Your SOL stays in it. Connecting only shares your address, and you sign every live trade. Paper needs no wallet." : "Nothing trades until you start a strategy, and you sign every live trade."}</p>
+        <h3 className="display text-big leading-7">{props.paper ? "Trade on paper" : wallet === null ? "Connect your Solana wallet" : "Wallet connected"}</h3>
+        <p className="mt-2 max-w-lg text-lead leading-6 text-text-2">{props.paper ? "Real tokens at live quotes, with no wallet and no money. Trading from your own wallet is not open yet." : wallet === null ? "Your SOL stays in it. Connecting only shares your address, and you sign every live trade. Paper needs no wallet." : "Nothing trades until you start a strategy, and you sign every live trade."}</p>
       </div>
       {wallet === null ? null : (
         <p className="flex flex-wrap items-center justify-between gap-3 rounded-tile bg-surface-2 p-3">
@@ -235,7 +237,7 @@ function Pumpfun(): ReactNode {
           Build a strategy
         </Button>
       </div>
-      {wallet === null && all.length === 0 ? (
+      {wallet === null && all.length === 0 && !props.paper ? (
         <p className="text-text-2">
           No Solana wallet in this browser.{" "}
           <a href="https://phantom.app/download" target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-2">

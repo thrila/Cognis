@@ -62,6 +62,8 @@ export class MarketStore {
     private readonly clock: Clock,
     /** Asked before each request made to lengthen a backtest's history. */
     private readonly spare: () => boolean = () => false,
+    /** Where people's charts and backtests read the newest bars; filling always asks Garuda itself. */
+    private readonly newest: CandleSource = venue,
   ) {}
 
   private async published<T>(kind: "rules" | "markets", ask: () => Promise<T>, write: (v: T) => string, read: (json: unknown) => T): Promise<Published<T>> {
@@ -139,7 +141,7 @@ export class MarketStore {
     }
     const old = await this.stored(symbol, tf, now - HISTORY_BARS * BAR_MS[tf], s.newest);
     try {
-      return [...old, ...(await this.venue.candles(symbol, tf, s.newest, now)).filter((c) => c.time >= s.newest)];
+      return [...old, ...(await this.newest.candles(symbol, tf, s.newest, now)).filter((c) => c.time >= s.newest)];
     } catch (e) {
       if (old.length < ENOUGH_BARS) throw e;
       return old;
@@ -156,13 +158,13 @@ export class MarketStore {
     if (s !== null && s.oldest <= from && end - s.newest <= PAGE_BARS * BAR_MS[tf]) {
       const old = await this.stored(symbol, tf, from, s.newest);
       try {
-        return [...old, ...(await this.venue.candles(symbol, tf, s.newest, end)).filter((c) => c.time >= s.newest && c.time < end)].slice(-bars);
+        return [...old, ...(await this.newest.candles(symbol, tf, s.newest, end)).filter((c) => c.time >= s.newest && c.time < end)].slice(-bars);
       } catch (e) {
         if (old.length === 0) throw e;
         return old.slice(-bars);
       }
     }
-    return (await this.venue.candles(symbol, tf, from, end)).filter((c) => c.time < end).slice(-bars);
+    return (await this.newest.candles(symbol, tf, from, end)).filter((c) => c.time < end).slice(-bars);
   }
 
   /** Every stored bar in a range as CSV, a few pages at a time. */
