@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiError, Challenge, Envelope, IssuedKey, Pool, Run, Scenarios, StrategyDetail, StrategySummary, Tape, Timeline } from "./schemas.js";
+import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Challenge, Chart, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, IssuedKey, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Tape, Timeline } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -74,6 +74,7 @@ async function call<T extends z.ZodType>(path: string, schema: T, init: { method
   try {
     json = await res.json();
   } catch {
+    if (res.status >= 500) return failure("unavailable", "Cognis is not answering right now.", "Wait a moment and try again.");
     return failure("bad_reply", `The server sent something that is not JSON (HTTP ${String(res.status)}).`);
   }
   const shapeError = failure("bad_reply", "The server's reply did not have the expected shape.", "Reload the page; if it keeps happening, the web app and API versions differ.");
@@ -85,6 +86,18 @@ async function call<T extends z.ZodType>(path: string, schema: T, init: { method
   }
   const data = schema.safeParse(env.data.data);
   return data.success ? { ok: true, data: data.data } : shapeError;
+}
+
+/** A file behind the key: a plain link could not send it. */
+async function file(path: string): Promise<Outcome<Blob>> {
+  const key = apiKey.get();
+  try {
+    const res = await fetch(`/api/v1${path}`, { headers: key === null ? {} : { authorization: `Bearer ${key}` } });
+    if (!res.ok) return failure("unavailable", "The file could not be made.", "Try again in a minute.");
+    return { ok: true, data: await res.blob() };
+  } catch {
+    return failure("network", "The download stopped.", "Check your connection and try again.");
+  }
 }
 
 export const api = {
@@ -106,6 +119,40 @@ export const api = {
   createScenario: (scenario: unknown) => call("/tools/create_scenario", z.object({ id: z.string(), version: z.number() }), { method: "POST", body: { scenario } }),
   stopRun: (run: string) => call("/tools/stop_run", Run, { method: "POST", body: { run } }),
   startRun: (body: { strategy: string; tape: string; scenario: string }) => call("/runs", Run, { method: "POST", body }),
+  programs: (signal?: AbortSignal) => call("/programs", Programs, signal === undefined ? {} : { signal }),
+  markets: (signal?: AbortSignal) => call("/venue/markets", z.array(VenueMarket), signal === undefined ? {} : { signal }),
+  playbooks: (signal?: AbortSignal) => call("/playbooks", z.array(Playbook), signal === undefined ? {} : { signal }),
+  playbook: (ref: string, signal?: AbortSignal) => call(`/playbooks/${encodeURIComponent(ref)}`, Playbook, signal === undefined ? {} : { signal }),
+  savePlaybook: (playbook: unknown, id: string | null) => call("/tools/create_playbook", z.object({ playbook: z.string() }), { method: "POST", body: id === null ? { playbook } : { playbook, id } }),
+  backtest: (body: { playbook: string } | { draft: unknown }, program: string) => call("/tools/backtest_playbook", Backtest, { method: "POST", body: { ...body, program } }),
+  match: (body: { playbook: string } | { draft: unknown }) => call("/tools/match_programs", Match, { method: "POST", body }),
+  validate: (playbook: string, program: string) => call("/tools/run_validation", Validation, { method: "POST", body: { playbook, program } }),
+  readiness: (playbook: string, program: string, signal?: AbortSignal) => call("/tools/get_readiness", Readiness, { method: "POST", body: { playbook, program }, ...(signal === undefined ? {} : { signal }) }),
+  deployments: (signal?: AbortSignal) => call("/deployments", z.array(Deployment), signal === undefined ? {} : { signal }),
+  deployment: (id: string, signal?: AbortSignal) => call(`/deployments/${encodeURIComponent(id)}`, DeploymentDetail, signal === undefined ? {} : { signal }),
+  start: (body: { playbook: string; mode: "paper" | "sandbox"; program?: string; connection?: string }) => call("/tools/start_deployment", Started, { method: "POST", body }),
+  startLive: (body: { playbook: string; connection: string; confirm: string }) => call("/deployments/live", Started, { method: "POST", body }),
+  stopDeployment: (deployment: string) => call("/tools/stop_deployment", z.unknown(), { method: "POST", body: { deployment } }),
+  venues: (signal?: AbortSignal) => call("/venues", z.array(Venue), signal === undefined ? {} : { signal }),
+  venueAccount: (id: string, signal?: AbortSignal) => call(`/venue/accounts/${encodeURIComponent(id)}`, VenueAccount, signal === undefined ? {} : { signal }),
+  connections: (signal?: AbortSignal) => call("/venue/connections", Connections, signal === undefined ? {} : { signal }),
+  connect: (body: { label: string; key: string; account?: string }) => call("/venue/connections", z.unknown(), { method: "POST", body }),
+  disconnect: (id: string) => call(`/venue/connections/${encodeURIComponent(id)}`, z.unknown(), { method: "DELETE" }),
+  stateSignup: () => call("/venue/signup", z.unknown(), { method: "POST" }),
+  chart: (q: { symbol: string; timeframe: string; bars: number; to?: number }, signal?: AbortSignal) =>
+    call(`/chart?${new URLSearchParams({ symbol: q.symbol, timeframe: q.timeframe, bars: String(q.bars), ...(q.to === undefined ? {} : { to: String(q.to) }) }).toString()}`, Chart, signal === undefined ? {} : { signal }),
+  stored: (signal?: AbortSignal) => call("/candles", Stored, signal === undefined ? {} : { signal }),
+  candleFile: (symbol: string, timeframe: string) => file(`/candles/${encodeURIComponent(symbol)}/${encodeURIComponent(timeframe)}`),
+  board: (signal?: AbortSignal) => call("/leaderboard", Board, signal === undefined ? {} : { signal }),
+  mine: (signal?: AbortSignal) => call("/listings/mine", Mine, signal === undefined ? {} : { signal }),
+  list: (body: unknown) => call("/listings", z.object({ listing: z.string() }), { method: "POST", body }),
+  withdraw: (id: string) => call(`/listings/${encodeURIComponent(id)}`, z.unknown(), { method: "DELETE" }),
+  ask: (id: string, note: string) => call(`/listings/${encodeURIComponent(id)}/ask`, Access, { method: "POST", body: { note } }),
+  checkPayment: (id: string) => call(`/listings/${encodeURIComponent(id)}/check`, Access, { method: "POST" }),
+  answer: (id: string, user: string, allow: boolean) => call(`/listings/${encodeURIComponent(id)}/answer`, z.unknown(), { method: "POST", body: { user, allow } }),
+  follow: (listing: string) => call("/tools/follow_strategy", Started, { method: "POST", body: { listing } }),
+  basket: (body: unknown) => call("/tools/test_product", Basket, { method: "POST", body }),
+  startBasket: (body: unknown) => call("/tools/start_product", BasketStarted, { method: "POST", body }),
   addKey: (label: string) => call("/keys", z.object({ key_id: z.string(), key: z.string(), note: z.string() }), { method: "POST", body: { label } }),
   revokeKey: (id: string) => call(`/keys/${encodeURIComponent(id)}`, z.unknown(), { method: "DELETE" }),
 };

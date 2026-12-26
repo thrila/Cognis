@@ -1,0 +1,58 @@
+import { z } from "zod";
+import { NEW_MEMORY, type Memory } from "./decide.js";
+import type { PaperAccount } from "./paper.js";
+
+// What a deployment remembers between ticks, as the JSON kept in its row. Money and prices are
+// decimal strings there, never JSON numbers.
+
+const Big = z.string().regex(/^-?\d{1,40}$/).transform(BigInt);
+const Side = z.enum(["long", "short"]);
+
+const MemoryJson = z.object({
+  day: z.number().int(),
+  tradesToday: z.number().int().min(0),
+  lossesInRow: z.number().int().min(0),
+  open: z.object({ side: Side, size: Big, entry: Big, stop: Big, take: Big.nullable(), bar: z.number().int(), balanceBefore: Big }).nullable(),
+  judgedBar: z.number().int(),
+  waitUntil: z.number().int(),
+  pausedDay: z.number().int().nullable(),
+  days: z.array(z.number().int()),
+});
+const PaperJson = z.object({
+  starting: Big,
+  balance: Big,
+  startOfDay: Big,
+  day: z.number().int(),
+  position: z.object({ symbol: z.string(), side: Side, size: Big, entry: Big }).nullable(),
+  days: z.array(z.object({ day: z.number().int(), pnl: Big })),
+  lockedDay: z.number().int().nullable(),
+  breached: z.boolean(),
+});
+/** The account as last seen, for the desk. */
+const SeenJson = z.object({ at: z.number().int(), price: Big, equity: Big, balance: Big, startOfDay: Big, starting: Big, why: z.string() });
+const StateJson = z.object({
+  memory: MemoryJson,
+  paper: PaperJson.nullable(),
+  seen: SeenJson.nullable(),
+  /** Ticks in a row that could not reach the venue. */
+  failures: z.number().int().min(0),
+  /** Orders in a row the venue refused. */
+  rejections: z.number().int().min(0),
+  lastPoint: z.number().int(),
+});
+
+export interface ExecState {
+  readonly memory: Memory;
+  readonly paper: PaperAccount | null;
+  readonly seen: z.output<typeof SeenJson> | null;
+  readonly failures: number;
+  readonly rejections: number;
+  readonly lastPoint: number;
+}
+
+export const newState = (paper: PaperAccount | null): ExecState => ({ memory: NEW_MEMORY, paper, seen: null, failures: 0, rejections: 0, lastPoint: 0 });
+
+export const encodeState = (s: ExecState): string => JSON.stringify(s, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v));
+
+/** Throws on a row that does not parse: a deployment never trades on a guessed state. */
+export const decodeState = (text: string): ExecState => StateJson.parse(JSON.parse(text));

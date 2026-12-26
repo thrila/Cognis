@@ -21,18 +21,17 @@ export function TwoWorlds() {
   const hardenedDd = formatSignedBps(scenario.hardenedMaxDdBps);
 
   return (
-    <section id="two-worlds" className="border-b border-border bg-surface py-16 sm:py-22" aria-labelledby="two-worlds-title">
+    <section id="two-worlds" className="bg-surface py-20 sm:py-28" aria-labelledby="two-worlds-title">
       <div className="container-page">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
-            <Badge tone="accent">Interactive stress simulator · 360 ticks</Badge>
-            <h2 id="two-worlds-title" className="mt-4 text-title font-semibold tracking-tight text-balance">
-              One strategy, five failure modes. Watch your agent harden it.
+          <div className="rise max-w-2xl">
+                        <h2 id="two-worlds-title" className="display text-title">
+              Then break it on purpose.
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted">
-              Switch between all five Cognis shocks below. Naive <code className="font-mono text-text">strat@1</code> looks
-              profitable on a calm tape and breaks under stress; your agent reads the diagnostics, ships{' '}
-              <code className="font-mono text-text">strat@2</code>, and proves it before a cent touches mainnet.
+              The stress lab replays recorded Solana pools and injects a rug pull, a drain, a wick, fake volume or a dead feed. Simulated example: naive <code className="font-mono text-text">strat@1</code> looks
+              profitable on a calm tape and breaks under stress; your agent reads the diagnostics, writes{' '}
+              <code className="font-mono text-text">strat@2</code>, and runs it again.
             </p>
           </div>
 

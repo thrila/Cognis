@@ -6,7 +6,7 @@ Live at **[cognis.thrila.dev](https://cognis.thrila.dev)** · MCP endpoint: `htt
 
 An agent writes a strategy as validated JSON data (never executable code), replays it second-by-second on recorded CoinGecko Solana pool tapes through shadow constant-product pools under adversarial shock scenarios (rug pulls, liquidity drains, price wicks, fake volume, stale feeds), and reads a deterministic report whose SHA-256 hash can be checked by replaying it. Pre-registered studies hold test tapes back to prevent overfitting, and agents can run live forward tests or leave watches on live ticks.
 
-It runs on Cloudflare: one Worker serves the HTTP API (`/api/v1`), the Streamable HTTP MCP endpoint (`/mcp`, 33 tools), and the Vite + React web app's static files. D1 stores accounts, strategies, tapes, runs, studies, and notifications. A Durable Object per API key enforces run limits and notification rate limits, a Recorder Durable Object ingests live CoinGecko Solana pools, and a Queue + cron trigger deliver notifications.
+It runs on Cloudflare: one Worker serves the HTTP API (`/api/v1`), the Streamable HTTP MCP endpoint (`/mcp`, 55 tools), and the Vite + React web app's static files. D1 stores accounts, strategies, tapes, runs, studies, and notifications. A Durable Object per API key enforces run limits and notification rate limits, a Recorder Durable Object ingests live CoinGecko Solana pools, and a Queue + cron trigger deliver notifications.
 
 This README covers setup and deployment. For specifications and verification logs, read:
 
@@ -21,7 +21,11 @@ This README covers setup and deployment. For specifications and verification log
 - **Deterministic Replay Engine & 5 Adversarial Shocks:** Constant-product shadow AMM pools with Solana network fees, PumpSwap tiered fees, price impact, optional sandwich haircuts, and injectable shocks (`rug_pull`, `liquidity_drain`, `price_wick`, `fake_volume`, `stale_feed`).
 - **Verifiable Reports & Stress Score:** Every run emits P&L, drawdown, per-shock reaction diagnostics, a 0–100 stress score, timelines, and a reproducible SHA-256 report hash.
 - **Live Forward Tests:** Start a live run (`live: true`) against a recording tape, inspect live reports, and close it cleanly on its exact tick window.
-- **Agent API (HTTP + Streamable HTTP MCP):** 33 tools covering discovery, strategy validation/versioning/diffs, scenarios, runs, comparisons, explanations, pre-registered studies with holdout tapes, watches, and notifications.
+- **Strategy validation and paper trading:** playbooks for a venue's perp markets (Garuda first), walk-forward tests with a sealed last piece, Kelly-capped sizing, guardrails set inside the program's limits, and paper runs with fees. Live evaluations start only from the web app, by the user.
+- **Venues:** one place to choose a venue, open an account through your referral link or connect one you have, and read its balance, limits and positions. Agents read them with `list_venues` and `get_venue_accounts`.
+- **Market data, leaderboard and baskets:** stored venue candles (5m, 15m, 1h, 4h) with CSV download, a public leaderboard whose rules stay private, and paper baskets with a loss floor.
+- **Charts in agent chat:** ten MCP tools answer with an interactive card in chats that support MCP Apps.
+- **Agent API (HTTP + Streamable HTTP MCP):** 55 tools covering discovery, strategy validation/versioning/diffs, scenarios, runs, comparisons, explanations, pre-registered studies with holdout tapes, watches, and notifications.
 - **Auth & Limits:** GitHub OAuth, Google OAuth (PKCE + single-use tickets), and non-custodial Sign-In With Solana (SIWS), backed by hashed `cg_` API keys and per-key Durable Object rate limits.
 - **Notifications & Watches:** In-app SSE inbox, Telegram bot alerts, and HMAC-SHA256 signed webhooks.
 - **Web App (`web/`):** Public landing page, live tape catalog (`/tapes`), interactive docs (`/docs`), and the `/app` workspace (runs, run report, side-by-side compare, strategies, visual scenario builder, pools & tapes, and 1-click MCP agent setup).
@@ -30,6 +34,9 @@ Optional / upgradeable components (see [docs/CHECKLIST.md](docs/CHECKLIST.md)):
 
 - Upgrading from a free CoinGecko Demo key (REST polling) to a paid key enables WebSocket streaming.
 - Setting a custom `DEVNET_RPC_URL` enables production Solana Devnet memo anchoring from Cloudflare Workers.
+- Setting `VENUE_KEY_SECRET` (a secret: 32 random bytes as hex) allows connecting Garuda keys. Changing it makes stored keys unreadable.
+- Setting `GARUDA_REF_CODE` puts your referral code on every Garuda sign-up link.
+- Setting `SOLANA_RPC_URL` (a Solana mainnet endpoint, read only) turns on paid access to leaderboard strategies. Without it, authors let people in by hand.
 - Enabling an R2 bucket archives finished tapes outside D1.
 
 ## Requirements

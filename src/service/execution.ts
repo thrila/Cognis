@@ -1,0 +1,882 @@
+import { z } from "zod";
+import { headroomBps, runBacktest, type BacktestResult } from "../core/backtest.js";
+import { decodeState, encodeState, newState, type ExecState } from "../core/exec-state.js";
+import { defaultPolicy, feeOn, floorsOf, PolicyInput, policyIssues, type Policy } from "../core/guardrails.js";
+import { openPaper } from "../core/paper.js";
+import { closedCandles, EXAMPLE_PLAYBOOK, MAX_LOOKBACK, parsePlaybook, playbookJsonSchema, type Playbook } from "../core/playbook.js";
+import { beforeSeal, MIN_SEALED_TRADES, MIN_TEST_TRADES, prove, type Proof, type ProofFailure } from "../core/proof.js";
+import type { Random } from "../core/random.js";
+import { edgeOf, rMultiples, sizeByEdge, type Edge, type Sizing } from "../core/sizing.js";
+import { appError, fail, ok, type AppError, type Result } from "../model/errors.js";
+import { MICRO_USD, notional, PRICE_SCALE, SIZE_SCALE } from "../model/fixed.js";
+import { idSchema, newId, versionedRef } from "../model/ids.js";
+import { BAR_MS, TIMEFRAMES, ProgramJson, programJson, type Candle, type Market, type ProgramRules, type Timeframe, type VenueAccount } from "../model/venue.js";
+import { GARUDA, VENUES } from "../model/venues.js";
+import type { Clock } from "../platform/clock.js";
+import { VenueError, type Venue, type VenueKey } from "../platform/garuda.js";
+import type { Vault } from "../platform/vault.js";
+import type { ConnectionRow, DeploymentRow, ExecutionRepository, Mode, NewDeployment, OrderRow, PlaybookRow, ProofRow } from "../repository/execution.js";
+import type { NotifyService } from "./notify.js";
+import type { MarketStore } from "./market-store.js";
+import { basket, deepestFall } from "../core/product.js";
+
+// Playbooks, program matching, venue connections and deployments (SPEC.md "Execution"): what a
+// person or agent asks for. The worker that trades is ./executor.ts.
+
+export { PolicyInput };
+
+export const MAX_RUNNING = 5;
+const MAX_CONNECTIONS = 6;
+/** Typed by the person to start a live deployment (MN-EX-7). */
+export const LIVE_CONFIRMATION = "TRADE LIVE";
+export const AFFILIATE_NOTE = "Cognis earns a commission when you buy a challenge through this link. The price you pay is the same.";
+/** The share of the program's daily and total limits that must be left for a tier to be suggested. */
+const COMFORT_BPS = 2_500;
+
+const DAY_MS = 86_400_000;
+/** How far back each timeframe is tested: about as much as Garuda serves in one reply. */
+const WINDOW_DAYS: Record<Timeframe, number> = { "5m": 3, "15m": 10, "1h": 90, "4h": 180 };
+
+/** A fixed-point integer as decimal text, without trailing zeros past two places. */
+export function text(value: bigint, scale: bigint): string {
+  const digits = scale.toString().length - 1;
+  const abs = (value < 0n ? -value : value).toString().padStart(digits + 1, "0");
+  const frac = abs.slice(-digits).replace(/0+$/, "").padEnd(2, "0");
+  return `${value < 0n ? "-" : ""}${abs.slice(0, -digits)}.${frac}`;
+}
+export const usd = (v: bigint): string => text((v / 10_000n) * 10_000n, MICRO_USD);
+export const price = (v: bigint): string => text(v, PRICE_SCALE);
+const size = (v: bigint): string => text(v, SIZE_SCALE);
+
+/** One spelling of a policy, so equal guardrails compare equal. */
+const policyJson = (p: Policy): string => JSON.stringify(PolicyInput.parse({ ...p }));
+
+export const programOf = (d: DeploymentRow): ProgramRules => ProgramJson.parse(JSON.parse(d.programJson));
+export const policyOf = (d: DeploymentRow): Policy => PolicyInput.parse(JSON.parse(d.policyJson));
+export function playbookOf(row: PlaybookRow): Playbook {
+  const r = parsePlaybook(JSON.parse(row.specJson));
+  if (!r.ok) throw new Error(`saved playbook ${row.id}@${String(row.version)} no longer parses`);
+  return r.playbook;
+}
+
+/**
+ * Garuda's public data, shared by every request in an isolate. Prices are kept 10 seconds or
+ * longer: the more markets in use, the longer, so the total stays under its 30 a minute.
+ */
+export interface MarketData {
+  rules(): Promise<ProgramRules[]>;
+  markets(): Promise<Market[]>;
+  /** The latest bars, the last of which may still be forming. */
+  live(symbol: string, timeframe: Timeframe): Promise<Candle[]>;
+  /** The backtest's window. */
+  window(symbol: string, timeframe: Timeframe): Promise<Candle[]>;
+}
+
+/**
+ * Keeps the last good answer per key for a while. Only finished answers are kept: a Worker may
+ * not wait on a request that another request started. `join` shares unfinished ones too, for
+ * the executor, whose steps all run inside one Durable Object.
+ */
+class Kept<T> {
+  private readonly slots = new Map<string, { at: number; value: T }>();
+  private readonly asking = new Map<string, Promise<T>>();
+  constructor(
+    private readonly clock: Clock,
+    private readonly join: boolean,
+  ) {}
+  get size(): number {
+    return this.slots.size;
+  }
+  async get(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
+    const now = this.clock.now();
+    const hit = this.slots.get(key);
+    if (hit !== undefined && now - hit.at < ttl) return hit.value;
+    const shared = this.join ? this.asking.get(key) : undefined;
+    if (shared !== undefined) return shared;
+    for (const [k, s] of this.slots) if (now - s.at > 600_000) this.slots.delete(k);
+    const asked = load();
+    this.asking.set(key, asked);
+    try {
+      const value = await asked;
+      this.slots.set(key, { at: now, value });
+      return value;
+    } finally {
+      this.asking.delete(key);
+    }
+  }
+}
+
+/**
+ * What the venue last said about each connected account, for a few seconds: a page, a refresh and
+ * an agent asking together cost one request. Keyed by connection, whose owner is checked first.
+ */
+export interface AccountReads {
+  get(connectionId: string, load: () => Promise<VenueAccount>): Promise<{ account: VenueAccount; at: number }>;
+}
+export const READ_MS = 15_000;
+export function newAccountReads(clock: Clock): AccountReads {
+  const kept = new Kept<{ account: VenueAccount; at: number }>(clock, false);
+  return { get: (id, load) => kept.get(id, READ_MS, async () => ({ account: await load(), at: clock.now() })) };
+}
+
+/** Asks again once: Garuda's slow minutes are often one lost request. Reads only; never an order. */
+const twice = <T>(ask: () => Promise<T>): Promise<T> => ask().catch(ask);
+
+export function newMarketData(venue: Venue, clock: Clock, join = false): MarketData {
+  const rules = new Kept<ProgramRules[]>(clock, join);
+  const markets = new Kept<Market[]>(clock, join);
+  const live = new Kept<Candle[]>(clock, join);
+  const windows = new Kept<Candle[]>(clock, join);
+  return {
+    rules: () => rules.get("", 600_000, () => twice(() => venue.rules())),
+    markets: () => markets.get("", 60_000, () => twice(() => venue.markets())),
+    live: (symbol, tf) =>
+      live.get(`${symbol} ${tf}`, Math.max(10_000, live.size * 2_500), () => {
+        const now = clock.now();
+        // Twice the longest look-back, so a weekend's gap still leaves enough bars.
+        return venue.candles(symbol, tf, now - BAR_MS[tf] * MAX_LOOKBACK * 2, now);
+      }),
+    window: (symbol, tf) =>
+      windows.get(`${symbol} ${tf}`, 300_000, () => {
+        const now = clock.now();
+        return twice(() => venue.candles(symbol, tf, now - WINDOW_DAYS[tf] * DAY_MS, now));
+      }),
+  };
+}
+
+const PolicyArg = PolicyInput.optional();
+const DraftOrRef = {
+  playbook: versionedRef("play").optional(),
+  draft: z.unknown().optional(),
+};
+export const BacktestPlaybookInput = z.strictObject({ ...DraftOrRef, program: z.string().min(1).max(40).default("squire"), policy: PolicyArg });
+export const MatchInput = z.strictObject(DraftOrRef);
+export const ProveInput = z.strictObject({ playbook: versionedRef("play"), program: z.string().min(1).max(40).default("squire"), policy: PolicyArg });
+export const ReadinessInput = z.strictObject({ playbook: versionedRef("play"), program: z.string().min(1).max(40).default("squire") });
+export const StartDeploymentInput = z.strictObject({
+  playbook: versionedRef("play"),
+  mode: z.enum(["paper", "sandbox"]).default("paper"),
+  /** Paper only: which program's limits to trade under. */
+  program: z.string().min(1).max(40).optional(),
+  connection: idSchema("conn").optional(),
+  policy: PolicyArg,
+});
+const Symbol = z.string().regex(/^[A-Z0-9]{1,16}$/, "a market symbol, such as SOL");
+export const CandlesInput = z.strictObject({ symbol: Symbol, timeframe: z.enum(TIMEFRAMES).default("1h"), bars: z.number().int().min(10).max(1_000).default(300), to: z.number().int().min(0).optional() });
+const ProductLeg = z.strictObject({ playbook: versionedRef("play"), weight_pct: z.number().int().min(5).max(100) });
+export const ProductInput = z
+  .strictObject({
+    legs: z.array(ProductLeg).min(1).max(5),
+    /** The most the basket is meant to lose, percent of its start. */
+    max_loss_pct: z.number().min(1).max(6).default(4),
+    /** How hard it leans on the room above the floor. */
+    multiplier: z.number().int().min(1).max(20).default(10),
+    program: z.string().min(1).max(40).default("squire"),
+  })
+  .refine((p) => p.legs.reduce((sum, l) => sum + l.weight_pct, 0) === 100, { path: ["legs"], message: "the weights must add up to 100" })
+  .refine((p) => new Set(p.legs.map((l) => l.playbook.id)).size === p.legs.length, { path: ["legs"], message: "use each playbook once" });
+export const StartLiveInput = z.strictObject({ playbook: versionedRef("play"), connection: idSchema("conn"), policy: PolicyArg, confirm: z.string().max(40) });
+export const ConnectionInput = z.strictObject({
+  label: z.string().trim().min(1).max(60),
+  key: z.string().trim().regex(/^gks_[A-Za-z0-9_-]{8,200}$/, "a Garuda API key starts with gks_"),
+  /** Needed with a personal key: the evaluation to trade. */
+  account: z.string().trim().min(1).max(200).optional(),
+});
+
+export interface ExecutionDeps {
+  repo: ExecutionRepository;
+  venue: Venue;
+  data: MarketData;
+  /** Kept copies and stored candles: what is shown and tested. Starting anything uses `data`. */
+  store: MarketStore;
+  /** Null when no VENUE_KEY_SECRET is set: paper still works, connections do not. */
+  vault: Vault | null;
+  /** Shared by an isolate's requests. */
+  reads: AccountReads;
+  clock: Clock;
+  random: () => Random;
+  notify: Pick<NotifyService, "system">;
+  /** Cognis's own Garuda referral code. Null: no referral link and no sign-up step. */
+  refCode: string | null;
+  /** Wakes the executor; a lost wake is picked up by the minute cron. */
+  wake: () => void;
+}
+
+const notFound = (what: string, fix: string): AppError => appError("not_found", `no such ${what}`, { fix });
+const unreachable = (e: unknown): AppError => {
+  if (!(e instanceof VenueError)) console.error(`garuda: ${e instanceof Error ? `${e.name}: ${e.message}` : "failed"}`);
+  return appError("internal", e instanceof VenueError ? `Garuda: ${e.message}` : "Garuda could not be reached", { fix: "try again in a minute" });
+};
+
+export const sealedFor = (userId: string, connectionId: string): string => `${userId}:${connectionId}`;
+
+export const programView = (r: ProgramRules, refUrl: string | null) => {
+  const p = defaultPolicy(r);
+  const f = floorsOf({ starting: r.accountSize, startOfDay: r.accountSize }, r, p);
+  return {
+    id: r.id,
+    name: r.name,
+    account_size: usd(r.accountSize),
+    fee: usd(r.fee),
+    daily_loss_bps: r.dailyLossBps,
+    max_drawdown_bps: r.maxDrawdownBps,
+    profit_target_bps: r.profitTargetBps,
+    min_trading_days: r.minTradingDays,
+    best_day_max_bps: r.bestDayMaxBps,
+    profit_split_bps: r.profitSplitBps,
+    target: usd(f.target),
+    program_daily_floor: usd(f.programDaily),
+    program_drawdown_floor: usd(f.programDrawdown),
+    guardrails: p,
+    your_daily_floor: usd(f.daily),
+    your_drawdown_floor: usd(f.drawdown),
+    signup_url: refUrl,
+  };
+};
+
+const resultView = (r: BacktestResult, rules: ProgramRules, detail: boolean) => {
+  const room = headroomBps(r, rules);
+  return {
+    verdict: r.verdict,
+    from: r.from,
+    to: r.to,
+    bars: r.bars,
+    net_pnl: usd(r.netPnl),
+    final_equity: usd(r.finalEquity),
+    trades: r.trades.length,
+    wins: r.wins,
+    trading_days: r.tradingDays,
+    worst_drawdown_bps: r.worstDrawdownBps,
+    worst_day_bps: r.worstDayBps,
+    best_day_share_bps: r.bestDayShareBps,
+    guardrail_pauses: r.guardrailPauses,
+    room_left: { daily_bps: room.daily, drawdown_bps: room.drawdown },
+    ...(detail
+      ? {
+          curve: r.curve.map((c) => ({ at: c.at, equity: usd(c.equity) })),
+          recent_trades: r.trades.slice(-50).map((t) => ({ side: t.side, opened_at: t.openedAt, closed_at: t.closedAt, entry: price(t.entry), exit: price(t.exit), size: size(t.size), pnl: usd(t.pnl), reason: t.reason })),
+        }
+      : {}),
+  };
+};
+
+const round = (v: number, places: number): number => Number(v.toFixed(places));
+const edgeView = (e: Edge) => ({ trades: e.trades, wins: e.wins, expectancy_r: round(e.expectancy, 3), sharpe_per_trade: round(e.sharpe, 3) });
+const sizingView = (s: Sizing) => ({ basis: s.basis, full_kelly_bps: s.kellyBps, confidence_bps: s.confidenceBps, risk_per_trade_bps: s.riskBps });
+
+const FAILURE: Record<ProofFailure, string> = {
+  test_too_few: `The test pieces made fewer than ${String(MIN_TEST_TRADES)} trades, too few to judge.`,
+  test_lost: "The test pieces lost money after fees.",
+  test_breached: "A test piece broke the program's limits.",
+  sealed_too_few: `The sealed piece made fewer than ${String(MIN_SEALED_TRADES)} trades.`,
+  sealed_lost: "The sealed piece lost money after fees.",
+  sealed_breached: "The sealed piece broke the program's limits.",
+};
+const proofView = (p: Proof) => ({
+  passed: p.passed,
+  reasons: p.failures.map((f) => FAILURE[f]),
+  rounds: p.rounds.map((r) => ({ train_from: r.trainFrom, test_from: r.testFrom, test_to: r.testTo, sizing: sizingView(r.sizing), test: edgeView(r.test), return_bps: r.returnBps, breached: r.breached, curve: r.curve })),
+  test: edgeView(p.test),
+  sizing: sizingView(p.sizing),
+  sealed_from: p.sealedFrom,
+  to: p.to,
+  // Headline numbers only: its trades and curve stay sealed, so nobody can tune to them.
+  sealed: p.sealed === null ? null : { ...edgeView(p.sealed.edge), return_bps: p.sealed.returnBps, breached: p.sealed.breached },
+});
+
+/** A forward paper run must last this long: two hours, or six bars when bars are longer. */
+export const forwardMs = (tf: Timeframe): number => Math.max(2 * 3_600_000, 6 * BAR_MS[tf]);
+
+export const orderView = (o: OrderRow) => ({
+  id: o.id,
+  kind: o.kind,
+  side: o.side,
+  size: size(BigInt(o.size)),
+  status: o.status,
+  price: o.price === null ? null : price(BigInt(o.price)),
+  stop: o.stop === null ? null : price(BigInt(o.stop)),
+  take: o.take === null ? null : price(BigInt(o.take)),
+  pnl: o.pnl === null ? null : usd(BigInt(o.pnl)),
+  reason: o.reason,
+  note: o.note,
+  created_at: o.createdAt,
+});
+
+export class ExecutionService {
+  constructor(private readonly d: ExecutionDeps) {}
+
+  private refUrl(): string | null {
+    return this.d.refCode === null ? null : `${GARUDA.site ?? ""}/?ref=${this.d.refCode}`;
+  }
+
+  /**
+   * Where people can trade, and how to open an account. The link is Cognis's own when it has
+   * one, with what Cognis earns said beside it; otherwise it is the plain site (MN-VN-3).
+   */
+  venues() {
+    const ref = this.refUrl();
+    return VENUES.map((v) => ({
+      id: v.id,
+      name: v.name,
+      status: v.status,
+      kind: v.kind,
+      trades: v.trades,
+      about: v.about,
+      key_prefix: v.keyPrefix,
+      signup: v.site === null ? null : ref === null ? { url: v.site, affiliate: false, disclosure: null } : { url: ref, affiliate: true, disclosure: AFFILIATE_NOTE },
+    }));
+  }
+
+  /** Garuda's tiers as published now, the guardrails Cognis would start with, and the link. */
+  async programs(): Promise<Result<unknown>> {
+    try {
+      const { value: rules, at, current } = await this.d.store.rules();
+      const url = this.refUrl();
+      return ok({
+        as_of: at,
+        current,
+        venue: { id: "garuda", name: "Garuda", site: "https://garuda.markets", market: "Phoenix Perps on Solana" },
+        programs: rules.map((r) => programView(r, url)),
+        referral: url === null ? null : { url, disclosure: AFFILIATE_NOTE },
+        terms: ["Your own strategy is allowed. Third-party copy trading and latency arbitrage are not.", "Garuda's API trades evaluation accounts. It refuses funded accounts, so Cognis cannot trade one."],
+      });
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+  }
+
+  async markets(): Promise<Result<unknown>> {
+    try {
+      return ok((await this.d.store.markets()).value.map((m) => ({ symbol: m.symbol, class: m.class, max_leverage: m.maxLeverage, tradable: m.tradable })));
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+  }
+
+  schema() {
+    return { schema: playbookJsonSchema(), example: EXAMPLE_PLAYBOOK, notes: "A playbook trades one market. Position size comes from risk_per_trade_pct and stop_loss_pct; the guardrails can only make it smaller. Metrics read closed bars only." };
+  }
+
+  validate(input: unknown) {
+    const r = parsePlaybook(input);
+    return r.ok ? { valid: true, issues: [] } : { valid: false, issues: r.issues, example: r.example };
+  }
+
+  async create(userId: string, input: unknown, createdBy: string, id: string | null): Promise<Result<unknown>> {
+    const parsed = parsePlaybook(input);
+    if (!parsed.ok) return fail(appError("invalid_input", parsed.issues[0]?.message ?? "invalid playbook", { path: parsed.issues[0]?.path ?? "", fix: "validate_playbook lists every issue; get_playbook_schema has an example" }));
+    if (id !== null && (await this.d.repo.playbooks.get(userId, id, null)) === null) return fail(notFound("playbook", "list_playbooks shows yours; omit id to make a new one"));
+    const row = { id: id ?? newId("play", this.d.random()), userId, name: parsed.playbook.name, symbol: parsed.playbook.symbol, specJson: JSON.stringify(input), createdBy: createdBy.slice(0, 60), createdAt: this.d.clock.now() };
+    const version = await this.d.repo.playbooks.insertNextVersion(row);
+    return ok({ playbook: `${row.id}@${String(version)}`, name: row.name, symbol: row.symbol });
+  }
+
+  private playbookView(r: PlaybookRow) {
+    const spec: unknown = JSON.parse(r.specJson);
+    return { id: r.id, version: r.version, name: r.name, symbol: r.symbol, spec, created_by: r.createdBy, created_at: r.createdAt };
+  }
+
+  async list(userId: string) {
+    return (await this.d.repo.playbooks.listLatest(userId)).map((r) => this.playbookView(r));
+  }
+
+  async get(userId: string, ref: { id: string; version: number | null }): Promise<Result<unknown>> {
+    const r = await this.d.repo.playbooks.get(userId, ref.id, ref.version);
+    return r === null ? fail(notFound("playbook", "list_playbooks shows yours")) : ok(this.playbookView(r));
+  }
+
+  /** A saved playbook of this user's, or a draft that is not saved. */
+  private async pick(userId: string, i: { playbook?: { id: string; version: number | null } | undefined; draft?: unknown }): Promise<Result<{ playbook: Playbook; row: PlaybookRow | null }>> {
+    if (i.playbook !== undefined) {
+      const row = await this.d.repo.playbooks.get(userId, i.playbook.id, i.playbook.version);
+      return row === null ? fail(notFound("playbook", "list_playbooks shows yours")) : ok({ playbook: playbookOf(row), row });
+    }
+    const r = parsePlaybook(i.draft);
+    if (r.ok) return ok({ playbook: r.playbook, row: null });
+    return fail(appError("invalid_input", r.issues[0]?.message ?? "invalid playbook", { path: `draft.${r.issues[0]?.path ?? ""}`, fix: "send playbook (a saved id) or draft (a playbook object)" }));
+  }
+
+  private async history(p: Playbook): Promise<Result<{ market: Market; candles: Candle[] }>> {
+    try {
+      const market = (await this.d.store.markets()).value.find((m) => m.symbol === p.symbol);
+      if (market === undefined) return fail(notFound(`market ${p.symbol} at Garuda`, "list_programs and GET /api/v1/venue/markets list what it trades"));
+      const candles = closedCandles(await this.d.store.history(p.symbol, p.timeframe), p.timeframe, this.d.clock.now());
+      return candles.length < 40 ? fail(appError("conflict", `Garuda has only ${String(candles.length)} closed ${p.timeframe} bars for ${p.symbol}`, { fix: "use a longer timeframe or another market" })) : ok({ market, candles });
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+  }
+
+  private policy(input: Policy | undefined, rules: ProgramRules): Result<Policy> {
+    const p = input ?? defaultPolicy(rules);
+    const issue = policyIssues(p, rules)[0];
+    return issue === undefined ? ok(p) : fail(appError("invalid_input", `policy.${issue.path}: ${issue.message}`, { path: `policy.${issue.path}`, fix: "leave policy out to use the program's default guardrails" }));
+  }
+
+  async backtest(userId: string, i: z.output<typeof BacktestPlaybookInput>): Promise<Result<unknown>> {
+    const picked = await this.pick(userId, i);
+    if (!picked.ok) return picked;
+    const { playbook, row } = picked.value;
+    let rules: ProgramRules | undefined;
+    try {
+      rules = (await this.d.store.rules()).value.find((r) => r.id === i.program);
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+    if (rules === undefined) return fail(notFound(`program ${i.program}`, "list_programs shows the ids"));
+    const policy = this.policy(i.policy, rules);
+    if (!policy.ok) return policy;
+    const h = await this.history(playbook);
+    if (!h.ok) return h;
+    const r = runBacktest({ playbook, rules, policy: policy.value, market: h.value.market, candles: beforeSeal(h.value.candles) });
+    const scores = rMultiples(r.trades, playbook.stopBps);
+    return ok({ label: "Simulated", playbook: row === null ? null : `${row.id}@${String(row.version)}`, symbol: playbook.symbol, timeframe: playbook.timeframe, program: programView(rules, this.refUrl()), policy: policy.value, result: resultView(r, rules, true), edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.value.risk_per_trade_bps))) });
+  }
+
+  /** Prices for a chart: numbers to draw with, never to count money with. */
+  async chart(i: z.output<typeof CandlesInput>): Promise<Result<{ symbol: string; timeframe: Timeframe; columns: string[]; candles: [number, number, number, number, number][] }>> {
+    try {
+      const candles = await this.d.store.latest(i.symbol, i.timeframe, i.bars, i.to ?? null);
+      if (candles.length === 0) return fail(notFound(`prices for ${i.symbol}`, "list_venue_markets shows what Garuda trades"));
+      const n = (v: bigint): number => Number(price(v));
+      return ok({ symbol: i.symbol, timeframe: i.timeframe, columns: ["time", "open", "high", "low", "close"], candles: candles.map((c) => [c.time, n(c.open), n(c.high), n(c.low), n(c.close)]) });
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+  }
+
+  async stored() {
+    const series = await this.d.store.totals();
+    return { bars: series.reduce((sum, s) => sum + s.bars, 0), series };
+  }
+
+  csv = (symbol: string, timeframe: Timeframe, from: number, to: number): AsyncGenerator<string> => this.d.store.csv(symbol, timeframe, from, to, price);
+
+  /** A basket of the user's playbooks with a loss floor, on the bars before the seal (MN-SP-1). */
+  async product(userId: string, i: z.output<typeof ProductInput>): Promise<Result<unknown>> {
+    const legs: { ref: string; name: string; symbol: string; weight: number; result: BacktestResult; start: bigint }[] = [];
+    let rules: ProgramRules | undefined;
+    try {
+      rules = (await this.d.store.rules()).value.find((r) => r.id === i.program);
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+    if (rules === undefined) return fail(notFound(`program ${i.program}`, "list_programs shows the ids"));
+    for (const l of i.legs) {
+      const row = await this.d.repo.playbooks.get(userId, l.playbook.id, l.playbook.version);
+      if (row === null) return fail(notFound("playbook", "list_playbooks shows yours"));
+      const playbook = playbookOf(row);
+      const h = await this.history(playbook);
+      if (!h.ok) return h;
+      legs.push({ ref: `${row.id}@${String(row.version)}`, name: row.name, symbol: row.symbol, weight: l.weight_pct / 100, start: rules.accountSize, result: runBacktest({ playbook, rules, policy: defaultPolicy(rules), market: h.value.market, candles: beforeSeal(h.value.candles) }) });
+    }
+    const floor = 1 - i.max_loss_pct / 100;
+    // Bars of different lengths reach back differently: start where every leg has begun.
+    const from = Math.max(...legs.map((l) => l.result.from));
+    const points = basket(
+      legs.map((l) => {
+        const inside = l.result.curve.filter((c) => c.at >= from);
+        const base = Number(inside[0]?.equity ?? l.start);
+        return { weight: l.weight, points: inside.map((c) => ({ at: c.at, value: Number(c.equity) / base })) };
+      }),
+      floor,
+      i.multiplier,
+    );
+    const last = points.at(-1);
+    const bps = (v: number): number => Math.round((v - 1) * 10_000);
+    return ok({
+      label: "Simulated",
+      program: { id: rules.id, name: rules.name },
+      max_loss_pct: i.max_loss_pct,
+      multiplier: i.multiplier,
+      floor_bps: bps(floor),
+      from,
+      to: last?.at ?? from,
+      return_bps: last === undefined ? 0 : bps(last.value),
+      plain_return_bps: last === undefined ? 0 : bps(last.plain),
+      worst_fall_bps: Math.round(deepestFall(points.map((p) => p.value)) * 10_000),
+      plain_worst_fall_bps: Math.round(deepestFall(points.map((p) => p.plain)) * 10_000),
+      held_floor: points.every((p) => p.value >= floor - 1e-9),
+      legs: legs.map((l) => ({ playbook: l.ref, name: l.name, symbol: l.symbol, weight_pct: Math.round(l.weight * 100), return_bps: Number((l.result.netPnl * 10_000n) / l.start), trades: l.result.trades.length })),
+      curve: points.map((p) => ({ at: p.at, value_bps: bps(p.value), plain_bps: bps(p.plain), invested_pct: Math.round(p.invested * 100) })),
+      note: "The floor is a rule for cutting back, not a promise: a jump in price can go through it.",
+    });
+  }
+
+  /** Each leg on paper, its risk cut to its weight (MN-SP-2). Legs that cannot start say why. */
+  async startProduct(userId: string, i: z.output<typeof ProductInput>): Promise<Result<unknown>> {
+    let rules: ProgramRules | undefined;
+    try {
+      rules = (await this.d.data.rules()).find((r) => r.id === i.program);
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+    if (rules === undefined) return fail(notFound(`program ${i.program}`, "list_programs shows the ids"));
+    const base = defaultPolicy(rules);
+    const started: unknown[] = [];
+    const refused: { playbook: string; why: string }[] = [];
+    for (const l of i.legs) {
+      const policy: Policy = { ...base, risk_per_trade_bps: Math.max(1, Math.floor((base.risk_per_trade_bps * l.weight_pct) / 100)), drawdown_stop_bps: Math.min(base.drawdown_stop_bps, Math.round(i.max_loss_pct * 100)) };
+      const r = await this.start(userId, { playbook: l.playbook, mode: "paper", program: i.program, policy });
+      if (r.ok) started.push(r.value);
+      else refused.push({ playbook: l.playbook.id, why: r.error.message });
+    }
+    const first = refused[0];
+    return started.length === 0 && first !== undefined ? fail(appError("conflict", first.why, { fix: "list_deployments shows what is running" })) : ok({ started, refused });
+  }
+
+  /** Runs a listed playbook on paper for someone with access, with its validated guardrails. */
+  async startListed(userId: string, row: PlaybookRow, proof: ProofRow): Promise<Result<unknown>> {
+    try {
+      const rules = (await this.d.data.rules()).find((r) => r.id === proof.program);
+      if (rules === undefined) return fail(notFound("program", "Garuda no longer offers the tier it was validated on"));
+      const policy = this.policy(PolicyInput.parse(JSON.parse(proof.policyJson)), rules);
+      return policy.ok ? await this.launch(userId, row, "paper", null, rules, policy.value) : policy;
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+  }
+
+  /** Every tier under its default guardrails, and the cheapest one the playbook fits. */
+  async match(userId: string, i: z.output<typeof MatchInput>): Promise<Result<unknown>> {
+    const picked = await this.pick(userId, i);
+    if (!picked.ok) return picked;
+    const { playbook, row } = picked.value;
+    const h = await this.history(playbook);
+    if (!h.ok) return h;
+    let programs: ProgramRules[];
+    try {
+      programs = (await this.d.store.rules()).value;
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+    const seen = beforeSeal(h.value.candles);
+    const out = programs.map((rules) => {
+      const policy = defaultPolicy(rules);
+      return { rules, policy, r: runBacktest({ playbook, rules, policy, market: h.value.market, candles: seen }) };
+    });
+    const fits = out.filter((o) => {
+      const room = headroomBps(o.r, o.rules);
+      return o.r.verdict !== "breached" && o.r.verdict !== "no_trades" && o.r.netPnl > 0n && room.daily >= COMFORT_BPS && room.drawdown >= COMFORT_BPS;
+    });
+    const best = fits.reduce<(typeof fits)[number] | null>((a, b) => (a === null || b.rules.fee < a.rules.fee ? b : a), null);
+    return ok({
+      label: "Simulated",
+      playbook: row === null ? null : `${row.id}@${String(row.version)}`,
+      suggested: best?.rules.id ?? null,
+      why: best === null ? "No tier fits: on this history the playbook lost money, did not trade, or came within a quarter of a limit." : "The cheapest tier where it made money and kept at least a quarter of both limits in hand on this history.",
+      tiers: out.map((o) => ({ program: programView(o.rules, this.refUrl()), result: resultView(o.r, o.rules, false) })),
+      referral: this.refUrl() === null ? null : { url: this.refUrl(), disclosure: AFFILIATE_NOTE },
+    });
+  }
+
+  /** Runs the validation loop on a saved version and keeps the outcome (MN-VAL-1). */
+  async prove(userId: string, i: z.output<typeof ProveInput>): Promise<Result<unknown>> {
+    const row = await this.d.repo.playbooks.get(userId, i.playbook.id, i.playbook.version);
+    if (row === null) return fail(notFound("playbook", "save it first; list_playbooks shows yours"));
+    let rules: ProgramRules | undefined;
+    try {
+      rules = (await this.d.store.rules()).value.find((r) => r.id === i.program);
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+    if (rules === undefined) return fail(notFound(`program ${i.program}`, "list_programs shows the ids"));
+    const policy = this.policy(i.policy, rules);
+    if (!policy.ok) return policy;
+    const playbook = playbookOf(row);
+    const h = await this.history(playbook);
+    if (!h.ok) return h;
+    const p = prove({ playbook, rules, policy: policy.value, ...h.value });
+    const sized: Policy = { ...policy.value, risk_per_trade_bps: p.sizing.riskBps };
+    const saved: ProofRow = { id: newId("proof", this.d.random()), userId, playbookId: row.id, version: row.version, program: rules.id, policyJson: policyJson(sized), passed: p.passed, opened: p.sealed !== null, resultJson: JSON.stringify(proofView(p)), createdAt: this.d.clock.now() };
+    await this.d.repo.playbooks.saveProof(saved);
+    return ok(await this.proofReply(saved));
+  }
+
+  private async proofReply(r: ProofRow) {
+    const result: unknown = JSON.parse(r.resultJson);
+    return { label: "Simulated", proof: r.id, playbook: `${r.playbookId}@${String(r.version)}`, program: r.program, policy: PolicyInput.parse(JSON.parse(r.policyJson)), at: r.createdAt, times_sealed_piece_played: await this.d.repo.playbooks.timesOpened(r.userId, r.playbookId), result };
+  }
+
+  /** The paper runs that count towards a live start: same version, tier and guardrails, begun after the proof. */
+  private async forward(userId: string, row: PlaybookRow, proof: ProofRow) {
+    const need = forwardMs(playbookOf(row).timeframe);
+    const runs = (await this.d.repo.paperRuns(userId, row.id, row.version, proof.policyJson, proof.createdAt)).filter((r) => programOf(r.row).id === proof.program);
+    const views = await Promise.all(
+      runs.map(async ({ row: d, ranMs: ran }) => {
+        const filled = (await this.d.repo.orders(d.id, 1_000)).filter((o) => o.status === "filled" && o.price !== null);
+        const closed = filled.filter((o) => o.kind === "close");
+        const net = closed.reduce((sum, o) => sum + BigInt(o.pnl ?? "0"), 0n);
+        const fees = filled.reduce((sum, o) => sum + feeOn(notional(BigInt(o.size), BigInt(o.price ?? "0"))), 0n);
+        const waiting = [
+          ...(ran < need ? ["It has not run long enough."] : []),
+          ...(closed.length === 0 ? ["It has not closed a trade yet."] : []),
+          ...(net < 0n ? ["It is down after fees."] : []),
+          ...(d.status === "breached" ? ["It broke the program's limits."] : []),
+        ];
+        return { deployment: d.id, status: d.status, ran_ms: ran, closed_trades: closed.length, net_pnl: usd(net), fees: usd(fees), passed: waiting.length === 0, waiting_for: waiting };
+      }),
+    );
+    return { needs_ms: need, passed: views.some((v) => v.passed), runs: views };
+  }
+
+  /** What stands between a playbook version and a live start (MN-EX-7). */
+  async readiness(userId: string, i: z.output<typeof ReadinessInput>): Promise<Result<unknown>> {
+    const row = await this.d.repo.playbooks.get(userId, i.playbook.id, i.playbook.version);
+    if (row === null) return fail(notFound("playbook", "list_playbooks shows yours"));
+    const proof = await this.d.repo.playbooks.proof(userId, row.id, row.version, i.program);
+    const forward = proof?.passed === true ? await this.forward(userId, row, proof) : null;
+    const next = proof === null ? "run_validation" : !proof.passed ? "change the playbook, then run_validation on the new version" : forward?.passed === true ? "the user can start it live in the web app" : "start_deployment on paper, and let it run";
+    return ok({ playbook: `${row.id}@${String(row.version)}`, program: i.program, validation: proof === null ? null : await this.proofReply(proof), paper: forward, tradable: forward?.passed === true, next });
+  }
+
+  private connectionView(c: ConnectionRow) {
+    return { id: c.id, label: c.label, mode: c.mode, tier: c.tier, key_hint: c.hint === "" ? null : `...${c.hint}`, created_at: c.createdAt };
+  }
+
+  async connections(userId: string) {
+    return { ready: this.d.vault !== null, connections: (await this.d.repo.connections(userId)).map((c) => this.connectionView(c)), signup: await this.signup(userId) };
+  }
+
+  /** One account as the venue reported it, beside the lines Cognis would hold it to. */
+  private reading(a: VenueAccount, at: number, rules: ProgramRules | null) {
+    const f = rules === null ? null : floorsOf(a, rules, defaultPolicy(rules));
+    return {
+      read_at: at,
+      status: a.status,
+      stage: a.stage,
+      daily_locked: a.dailyLocked,
+      starting: usd(a.starting),
+      start_of_day: usd(a.startOfDay),
+      balance: usd(a.balance),
+      equity: usd(a.equity),
+      program: rules?.name ?? a.tier,
+      floors: f === null ? null : { program_daily: usd(f.programDaily), program_drawdown: usd(f.programDrawdown), daily: usd(f.daily), drawdown: usd(f.drawdown), target: usd(f.target) },
+      positions: a.positions.map((p) => ({ symbol: p.symbol, side: p.side, size: size(p.size), entry: price(p.entry), mark: price(p.mark) })),
+    };
+  }
+
+  /** The venue's own numbers for one of the user's accounts, now (MN-VN-1, MN-VN-2). */
+  async account(userId: string, id: string): Promise<Result<unknown>> {
+    const c = await this.d.repo.connection(userId, id);
+    if (c === null) return fail(notFound("connection", "GET /api/v1/venue/connections lists yours"));
+    if (this.d.vault === null) return fail(appError("conflict", "venue connections are not set up on this server", { fix: "the operator sets VENUE_KEY_SECRET" }));
+    const key = parseKey(await this.d.vault.open(c.sealedKey, sealedFor(userId, c.id)));
+    if (key === null) return fail(appError("conflict", "the stored key could not be opened", { fix: "remove the account and connect it again" }));
+    try {
+      const { account, at } = await this.d.reads.get(c.id, () => this.d.venue.account(key));
+      // The kept rules will do: they place the floors, and must not cost the person their reading.
+      const known = await this.d.store.rules().then((r) => r.value, () => []);
+      const rules = known.find((r) => r.id === c.tier) ?? (c.mode === "sandbox" ? (known.find((r) => r.id === "squire") ?? null) : null);
+      if (account.id !== c.venueAccount) return fail(appError("conflict", "this key now opens a different account", { fix: "remove the account and connect it again" }));
+      return ok({ ...this.connectionView(c), ...this.reading(account, at, rules) });
+    } catch (e) {
+      if (e instanceof VenueError && (e.status === 401 || e.status === 403)) return fail(appError("conflict", `Garuda refused the key: ${e.message}`, { fix: "make a new key there, then remove this account and connect it again" }));
+      return fail(unreachable(e));
+    }
+  }
+
+  /** Every connected account, read now. One that cannot be read says why and shows no numbers. */
+  async accounts(userId: string) {
+    const all = await this.d.repo.connections(userId);
+    return Promise.all(
+      all.map(async (c) => {
+        const r = await this.account(userId, c.id);
+        return r.ok ? r.value : { ...this.connectionView(c), error: r.error.message, fix: r.error.fix ?? null };
+      }),
+    );
+  }
+
+  async signup(userId: string) {
+    const url = this.refUrl();
+    if (url === null) return { required: false, url: null, disclosure: null, stated_at: null };
+    const s = await this.d.repo.signup(userId);
+    return { required: true, url, disclosure: AFFILIATE_NOTE, stated_at: s !== null && s.ref_code === this.d.refCode ? s.stated_at : null };
+  }
+
+  /** The person says they joined Garuda through our link. Recorded as said, never as checked. */
+  async stateSignup(userId: string): Promise<Result<unknown>> {
+    if (this.d.refCode === null) return fail(appError("conflict", "no referral link is set up here"));
+    await this.d.repo.saveSignup(userId, this.d.refCode, this.d.clock.now());
+    return ok(await this.signup(userId));
+  }
+
+  async connect(userId: string, i: z.output<typeof ConnectionInput>): Promise<Result<unknown>> {
+    const vault = this.d.vault;
+    if (vault === null) return fail(appError("conflict", "venue connections are not set up on this server", { fix: "the operator sets VENUE_KEY_SECRET" }));
+    const k: VenueKey = { secret: i.key, accountId: i.account ?? null };
+    try {
+      const info = await this.d.venue.key(k);
+      if (!info.scopes.includes("trade")) return fail(appError("invalid_input", "this key can only read", { path: "key", fix: "make a Garuda key with the trade scope" }));
+      if (info.mode === "personal" && i.account === undefined) return fail(appError("invalid_input", "a personal key needs the evaluation to trade", { path: "account", fix: "send the challenge's account id, or make a key bound to one challenge" }));
+      const a = await this.d.venue.account(k);
+      if (a.mode === "connected" && a.stage !== "evaluation") return fail(appError("conflict", "that is not an evaluation account; Garuda's API does not trade funded accounts", { fix: "connect a challenge that is still being evaluated" }));
+      const mode = a.mode === "sandbox" ? "sandbox" : "live";
+      if (mode === "live") {
+        const s = await this.signup(userId);
+        if (s.required && s.stated_at === null) return fail(appError("conflict", "join Garuda through Cognis's link first", { path: "signup", fix: "open the link, then confirm it on the connections page" }));
+      }
+      const id = newId("conn", this.d.random());
+      // A personal key keeps its account inside the sealed text, so the two cannot be split.
+      const row: ConnectionRow = { id, userId, label: i.label, mode, tier: a.tier, venueAccount: a.id, personal: info.mode === "personal", sealedKey: await vault.seal(JSON.stringify(k), sealedFor(userId, id)), hint: i.key.slice(-4), createdAt: this.d.clock.now() };
+      if (!(await this.d.repo.addConnection(row, MAX_CONNECTIONS))) return fail(appError("limit_reached", `at most ${String(MAX_CONNECTIONS)} connections`, { fix: "remove one first" }));
+      return ok(this.connectionView(row));
+    } catch (e) {
+      if (e instanceof VenueError && (e.status === 401 || e.status === 403)) return fail(appError("invalid_input", `Garuda refused the key: ${e.message}`, { path: "key" }));
+      return fail(unreachable(e));
+    }
+  }
+
+  async disconnect(userId: string, id: string): Promise<Result<unknown>> {
+    if ((await this.d.repo.connection(userId, id)) === null) return fail(notFound("connection", "GET /api/v1/venue/connections lists yours"));
+    return (await this.d.repo.removeConnection(userId, id, this.d.clock.now())) ? ok({ removed: id }) : fail(appError("conflict", "a deployment is still running on this connection", { fix: "stop it first" }));
+  }
+
+  private async launch(userId: string, row: PlaybookRow, mode: Mode, connection: ConnectionRow | null, rules: ProgramRules, policy: Policy): Promise<Result<unknown>> {
+    const now = this.d.clock.now();
+    const d: NewDeployment = {
+      id: newId("dep", this.d.random()),
+      userId,
+      playbookId: row.id,
+      playbookVersion: row.version,
+      mode,
+      connectionId: connection?.id ?? null,
+      venueAccount: connection?.venueAccount ?? null,
+      programJson: programJson(rules),
+      policyJson: policyJson(policy),
+      stateJson: encodeState(newState(mode === "paper" ? openPaper(rules.accountSize, now) : null)),
+      createdAt: now,
+    };
+    const started = await this.d.repo.start(d, MAX_RUNNING, { at: now, kind: "started", text: `Started ${row.name} (${row.symbol}) in ${mode} mode under ${rules.name} limits.` });
+    if (started === "busy") return fail(appError("conflict", "a deployment is already running on that account", { fix: "stop it first" }));
+    if (started === "limit") return fail(appError("limit_reached", `at most ${String(MAX_RUNNING)} deployments can run at once`, { fix: "stop one first" }));
+    this.d.wake();
+    return ok({ deployment: d.id, mode, playbook: `${row.id}@${String(row.version)}`, program: rules.name });
+  }
+
+  /** The program a connected account is on, sized as the account really is. */
+  private async rulesFor(c: ConnectionRow): Promise<ProgramRules | null> {
+    const all = await this.d.data.rules();
+    return all.find((r) => r.id === c.tier) ?? (c.mode === "sandbox" ? (all.find((r) => r.id === "squire") ?? null) : null);
+  }
+
+  private async ready(userId: string, ref: { id: string; version: number | null }, connectionId: string | undefined, mode: Mode, policy: Policy | undefined, program: string | undefined) {
+    const row = await this.d.repo.playbooks.get(userId, ref.id, ref.version);
+    if (row === null) return fail<never>(notFound("playbook", "list_playbooks shows yours"));
+    const connection = connectionId === undefined ? null : await this.d.repo.connection(userId, connectionId);
+    if (mode !== "paper" && connection === null) return fail<never>(notFound("connection", "connect a Garuda key in Cognis first"));
+    if (mode === "paper" && connectionId !== undefined) return fail<never>(appError("invalid_input", "paper mode takes no connection", { path: "connection" }));
+    if (connection !== null && connection.mode !== mode) return fail<never>(appError("conflict", `that connection is a ${connection.mode} account`, { path: "connection" }));
+    try {
+      if (!(await this.d.data.markets()).some((m) => m.symbol === row.symbol)) return fail<never>(notFound(`market ${row.symbol} at Garuda`, "GET /api/v1/venue/markets lists what it trades"));
+      const rules = connection === null ? (await this.d.data.rules()).find((r) => r.id === (program ?? "squire")) : await this.rulesFor(connection);
+      if (rules === undefined || rules === null) return fail<never>(notFound("program", "list_programs shows the ids"));
+      // Left out, the guardrails are the ones this version last passed validation with.
+      const proof = await this.d.repo.playbooks.proof(userId, row.id, row.version, rules.id);
+      const p = this.policy(policy ?? (proof?.passed === true ? PolicyInput.parse(JSON.parse(proof.policyJson)) : undefined), rules);
+      return p.ok ? ok({ row, connection, rules, policy: p.value }) : p;
+    } catch (e) {
+      return fail<never>(unreachable(e));
+    }
+  }
+
+  async start(userId: string, i: z.output<typeof StartDeploymentInput>): Promise<Result<unknown>> {
+    const r = await this.ready(userId, i.playbook, i.connection, i.mode, i.policy, i.program);
+    return r.ok ? this.launch(userId, r.value.row, i.mode, r.value.connection, r.value.rules, r.value.policy) : r;
+  }
+
+  /** MN-EX-7. Reached only from the web app's own route, never from the tool table. */
+  async startLive(userId: string, i: z.output<typeof StartLiveInput>): Promise<Result<unknown>> {
+    if (i.confirm !== LIVE_CONFIRMATION) return fail(appError("invalid_input", `type ${LIVE_CONFIRMATION} to confirm`, { path: "confirm" }));
+    const r = await this.ready(userId, i.playbook, i.connection, "live", i.policy, undefined);
+    if (!r.ok) return r;
+    const { row, connection, rules, policy } = r.value;
+    const proof = await this.d.repo.playbooks.proof(userId, row.id, row.version, rules.id);
+    if (proof === null) return fail(appError("conflict", `validate this version on ${rules.name} first`, { path: "playbook", fix: "run_validation" }));
+    if (!proof.passed) return fail(appError("conflict", "this version did not pass validation", { path: "playbook", fix: "change the playbook, then validate the new version" }));
+    if (proof.policyJson !== policyJson(policy)) return fail(appError("conflict", "these are not the guardrails it was validated with", { path: "policy", fix: "leave policy out to use the validated ones" }));
+    if (!(await this.forward(userId, row, proof)).passed) return fail(appError("conflict", "it has not finished a forward paper run since it was validated", { path: "playbook", fix: "start it on paper; get_readiness shows what is left" }));
+    if (connection === null || this.d.vault === null) return fail(notFound("connection", "connect a Garuda key first"));
+    const opened = await this.d.vault.open(connection.sealedKey, sealedFor(userId, connection.id));
+    const key = parseKey(opened);
+    if (key === null) return fail(appError("conflict", "the stored key could not be opened", { fix: "remove the connection and add it again" }));
+    try {
+      const a = await this.d.venue.account(key);
+      if (a.id !== connection.venueAccount || a.mode !== "connected" || a.stage !== "evaluation" || a.status !== "active") return fail(appError("conflict", "Garuda does not report this as an active evaluation", { path: "connection" }));
+      if (a.positions.length > 0) return fail(appError("conflict", "the account already has an open position", { path: "connection", fix: "close it at Garuda, then start" }));
+    } catch (e) {
+      return fail(unreachable(e));
+    }
+    return this.launch(userId, row, "live", connection, rules, policy);
+  }
+
+  private deploymentView(d: DeploymentRow, playbook: PlaybookRow | null, state: ExecState) {
+    const rules = programOf(d);
+    const s = state.seen;
+    const starting = s?.starting ?? state.paper?.starting ?? rules.accountSize;
+    const startOfDay = s?.startOfDay ?? starting;
+    const policy = policyOf(d);
+    const f = floorsOf({ starting, startOfDay }, rules, policy);
+    const t = state.memory.open;
+    return {
+      id: d.id,
+      mode: d.mode,
+      label: d.mode === "live" ? "Live evaluation" : "Simulated",
+      status: d.status,
+      status_reason: d.statusReason,
+      playbook: `${d.playbookId}@${String(d.playbookVersion)}`,
+      name: playbook?.name ?? d.playbookId,
+      symbol: playbook?.symbol ?? "",
+      timeframe: playbook === null ? null : playbookOf(playbook).timeframe,
+      /** False: someone else's, run through access to it. Its rules stay theirs. */
+      own: playbook?.userId === d.userId,
+      program: rules.name,
+      policy,
+      created_at: d.createdAt,
+      ended_at: d.endedAt,
+      starting: usd(starting),
+      equity: usd(s?.equity ?? starting),
+      balance: usd(s?.balance ?? starting),
+      start_of_day: usd(startOfDay),
+      floors: { program_daily: usd(f.programDaily), program_drawdown: usd(f.programDrawdown), daily: usd(f.daily), drawdown: usd(f.drawdown), target: usd(f.target) },
+      last: s === null ? null : { at: s.at, price: price(s.price), why: s.why },
+      position: t === null ? null : { side: t.side, size: size(t.size), entry: price(t.entry), stop: price(t.stop), take: t.take === null ? null : price(t.take) },
+      trades_today: state.memory.tradesToday,
+      trading_days: state.memory.days.length,
+      min_trading_days: rules.minTradingDays,
+    };
+  }
+
+  async deployments(userId: string) {
+    const rows = await this.d.repo.deployments(userId, 50);
+    return Promise.all(rows.map(async (d) => this.deploymentView(d, await this.d.repo.playbooks.runnable(userId, d.playbookId, d.playbookVersion, d.mode), decodeState(d.stateJson))));
+  }
+
+  async deployment(userId: string, id: string): Promise<Result<unknown>> {
+    const d = await this.d.repo.deployment(userId, id);
+    if (d === null) return fail(notFound("deployment", "list_deployments shows yours"));
+    const [playbook, orders, events, points] = await Promise.all([this.d.repo.playbooks.runnable(userId, d.playbookId, d.playbookVersion, d.mode), this.d.repo.orders(id, 100), this.d.repo.events(id, 100), this.d.repo.points(id, 1_000)]);
+    return ok({
+      ...this.deploymentView(d, playbook, decodeState(d.stateJson)),
+      orders: orders.map(orderView),
+      events,
+      points: points.map((p) => ({ at: p.at, equity: usd(BigInt(p.equity)), start_of_day: usd(BigInt(p.startOfDay)) })),
+    });
+  }
+
+  /** Stops new trades at once; the executor then closes what this deployment opened. */
+  async stop(userId: string, id: string): Promise<Result<unknown>> {
+    const stopped = await this.d.repo.requestStop(userId, id);
+    const d = await this.d.repo.deployment(userId, id);
+    if (d === null) return fail(notFound("deployment", "list_deployments shows yours"));
+    if (stopped) this.d.wake();
+    return ok({ deployment: id, status: d.status, note: d.status === "stopping" ? "No new trades from now. Any open trade is being closed." : (d.statusReason ?? "It is not running.") });
+  }
+}
+
+const KeyJson = z.object({ secret: z.string().min(1), accountId: z.string().nullable() });
+export function parseKey(opened: string | null): VenueKey | null {
+  if (opened === null) return null;
+  const r = KeyJson.safeParse(JSON.parse(opened));
+  return r.success ? r.data : null;
+}

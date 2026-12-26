@@ -1,37 +1,22 @@
-import {
-  CategoryScale,
-  Chart as ChartJS,
-  Filler,
-  LinearScale,
-  LineElement,
-  PointElement,
-  Tooltip,
-  type ChartOptions,
-  type Plugin,
-} from 'chart.js';
-import { useMemo } from 'react';
-import { Line } from 'react-chartjs-2';
+import { useMemo, useState, type PointerEvent } from 'react';
 import { ChartFrame } from '@/components/charts/ChartFrame';
 import { DEMO_SCENARIOS, DEMO_TICKS, type DemoScenario } from '@/data/demo';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { pathOf, scaleFor } from '@/domain/corridor';
 import { formatUsd } from '@/lib/format';
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
-
-const GREEN = '#AEF244';
-const RED = '#FF453A';
-const CYAN = '#64D2FF';
-const MUTED = '#A1A1A6';
-const GRID = 'rgba(255, 255, 255, 0.06)';
-
 const usd = (value: number): string => `$${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(value))}`;
+
+const SERIES = [
+  { key: 'calm', name: 'Calm baseline', color: 'var(--accent-line)', dash: undefined },
+  { key: 'hardened', name: 'v2 hardened', color: 'var(--series-1)', dash: '5 3' },
+  { key: 'naive', name: 'v1 naive', color: 'var(--loss)', dash: undefined },
+] as const;
 
 export interface EquityChartProps {
   readonly scenario?: DemoScenario;
 }
 
 export function EquityChart({ scenario = DEMO_SCENARIOS[0] }: EquityChartProps) {
-  const reduced = useReducedMotion();
   const active = scenario ?? DEMO_SCENARIOS[0];
   const points = active?.series ?? [];
   const shockStart = active?.shockStart ?? 190;
@@ -39,129 +24,20 @@ export function EquityChart({ scenario = DEMO_SCENARIOS[0] }: EquityChartProps) 
   const bandColor = active?.bandRgba ?? 'rgba(255, 69, 58, 0.09)';
   const label = active?.label ?? 'Rug pull';
 
-  const shockBand = useMemo<Plugin<'line'>>(
-    () => ({
-      id: `shockBand-${active?.id ?? 'default'}`,
-      beforeDatasetsDraw(chart) {
-        const { ctx, chartArea, scales } = chart;
-        const x = scales['x'];
-        if (chartArea === undefined || x === undefined) return;
-        const start = x.getPixelForValue(shockStart);
-        const end = x.getPixelForValue(shockEnd);
-        ctx.save();
-        ctx.fillStyle = bandColor;
-        ctx.fillRect(start, chartArea.top, Math.max(4, end - start), chartArea.bottom - chartArea.top);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(start, chartArea.top);
-        ctx.lineTo(start, chartArea.bottom);
-        ctx.stroke();
-        ctx.restore();
-      },
-    }),
-    [active?.id, bandColor, shockEnd, shockStart],
-  );
-
-  const data = useMemo(
-    () => ({
-      labels: points.map((point) => point.tick),
-      datasets: [
-        {
-          label: 'Calm tape (baseline)',
-          data: points.map((point) => point.calm),
-          borderColor: GREEN,
-          backgroundColor: 'rgba(174, 242, 68, 0.06)',
-          borderWidth: 2,
-          pointRadius: 0,
-          pointHoverRadius: 3,
-          pointHoverBackgroundColor: GREEN,
-          tension: 0.2,
-          fill: 'origin' as const,
-        },
-        {
-          label: `v2 hardened (${label})`,
-          data: points.map((point) => point.hardened),
-          borderColor: CYAN,
-          backgroundColor: 'rgba(100, 210, 255, 0.04)',
-          borderWidth: 2,
-          borderDash: [5, 3],
-          pointRadius: 0,
-          pointHoverRadius: 3,
-          pointHoverBackgroundColor: CYAN,
-          tension: 0.2,
-          fill: false,
-        },
-        {
-          label: `v1 naive (${label})`,
-          data: points.map((point) => point.naive),
-          borderColor: RED,
-          backgroundColor: 'rgba(255, 69, 58, 0.06)',
-          borderWidth: 2,
-          pointRadius: 0,
-          pointHoverRadius: 3,
-          pointHoverBackgroundColor: RED,
-          tension: 0.2,
-          fill: false,
-        },
-      ],
-    }),
-    [label, points],
-  );
-
-  const options = useMemo<ChartOptions<'line'>>(
-    () => ({
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: reduced ? false : { duration: 280 },
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: '#141416',
-          borderColor: '#2c2c2e',
-          borderWidth: 1,
-          titleColor: '#f5f5f7',
-          bodyColor: '#a1a1a6',
-          padding: 12,
-          displayColors: true,
-          callbacks: {
-            title: (items) => {
-              const first = items[0];
-              if (first === undefined) return '';
-              const tick = Number(first.label);
-              const inShock = tick >= shockStart && tick <= shockEnd;
-              return `tick t+${String(tick)}s${inShock ? ` · ${label} active` : ''}`;
-            },
-            label: (item) => `${item.dataset.label ?? ''}: ${item.parsed.y === null ? '—' : usd(item.parsed.y)}`,
-          },
-        },
-      },
-      scales: {
-        x: {
-          grid: { display: false },
-          border: { color: GRID },
-          ticks: {
-            color: MUTED,
-            maxTicksLimit: 9,
-            font: { family: 'JetBrains Mono Variable, monospace', size: 11 },
-            callback: (value) => `t+${String(value)}s`,
-          },
-        },
-        y: {
-          grid: { color: GRID },
-          border: { display: false },
-          ticks: {
-            color: MUTED,
-            maxTicksLimit: 6,
-            font: { family: 'JetBrains Mono Variable, monospace', size: 11 },
-            callback: (value) => usd(Number(value)),
-          },
-        },
-      },
-    }),
-    [label, reduced, shockEnd, shockStart],
-  );
+  const [picked, setPicked] = useState<number | null>(null);
+  const all = points.flatMap((p) => [p.calm, p.hardened, p.naive]);
+  const low = Math.min(...all);
+  const high = Math.max(...all);
+  const pad = (high - low) * 0.06;
+  const scale = scaleFor(0, DEMO_TICKS - 1, low - pad, high + pad);
+  const step = [100, 250, 500, 1_000, 2_000].find((n) => (high - low) / n <= 5) ?? 5_000;
+  const first = Math.ceil(low / step) * step;
+  const ticks = Array.from({ length: Math.floor((high - first) / step) + 1 }, (_, i) => first + i * step);
+  const at = picked === null ? null : (points[picked] ?? null);
+  const move = (e: PointerEvent<HTMLDivElement>): void => {
+    const box = e.currentTarget.getBoundingClientRect();
+    if (box.width > 0) setPicked(Math.round(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * (points.length - 1)));
+  };
 
   const rows = useMemo(
     () => points.filter((point) => point.tick % 30 === 0 || point.tick === shockStart || point.tick === DEMO_TICKS - 1),
@@ -178,23 +54,49 @@ export function EquityChart({ scenario = DEMO_SCENARIOS[0] }: EquityChartProps) 
         <div>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted" aria-hidden="true">
             <div className="flex flex-wrap items-center gap-4">
+              {SERIES.map((line) => (
+                <span key={line.key} className="inline-flex items-center gap-1.5">
+                  <svg width="18" height="4">
+                    <line x1="0" x2="18" y1="2" y2="2" stroke={line.color} strokeWidth="2" strokeDasharray={line.dash} />
+                  </svg>
+                  {line.name}
+                  {at === null ? null : <b className="num font-medium text-text">{usd(at[line.key])}</b>}
+                </span>
+              ))}
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-accent" /> Calm baseline
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-shock-stale" /> v2 hardened
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-loss" /> v1 naive
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm border border-border" style={{ background: bandColor }} /> {label} window
+                <span className="h-2.5 w-2.5 rounded-sm border border-border" style={{ background: bandColor }} /> {label}
               </span>
             </div>
-            <span className="font-mono text-[11px] text-muted">{active?.reportHash}</span>
+            <span className="num">{at === null ? '' : `t+${String(at.tick)}s`}</span>
           </div>
-          <div className="h-[300px] sm:h-[360px]" aria-hidden="true">
-            <Line key={active?.id ?? 'default'} data={data} options={options} plugins={[shockBand]} />
+          <div className="grid h-[300px] grid-cols-[52px_minmax(0,1fr)] sm:h-[360px]" aria-hidden="true">
+            <div className="relative text-[11px] text-muted num">
+              {ticks.map((t) => (
+                <span key={t} className="absolute -translate-y-1/2" style={{ top: `${String(scale.y(t))}%` }}>
+                  {usd(t)}
+                </span>
+              ))}
+            </div>
+            <div className="relative" onPointerMove={move} onPointerLeave={() => setPicked(null)}>
+              <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+                {ticks.map((t) => (
+                  <line key={t} x1="0" x2="100" y1={scale.y(t)} y2={scale.y(t)} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
+                ))}
+                <rect x={scale.x(shockStart)} width={Math.max(0.6, scale.x(shockEnd) - scale.x(shockStart))} y="0" height="100" fill={bandColor} />
+                {SERIES.map((line) => (
+                  <path
+                    key={line.key}
+                    d={pathOf(points.map((p) => ({ x: scale.x(p.tick), y: scale.y(p[line.key]) })))}
+                    fill="none"
+                    stroke={line.color}
+                    strokeWidth="2"
+                    strokeDasharray={line.dash}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ))}
+              </svg>
+              {at === null ? null : <i className="corridor-cross" style={{ left: `${String(scale.x(at.tick))}%` }} />}
+            </div>
           </div>
         </div>
       }

@@ -1,4 +1,5 @@
 import { EXAMPLE_STRATEGY } from "../core/strategy.js";
+import { EXAMPLE_PLAYBOOK } from "../core/playbook.js";
 import { STRESS_FORMULA } from "../core/report.js";
 
 // get_guide: what an agent needs to use Cognis well, in one read. Also served as an MCP
@@ -59,6 +60,39 @@ recorded, from the next tick: the run never sees a tick from before it started. 
 the report so far, marked live, with no hash. stop_run, or the tape finishing, closes it on
 its exact tick window (live.from_tick to live.to_tick), and from then on it replays to its
 hash like any other run. At most 5 live runs open per user.
+
+## Playbooks and deployments (trading a prop-firm program)
+A playbook is a second kind of strategy: rules for one market at a venue. The live venue is Garuda, a prop
+firm on Phoenix Perps. It has a timeframe, a side, entry and exit rules and a required stop loss.
+0. list_venues: where it can trade. If your user has no account, give them its sign-up link with
+   the disclosure as written. get_venue_accounts reads the accounts they have connected.
+1. list_programs: the tiers, their limits and the guardrails Cognis starts with.
+   list_venue_markets: what can be traded.
+2. create_playbook, then match_programs: every tier's verdict and the cheapest it fits.
+   backtest_playbook gives one tier in detail. Use draft to test without saving. Both stop
+   before the last fifth of the tape, which stays sealed.
+3. run_validation on the saved version: three rounds that size on earlier bars and test on
+   later ones, then one play of the sealed piece. Judge the playbook by this, not by step 2.
+   Each play of the sealed piece is counted; changing rules until it passes proves nothing.
+4. start_deployment with mode paper. After a passed validation it uses the sized guardrails.
+   get_readiness shows what is left: enough time, a closed trade, and no loss after fees.
+   get_deployment shows equity, floors, orders and why the last step did what it did.
+   stop_deployment ends it and closes its trade.
+5. test_product combines up to five playbooks into a basket with a loss floor, tested before the
+   seal. start_product starts each part on paper; the floor across them is only in the test.
+6. get_leaderboard shows strategies that passed validation, never their rules. follow_strategy
+   runs one on paper once its author has given your user access.
+7. get_candles gives closed prices for any venue market. Many of these tools also draw a card
+   with a chart in chats that support it; you still get the full result as text.
+8. mode sandbox runs on the user's own sandbox account, once they connect a key in the web
+   app. A live evaluation can only be started by the user, in the web app. Do not ask for
+   their venue key, and do not try to work around this.
+Every entry is sized so that its loss at the stop, with costs, stays above the guardrail floor.
+A price that jumps past the stop can still lose more. Results on past prices are not a forecast.
+Garuda allows your own strategy; it does not allow third-party copy trading.
+
+Example playbook:
+${JSON.stringify(EXAMPLE_PLAYBOOK, null, 2)}
 
 ## Notifications and watches
 notify_user tells your user something (20 an hour per key, 5 urgent; links only through

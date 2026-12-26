@@ -1,11 +1,12 @@
-import { useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Footer } from "./components/layout/Footer";
 import { Header } from "./components/layout/Header";
 import { ScrollManager } from "./components/layout/ScrollManager";
 import { AppRoutes } from "./pages/routes";
 import { router } from "./platform/router.js";
-import WorkspaceApp from "./Workspace.js";
+
+const WorkspaceApp = lazy(() => import("./Workspace.js")); // oxlint-disable-line house/no-dynamic-import -- fixed path, keeps the workspace out of the public pages
 
 // Two halves share one address bar. The public pages (home, tapes, docs, legal) are
 // react-router routes in the site's header and footer. Everything under /app is the workspace
@@ -24,7 +25,11 @@ export function App(): ReactNode {
   }, [location.pathname, location.search]);
 
   if (location.pathname === "/app" || location.pathname.startsWith("/app/")) {
-    return <WorkspaceApp />;
+    return (
+      <Suspense fallback={<div className="min-h-screen" />}>
+        <WorkspaceApp />
+      </Suspense>
+    );
   }
   return (
     <>
@@ -34,7 +39,9 @@ export function App(): ReactNode {
       </a>
       <Header />
       <main id="main" className="site-main focus:outline-none" tabIndex={-1}>
-        <AppRoutes />
+        <Suspense fallback={<div className="min-h-screen" />}>
+          <AppRoutes />
+        </Suspense>
       </main>
       <Footer />
     </>

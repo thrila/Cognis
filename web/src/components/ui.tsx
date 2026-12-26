@@ -186,6 +186,17 @@ export function Failure(props: { error: ApiError; retry?: () => void; what?: str
   );
 }
 
+/** The page still shows the last copy, but it is not being updated. */
+export function Stale(props: { error: ApiError | undefined }): ReactNode {
+  if (props.error === undefined) return null;
+  return (
+    <p role="alert" className="flex items-center gap-2 rounded-[10px] bg-warn/12 px-3 py-2 text-warn">
+      <WifiOff aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+      {props.error.message} These numbers may be out of date. Trying again.
+    </p>
+  );
+}
+
 export function Skeleton(props: { className: string; label?: string }): ReactNode {
   return <div aria-hidden className={cx("skeleton", props.className)} />;
 }

@@ -14,6 +14,29 @@ export const useStrategies = resource((_k, signal) => api.strategies(signal));
 export const useStrategy = resource((ref, signal) => api.strategy(ref, signal));
 export const useScenarios = resource((_k, signal) => api.scenarios(signal));
 
+export const usePrograms = resource((_k, signal) => api.programs(signal));
+export const useMarkets = resource((_k, signal) => api.markets(signal));
+export const usePlaybooks = resource((_k, signal) => api.playbooks(signal));
+export const usePlaybook = resource((ref, signal) => api.playbook(ref, signal));
+/** Keyed "play_x@1 squire": one version on one tier. */
+export const useReadiness = resource((key, signal) => {
+  const [ref = "", program = ""] = key.split(" ");
+  return api.readiness(ref, program, signal);
+});
+export const useDeployments = resource((_k, signal) => api.deployments(signal));
+export const useDeployment = resource((id, signal) => api.deployment(id, signal));
+/** Keyed "SOL 1h 300" or "SOL 1h 300 1790000000000": bars, and where they end. */
+export const useChart = resource((key, signal) => {
+  const [symbol = "", timeframe = "", bars = "300", to] = key.split(" ");
+  return api.chart({ symbol, timeframe, bars: Number(bars), ...(to === undefined ? {} : { to: Number(to) }) }, signal);
+});
+export const useStored = resource((_k, signal) => api.stored(signal));
+export const useBoard = resource((_k, signal) => api.board(signal));
+export const useMine = resource((_k, signal) => api.mine(signal));
+export const useVenues = resource((_k, signal) => api.venues(signal));
+export const useVenueAccount = resource((id, signal) => api.venueAccount(id, signal));
+export const useConnections = resource((_k, signal) => api.connections(signal));
+
 export interface Names {
   /** "strat_x@2" -> "volume-breakout v2"; the reference itself until the list loads. */
   strategy: (ref: string) => string;

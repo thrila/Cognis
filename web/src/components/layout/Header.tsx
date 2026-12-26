@@ -7,8 +7,10 @@ import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 
 const LINKS = [
-  { to: '/#product', label: 'Product' },
   { to: '/#how', label: 'How it works' },
+  { to: '/venues', label: 'Venues' },
+  { to: '/leaderboard', label: 'Leaderboard' },
+  { to: '/#agents', label: 'Agents' },
   { to: '/tapes', label: 'Tapes' },
   { to: '/docs', label: 'Docs' },
 ] as const;
@@ -32,8 +34,8 @@ export function Header() {
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border glass">
-      <div className="container-page flex h-16 items-center justify-between gap-6">
+    <header className="site-header sticky top-0 z-40 px-3 pt-2">
+      <div className="glass mx-auto flex h-13 max-w-[1200px] items-center justify-between gap-6 rounded-full border border-border pl-5 pr-2">
         <Link to="/" className="flex shrink-0 items-center gap-2 rounded-md py-1" aria-label="Cognis home">
           <Wordmark height={24} />
         </Link>
@@ -51,11 +53,11 @@ export function Header() {
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
-          <Link to={signedIn ? '/app/runs' : '/app/sign-in'} className={buttonClass('ghost', 'sm')}>
+          <Link to={signedIn ? '/app/desk' : '/app/sign-in'} className={buttonClass('ghost', 'sm')}>
             {signedIn ? 'Open the app' : 'Sign in'}
           </Link>
-          <Link to="/app/connect" className={buttonClass('primary', 'sm')}>
-            Connect an agent
+          <Link to="/app/playbooks" className={buttonClass('primary', 'sm')}>
+            Test a strategy
           </Link>
         </div>
 
@@ -72,7 +74,7 @@ export function Header() {
       </div>
 
       {open ? (
-        <div id="mobile-nav" className="border-t border-border bg-bg px-4 pb-5 pt-2 md:hidden">
+        <div id="mobile-nav" className="mt-2 rounded-[22px] border border-border bg-bg px-4 pb-5 pt-2 md:hidden">
           <nav aria-label="Mobile" className="flex flex-col">
             {LINKS.map((link) => (
               <Link key={link.to} to={link.to} className="rounded-md px-2 py-3 text-sm text-muted hover:bg-surface hover:text-text">
@@ -81,13 +83,13 @@ export function Header() {
             ))}
             <div className="my-2 border-t border-border" />
             <Link
-              to={signedIn ? '/app/runs' : '/app/sign-in'}
+              to={signedIn ? '/app/desk' : '/app/sign-in'}
               className="rounded-md px-2 py-3 text-sm text-muted hover:bg-surface hover:text-text"
             >
               {signedIn ? 'Open the app' : 'Sign in'}
             </Link>
-            <Link to="/app/connect" className={cn(buttonClass('primary', 'md'), 'mt-3 w-full')}>
-              Connect an agent
+            <Link to="/app/playbooks" className={cn(buttonClass('primary', 'md'), 'mt-3 w-full')}>
+              Test a strategy
             </Link>
           </nav>
         </div>

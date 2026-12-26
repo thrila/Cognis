@@ -1,58 +1,153 @@
 import { z } from "zod";
 
-// A Solana wallet in the browser (Phantom and wallets that copy its API): connect, then sign a
-// text message. Never a transaction: Sign-In With Solana only proves who holds the key.
+// Solana wallets in the browser. Wallets announce themselves by the Wallet Standard (events on
+// `window`); Phantom's older injected object is the fallback. Cognis asks for a public key and
+// one signed text message, never a transaction.
 
 const fn = z.custom<(...args: unknown[]) => unknown>((v) => typeof v === "function", "not a function");
-const PublicKey = z.object({ toBase58: fn });
-const Provider = z.object({ connect: fn, signMessage: fn });
-const Connected = z.object({ publicKey: PublicKey });
+// Icons are drawn by us, so only pictures carried in the text itself: nothing is fetched.
+const Icon = z.string().regex(/^data:image\/(svg\+xml|png|webp|gif|jpeg)[;,]/).max(200_000);
+const Standard = z.object({
+  name: z.string().min(1).max(40),
+  icon: z.string().optional(),
+  chains: z.array(z.string()),
+  features: z.looseObject({ "standard:connect": z.object({ connect: fn }), "solana:signMessage": z.object({ signMessage: fn }) }),
+});
+const Accounts = z.object({ accounts: z.array(z.object({ address: z.string() })) });
+const SignedList = z.array(z.object({ signature: z.instanceof(Uint8Array) })).min(1);
+const Injected = z.object({ connect: fn, signMessage: fn });
+const Connected = z.object({ publicKey: z.object({ toBase58: fn }) });
 const Signed = z.object({ signature: z.instanceof(Uint8Array) });
 
-interface Wallet {
-  connect: () => unknown;
-  signMessage: (message: Uint8Array, encoding: string) => unknown;
+export type WalletResult<T> = { ok: true; value: T } | { ok: false; message: string };
+export interface Account {
+  address: string;
+  sign: (text: string) => Promise<WalletResult<Uint8Array>>;
+}
+interface Found {
+  name: string;
+  icon: string | null;
+  open: () => Promise<{ address: string; sign: (m: Uint8Array) => Promise<Uint8Array> }>;
+}
+export interface WalletInfo {
+  name: string;
+  icon: string | null;
 }
 
-/** The wallet's own methods, bound to the wallet object (zod's parsed copy would lose `this`). */
-const providerOf = (): Wallet | null => {
-  const w: unknown = window;
-  const candidates: unknown[] = [];
-  if (typeof w === "object" && w !== null) {
-    if ("phantom" in w && typeof w.phantom === "object" && w.phantom !== null && "solana" in w.phantom) candidates.push(w.phantom.solana);
-    if ("solana" in w) candidates.push(w.solana);
-  }
-  for (const c of candidates) {
-    const p = Provider.safeParse(c);
-    if (p.success) return { connect: () => p.data.connect.call(c), signMessage: (m, e) => p.data.signMessage.call(c, m, e) };
+const field = (v: unknown, name: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, name) : undefined);
+
+/** A wallet that follows the standard, or null for anything else (another chain, say). */
+export function standardWallet(raw: unknown): Found | null {
+  const w = Standard.safeParse(raw);
+  if (!w.success || !w.data.chains.some((c) => c.startsWith("solana:"))) return null;
+  // The wallet's own objects, not zod's copies: its methods may need their `this`.
+  const features = field(raw, "features");
+  const connector = field(features, "standard:connect");
+  const signer = field(features, "solana:signMessage");
+  const icon = Icon.safeParse(w.data.icon);
+  return {
+    name: w.data.name,
+    icon: icon.success ? icon.data : null,
+    open: async () => {
+      const out: unknown = await w.data.features["standard:connect"].connect.call(connector);
+      const parsed = Accounts.parse(out);
+      const list = field(out, "accounts");
+      const account: unknown = Array.isArray(list) ? list[0] : undefined;
+      const address = parsed.accounts[0]?.address;
+      if (address === undefined) throw new Error("no account");
+      return {
+        address,
+        sign: async (message) => {
+          const signed = SignedList.parse(await w.data.features["solana:signMessage"].signMessage.call(signer, { account, message }));
+          const first = signed[0];
+          if (first === undefined) throw new Error("no signature");
+          return first.signature;
+        },
+      };
+    },
+  };
+}
+
+function injected(): Found | null {
+  for (const c of [field(field(window, "phantom"), "solana"), field(window, "solana")]) {
+    const p = Injected.safeParse(c);
+    if (!p.success) continue;
+    return {
+      name: "Phantom",
+      icon: null,
+      open: async () => {
+        const raw: unknown = await p.data.connect.call(c);
+        const address: unknown = Connected.parse(raw).publicKey.toBase58.call(field(raw, "publicKey"));
+        return {
+          address: z.string().parse(address),
+          sign: async (m) => Signed.parse(await p.data.signMessage.call(c, m, "utf8")).signature,
+        };
+      },
+    };
   }
   return null;
+}
+
+let found: readonly Found[] = [];
+let shown: readonly WalletInfo[] = [];
+const listeners = new Set<() => void>();
+const refresh = (): void => {
+  const old = found.length === 0 ? injected() : null;
+  shown = [...found, ...(old === null ? [] : [old])].map(({ name, icon }) => ({ name, icon }));
+  for (const l of listeners) l();
+};
+/** The standard's `register`: a wallet hands itself over, before or after this page loads. */
+const register = (...wallets: unknown[]): (() => void) => {
+  const added = wallets.flatMap((w) => standardWallet(w) ?? []).filter((w) => !found.some((f) => f.name === w.name));
+  found = [...found, ...added];
+  refresh();
+  return () => {
+    found = found.filter((f) => !added.includes(f));
+    refresh();
+  };
 };
 
-export const hasWallet = (): boolean => providerOf() !== null;
+let listening = false;
+export const wallets = {
+  get: (): readonly WalletInfo[] => shown,
+  subscribe: (l: () => void): (() => void) => {
+    listeners.add(l);
+    if (!listening) {
+      listening = true;
+      window.addEventListener("wallet-standard:register-wallet", (e) => {
+        const callback = fn.safeParse(e instanceof CustomEvent ? e.detail : undefined);
+        if (callback.success) callback.data({ register });
+      });
+      window.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: { register } }));
+      refresh();
+    }
+    return () => listeners.delete(l);
+  },
+};
 
-export type WalletResult<T> = { ok: true; value: T } | { ok: false; message: string };
-
-export async function connectWallet(): Promise<WalletResult<{ address: string; sign: (text: string) => Promise<WalletResult<Uint8Array>> }>> {
-  const provider = providerOf();
-  if (provider === null) return { ok: false, message: "No Solana wallet found in this browser. Install Phantom, or paste an API key instead." };
+export async function connectWallet(name: string): Promise<WalletResult<Account>> {
+  const wallet = found.find((w) => w.name === name) ?? injected();
+  if (wallet === null) return { ok: false, message: "That wallet is no longer available. Reload the page." };
   try {
-    const raw: unknown = await provider.connect();
-    const c = Connected.safeParse(raw);
-    if (!c.success || typeof raw !== "object" || raw === null || !("publicKey" in raw)) return { ok: false, message: "The wallet did not share a public key." };
-    const address: unknown = c.data.publicKey.toBase58.call(raw.publicKey);
-    if (typeof address !== "string") return { ok: false, message: "The wallet's public key was not readable." };
-    const sign = async (text: string): Promise<WalletResult<Uint8Array>> => {
-      try {
-        const out: unknown = await provider.signMessage(new TextEncoder().encode(text), "utf8");
-        const s = Signed.safeParse(out);
-        return s.success ? { ok: true, value: s.data.signature } : { ok: false, message: "The wallet returned no signature." };
-      } catch {
-        return { ok: false, message: "Signing was cancelled in the wallet." };
-      }
+    const a = await wallet.open();
+    return {
+      ok: true,
+      value: {
+        address: a.address,
+        sign: async (text) => {
+          try {
+            return { ok: true, value: await a.sign(new TextEncoder().encode(text)) };
+          } catch {
+            return { ok: false, message: "Signing was cancelled in the wallet." };
+          }
+        },
+      },
     };
-    return { ok: true, value: { address, sign } };
   } catch {
     return { ok: false, message: "Connecting was cancelled in the wallet." };
   }
 }
+
+/** On a phone a wallet is an app: this opens the page inside Phantom's own browser. */
+export const openInPhantom = (): string => `https://phantom.app/ul/browse/${encodeURIComponent(`${window.location.origin}/app/sign-in`)}?ref=${encodeURIComponent(window.location.origin)}`;
+export const onPhone = (): boolean => /Android|iPhone|iPad/i.test(navigator.userAgent);

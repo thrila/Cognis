@@ -1,128 +1,91 @@
-import { useEffect, type ReactNode } from "react";
-import { Shell } from "./components/shell.js";
-import { signOut, navigate } from "./hooks/actions.js";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { Loading } from "./components/ui.js";
+import { navigate } from "./hooks/actions.js";
 import { useApiKey, useLocation } from "./hooks/data.js";
-import { match } from "./platform/router.js";
-import { ComparePage } from "./pages/Compare.js";
-import { useConnectPage } from "./pages/Connect.js";
-import { PoolsPage, ScenariosPage, useStrategiesPage } from "./pages/Library.js";
-import { useRunPage } from "./pages/RunView.js";
-import { RunsPage } from "./pages/Runs.js";
-import { useScenarioBuilderPage } from "./pages/ScenarioBuilder.js";
+import { DeploymentPage, DeskPage } from "./pages/Desk.js";
+import { BasketsPage } from "./pages/Baskets.js";
+import { DataPage } from "./pages/Data.js";
+import { VenuesPage } from "./pages/Venues.js";
+import { LeaderboardPage } from "./pages/Leaderboard.js";
+import { NewPlaybookPage, PlaybookPage, PlaybooksPage } from "./pages/Playbooks.js";
 import { SignInPage } from "./pages/SignIn.js";
+import { match } from "./platform/router.js";
+import { Screen, useTitle } from "./Screen.js";
 
-// The workspace (/app): needs a key and sits in the shell.
+const Lab = lazy(() => import("./Lab.js")); // oxlint-disable-line house/no-dynamic-import -- fixed path, keeps the lab's charts out of the desk
 
-const TITLE = (part: string): string => `${part} · Cognis`;
-
-function useTitle(title: string): void {
-  useEffect(() => {
-    document.title = title;
-  }, [title]);
-}
+// The workspace (/app): needs a key and sits in the shell. The trading screens are here; the
+// stress lab is a script of its own (Lab.tsx).
 
 export default function WorkspaceApp(): ReactNode {
   const { path, search } = useLocation();
-  const key = useApiKey();
-  const signedIn = key !== null;
-
+  const signedIn = useApiKey() !== null;
   const wantsSignIn = path === "/app/sign-in";
+
   useEffect(() => {
     // On the way out to a public page this store moves first; that is not a reason to bounce.
     if (path !== "/app" && !path.startsWith("/app/")) return;
-    if (!wantsSignIn && !signedIn) navigate("/app/sign-in");
-    else if (wantsSignIn && signedIn) navigate("/app/runs");
-    else if (path === "/app" || path === "/app/") navigate("/app/runs");
-  }, [wantsSignIn, signedIn, path]);
+    const wanted = new URLSearchParams(search).get("next");
+    if (!wantsSignIn && !signedIn) navigate(path === "/app" ? "/app/sign-in" : `/app/sign-in?next=${encodeURIComponent(`${path}${search}`)}`);
+    else if (wantsSignIn && signedIn) navigate(wanted !== null && /^\/app\/[\w/?=&%.~-]*$/.test(wanted) ? wanted : "/app/desk");
+    else if (path === "/app/garuda") navigate("/app/venues");
+    else if (path === "/app" || path === "/app/") navigate("/app/desk");
+  }, [wantsSignIn, signedIn, path, search]);
 
-  return (
-    <div className="workspace">
-      {wantsSignIn || !signedIn ? (
-        <Titled title={TITLE("Sign in")}>
-          <SignInPage />
-        </Titled>
-      ) : (
-        <Workspace path={path} search={search} />
-      )}
-    </div>
-  );
+  return <div className="workspace">{wantsSignIn || !signedIn ? <SignIn /> : <Pages path={path} search={search} />}</div>;
 }
 
-function Titled(props: { title: string; children: ReactNode }): ReactNode {
-  useTitle(props.title);
-  return props.children;
+function SignIn(): ReactNode {
+  useTitle("Sign in");
+  return <SignInPage />;
 }
 
-function Workspace(props: { path: string; search: string }): ReactNode {
-  const run = match("/app/runs/:id", props.path);
-  if (run !== null) return <RunScreen path={props.path} id={run["id"] ?? ""} />;
-  if (props.path === "/app/connect") return <ConnectScreen path={props.path} />;
-  if (props.path === "/app/strategies") return <StrategiesScreen path={props.path} />;
-  if (props.path === "/app/scenarios/new") return <ScenarioBuilderScreen />;
+function Pages(props: { path: string; search: string }): ReactNode {
+  const { path, search } = props;
+  const deployment = match("/app/desk/:id", path);
+  if (deployment !== null)
+    return (
+      <Screen path="/app/desk" crumbs={["Desk", "Deployment"]}>
+        <DeploymentPage key={deployment["id"]} id={deployment["id"] ?? ""} />
+      </Screen>
+    );
+  if (path === "/app/playbooks/new")
+    return (
+      <Screen path="/app/playbooks" crumbs={["Playbooks", "New playbook"]}>
+        <NewPlaybookPage search={search} />
+      </Screen>
+    );
+  const playbook = match("/app/playbooks/:id", path);
+  if (playbook !== null)
+    return (
+      <Screen path="/app/playbooks" crumbs={["Playbooks", "Edit"]}>
+        <PlaybookPage key={playbook["id"]} id={playbook["id"] ?? ""} />
+      </Screen>
+    );
   const simple: Record<string, [string, () => ReactNode]> = {
-    "/app/runs": ["Runs", () => <RunsPage />],
-    "/app/compare": ["Compare", () => <ComparePage search={props.search} />],
-    "/app/pools": ["Pools & tapes", () => <PoolsPage />],
-    "/app/scenarios": ["Scenarios", () => <ScenariosPage search={props.search} />],
+    "/app/desk": ["Desk", () => <DeskPage />],
+    "/app/playbooks": ["Playbooks", () => <PlaybooksPage />],
+    "/app/venues": ["Venues", () => <VenuesPage />],
+    "/app/baskets": ["Baskets", () => <BasketsPage />],
+    "/app/leaderboard": ["Leaderboard", () => <LeaderboardPage />],
+    "/app/data": ["Market data", () => <DataPage />],
   };
-  const page = simple[props.path];
+  const page = simple[path];
+  if (page !== undefined)
+    return (
+      <Screen path={path} crumbs={[page[0]]}>
+        {page[1]()}
+      </Screen>
+    );
   return (
-    <Screen path={props.path} crumbs={[page?.[0] ?? "Not found"]}>
-      {page === undefined ? <NotFound /> : page[1]()}
-    </Screen>
-  );
-}
-
-function Screen(props: { path: string; crumbs: readonly string[]; inspector?: ReactNode; toolbar?: ReactNode; children: ReactNode }): ReactNode {
-  useTitle(TITLE(props.crumbs[props.crumbs.length - 1] ?? "Cognis"));
-  return (
-    <Shell path={props.path} crumbs={props.crumbs} inspector={props.inspector} toolbar={props.toolbar} onSignOut={signOut}>
-      {props.children}
-    </Shell>
-  );
-}
-
-function RunScreen(props: { path: string; id: string }): ReactNode {
-  const page = useRunPage(props.id);
-  return (
-    <Screen path="/app/runs" crumbs={["Runs", page.crumb]} inspector={page.inspector ?? undefined} toolbar={page.toolbar ?? undefined}>
-      {page.canvas}
-    </Screen>
-  );
-}
-
-function ConnectScreen(props: { path: string }): ReactNode {
-  const page = useConnectPage();
-  return (
-    <Screen path={props.path} crumbs={["Connect an agent"]} inspector={page.inspector}>
-      {page.canvas}
-    </Screen>
-  );
-}
-
-function StrategiesScreen(props: { path: string }): ReactNode {
-  const page = useStrategiesPage();
-  return (
-    <Screen path={props.path} crumbs={["Strategies"]} inspector={page.inspector}>
-      {page.canvas}
-    </Screen>
-  );
-}
-
-function ScenarioBuilderScreen(): ReactNode {
-  const page = useScenarioBuilderPage();
-  return (
-    <Screen path="/app/scenarios" crumbs={["Scenarios", "New scenario"]} inspector={page.inspector ?? undefined} toolbar={page.toolbar ?? undefined}>
-      {page.canvas}
-    </Screen>
-  );
-}
-
-function NotFound(): ReactNode {
-  return (
-    <div className="p-6">
-      <h1 className="text-[20px] font-semibold">Page not found</h1>
-      <p className="text-text-2">That address is not part of Cognis. Use the navigation to find your way.</p>
-    </div>
+    <Suspense
+      fallback={
+        <Screen path={path} crumbs={["Loading"]}>
+          <Loading label="Loading" />
+        </Screen>
+      }
+    >
+      <Lab path={path} search={search} />
+    </Suspense>
   );
 }

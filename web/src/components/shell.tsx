@@ -1,8 +1,8 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { Activity, Columns, Cpu, Droplet, GitBranch, LogOut, Monitor, Moon, Sidebar, Sun, Zap, type LucideIcon } from "lucide-react";
+import { Activity, BookOpen, ChartNoAxesCombined, Columns, Cpu, Database, Droplet, GitBranch, Landmark, LogOut, type LucideIcon, Monitor, Moon, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
 import { router } from "../platform/router.js";
-import { Button, cx, IconButton, SimulatedBadge } from "./ui.js";
+import { Button, cx, IconButton } from "./ui.js";
 
 // The workspace shell (docs/ui-spec.md "App shell and navigation"): a 48 px top bar, the
 // navigation on the left, the canvas in the middle, the inspector on the right. Shift + \
@@ -22,16 +22,31 @@ export function Link(props: { to: string; className?: string; children: ReactNod
   );
 }
 
-/** In the spec's order (ui-spec "App shell": Pools, Tapes, Scenarios, Strategies, Runs), then
- * Compare. "Connect agent" lives in the top bar; the nav repeats it only on narrow screens,
- * where the top bar has no room for it. */
-export const NAV: readonly { to: string; label: string; icon: LucideIcon; narrowOnly?: boolean }[] = [
-  { to: "/app/pools", label: "Pools & tapes", icon: Droplet },
-  { to: "/app/scenarios", label: "Scenarios", icon: Zap },
-  { to: "/app/strategies", label: "Strategies", icon: GitBranch },
-  { to: "/app/runs", label: "Runs", icon: Activity },
-  { to: "/app/compare", label: "Compare", icon: Columns },
-  { to: "/app/connect", label: "Connect agent", icon: Cpu, narrowOnly: true },
+/** Trading first, then the stress lab it grew from. "Connect agent" lives in the top bar; the
+ * nav repeats it only on narrow screens, where the top bar has no room for it. */
+export const NAV: readonly { group: string; items: readonly { to: string; label: string; icon: LucideIcon; narrowOnly?: boolean }[] }[] = [
+  {
+    group: "Trade",
+    items: [
+      { to: "/app/desk", label: "Desk", icon: ChartNoAxesCombined },
+      { to: "/app/playbooks", label: "Playbooks", icon: BookOpen },
+      { to: "/app/baskets", label: "Baskets", icon: Umbrella },
+      { to: "/app/leaderboard", label: "Leaderboard", icon: Trophy },
+      { to: "/app/venues", label: "Venues", icon: Landmark },
+      { to: "/app/data", label: "Market data", icon: Database },
+    ],
+  },
+  {
+    group: "Stress lab",
+    items: [
+      { to: "/app/pools", label: "Pools & tapes", icon: Droplet },
+      { to: "/app/scenarios", label: "Scenarios", icon: Zap },
+      { to: "/app/strategies", label: "Strategies", icon: GitBranch },
+      { to: "/app/runs", label: "Runs", icon: Activity },
+      { to: "/app/compare", label: "Compare", icon: Columns },
+      { to: "/app/connect", label: "Connect agent", icon: Cpu, narrowOnly: true },
+    ],
+  },
 ];
 
 export function Logo(props: { to?: string }): ReactNode {
@@ -39,7 +54,7 @@ export function Logo(props: { to?: string }): ReactNode {
     <Link to={props.to ?? "/"} className="inline-flex items-center gap-2 rounded-md font-semibold tracking-tight" label="Cognis home">
       {/* The mark follows the theme: --logo-mark in styles.css (web/scripts/brand.py makes both). */}
       <span aria-hidden className="inline-block size-[22px] bg-contain bg-center bg-no-repeat" style={{ backgroundImage: "var(--logo-mark)" }} />
-      <span className="text-[15px]">Cognis</span>
+      <span className="display text-[17px]">Cognis</span>
     </Link>
   );
 }
@@ -88,7 +103,7 @@ export function Footer(props: { wide?: boolean }): ReactNode {
             Coingecko API
           </a>
         </span>
-        <span>Simulated results on recorded market data. No real funds move.</span>
+        <span>Backtests, paper and stress runs are simulated. Live evaluations trade a challenge you bought.</span>
       </div>
     </footer>
   );
@@ -110,13 +125,18 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // On a phone the navigation is one long row: bring the current screen's tab into it.
+  useEffect(() => {
+    if (window.innerWidth < 1024) document.querySelector(".nav-on")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [props.path]);
+
   return (
     <div className="flex min-h-full flex-col">
       <a className="skip-link" href="#canvas">
         Skip to content
       </a>
       <header className="glass sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-border px-3 shadow-none">
-        <Logo to="/app/runs" />
+        <Logo to="/app/desk" />
         <nav aria-label="Breadcrumb" className="hidden min-w-0 flex-1 md:block">
           <ol className="flex min-w-0 items-center gap-1.5 text-[13px] text-text-2">
             {props.crumbs.map((c, i) => (
@@ -135,7 +155,6 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
               Connect agent
             </Button>
           </span>
-          <SimulatedBadge />
           <ThemeSwitch />
           <IconButton icon={Sidebar} label={minimized ? "Show panels" : "Hide panels"} shortcut="Shift+\" pressed={minimized} onClick={() => setMinimized((m) => !m)} />
           <IconButton icon={LogOut} label="Sign out" onClick={props.onSignOut} />
@@ -144,28 +163,32 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {minimized ? null : (
-          <nav aria-label="Workspace" className="shrink-0 border-b border-border bg-surface lg:w-[260px] lg:border-r lg:border-b-0">
-            <ul className="flex gap-1 overflow-x-auto p-2 lg:flex-col lg:overflow-visible">
-              {NAV.map((n) => {
-                const Icon = n.icon;
-                const on = props.path === n.to || props.path.startsWith(`${n.to}/`);
-                return (
-                  <li key={n.to} className={n.narrowOnly === true ? "sm:hidden" : undefined}>
-                    <Link
-                      to={n.to}
-                      current={on}
-                      className={cx(
-                        "flex h-9 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-[14px] transition-colors duration-150",
-                        on ? "bg-accent/12 font-medium text-accent-text" : "text-text hover:bg-text/6",
-                      )}
-                    >
-                      <Icon aria-hidden size={16} strokeWidth={1.75} />
-                      {n.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+          <nav aria-label="Workspace" className="shrink-0 border-b border-border bg-surface lg:w-[220px] lg:border-r lg:border-b-0">
+            <div className="flex gap-1 overflow-x-auto p-2 lg:sticky lg:top-12 lg:flex-col lg:gap-5 lg:overflow-visible lg:p-3">
+              {NAV.map((g) => (
+                <div key={g.group} className="flex shrink-0 gap-1 lg:block">
+                  <p className="hidden px-2.5 pb-1.5 text-[12px] text-text-2 lg:block">{g.group}</p>
+                  <ul aria-label={g.group} className="flex gap-1 lg:flex-col">
+                    {g.items.map((n) => {
+                      const Icon = n.icon;
+                      const on = props.path === n.to || props.path.startsWith(`${n.to}/`);
+                      return (
+                        <li key={n.to} className={n.narrowOnly === true ? "sm:hidden" : undefined}>
+                          <Link
+                            to={n.to}
+                            current={on}
+                            className={cx("flex h-9 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-[14px] transition-colors duration-150", on ? "nav-on font-medium text-text" : "text-text-2 hover:bg-text/6 hover:text-text")}
+                          >
+                            <Icon aria-hidden size={16} strokeWidth={1.75} />
+                            {n.label}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </nav>
         )}
 

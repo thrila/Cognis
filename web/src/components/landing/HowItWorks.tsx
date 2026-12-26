@@ -41,7 +41,7 @@ const STEPS: readonly LoopStep[] = [
     title: 'It replays calm and under all five shocks',
     body: 'Your agent runs start_batch across recorded CoinGecko tapes under calm, rug_storm, drain, wick, fake volume, and hidden holdouts. The tape never changes and no look-ahead is possible.',
     artifactTitle: 'start_batch → tape_5rfg9hry88 (3 pools · 8,928 ticks)',
-    artifactBadge: 'Deterministic replay',
+    artifactBadge: 'Example output, simulated',
     code: `scenario          return     max_dd   worst_slip   stress_score
 ────────────────────────────────────────────────────────────────
 calm              +8.40%     -2.10%       34 bps        91 / 100
@@ -94,7 +94,7 @@ const CLIENT_SNIPPETS: Readonly<Record<ClientTab, { label: string; code: string;
   cursor: {
     label: 'Cursor / Windsurf',
     code: CURSOR_SNIPPET,
-    hint: 'Paste into .cursor/mcp.json to give your IDE agent all 33 tools.',
+    hint: 'Paste into .cursor/mcp.json to give your IDE agent all 48 tools.',
   },
   curl: {
     label: 'HTTP / curl',
@@ -111,16 +111,15 @@ export function HowItWorks() {
   const client = CLIENT_SNIPPETS[clientTab];
 
   return (
-    <section id="how" className="border-b border-border py-16 sm:py-22" aria-labelledby="how-title">
+    <section id="agents" className="py-20 sm:py-28" aria-labelledby="how-title">
       <div className="container-page">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-2xl">
-            <p className="eyebrow">The agent loop</p>
-            <h2 id="how-title" className="mt-2 text-title font-semibold tracking-tight text-balance">
-              Try strategies until one holds up. Then trade that one.
+          <div className="rise max-w-2xl">
+                        <h2 id="how-title" className="display text-title">
+              Or hand the whole loop to your agent.
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted">
-              Cognis never moves funds and never signs a swap. Inspect each stage of the autonomous loop below.
+              It writes, tests and paper trades over MCP or HTTP. Starting a live evaluation is not one of its tools; you do that yourself.
             </p>
           </div>
           <Link to="/docs" className={buttonClass('secondary', 'md', 'shrink-0')}>
