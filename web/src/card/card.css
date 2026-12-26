@@ -1,0 +1,12 @@
+@import "../styles.css";
+
+/* The chat draws the frame and the space around it. */
+html,
+body,
+#root {
+  min-height: 0;
+}
+
+body {
+  background: transparent;
+}

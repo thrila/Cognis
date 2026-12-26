@@ -6,6 +6,7 @@ import { Page } from '@/components/layout/Page';
 import { usePageTitle } from '@/components/layout/ScrollManager';
 import { Badge } from '@/components/ui/Badge';
 import { Button, buttonClass } from '@/components/ui/Button';
+import { PairLogo, usePoolLogos } from '@/components/ui/TokenLogo';
 import { SNAPSHOT_DATE, SNAPSHOT_POOLS, SNAPSHOT_TAPES } from '@/data/tape-snapshot';
 import { dexLabel, isSynthetic, missingSeconds, pairLabel, poolPage, poolStatus, tapeLength } from '@/domain/tapes';
 import { apiRequest } from '@/lib/api';
@@ -61,6 +62,7 @@ export function TapesPage() {
   }, [apiKey]);
 
   const poolTape = view.tapes.find((tape) => tape.id === view.pools[0]?.tape) ?? null;
+  const poolLogos = usePoolLogos(view.pools.map((p) => p.pool));
 
   return (
     <Page>
@@ -185,17 +187,28 @@ export function TapesPage() {
                 return (
                   <tr key={pool.pool} className="border-t border-border">
                     <td className="px-5 py-3">
-                      {pairLabel(pool) === null ? null : (
-                        <div className="font-medium text-text">
-                          {pairLabel(pool)}
-                          {pool.dex === null ? null : <span className="ml-1.5 text-xs font-normal text-muted">{dexLabel(pool.dex)}</span>}
+                      <div className="flex items-center gap-3">
+                        <PairLogo
+                          poolAddress={pool.pool}
+                          baseSymbol={pool.base_symbol}
+                          quoteSymbol={pool.quote_symbol}
+                          logos={poolLogos[pool.pool]}
+                          size={28}
+                        />
+                        <div>
+                          {pairLabel(pool) === null ? null : (
+                            <div className="font-medium text-text">
+                              {pairLabel(pool)}
+                              {pool.dex === null ? null : <span className="ml-1.5 text-xs font-normal text-muted">{dexLabel(pool.dex)}</span>}
+                            </div>
+                          )}
+                          <a href={poolPage(pool.pool)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-muted hover:text-text hover:underline" title={pool.pool}>
+                            {shortId(pool.pool)}
+                            <ArrowUpRight aria-hidden="true" className="h-3 w-3 text-muted" />
+                            <span className="sr-only">(opens GeckoTerminal)</span>
+                          </a>
                         </div>
-                      )}
-                      <a href={poolPage(pool.pool)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-text hover:underline" title={pool.pool}>
-                        {shortId(pool.pool)}
-                        <ArrowUpRight aria-hidden="true" className="h-3 w-3 text-muted" />
-                        <span className="sr-only">(opens GeckoTerminal)</span>
-                      </a>
+                      </div>
                     </td>
                     <td className="px-5 py-3 text-right nums">${pool.price_usd}</td>
                     <td className="px-5 py-3 text-right nums">{formatUsdText(pool.liquidity_usd)}</td>

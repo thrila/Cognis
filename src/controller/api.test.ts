@@ -1,3 +1,6 @@
+import { FakeJupiter, token } from "../../test/fake-jupiter.js";
+import { HuntRepository } from "../repository/hunts.js";
+import { HuntService, TokenLists } from "../service/hunts.js";
 import fc from "fast-check";
 import { Run as WebRun } from "../../web/src/api/schemas.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -27,6 +30,16 @@ import { newWatchRepository } from "../repository/watches.js";
 import { newWatchService } from "../service/watches.js";
 import { newStudyRepository } from "../repository/studies.js";
 import type { Services } from "../service/services.js";
+import { ExecutionRepository } from "../repository/execution.js";
+import { ExecutionService, LIVE_CONFIRMATION, newAccountReads, newMarketData } from "../service/execution.js";
+import { newVault } from "../platform/vault.js";
+import { FakeGaruda } from "../../test/fake-garuda.js";
+import { EXAMPLE_PLAYBOOK } from "../core/playbook.js";
+import { MarketStoreDao } from "../repository/market-store.js";
+import { ListingRepository } from "../repository/listings.js";
+import { ListingService } from "../service/listings.js";
+import { MarketStore } from "../service/market-store.js";
+import { CARD_META, CARD_MIME, CARD_URI } from "./cards.js";
 import { newHttpApp } from "./http.js";
 import { OPERATIONS } from "./operations.js";
 
@@ -35,10 +48,12 @@ let db: TestDb;
 let services: Services;
 let app: ReturnType<typeof newHttpApp>;
 let clock: ReturnType<typeof fixedClock>;
+let garuda: FakeGaruda;
 
 beforeEach(async () => {
   db = sqliteDb();
   clock = fixedClock(1_700_000_000_000);
+  garuda = new FakeGaruda(clock);
   let n = 1n;
   const random = () => seededRandom(n++);
   let k = 0;
@@ -88,11 +103,21 @@ beforeEach(async () => {
     ownHost: "cognis.example",
     telegramSecret: "telegram-secret-0123456789",
   });
+  const jupiter = new FakeJupiter();
+  jupiter.tokensNow = [token({ createdAt: clock.now() - 1_800_000 })];
+  const data = newMarketData(garuda, clock);
+  const executionRepo = new ExecutionRepository(db);
+  const execution = new ExecutionService({ repo: executionRepo, venue: garuda, data, store: new MarketStore(new MarketStoreDao(db), data, garuda, clock), vault: await newVault("cd".repeat(32)), clock, random, notify, refCode: "COGNIS", reads: newAccountReads(clock), wake: () => undefined });
   services = {
     ...base,
     studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random, notify: null }),
     notify,
     watches: newWatchService({ watches: newWatchRepository(db), notify, clock, random }),
+    execution,
+    listings: new ListingService({ listings: new ListingRepository(db), execution: executionRepo, runner: execution, payments: null, clock, random, bytes: () => new Uint8Array(32).fill(7) }),
+    hunts: new HuntService({ repo: new HuntRepository(db), feed: jupiter, lists: new TokenLists(jupiter, clock), chain: null, clock, random, notify, wake: () => undefined }),
+    card: () => Promise.resolve("<!doctype html><title>card</title>"),
+    home: "https://cognis.example",
   };
   app = newHttpApp(() => Promise.resolve(services));
   const frames = fc.sample(tapeArb, { numRuns: 1, seed: 3 })[0] ?? [];
@@ -338,5 +363,105 @@ describe("sign-in with GitHub or Google (OAuth, checklist section 10)", () => {
     const ticket = fragment(await raw(`/api/v1/auth/oauth/github/callback?code=code-${state}&state=${state}`)).get("ticket") ?? "";
     clock.advance(TICKET_TTL_MS);
     expect((await redeem(ticket)).status).toBe(401);
+  });
+});
+
+describe("venue execution over HTTP and MCP", () => {
+  const KEY = "gks_supersecretvalue1234";
+  const signIn = async (): Promise<string> => {
+    return (await services.auth.createUser(null, "test")).key;
+  };
+  const tool = (key: string, name: string, input: unknown) => call(`/api/v1/tools/${name}`, { method: "POST", key, body: input });
+
+  it("shows the programs to anyone, with the referral link and its disclosure", async () => {
+    const r = await call("/api/v1/programs");
+    expect(r.status).toBe(200);
+    const d = Data(z.object({ programs: z.array(z.object({ id: z.string(), signup_url: z.string() })), referral: z.object({ url: z.string(), disclosure: z.string() }) })).parse(r.json).data;
+    expect(d.programs.map((p) => p.id)).toEqual(["pixel_knight", "squire", "knight"]);
+    expect(d.referral.url).toBe("https://garuda.markets/?ref=COGNIS");
+    expect(d.referral.disclosure).toContain("commission");
+  });
+
+  // Found in use on 2026-12-24: a failed answer was marked cacheable, so one bad minute at
+  // Garuda kept the page broken for five, and "Try again" read the kept failure back.
+  it("lets browsers keep only a good, current answer", async () => {
+    const kept = async () => {
+      const res = await app.request("/api/v1/programs");
+      return { status: res.status, cache: res.headers.get("cache-control") };
+    };
+    garuda.down = true;
+    expect(await kept()).toEqual({ status: 500, cache: "no-store" });
+    garuda.down = false;
+    expect(await kept()).toEqual({ status: 200, cache: "public, max-age=300" });
+    garuda.down = true;
+    clock.advance(3_600_000);
+    expect(await kept()).toEqual({ status: 200, cache: "no-store" });
+    expect(Data(z.object({ current: z.boolean(), programs: z.array(z.unknown()) })).parse((await call("/api/v1/programs")).json).data).toMatchObject({ current: false });
+    garuda.down = false;
+  });
+
+  it("draws a card in agent chat without putting its prices in front of the model", async () => {
+    const key = await signIn();
+    const send = async (id: number, method: string, params: unknown) => (await call("/mcp", { method: "POST", key, headers: { accept: "application/json, text/event-stream" }, body: { jsonrpc: "2.0", id, method, params } })).json;
+    const Tools = Rpc(z.object({ tools: z.array(z.object({ name: z.string(), _meta: z.object({ ui: z.object({ resourceUri: z.string() }) }).optional() })) }));
+    const tools = Tools.parse(await send(1, "tools/list", {})).result.tools;
+    expect(tools.find((t) => t.name === "backtest_playbook")?._meta?.ui.resourceUri).toBe(CARD_URI);
+    // MN-CARD-1: nothing that changes something draws a card.
+    for (const t of tools) if (/^(start|stop|create|delete|follow|publish)_/.test(t.name)) expect(t._meta, t.name).toBeUndefined();
+    const page = Rpc(z.object({ contents: z.array(z.object({ mimeType: z.string(), text: z.string() })) })).parse(await send(2, "resources/read", { uri: CARD_URI })).result.contents[0];
+    expect(page).toMatchObject({ mimeType: CARD_MIME });
+    const Called = Rpc(z.object({ content: z.array(z.object({ text: z.string() })), _meta: z.object({ [CARD_META]: z.object({ kind: z.string(), data: z.unknown(), prices: z.object({ candles: z.array(z.unknown()) }) }) }) }));
+    const r = Called.parse(await send(3, "tools/call", { name: "backtest_playbook", arguments: { draft: EXAMPLE_PLAYBOOK } })).result;
+    expect(r._meta[CARD_META]?.kind).toBe("backtest");
+    expect(r._meta[CARD_META]?.prices.candles.length).toBeGreaterThan(9);
+    expect(r.content.map((c) => c.text).join("")).not.toContain("candles");
+  });
+
+  it("serves stored bars as a CSV file, to signed-in people only", async () => {
+    expect((await call("/api/v1/candles/SOL/1h")).status).toBe(401);
+    const key = await signIn();
+    const res = await app.request("/api/v1/candles/SOL/1h", { headers: { authorization: `Bearer ${key}` } });
+    expect(res.headers.get("content-type")).toContain("text/csv");
+    expect(await res.text()).toBe("time,open,high,low,close\n");
+    expect((await call("/api/v1/candles/SOL/2h", { key })).status).toBe(400);
+    expect(Data(z.object({ entries: z.array(z.unknown()) })).parse((await call("/api/v1/leaderboard")).json).data.entries).toEqual([]);
+  });
+
+  it("goes from a playbook to a live start, and never sends the key back", async () => {
+    const key = await signIn();
+    for (const path of ["/api/v1/playbooks", "/api/v1/deployments", "/api/v1/venue/connections", "/api/v1/venue/markets"]) expect((await call(path)).status, path).toBe(401);
+    expect((await call("/api/v1/deployments/live", { method: "POST", body: {} })).status).toBe(401);
+    const made = await tool(key, "create_playbook", { playbook: EXAMPLE_PLAYBOOK });
+    const playbook = Data(z.object({ playbook: z.string() })).parse(made.json).data.playbook;
+    const match = await tool(key, "match_programs", { playbook });
+    expect(Data(z.object({ tiers: z.array(z.unknown()), suggested: z.null() })).parse(match.json).data.tiers).toHaveLength(3);
+    expect(ErrorPath.parse((await tool(key, "backtest_playbook", { playbook, policy: { daily_stop_bps: 300, drawdown_stop_bps: 450, risk_per_trade_bps: 50, max_leverage_x100: 300, max_trades_per_day: 6, max_losses_in_row: 3, daily_profit_cap_bps: 450 } })).json).error.path).toBe("policy.daily_stop_bps");
+
+    const add = () => call("/api/v1/venue/connections", { method: "POST", key, body: { label: "Squire", key: KEY } });
+    expect(ErrorPath.parse((await add()).json).error.path).toBe("signup");
+    expect((await call("/api/v1/venue/signup", { method: "POST", key })).status).toBe(200);
+    const added = await add();
+    expect(added.status).toBe(200);
+    const connection = Data(z.object({ id: z.string() })).parse(added.json).data.id;
+    expect(JSON.stringify([added.json, (await call("/api/v1/venue/connections", { key })).json])).not.toContain("supersecret");
+
+    // The example never trades on flat prices, so its backtest does not clear it for live.
+    const start = () => call("/api/v1/deployments/live", { method: "POST", key, body: { playbook, connection, confirm: LIVE_CONFIRMATION } });
+    expect((await start()).status).toBe(409);
+    const paper = await tool(key, "start_deployment", { playbook, program: "knight" });
+    const deployment = Data(z.object({ deployment: z.string() })).parse(paper.json).data.deployment;
+    expect(Data(z.object({ status: z.string(), label: z.string() })).parse((await call(`/api/v1/deployments/${deployment}`, { key })).json).data).toEqual({ status: "active", label: "Simulated" });
+    // Another workspace sees none of it.
+    const other = await signIn();
+    expect((await call(`/api/v1/deployments/${deployment}`, { key: other })).status).toBe(404);
+    expect((await tool(other, "stop_deployment", { deployment })).status).toBe(404);
+    expect((await tool(key, "stop_deployment", { deployment })).status).toBe(200);
+  });
+
+  // MN-EX-7: the tool table is all that MCP serves.
+  it("has no tool that connects a key or starts a live deployment", async () => {
+    expect(OPERATIONS.map((o) => o.name).filter((n) => /connect|signup|live/.test(n))).toEqual([]);
+    const key = await signIn();
+    expect((await tool(key, "start_deployment", { playbook: "play_aaaaaaaaaa", mode: "live" })).status).toBe(400);
   });
 });

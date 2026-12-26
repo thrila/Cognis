@@ -46,11 +46,12 @@ export function DocsPage() {
           <nav aria-label="On this page" className="flex gap-2 overflow-x-auto pb-1 text-sm lg:mt-4 lg:block lg:space-y-1 lg:overflow-visible lg:pb-0">
             <a href="#how-runs-work" className="shrink-0 rounded-full border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">How runs work</a>
             <a href="#shocks" className="shrink-0 rounded-full border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">Shocks</a>
+            <a href="#trading" className="shrink-0 rounded-full border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">Validate and trade</a>
             <a href="#mcp" className="shrink-0 rounded-full border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">MCP setup</a>
             <a href="#live-guide" className="shrink-0 rounded-full border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">Live guide</a>
           </nav>
           <div className="mt-6 hidden rounded-card border border-border bg-surface p-4 lg:block">
-            <p className="text-xs leading-5 text-muted">Every run is simulated. Nothing is signed and no funds move.</p>
+            <p className="text-xs leading-5 text-muted">Stress runs, backtests and paper trades are simulated. Only a live evaluation you start yourself places orders.</p>
             <Link to="/app/connect" className={buttonClass('secondary', 'sm', 'mt-3 w-full')}>
               Get a key
             </Link>
@@ -87,6 +88,26 @@ export function DocsPage() {
                 Limits are per key: concurrent runs, daily runs and maximum replay length. The current values are in
                 <code className="mx-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[0.8em] text-text">get_guide</code>,
                 and quota is appended to every API response.
+              </p>
+            </div>
+          </section>
+
+          <section id="trading" className="mt-10">
+            <h2 className="text-headline font-semibold tracking-tight">Validate and trade</h2>
+            <div className="mt-3 space-y-3 text-sm leading-6 text-muted">
+              <p>
+                A strategy is a set of rules for one perp market. Validation sizes it on earlier prices, tests it on
+                later ones three times, then plays the last fifth of the history once. That piece stays sealed until
+                then, and every play of it is counted.
+              </p>
+              <p>
+                A strategy that passes gets a position size from its own results, capped by your guardrails. Then it runs
+                on paper with fees for twelve hours, or six bars if that is longer. It needs a closed trade and no loss before a
+                live evaluation is allowed.
+              </p>
+              <p>
+                Listing it on the leaderboard shows its results and never its rules. In chats that support cards, your
+                agent draws these results as charts.
               </p>
             </div>
           </section>

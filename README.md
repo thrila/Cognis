@@ -1,42 +1,43 @@
 # Cognis
 
-Cognis is a backtesting and research service for trading agents on Solana. An agent writes a
-strategy as data, replays it on recorded or synthetic pool tapes under shock scenarios (rugs,
-liquidity crunches, bad data), and reads a report whose hash can be checked by replaying it.
-Studies pre-register a question and hold test tapes back. Agents can notify their user and
-leave watches on live ticks.
+**A deterministic backtesting, stress-testing, and research playground for Solana trading agents.**
 
-It runs on Cloudflare: one Worker serves the HTTP API (`/api/v1`), the MCP endpoint (`/mcp`)
-and the web app's static files. D1 stores accounts, strategies, runs and notifications. R2
-stores finished tapes. A Durable Object per API key enforces run limits and notification
-rate limits. A Queue and a cron trigger deliver notifications.
+Live at **[cognis.thrila.dev](https://cognis.thrila.dev)** · MCP endpoint: `https://cognis.thrila.dev/mcp` · Agent guide: `https://cognis.thrila.dev/api/v1/guide`
 
-This README covers setup. For what the system must do, read these:
+An agent writes a strategy as validated JSON data (never executable code), replays it second-by-second on recorded CoinGecko Solana pool tapes through shadow constant-product pools under adversarial shock scenarios (rug pulls, liquidity drains, price wicks, fake volume, stale feeds), and reads a deterministic report whose SHA-256 hash can be checked by replaying it. Pre-registered studies hold test tapes back to prevent overfitting, and agents can run live forward tests or leave watches on live ticks.
 
-- [SPEC.md](SPEC.md): behaviour and the "Must never" rules.
-- [docs/CHECKLIST.md](docs/CHECKLIST.md): what is built and what is not.
-- [AGENTS.md](AGENTS.md): rules for anyone changing the code.
+It runs on Cloudflare: one Worker serves the HTTP API (`/api/v1`), the Streamable HTTP MCP endpoint (`/mcp`, 55 tools), and the Vite + React web app's static files. D1 stores accounts, strategies, tapes, runs, studies, and notifications. A Durable Object per API key enforces run limits and notification rate limits, a Recorder Durable Object ingests live CoinGecko Solana pools, and a Queue + cron trigger deliver notifications.
+
+This README covers setup and deployment. For specifications and verification logs, read:
+
+- [SPEC.md](SPEC.md): behaviour and the "Must never" invariants.
+- [docs/CHECKLIST.md](docs/CHECKLIST.md): build checklist and verification status.
+- [AGENTS.md](AGENTS.md): engineering rules for anyone changing the code.
 - [RELIABILITY-LOG.md](RELIABILITY-LOG.md): what each change was checked with.
 
-## Status
+## What's Live
 
-The following parts work:
+- **CoinGecko Solana Tape Recorder:** Durable Object recorder polling CoinGecko long-tail Solana DEX pools (e.g. PumpSwap SOL-quoted pairs), writing 1-second bars, reserve anchors, pool symbols/DEX metadata, and explicit gap records with credit budgeting.
+- **Deterministic Replay Engine & 5 Adversarial Shocks:** Constant-product shadow AMM pools with Solana network fees, PumpSwap tiered fees, price impact, optional sandwich haircuts, and injectable shocks (`rug_pull`, `liquidity_drain`, `price_wick`, `fake_volume`, `stale_feed`).
+- **Verifiable Reports & Stress Score:** Every run emits P&L, drawdown, per-shock reaction diagnostics, a 0–100 stress score, timelines, and a reproducible SHA-256 report hash.
+- **Live Forward Tests:** Start a live run (`live: true`) against a recording tape, inspect live reports, and close it cleanly on its exact tick window.
+- **Strategy validation and paper trading:** playbooks for a venue's perp markets (Garuda first), walk-forward tests with a sealed last piece, Kelly-capped sizing, guardrails set inside the program's limits, and paper runs with fees. Live evaluations start only from the web app, by the user.
+- **Venues:** one place to choose a venue, open an account through your referral link or connect one you have, and read its balance, limits and positions. Agents read them with `list_venues` and `get_venue_accounts`.
+- **Market data, leaderboard and baskets:** stored venue candles (5m, 15m, 1h, 4h) with CSV download, a public leaderboard whose rules stay private, and paper baskets with a loss floor.
+- **Charts in agent chat:** ten MCP tools answer with an interactive card in chats that support MCP Apps.
+- **Agent API (HTTP + Streamable HTTP MCP):** 55 tools covering discovery, strategy validation/versioning/diffs, scenarios, runs, comparisons, explanations, pre-registered studies with holdout tapes, watches, and notifications.
+- **Auth & Limits:** GitHub OAuth, Google OAuth (PKCE + single-use tickets), and non-custodial Sign-In With Solana (SIWS), backed by hashed `cg_` API keys and per-key Durable Object rate limits.
+- **Notifications & Watches:** In-app SSE inbox, Telegram bot alerts, and HMAC-SHA256 signed webhooks.
+- **Web App (`web/`):** Public landing page, live tape catalog (`/tapes`), interactive docs (`/docs`), and the `/app` workspace (runs, run report, side-by-side compare, strategies, visual scenario builder, pools & tapes, and 1-click MCP agent setup).
 
-- the replay engine and scenarios
-- reports
-- the agent API over HTTP and MCP
-- Sign in with Solana
-- run limits
-- studies
-- notifications (inbox, Telegram, webhooks) and watches
-- the Vite + React web app in `web/`: public pages (home, docs, sample tapes, privacy,
-  terms) and the workspace under `/app` (runs, run report, compare, strategies, scenario
-  builder, pools and tapes, connect an agent), with GitHub, Google or Solana wallet sign-in
+Optional / upgradeable components (see [docs/CHECKLIST.md](docs/CHECKLIST.md)):
 
-These parts are not built yet (see the checklist):
-
-- the tape recorder (CoinGecko WebSocket). Until it exists there are no live tapes, and
-  nothing calls the watch evaluator.
+- Upgrading from a free CoinGecko Demo key (REST polling) to a paid key enables WebSocket streaming.
+- Setting a custom `DEVNET_RPC_URL` enables production Solana Devnet memo anchoring from Cloudflare Workers.
+- Setting `VENUE_KEY_SECRET` (a secret: 32 random bytes as hex) allows connecting Garuda keys. Changing it makes stored keys unreadable.
+- Setting `GARUDA_REF_CODE` puts your referral code on every Garuda sign-up link.
+- Setting `SOLANA_RPC_URL` (a Solana mainnet endpoint, read only) turns on paid access to leaderboard strategies. Without it, authors let people in by hand.
+- Enabling an R2 bucket archives finished tapes outside D1.
 
 ## Requirements
 
@@ -102,9 +103,7 @@ keep `wrangler dev` running on :8787 and start the web workspace in another term
 npm run web:dev
 ```
 
-Vite proxies `/api` and `/mcp` to :8787. Copy `web/.env.example` to `web/.env` and set
-`VITE_PRIVY_APP_ID` to enable email, X and wallet sign-in; leave it blank to browse with
-accounts disabled. See [web/README.md](web/README.md) for the layout and scripts.
+Vite proxies `/api` and `/mcp` to `:8787`. Sign in locally with the development key button (when `DEV_SIGNUP=1` is set in `.dev.vars`), a Solana wallet, or configured GitHub/Google OAuth providers. See [web/README.md](web/README.md) for the layout and scripts.
 
 ## Check the code
 
@@ -164,10 +163,13 @@ Run it with no arguments to see every option.
 
    | Secret | Used for | If it is not set |
    | --- | --- | --- |
+   | `COINGECKO_API_KEY` | Records live Solana pool tapes via the CoinGecko API (`COINGECKO_PLAN=demo` for REST polling). | No new live tapes are recorded. |
+   | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | Enables "Continue with GitHub" OAuth sign-in. | GitHub sign-in button is hidden. |
+   | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Enables "Continue with Google" OAuth sign-in. | Google sign-in button is hidden. |
    | `DEVNET_KEYPAIR` | Solana CLI keypair JSON that anchors run hashes on devnet. Fund it from the faucet. | Runs are not anchored. |
+   | `DEVNET_RPC_URL` | Solana Devnet RPC reachable from Cloudflare Workers (e.g. Helius). | Falls back to default RPC (public RPC blocks Workers). |
    | `TELEGRAM_BOT_TOKEN` | Sends Telegram notifications. | Telegram deliveries fail and are recorded as failed. |
    | `TELEGRAM_WEBHOOK_SECRET` | Secret token on the bot webhook. Use at least 16 characters. | Telegram chats cannot be linked. |
-   | `COINGECKO_API_KEY` | The tape recorder, when it is built. | Nothing records live tapes. |
 
    ```powershell
    npx wrangler secret put DEVNET_KEYPAIR
@@ -202,4 +204,4 @@ Run it with no arguments to see every option.
 | `spec/tla` | TLA+ models of run limits and notification delivery |
 | `test` | Shared fixtures and the SQLite adapter for D1 |
 
-Data by Coingecko API.
+Data by CoinGecko API.

@@ -1,9 +1,13 @@
+import { strategyPath } from "../domain/venue.js";
+import { venueWallet } from "../platform/venue-wallet.js";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.js";
-import type { ApiError } from "../api/schemas.js";
+import type { Access, ApiError, Backtest, Basket, BasketStarted, Guardrails, HuntPreview, Match, Sweep } from "../api/schemas.js";
 import { base58Encode } from "../domain/base58.js";
 import { router } from "../platform/router.js";
-import { connectWallet, hasWallet } from "../platform/wallet.js";
+import { saveFile } from "../platform/files.js";
+import { sentTrades } from "../platform/sent.js";
+import { connectWallet, type Account } from "../platform/wallet.js";
 import { session } from "./data.js";
 
 // Things a person does that change something: start a run, sign in, make or revoke a key.
@@ -57,6 +61,335 @@ export const useStopRun = (then: () => void): Action<[string]> =>
     ),
   );
 
+/** Something the server is asked to do; `then` reloads what it changed. */
+const useSimple = <A extends unknown[]>(send: (...args: A) => Promise<{ ok: true } | { ok: false; error: ApiError }>, then: () => void): Action<A> =>
+  useAction(
+    useCallback(
+      async (...args: A) => {
+        const r = await send(...args);
+        if (!r.ok) return r.error;
+        then();
+        return null;
+      },
+      [send, then],
+    ),
+  );
+export const useStopDeployment = (then: () => void): Action<[string]> => useSimple(api.stopDeployment, then);
+export const useConnectVenue = (then: () => void): Action<[{ label: string; key: string; account?: string }]> => useSimple(api.connect, then);
+export const useDisconnectVenue = (then: () => void): Action<[string]> => useSimple(api.disconnect, then);
+export const useStateSignup = (then: () => void): Action<[]> => useSimple(api.stateSignup, then);
+
+// The leaderboard.
+export const useList = (then: () => void): Action<[unknown]> => useSimple(api.list, then);
+export const useWithdraw = (then: () => void): Action<[string]> => useSimple(api.withdraw, then);
+export const useAnswer = (then: () => void): Action<[string, string, boolean]> => useSimple(api.answer, then);
+
+/** Ask for a strategy, or pay for it; `access` is where that stands. */
+export function useAccess(then: () => void): { ask: Action<[string, string]>; check: Action<[string]>; access: Access | null } {
+  const [access, setAccess] = useState<Access | null>(null);
+  const ask = useAction(
+    useCallback(
+      async (id: string, note: string) => {
+        const r = await api.ask(id, note);
+        if (!r.ok) return r.error;
+        setAccess(r.data);
+        then();
+        return null;
+      },
+      [then],
+    ),
+  );
+  const check = useAction(
+    useCallback(
+      async (id: string) => {
+        const r = await api.checkPayment(id);
+        if (!r.ok) return r.error;
+        setAccess(r.data);
+        if (r.data.status === "paying") return { code: "waiting", message: "No payment has arrived yet.", fix: "It can take half a minute after you approve it." };
+        then();
+        return null;
+      },
+      [then],
+    ),
+  );
+  return { ask, check, access };
+}
+
+/** Start someone's strategy on paper, then open the desk. */
+export const useFollow = (): Action<[string]> =>
+  useAction(
+    useCallback(async (listing: string) => {
+      const r = await api.follow(listing);
+      if (!r.ok) return r.error;
+      router.go(`/app/desk/${r.data.deployment}`);
+      return null;
+    }, []),
+  );
+
+/** Test a basket, then put its legs on paper. `key` is the exact basket the result is for. */
+export function useBasket(): { test: Action<[unknown]>; start: Action<[unknown]>; result: { key: string; data: Basket } | null; started: BasketStarted | null } {
+  const [result, setResult] = useState<{ key: string; data: Basket } | null>(null);
+  const [started, setStarted] = useState<BasketStarted | null>(null);
+  const test = useAction(
+    useCallback(async (body: unknown) => {
+      const r = await api.basket(body);
+      if (!r.ok) return r.error;
+      setStarted(null);
+      setResult({ key: JSON.stringify(body), data: r.data });
+      return null;
+    }, []),
+  );
+  const start = useAction(
+    useCallback(async (body: unknown) => {
+      const r = await api.startBasket(body);
+      if (!r.ok) return r.error;
+      setStarted(r.data);
+      return null;
+    }, []),
+  );
+  return { test, start, result, started };
+}
+
+export const useDownload = (): Action<[string, string]> =>
+  useAction(
+    useCallback(async (symbol: string, timeframe: string) => {
+      const r = await api.candleFile(symbol, timeframe);
+      if (!r.ok) return r.error;
+      saveFile(`cognis-${symbol}-${timeframe}.csv`, r.data);
+      return null;
+    }, []),
+  );
+
+export interface Proof {
+  /** The exact spec and guardrails these results are for. */
+  key: string;
+  match: Match;
+  backtest: Backtest;
+}
+export const proofKey = (draft: unknown, policy: Guardrails | null): string => JSON.stringify([draft, policy]);
+
+/** What a test is doing now, for the screen that waits on it. */
+export type Phase = "tiers" | "full";
+
+/** Test a draft on every tier, then in full on one: the suggested tier, or the one asked for. */
+export function useProve(): Action<[unknown, string | null, Guardrails | null]> & { proof: Proof | null; phase: Phase } {
+  const [proof, setProof] = useState<Proof | null>(null);
+  const [phase, setPhase] = useState<Phase>("tiers");
+  const action = useAction(
+    useCallback(async (draft: unknown, program: string | null, policy: Guardrails | null) => {
+      setPhase("tiers");
+      const match = await api.match({ draft });
+      if (!match.ok) return match.error;
+      setPhase("full");
+      const backtest = await api.backtest({ draft }, program ?? match.data.suggested ?? "squire", policy);
+      if (!backtest.ok) return backtest.error;
+      setProof({ key: proofKey(draft, policy), match: match.data, backtest: backtest.data });
+      return null;
+    }, []),
+  );
+  return { ...action, proof, phase };
+}
+
+export interface SweepRun {
+  key: string;
+  /** Markets finished so far, of `total`. */
+  parts: readonly Sweep[];
+  total: number;
+  /** What is being tested now. */
+  now: string | null;
+}
+/** Nine variants a market, one market at a time, so each shows as it finishes. */
+export function useSweep(): Action<[string, unknown, string, Guardrails | null, readonly { symbol: string; timeframe: string }[]]> & { sweep: SweepRun | null } {
+  const [sweep, setSweep] = useState<SweepRun | null>(null);
+  const action = useAction(
+    useCallback(async (key: string, draft: unknown, program: string, policy: Guardrails | null, markets: readonly { symbol: string; timeframe: string }[]) => {
+      const parts: Sweep[] = [];
+      let failed: ApiError | null = null;
+      for (const m of markets) {
+        setSweep({ key, parts: [...parts], total: markets.length, now: `${m.symbol} ${m.timeframe}` });
+        const r = await api.sweep(draft, program, policy, m.symbol, m.timeframe);
+        if (r.ok) parts.push(r.data);
+        else failed = { ...r.error, message: `${m.symbol} ${m.timeframe}: ${r.error.message}` };
+      }
+      setSweep({ key, parts, total: markets.length, now: null });
+      return failed;
+    }, []),
+  );
+  return { ...action, sweep };
+}
+
+/** Makes running guardrails tighter; `then` reloads the run. */
+export const useTighten = (then: () => void): Action<[string, Partial<Guardrails>]> => useSimple(api.tighten, then);
+
+// Token hunts.
+/** What the filters let through right now. `key` is the exact hunt it is for. */
+export function usePreviewHunt(): Action<[unknown]> & { result: { key: string; data: HuntPreview } | null } {
+  const [result, setResult] = useState<{ key: string; data: HuntPreview } | null>(null);
+  const action = useAction(
+    useCallback(async (hunt: unknown) => {
+      const r = await api.previewHunt(hunt);
+      if (!r.ok) return r.error;
+      setResult({ key: JSON.stringify(hunt), data: r.data });
+      return null;
+    }, []),
+  );
+  return { ...action, result };
+}
+export const useStartHunt = (): Action<[unknown]> =>
+  useAction(
+    useCallback(async (hunt: unknown) => {
+      const r = await api.startHunt(hunt);
+      if (!r.ok) return r.error;
+      router.go(strategyPath(r.data.hunt));
+      return null;
+    }, []),
+  );
+export const useStopHunt = (then: () => void): Action<[string]> => useSimple(api.stopHunt, then);
+export const useDeclineSwap = (then: () => void): Action<[string, string]> => useSimple(api.declineSwap, then);
+
+/** Picks the wallet Pump.fun strategies trade from. It gives an address; it approves nothing. */
+export const useConnectPumpWallet = (): Action<[string]> =>
+  useAction(
+    useCallback(async (name: string) => {
+      const w = await connectWallet(name);
+      if (!w.ok) return { code: "wallet", message: w.message };
+      venueWallet.set({ name, address: w.value.address });
+      return null;
+    }, []),
+  );
+export const forgetPumpWallet = (): void => venueWallet.set(null);
+
+/** Connects the wallet a live hunt trades from, then starts it. */
+export const useStartLiveHunt = (): Action<[string, string, string]> =>
+  useAction(
+    useCallback(async (trial: string, wallet: string, confirm: string) => {
+      const w = await connectWallet(wallet);
+      if (!w.ok) return { code: "wallet", message: w.message };
+      const r = await api.startLiveHunt({ trial, wallet: w.value.address, confirm });
+      if (!r.ok) return r.error;
+      router.go(strategyPath(r.data.hunt));
+      return null;
+    }, []),
+  );
+
+const bytesOf = (base64: string): Uint8Array => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+const BOOK_TRIES = 12;
+const BOOK_EVERY_MS = 2_500;
+/**
+ * One live trade: the server prepares it, the wallet shows, signs and sends it, and the server
+ * books what the chain says happened. A signature is kept, so asking again never sends twice.
+ */
+export function useSignSwap(then: () => void): Action<[string, string, string, string]> {
+  const [account, setAccount] = useState<Account | null>(null);
+  return useAction(
+    useCallback(
+      async (hunt: string, ask: string, wallet: string, address: string) => {
+        let signature = sentTrades.get(ask);
+        if (signature === null) {
+          let from = account;
+          if (from === null) {
+            const w = await connectWallet(wallet);
+            if (!w.ok) return { code: "wallet", message: w.message };
+            from = w.value;
+          }
+          if (from.address !== address) return { code: "wallet", message: "That is a different wallet account.", fix: "Switch to the one this strategy was started with." };
+          setAccount(from);
+          const built = await api.buildSwap(hunt, ask);
+          if (!built.ok) return built.error;
+          const out = await from.send(bytesOf(built.data.transaction));
+          if (!out.ok) return { code: "wallet", message: out.message };
+          signature = base58Encode(out.value);
+          sentTrades.keep(ask, signature);
+        }
+        for (let i = 0; i < BOOK_TRIES; i++) {
+          const r = await api.confirmSwap(hunt, ask, signature);
+          // Only "that transaction did not make this trade" clears the way to sign again.
+          if (!r.ok && r.error.code === "conflict") {
+            sentTrades.forget(ask);
+            then();
+            return r.error;
+          }
+          if (r.ok && r.data.booked) {
+            sentTrades.forget(ask);
+            then();
+            return null;
+          }
+          await new Promise((done) => setTimeout(done, BOOK_EVERY_MS));
+        }
+        return { code: "waiting", message: "It was sent, and Solana has not confirmed it yet.", fix: "Press the button again to check. It will not be sent twice." };
+      },
+      [account, then],
+    ),
+  );
+}
+
+type Save = (spec: unknown) => Promise<{ ok: true; ref: string } | { ok: false; error: ApiError }>;
+
+/** Saves a playbook when it changed since the last save, and says which version to run. */
+export function useSavedPlaybook(initial: { ref: string; key: string } | null): { ref: string | null; key: string | null; save: Save } {
+  const [saved, setSaved] = useState(initial);
+  const save = useCallback(
+    async (spec: unknown): Promise<{ ok: true; ref: string } | { ok: false; error: ApiError }> => {
+      const key = JSON.stringify(spec);
+      if (saved !== null && saved.key === key) return { ok: true, ref: saved.ref };
+      const r = await api.savePlaybook(spec, saved?.ref.split("@")[0] ?? null);
+      if (!r.ok) return r;
+      setSaved({ ref: r.data.playbook, key });
+      return { ok: true, ref: r.data.playbook };
+    },
+    [saved],
+  );
+  return { ref: saved?.ref ?? null, key: saved?.key ?? null, save };
+}
+
+/** Saves without starting anything. */
+export const useSaveStrategy = (save: Save): Action<[unknown]> =>
+  useAction(
+    useCallback(
+      async (spec: unknown) => {
+        const s = await save(spec);
+        return s.ok ? null : s.error;
+      },
+      [save],
+    ),
+  );
+/** Keeps the open step in the address, so a reload or a shared link comes back to it. */
+export const replaceUrl = (step: string): void => router.note(`${window.location.pathname}?${new URLSearchParams([...new URLSearchParams(window.location.search)].filter(([k]) => k !== "step").concat([["step", step]])).toString()}`);
+
+export type Launch = { mode: "paper"; program: string; policy?: Guardrails } | { mode: "sandbox"; connection: string } | { mode: "live"; connection: string; program: string; confirm: string };
+
+/** Save if needed, then run the validation loop on that exact version. */
+export const useValidate = (save: Save, then: () => void): Action<[unknown, string, Guardrails | null]> =>
+  useAction(
+    useCallback(
+      async (spec: unknown, program: string, policy: Guardrails | null) => {
+        const s = await save(spec);
+        if (!s.ok) return s.error;
+        const r = await api.validate(s.ref, program, policy);
+        if (!r.ok) return r.error;
+        then();
+        return null;
+      },
+      [save, then],
+    ),
+  );
+
+/** Save if needed, start, then open the desk. The server refuses a live start that is not ready. */
+export const useLaunch = (save: Save): Action<[unknown, Launch]> =>
+  useAction(
+    useCallback(
+      async (spec: unknown, l: Launch) => {
+        const s = await save(spec);
+        if (!s.ok) return s.error;
+        const r = l.mode === "live" ? await api.startLive({ playbook: s.ref, connection: l.connection, confirm: l.confirm }) : await api.start({ playbook: s.ref, ...l });
+        if (!r.ok) return r.error;
+        router.go(`/app/desk/${r.data.deployment}`);
+        return null;
+      },
+      [save],
+    ),
+  );
+
 /** Save a drawn scenario, then show it in the Scenarios list. */
 export const useSaveScenario = (): Action<[unknown]> =>
   useAction(
@@ -93,8 +426,6 @@ export const usePasteKey = (): Action<[string]> =>
       return null;
     }, []),
   );
-
-export const walletAvailable = hasWallet;
 
 /** Where a provider button sends the browser: the server redirects on to GitHub or Google. */
 export const oauthStart = (provider: string): string => `/api/v1/auth/oauth/${encodeURIComponent(provider)}/start`;
@@ -134,10 +465,10 @@ export function useOAuthReturn(): { busy: boolean; error: ApiError | null } {
   return { busy, error };
 }
 
-export const useWalletSignIn = (): Action<[]> =>
+export const useWalletSignIn = (): Action<[string]> =>
   useAction(
-    useCallback(async () => {
-      const w = await connectWallet();
+    useCallback(async (wallet: string) => {
+      const w = await connectWallet(wallet);
       if (!w.ok) return { code: "wallet", message: w.message };
       const c = await api.challenge(w.value.address);
       if (!c.ok) return c.error;

@@ -4,10 +4,12 @@ import { idSchema, versionedRef } from "../model/ids.js";
 import type { Caller } from "../service/auth.js";
 import { GUIDE } from "../service/guide.js";
 import { DETAILS, StartRunInput } from "../service/runs.js";
+import { StartHuntInput } from "../service/hunts.js";
 import type { Services } from "../service/services.js";
 import { NotifyInput } from "../service/notify.js";
 import { CreateStudyInput } from "../service/studies.js";
 import { WatchInput } from "../service/watches.js";
+import { BacktestPlaybookInput, CandlesInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
 
 // Every agent operation, defined once. The HTTP API (POST /api/v1/tools/:name) and the MCP
 // server register the same table, so "the same operations over MCP and /api/v1" holds by
@@ -110,9 +112,24 @@ const StudyWire = z.strictObject({
 /** Tuning runs inside a study go through the study service, which checks the tape split. */
 const startOne = (ctx: OpContext, i: StartRunInput) => (i.study === undefined ? ctx.services.runs.start(ctx.caller, i) : ctx.services.studies.tune(ctx.caller, i.study, i));
 
+const playbookRef = z.string().describe('playbook id, optionally with a version: "play_ab12cd34ef@2" (latest if omitted)');
+const deploymentRef = z.strictObject({ deployment: z.string().describe("dep_ id") });
+const deploymentId = z.strictObject({ deployment: idSchema("dep") });
+const policyWire = PolicyInput.optional().describe("guardrails, each inside 90% of the program's limit; leave out for the program's defaults");
+const testWire = { playbook: playbookRef.optional(), draft: z.unknown().optional().describe("a playbook object, tested without saving it") };
+
 const Empty = z.strictObject({});
 
 const withResult = async <T>(p: Promise<T>): Promise<Result<T>> => ok(await p);
+
+const huntRef = z.strictObject({ hunt: z.string().describe("hunt_ id from list_token_hunts") });
+const huntId = z.strictObject({ hunt: idSchema("hunt") });
+const productWire = z.strictObject({
+  legs: z.array(z.strictObject({ playbook: playbookRef, weight_pct: z.number().int() })).describe("weights add up to 100"),
+  max_loss_pct: z.number().optional().describe("where the floor sits, 1 to 6 (default 4)"),
+  multiplier: z.number().int().optional().describe("how hard it leans on the room above the floor, 1 to 20 (default 10)"),
+  program: z.string().optional().describe("tier id from list_programs (default squire)"),
+});
 
 export const OPERATIONS: readonly Operation[] = [
   same("get_guide", "How to use Cognis: workflow, units, scenarios, the stress score formula and an example strategy. Read this first.", Empty, () =>
@@ -247,6 +264,102 @@ export const OPERATIONS: readonly Operation[] = [
   op("get_findings", "Published findings by id.", z.strictObject({ findings: z.string().describe("fnd_ id") }), z.strictObject({ findings: idSchema("fnd") }), (ctx, i) =>
     ctx.services.studies.getFindings(ctx.caller.userId, i.findings),
   ),
+  same("list_venues", "Where a playbook can trade: each venue, whether it is live or coming, and the link to open an account there. Give the user the link and its disclosure as written; Cognis may earn a commission.", Empty, (ctx) => Promise.resolve(ok(ctx.services.execution.venues()))),
+  same(
+    "get_venue_accounts",
+    "The user's connected venue accounts as the venue reports them now: balance, equity, today's start, open positions, the program's floors and the tighter ones Cognis keeps. Read only. An account that cannot be read says why. Keys are never shown; only the user can connect one, in the web app under Venues.",
+    Empty,
+    (ctx) => withResult(ctx.services.execution.accounts(ctx.caller.userId)),
+  ),
+  same("list_programs", "The challenges a venue sells, with their published limits and the guardrails Cognis starts with on each. Garuda is the only live venue so far.", Empty, (ctx) => ctx.services.execution.programs()),
+  same("list_venue_markets", "Markets a playbook can trade at the live venue, with the most leverage each allows.", Empty, (ctx) => ctx.services.execution.markets()),
+  same("get_playbook_schema", "The JSON Schema and an example of a playbook: rules that trade one market.", Empty, (ctx) => Promise.resolve(ok(ctx.services.execution.schema()))),
+  same("validate_playbook", "Check a playbook without saving it.", z.strictObject({ playbook: z.unknown() }), (ctx, i) => Promise.resolve(ok(ctx.services.execution.validate(i.playbook)))),
+  same(
+    "create_playbook",
+    "Save a playbook. With the id of an existing one, saves its next version; versions never change.",
+    z.strictObject({ playbook: z.unknown(), id: z.string().optional().describe("existing playbook id, to save a new version") }),
+    (ctx, i) => ctx.services.execution.create(ctx.caller.userId, i.playbook, ctx.agent, i.id ?? null),
+  ),
+  same("list_playbooks", "Your playbooks, latest version of each.", Empty, (ctx) => withResult(ctx.services.execution.list(ctx.caller.userId))),
+  op("get_playbook", "A saved playbook version.", z.strictObject({ playbook: playbookRef }), z.strictObject({ playbook: versionedRef("play") }), (ctx, i) => ctx.services.execution.get(ctx.caller.userId, i.playbook)),
+  op(
+    "backtest_playbook",
+    "Replay a playbook on up to 3,000 of the venue's past candles, less the sealed last fifth, under one tier's limits and your guardrails. Simulated. Returns the verdict, the equity curve, recent trades and how much of each limit was left.",
+    z.strictObject({ ...testWire, program: z.string().optional().describe("tier id from list_programs (default squire)"), policy: policyWire }),
+    BacktestPlaybookInput,
+    (ctx, i) => ctx.services.execution.backtest(ctx.caller.userId, i),
+  ),
+  op(
+    "sweep_playbook",
+    "Many backtests at once: one playbook over up to 4 markets, 2 bar lengths and 9 stop and target pairs, at most 36 tests a call, before the sealed fifth. Ranked by how hard each result is to explain by luck, with the bar the best of that many must clear. Simulated. A winner still needs run_validation.",
+    z.strictObject({ ...testWire, symbols: z.array(z.string()).optional().describe('e.g. ["SOL","ETH"]; the playbook\'s own if omitted'), timeframes: z.array(z.enum(["5m", "15m", "1h", "4h"])).optional(), program: z.string().optional(), policy: policyWire }),
+    SweepInput,
+    (ctx, i) => ctx.services.execution.sweep(ctx.caller.userId, i),
+  ),
+  op("match_programs", "Test a playbook against every challenge and name the cheapest it fits. Simulated; a fit on past prices is not a prediction.", z.strictObject(testWire), MatchInput, (ctx, i) =>
+    ctx.services.execution.match(ctx.caller.userId, i),
+  ),
+  op(
+    "run_validation",
+    "Validate a saved playbook on one tier: three rounds that size it on earlier bars and test it on later ones, then one play of a sealed last fifth of the tape. The sealed piece is played only if the tests made money, and only its headline is shown. Returns pass or fail with reasons, and the risk per trade its edge supports (quarter Kelly, cut by its Sharpe). Simulated.",
+    z.strictObject({ playbook: playbookRef, program: z.string().optional().describe("tier id from list_programs (default squire)"), policy: policyWire }),
+    ProveInput,
+    (ctx, i) => ctx.services.execution.prove(ctx.caller.userId, i),
+  ),
+  op(
+    "get_readiness",
+    "What a playbook version still needs before the user can trade it live: a passed validation, then a forward paper run with fees. Shows each paper run's time, trades, fees and result.",
+    z.strictObject({ playbook: playbookRef, program: z.string().optional().describe("tier id from list_programs (default squire)") }),
+    ReadinessInput,
+    (ctx, i) => ctx.services.execution.readiness(ctx.caller.userId, i),
+  ),
+  op(
+    "start_deployment",
+    "Run a playbook now, on paper (Cognis fills at the venue's prices) or on the user's own sandbox account there. Live evaluation accounts cannot be started here: only the user can, in the web app.",
+    z.strictObject({ playbook: playbookRef, mode: z.enum(["paper", "sandbox"]).optional(), program: z.string().optional().describe("paper only: whose limits to trade under (default squire)"), connection: z.string().optional().describe("sandbox only: a conn_ id from get_venue_accounts"), policy: policyWire }),
+    StartDeploymentInput,
+    (ctx, i) => ctx.services.execution.start(ctx.caller.userId, i),
+  ),
+  op(
+    "get_candles",
+    "Price bars of a venue market, newest last, as rows of [time, open, high, low, close]. Up to 1,000 bars; the last may still be forming.",
+    z.strictObject({ symbol: z.string().describe('e.g. "SOL"'), timeframe: z.enum(["5m", "15m", "1h", "4h"]).optional(), bars: z.number().int().optional().describe("10 to 1000 (default 120)"), to: z.number().int().optional().describe("UTC ms; the latest if omitted") }),
+    CandlesInput.extend({ bars: CandlesInput.shape.bars.unwrap().default(120) }),
+    (ctx, i) => ctx.services.execution.chart(i),
+  ),
+  op(
+    "test_product",
+    "Combine 1 to 5 saved playbooks by weight into a basket with a loss floor, and show its history beside the same basket without the floor. Simulated, on bars before the sealed fifth.",
+    productWire,
+    ProductInput,
+    (ctx, i) => ctx.services.execution.product(ctx.caller.userId, i),
+  ),
+  op("start_product", "Start every leg of a basket as its own paper deployment, its risk cut to its weight. Paper only.", productWire, ProductInput, (ctx, i) => ctx.services.execution.startProduct(ctx.caller.userId, i)),
+  same("get_leaderboard", "Validated strategies their authors chose to show, ranked by how hard their test results are to explain by luck. Results only: the rules are private.", Empty, (ctx) => withResult(ctx.services.listings.board())),
+  op("follow_strategy", "Run a leaderboard strategy on paper, if the user has access to it. You see its trades, not its rules. Paper only.", z.strictObject({ listing: z.string().describe("list_ id from get_leaderboard") }), z.strictObject({ listing: idSchema("list") }), (ctx, i) =>
+    ctx.services.listings.follow(ctx.caller.userId, i.listing),
+  ),
+  same("list_deployments", "Your deployments, newest first: equity, floors, open position and why the last step did what it did.", Empty, (ctx) => withResult(ctx.services.execution.deployments(ctx.caller.userId))),
+  op("get_deployment", "One deployment with its orders, events and equity points.", deploymentRef, deploymentId, (ctx, i) => ctx.services.execution.deployment(ctx.caller.userId, i.deployment)),
+  op(
+    "tighten_guardrails",
+    "Make a running deployment's guardrails tighter, for example fewer trades a day. They cannot be loosened while it runs. A paper run changed this way no longer counts towards going live.",
+    z.strictObject({ deployment: z.string().describe("dep_ id"), policy: PolicyInput.partial() }),
+    TightenInput,
+    (ctx, i) => ctx.services.execution.tighten(ctx.caller.userId, i),
+  ),
+  same("preview_token_hunt", "Which pump.fun tokens a hunt's filters let through right now, and which filter turned the others away. Starts nothing. Every field has a default, so send only what you want to change.", StartHuntInput, (ctx, i) => ctx.services.hunts.preview(i.hunt)),
+  same(
+    "start_token_hunt",
+    "Run a hunt on paper: Cognis buys pump.fun tokens that match, at real quotes with costs, and exits by its rules. It passes after 12 hours, 10 closed trades and a profit. Only the user can take it live, in the web app, signing each trade in their own wallet.",
+    StartHuntInput,
+    (ctx, i) => ctx.services.hunts.start(ctx.caller.userId, i),
+  ),
+  same("list_token_hunts", "Your token hunts, newest first: equity, open tokens, trial progress and what each is doing.", Empty, (ctx) => withResult(ctx.services.hunts.list(ctx.caller.userId))),
+  op("get_token_hunt", "One token hunt with its closed trades and equity points.", huntRef, huntId, (ctx, i) => ctx.services.hunts.get(ctx.caller.userId, i.hunt)),
+  op("stop_token_hunt", "Stop a token hunt: nothing new is bought, and what it holds is sold (live: the user signs each sale).", huntRef, huntId, (ctx, i) => ctx.services.hunts.stop(ctx.caller.userId, i.hunt)),
+  op("stop_deployment", "Stop a deployment of any mode: no new trades from now, and the trade it opened is closed.", deploymentRef, deploymentId, (ctx, i) => ctx.services.execution.stop(ctx.caller.userId, i.deployment)),
 ];
 
 export const operation = (name: string): Operation | undefined => OPERATIONS.find((o) => o.name === name);

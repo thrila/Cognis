@@ -17,18 +17,6 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     target: 'es2022',
-    // Chart.js is only needed below the fold on the home page, and lightweight-charts only in
-    // the workspace; keep both out of the first script so the public pages stay light.
-    rolldownOptions: {
-      output: {
-        advancedChunks: {
-          groups: [
-            { name: 'charts', test: /node_modules[\\/](chart\.js|react-chartjs-2|@kurkle)[\\/]/ },
-            { name: 'workspace-charts', test: /node_modules[\\/](lightweight-charts|fancy-canvas)[\\/]/ },
-          ],
-        },
-      },
-    },
   },
   server: {
     host: '127.0.0.1',

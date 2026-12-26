@@ -4,13 +4,14 @@ import { newHttpApp } from "../controller/http.js";
 import { idSchema } from "../model/ids.js";
 import { randomHex } from "../platform/entropy.js";
 import { sameSecret } from "../platform/hash.js";
-import { Bindings, deliveryFor, servicesFor } from "./services.js";
+import { Bindings, deliveryFor, marketStoreFor, servicesFor, wakeExecutor } from "./services.js";
 
 // The Worker's entry points: HTTP (API, MCP, the recorder's admin route), the notification
 // queue and the delivery sweeper cron. Services are built in ./services.ts.
 
 export { KeyLimitsObject as KeyLimits } from "../do/key-limits.js";
 export { RecorderObject as Recorder } from "./recorder-object.js";
+export { ExecutorObject as Executor } from "./executor-object.js";
 
 const app = newHttpApp(servicesFor);
 
@@ -63,6 +64,11 @@ export default {
   // queue, so a notification survives a lost queue message (MN-NT-1).
   async scheduled(_controller: ScheduledController, env: unknown, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(deliveryFor(env).sweep(`cron-${randomHex(6)}`));
+    // The executor wakes itself while deployments run; this starts it again if it ever stops.
+    const parsed = Bindings.safeParse(env);
+    if (parsed.success) ctx.waitUntil(wakeExecutor(parsed.data).catch((e: unknown) => console.error("executor wake failed", e instanceof Error ? e.message : "")));
+    // Six of the thirty requests a minute Garuda allows; the executor needs the others.
+    if (parsed.success) ctx.waitUntil(marketStoreFor(parsed.data).fill(6).catch((e: unknown) => console.error("candle fill failed", e instanceof Error ? e.message : "")));
     return Promise.resolve();
   },
 };

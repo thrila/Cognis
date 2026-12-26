@@ -1,4 +1,4 @@
-import type { D1Database, DurableObjectNamespace, Queue, R2Bucket } from "@cloudflare/workers-types";
+import type { D1Database, DurableObjectNamespace, Fetcher, Queue, R2Bucket } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { seededRandom } from "../core/random.js";
 import type { SqlDb } from "../dao/db.js";
@@ -18,6 +18,19 @@ import { newCatalogService } from "../service/catalog.js";
 import { newMarketService } from "../service/market.js";
 import { newRunService, type RunSlots, type TapeBlobs } from "../service/runs.js";
 import type { Services } from "../service/services.js";
+import { ExecutionService, newAccountReads, newMarketData } from "../service/execution.js";
+import { Executor } from "../service/executor.js";
+import { ExecutionRepository } from "../repository/execution.js";
+import { newGaruda, type VenueFetch } from "../platform/garuda.js";
+import { MarketStoreDao } from "../repository/market-store.js";
+import { MarketStore, newSpare } from "../service/market-store.js";
+import { ListingService } from "../service/listings.js";
+import { ListingRepository } from "../repository/listings.js";
+import { newPaymentReader, type RpcFetch } from "../platform/solana-pay.js";
+import { newChainReader, newJupiter, type SwapFetch } from "../platform/jupiter.js";
+import { HuntRepository } from "../repository/hunts.js";
+import { HuntService, TokenLists } from "../service/hunts.js";
+import { newVault, type Vault } from "../platform/vault.js";
 import { newStudyService } from "../service/studies.js";
 import { newWatchService } from "../service/watches.js";
 import { newWatchRepository } from "../repository/watches.js";
@@ -65,6 +78,20 @@ export const Bindings = z.object({
   GOOGLE_CLIENT_SECRET: z.string().min(10).max(100).optional(),
   /** Bearer token for POST /admin/recorder (secret). Without it, the route is closed. */
   RECORDER_ADMIN_TOKEN: z.string().min(32).optional(),
+  /** The deployment executor: one object for the whole app. */
+  EXECUTOR: z.custom<DurableObjectNamespace>(has("idFromName", "get"), "EXECUTOR binding (Durable Object) missing").optional(),
+  /** 32 random bytes as hex (secret): seals venue keys. Without it, only paper deployments run. */
+  VENUE_KEY_SECRET: z.string().regex(/^[0-9a-f]{64}$/i, "VENUE_KEY_SECRET must be 64 hex characters").optional(),
+  /** The web app's built files; the chat card is one of them. */
+  ASSETS: z.custom<Fetcher>(has("fetch"), "ASSETS binding missing").optional(),
+  /** Solana mainnet JSON-RPC, read only, to see USDC payments. Without it, access cannot be sold. */
+  SOLANA_RPC_URL: z.url({ protocol: /^https$/ }).optional(),
+  /** "1" opens live pump.fun hunts, signed in the user's own wallet. Also needs SOLANA_RPC_URL. */
+  PUMP_LIVE: z.string().optional(),
+  /** Jupiter API key (secret). Without it the free tier is used. */
+  JUPITER_API_KEY: z.string().min(10).max(200).optional(),
+  /** Cognis's own Garuda referral code. Without it there is no referral link and no sign-up step. */
+  GARUDA_REF_CODE: z.string().regex(/^[A-Z0-9]{4,16}$/, "GARUDA_REF_CODE is 4 to 16 capitals and digits").optional(),
 });
 export type Bindings = z.infer<typeof Bindings>;
 
@@ -167,7 +194,72 @@ const anchorFor = async (keypair: string | undefined, rpcUrl: string | undefined
   return newDevnetAnchor(s, (url, init) => fetch(url, init), rpcUrl);
 };
 
-export function buildServices(env: Bindings, anchor: ChainAnchor | null, background: (work: Promise<unknown>) => void): Services {
+const venueFetch: VenueFetch = (url, init) => fetch(url, init);
+const garuda = newGaruda(venueFetch);
+/** Garuda's public prices and rules, kept for every request this isolate serves. */
+const marketData = newMarketData(garuda, systemClock);
+
+const accountReads = newAccountReads(systemClock);
+/** The cron takes six of Garuda's thirty requests a minute and backtests at most eight; the rest are the executor's. */
+const spare = newSpare(systemClock, 8);
+export const marketStoreFor = (env: Bindings): MarketStore => new MarketStore(new MarketStoreDao(sqlDb(env.DB)), marketData, garuda, systemClock, spare);
+
+const swapFetch: SwapFetch = (url, init) => fetch(url, init);
+/** Jupiter's free tier takes about five requests in ten seconds. A refusal is retried on a later step. */
+const swapSpare = newSpare(systemClock, 5, 10_000);
+/** The token lists, kept for every request this isolate serves. */
+let hunting: { key: string | null; feed: ReturnType<typeof newJupiter>; lists: TokenLists } | null = null;
+function huntsFor(env: Bindings, notify: Services["notify"], random: () => ReturnType<typeof seededRandom>, wake: () => void): HuntService {
+  const key = env.JUPITER_API_KEY ?? null;
+  if (hunting === null || hunting.key !== key) {
+    const feed = newJupiter(swapFetch, key, swapSpare);
+    hunting = { key, feed, lists: new TokenLists(feed, systemClock) };
+  }
+  const chain = env.PUMP_LIVE === "1" && env.SOLANA_RPC_URL !== undefined ? newChainReader(env.SOLANA_RPC_URL, swapFetch) : null;
+  return new HuntService({ repo: new HuntRepository(sqlDb(env.DB)), feed: hunting.feed, lists: hunting.lists, chain, clock: systemClock, random, notify, wake });
+}
+
+const rpcFetch: RpcFetch = (url, init) => fetch(url, init);
+
+/** The built card page. The asset server answers an unknown path with the app's own page, so look for the card's mark. */
+const cardFrom = (assets: Fetcher | undefined) => async (): Promise<string | null> => {
+  if (assets === undefined) return null;
+  const res = await assets.fetch("https://assets/card");
+  const html = await res.text();
+  return res.ok && html.includes('name="cognis-card"') ? html : null;
+};
+
+// Importing the sealing key is async; once per isolate, like the signer above.
+let vault: { source: string; vault: Vault | null } | null = null;
+const vaultFor = async (secret: string | undefined): Promise<Vault | null> => {
+  if (secret === undefined) return null;
+  if (vault?.source !== secret) vault = { source: secret, vault: await newVault(secret) };
+  return vault.vault;
+};
+
+/** Wakes the executor object. A lost wake is made up for by the next minute's cron. */
+export const wakeExecutor = async (env: Bindings): Promise<void> => {
+  if (env.EXECUTOR === undefined) return;
+  await env.EXECUTOR.get(env.EXECUTOR.idFromName("executor")).fetch("https://executor/", { method: "POST" });
+};
+
+export async function buildExecutor(env: Bindings, background: (work: Promise<unknown>) => void): Promise<{ executor: Executor; hunts: HuntService }> {
+  const services = buildServices(env, null, background);
+  const executor = new Executor({
+    repo: new ExecutionRepository(sqlDb(env.DB)),
+    venue: garuda,
+    data: newMarketData(garuda, systemClock, true),
+    store: marketStoreFor(env),
+    vault: await vaultFor(env.VENUE_KEY_SECRET),
+    clock: systemClock,
+    random: () => seededRandom(cryptoSeed()),
+    notify: services.notify,
+    token: () => randomHex(16),
+  });
+  return { executor, hunts: services.hunts };
+}
+
+export function buildServices(env: Bindings, anchor: ChainAnchor | null, background: (work: Promise<unknown>) => void, sealer: Vault | null = null): Services {
   const db = sqlDb(env.DB);
   const clock = systemClock;
   const random = () => seededRandom(cryptoSeed());
@@ -198,7 +290,30 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const notify = newNotifyService({ notifications: newNotificationRepository(db), watches: watchRepo, gate: notifyGate(env.KEY_LIMITS), queue: deliveryQueue(env.NOTIFY_QUEUE), clock, random, ownHost: env.PUBLIC_HOST, telegramSecret: env.TELEGRAM_WEBHOOK_SECRET ?? null });
   const studies = newStudyService({ studies: newStudyRepository(db), tapes, catalog, runs: runService, clock, random, notify });
   const watches = newWatchService({ watches: watchRepo, notify, clock, random });
-  return { auth, oauth, catalog, market, runs: runService, studies, notify, watches };
+  const executionRepo = new ExecutionRepository(db);
+  const execution = new ExecutionService({
+    repo: executionRepo,
+    venue: garuda,
+    data: marketData,
+    store: marketStoreFor(env),
+    vault: sealer,
+    reads: accountReads,
+    clock,
+    random,
+    notify,
+    refCode: env.GARUDA_REF_CODE ?? null,
+    wake: () => background(wakeExecutor(env)),
+  });
+  const listings = new ListingService({
+    listings: new ListingRepository(db),
+    execution: executionRepo,
+    runner: execution,
+    payments: env.SOLANA_RPC_URL === undefined ? null : newPaymentReader(env.SOLANA_RPC_URL, rpcFetch),
+    clock,
+    random,
+    bytes: () => crypto.getRandomValues(new Uint8Array(32)),
+  });
+  return { auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts: huntsFor(env, notify, random, () => background(wakeExecutor(env))), card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the
@@ -206,7 +321,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
 export const servicesFor = async (env: unknown, background: (work: Promise<unknown>) => void): Promise<Services> => {
   const parsed = Bindings.safeParse(env);
   if (!parsed.success) throw new Error(`worker bindings: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
-  return buildServices(parsed.data, await anchorFor(parsed.data.DEVNET_KEYPAIR, parsed.data.DEVNET_RPC_URL), background);
+  return buildServices(parsed.data, await anchorFor(parsed.data.DEVNET_KEYPAIR, parsed.data.DEVNET_RPC_URL), background, await vaultFor(parsed.data.VENUE_KEY_SECRET));
 };
 
 export const deliveryFor = (env: unknown): DeliveryService => {

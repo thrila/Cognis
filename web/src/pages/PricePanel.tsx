@@ -1,0 +1,39 @@
+import { useMemo, type ReactNode } from "react";
+import { PriceChart } from "../components/price-chart-lazy.js";
+import type { PriceLevel } from "../components/price-chart.js";
+import { Failure, Loading } from "../components/ui.js";
+import { barsFor, placeMarks, priceText, type TradeMark } from "../domain/prices.js";
+import { usePolling } from "../hooks/data.js";
+import { useChart } from "../hooks/queries.js";
+
+// Garuda's prices over a span, with the trades made in it.
+
+export function PricePanel(props: { title: string; symbol: string; timeframe: string; from: number; to: number | null; marks?: readonly TradeMark[]; levels?: readonly PriceLevel[]; live?: boolean; height?: number }): ReactNode {
+  const { symbol, timeframe, from, to } = props;
+  // A running chart asks for a few bars more than it needs, so its key does not change each minute.
+  const need = barsFor(from, to ?? Date.now(), timeframe);
+  const bars = to === null ? Math.min(1_000, Math.ceil(need / 50) * 50) : need;
+  const res = useChart(`${symbol} ${timeframe} ${String(bars)}${to === null ? "" : ` ${String(to)}`}`);
+  usePolling(res, props.live === true, 20_000);
+  const data = res.state === "ready" ? res.data : null;
+  // A refresh that brought the same bars keeps the drawing, and wherever it was dragged to.
+  const same = JSON.stringify(data?.candles.at(-1));
+  const candles = useMemo(() => data?.candles ?? [], [data?.symbol, data?.timeframe, data?.candles.length, same]);
+  if (res.state === "loading") return <Loading label="Loading prices" rows={5} />;
+  if (res.state === "error") return <Failure what="The price chart" error={res.error} retry={res.retry} />;
+  const first = candles[0];
+  const last = candles.at(-1);
+  const marks = props.marks ?? [];
+  const hidden = marks.length - placeMarks(candles, marks).length;
+  return (
+    <PriceChart
+      title={props.title}
+      bars={candles}
+      {...(props.marks === undefined ? {} : { marks: props.marks })}
+      {...(props.levels === undefined ? {} : { levels: props.levels })}
+      {...(props.height === undefined ? {} : { height: props.height })}
+      source={`Garuda, ${timeframe} bars.${hidden > 0 ? " Earlier trades are off the left edge." : ""} Drag to move, pinch or drag the axes to zoom.`}
+      summary={first === undefined || last === undefined ? "No prices" : `${symbol} went from ${priceText(first[1])} to ${priceText(last[4])} over ${String(candles.length)} bars, with ${String(marks.filter((m) => m.kind === "in").length)} trades.`}
+    />
+  );
+}

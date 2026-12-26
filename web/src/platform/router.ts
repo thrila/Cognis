@@ -38,6 +38,10 @@ export const router = {
     emit();
     window.scrollTo({ top: 0 });
   },
+  /** Writes the address without moving: the page is already showing what it says. */
+  note(to: string): void {
+    window.history.replaceState(window.history.state, "", to);
+  },
   /** Navigation goes through react-router from now on, so its routes see every change. */
   bind(n: Navigator): void {
     navigator = n;

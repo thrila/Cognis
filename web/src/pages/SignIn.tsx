@@ -3,8 +3,9 @@ import { KeyRound, Wallet, Wrench } from "lucide-react";
 import { GitHubMark, GoogleMark } from "../components/brand.js";
 import { Footer, Logo } from "../components/shell.js";
 import { Button } from "../components/ui.js";
-import { oauthStart, useOAuthReturn, usePasteKey, useDevSignIn, useWalletSignIn, walletAvailable } from "../hooks/actions.js";
-import { useProviders, useSignedOutBecause } from "../hooks/data.js";
+import { oauthStart, useOAuthReturn, usePasteKey, useDevSignIn, useWalletSignIn } from "../hooks/actions.js";
+import { useProviders, useSignedOutBecause, useWallets } from "../hooks/data.js";
+import { onPhone, openInPhantom } from "../platform/wallet.js";
 
 /** Development keys exist only on a local server with DEV_SIGNUP set; elsewhere the button would only fail. */
 const LOCAL = import.meta.env.DEV || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
@@ -39,7 +40,7 @@ export function SignInPage(): ReactNode {
   const paste = usePasteKey();
   const dev = useDevSignIn();
   const [key, setKey] = useState("");
-  const hasWallet = walletAvailable();
+  const wallets = useWallets();
   const because = useSignedOutBecause();
   const returned = useOAuthReturn();
   const providers = useProviders("providers");
@@ -82,10 +83,34 @@ export function SignInPage(): ReactNode {
             {enabled.map((p) => (
               <ProviderLink key={p} provider={p} />
             ))}
-            <Button kind="secondary" icon={Wallet} busy={wallet.busy} disabled={!hasWallet} onClick={() => void wallet.run()}>
-              Continue with Solana
-            </Button>
-            {hasWallet ? null : <p className="text-[13px] text-text-2">No Solana wallet found in this browser. Install Phantom, or use a key below.</p>}
+            {wallets.map((w) => (
+              <button
+                key={w.name}
+                type="button"
+                disabled={wallet.busy}
+                onClick={() => void wallet.run(w.name)}
+                className="flex h-11 w-full items-center gap-3 rounded-full border border-control-border bg-surface px-4 text-[14px] font-medium text-text hover:bg-text/8 disabled:opacity-50"
+              >
+                {w.icon === null ? <Wallet aria-hidden size={20} strokeWidth={1.75} /> : <img src={w.icon} alt="" className="size-5 rounded" />}
+                Continue with {w.name}
+              </button>
+            ))}
+            {wallets.length > 0 ? (
+              <p className="text-[13px] text-text-2">{wallet.busy ? "Approve the message in your wallet. It is text, not a transaction." : "You sign a message. No transaction, no fee, no access to your funds."}</p>
+            ) : onPhone() ? (
+              <a href={openInPhantom()} className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-accent text-[14px] font-medium text-accent-ink">
+                <Wallet aria-hidden size={18} strokeWidth={1.75} />
+                Open in Phantom
+              </a>
+            ) : (
+              <p className="text-[13px] text-text-2">
+                No Solana wallet in this browser.{" "}
+                <a className="link-accent" href="https://phantom.app/download" target="_blank" rel="noreferrer">
+                  Get Phantom
+                </a>
+                , or use a key below.
+              </p>
+            )}
             {wallet.error === null ? null : (
               <p role="alert" className="text-[13px] text-loss">
                 {wallet.error.message} {wallet.error.fix ?? ""}

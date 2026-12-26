@@ -186,7 +186,18 @@ export function Failure(props: { error: ApiError; retry?: () => void; what?: str
   );
 }
 
-export function Skeleton(props: { className: string; label?: string }): ReactNode {
+/** The page still shows the last copy, but it is not being updated. */
+export function Stale(props: { error: ApiError | undefined }): ReactNode {
+  if (props.error === undefined) return null;
+  return (
+    <p role="alert" className="flex items-center gap-2 rounded-[10px] bg-warn/12 px-3 py-2 text-warn">
+      <WifiOff aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+      {props.error.message} These numbers may be out of date. Trying again.
+    </p>
+  );
+}
+
+export function Skeleton(props: { className: string }): ReactNode {
   return <div aria-hidden className={cx("skeleton", props.className)} />;
 }
 
@@ -195,7 +206,7 @@ export function Loading(props: { label: string; rows?: number }): ReactNode {
     <div role="status" aria-live="polite" className="space-y-2 p-3">
       <span className="sr-only">{props.label}</span>
       {Array.from({ length: props.rows ?? 5 }, (_, i) => (
-        <Skeleton key={i} className="h-8 w-full" />
+        <Skeleton key={i} className={i === 0 ? "h-8 w-2/5" : "h-14 w-full"} />
       ))}
     </div>
   );

@@ -1,40 +1,22 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { buttonClass } from '@/components/ui/Button';
-import { Mark } from '@/components/brand/Wordmark';
+import { Texture } from './Texture';
 
 export function Closing() {
   return (
-    <section className="py-16 sm:py-22" aria-labelledby="closing-title">
-      <div className="container-page">
-        <div className="relative overflow-hidden rounded-card border border-border bg-surface p-7 sm:p-10">
-          <div className="pointer-events-none absolute inset-0 accent-wash" aria-hidden="true" />
-          <img
-            src="/brand/cognis-mark-light.png"
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-16 h-[280px] w-auto opacity-[0.05]"
-          />
-          <div className="relative max-w-2xl">
-            <Mark size={26} className="opacity-90" />
-            <h2 id="closing-title" className="mt-5 text-title font-semibold tracking-tight text-balance">
-              Find the one that works here first.
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-muted">
-              Create a key, give your agent the MCP config, and let it try strategies on recorded markets until one holds
-              up. Then take that one to the market.
-            </p>
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <Link to="/app/connect" className={buttonClass('primary', 'lg')}>
-                Get an API key
-                <ArrowRight aria-hidden="true" className="h-4 w-4" />
-              </Link>
-              <Link to="/tapes" className={buttonClass('secondary', 'lg')}>
-                Browse the tapes
-              </Link>
-            </div>
-            <p className="mt-4 text-xs text-muted">Simulated results. No real funds move.</p>
-          </div>
+    <section className="inset mb-3 bg-accent text-accent-ink" aria-labelledby="closing-title">
+      <Texture seed={2} cell={8} className="par inset-x-0 -top-[15%] h-[130%] w-full text-black/18" />
+      <div className="container-page relative grid items-end gap-8 py-20 sm:py-32 lg:grid-cols-[1.6fr_1fr]">
+        <h2 id="closing-title" className="display text-display">
+          Break it here first.
+        </h2>
+        <div>
+          <p className="max-w-sm text-[17px] leading-7">Validation and paper trading cost nothing and need no venue account.</p>
+          <Link to="/app/playbooks" className={buttonClass('primary', 'lg', 'mt-5 bg-accent-ink text-white hover:bg-black')}>
+            Test a strategy
+            <ArrowRight aria-hidden="true" className="h-4 w-4" />
+          </Link>
         </div>
       </div>
     </section>

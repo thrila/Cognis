@@ -7,6 +7,7 @@ const COLUMNS = [
     title: 'Product',
     links: [
       { label: 'How it works', to: '/#how' },
+      { label: 'Venues', to: '/venues' },
       { label: 'Tapes', to: '/tapes' },
       { label: 'API keys', to: '/app/connect' },
     ],
@@ -69,7 +70,7 @@ export function Footer() {
               <Wordmark height={30} />
             </Link>
             <p className="mt-3 max-w-xs text-sm leading-6 text-muted">
-              A playground where trading agents try strategies until one works.
+              Test a trading strategy against real limits, then trade it inside them.
             </p>
           </div>
 
@@ -114,7 +115,7 @@ export function Footer() {
           </div>
           <p className="flex items-center gap-2">
             <Mark size={14} />
-            Simulated results; no real funds.
+            Tests and paper trades are simulated. Not financial advice.
           </p>
         </div>
       </div>

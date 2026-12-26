@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="A playground for trading agents. Your agent tries strategy after strategy on recorded Solana markets, calm and under stress, until one holds up. No real funds." />
+    <meta name="description" content="Test a trading strategy against a prop firm's rules, run it on paper with live prices, then trade a prop-firm challenge inside tighter limits. Works with any AI agent." />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0B0B0C" media="(prefers-color-scheme: dark)" />
@@ -13,21 +13,33 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Cognis" />
     <meta property="og:url" content="https://cognis.thrila.dev/" />
-    <meta property="og:title" content="Cognis: find a trading strategy that works before you trade it" />
-    <meta property="og:description" content="A playground for trading agents. Your agent tries strategy after strategy on recorded Solana markets, calm and under stress, until one holds up. No real funds." />
+    <meta property="og:title" content="Cognis: put your trading strategy to work inside hard limits" />
+    <meta property="og:description" content="Test a trading strategy against a prop firm's rules, run it on paper with live prices, then trade a prop-firm challenge inside tighter limits. Works with any AI agent." />
     <meta property="og:image" content="https://cognis.thrila.dev/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Cognis: a strategy's price and equity lines through a rug pull and a price wick, with a stress score of 72 out of 100." />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Cognis: find a trading strategy that works before you trade it" />
-    <meta name="twitter:description" content="A playground where trading agents try strategies until one works. No real funds." />
+    <meta name="twitter:title" content="Cognis: put your trading strategy to work inside hard limits" />
+    <meta name="twitter:description" content="Test a strategy against prop firm rules, then trade it inside tighter limits." />
     <meta name="twitter:image" content="https://cognis.thrila.dev/og.png" />
     <meta name="twitter:image:alt" content="Cognis: a strategy's price and equity lines through a rug pull and a price wick, with a stress score of 72 out of 100." />
-    <title>Cognis: find a trading strategy that works before you trade it</title>
+    <title>Cognis: put your trading strategy to work inside hard limits</title>
+    <style>
+      /* Shown until the app's code has loaded. Waits a beat, so a fast load never flashes it. */
+      .boot { min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 5px; color: #8a9a6a; opacity: 0; animation: boot-in 200ms 250ms forwards; }
+      .boot i { width: 5px; height: 28px; border-radius: 2px; background: currentColor; transform: scaleY(0.35); animation: boot-bar 1s ease-in-out infinite; }
+      .boot i:nth-child(2) { animation-delay: 120ms; }
+      .boot i:nth-child(3) { animation-delay: 240ms; }
+      .boot i:nth-child(4) { animation-delay: 360ms; }
+      .boot i:nth-child(5) { animation-delay: 480ms; }
+      @keyframes boot-in { to { opacity: 1; } }
+      @keyframes boot-bar { 0%, 100% { transform: scaleY(0.35); } 40% { transform: scaleY(1); } }
+      @media (prefers-reduced-motion: reduce) { .boot i { animation: none; transform: scaleY(0.6); } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" role="status" aria-label="Loading"><i></i><i></i><i></i><i></i><i></i></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -7,6 +7,11 @@ import { GUIDE } from "../service/guide.js";
 import type { Services } from "../service/services.js";
 import { WebhookInput } from "../service/notify.js";
 import { jsonSafe } from "../service/views.js";
+import { CandlesInput, ConnectionInput, StartLiveInput } from "../service/execution.js";
+import { AnswerInput, AskInput, ListInput } from "../service/listings.js";
+import { AnswerAskInput, LiveHuntInput } from "../service/hunts.js";
+import { TIMEFRAMES } from "../model/venue.js";
+import { idSchema } from "../model/ids.js";
 import { handleMcp } from "./mcp.js";
 import { inputError, operation, OPERATIONS, type OpContext } from "./operations.js";
 
@@ -113,6 +118,26 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   // findings body alone: no key, no user, no other study.
   api.get("/share/:id", async (c) => reply(c, await (await servicesFor(c.env, backgroundOf(c))).studies.shared(c.req.param("id"))));
 
+  // Garuda's published tiers, readable without an account.
+  api.get("/programs", async (c) => {
+    const r = await (await servicesFor(c.env, backgroundOf(c))).execution.programs();
+    // Only a good, current answer may be kept by browsers: a kept failure outlives its cause.
+    const current = r.ok && z.object({ current: z.literal(true) }).safeParse(r.value).success;
+    c.header("cache-control", current ? "public, max-age=300" : "no-store");
+    return reply(c, r);
+  });
+
+  // Where people can trade and how to open an account there.
+  api.get("/venues", async (c) => reply(c, { ok: true, value: (await servicesFor(c.env, backgroundOf(c))).execution.venues() }));
+
+  // The leaderboard: results only, readable without an account (MN-LB-1).
+  api.get("/leaderboard", async (c) => {
+    const board = await (await servicesFor(c.env, backgroundOf(c))).listings.board();
+    // Asked for again each time: someone who just listed theirs looks for it here.
+    c.header("cache-control", "no-cache");
+    return reply(c, { ok: true, value: board });
+  });
+
   // Telegram's bot webhook: links a chat when the user sends "/start CODE". Telegram retries
   // on errors, so it always gets 200; the service checks the secret token header.
   const TelegramUpdate = z.object({ message: z.object({ chat: z.object({ id: z.number().int() }), text: z.string().max(200) }).optional() });
@@ -171,6 +196,107 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     return send(c, { ok: true, value: { key_id: issued.keyId, key: issued.key, note: "shown once; store it now" } });
   });
   api.delete("/keys/:id", async (c) => send(c, await c.get("services").auth.revokeKey(c.get("caller").userId, c.req.param("id"))));
+
+  // Venue execution. Connections, the sign-up step and live starts are here and not in the tool
+  // table, so no MCP tool reaches them (MN-EX-7).
+  api.get("/venue/markets", (c) => run(c, "list_venue_markets", {}));
+  api.get("/playbooks", (c) => run(c, "list_playbooks", {}));
+  api.get("/playbooks/:ref", (c) => run(c, "get_playbook", { playbook: c.req.param("ref") }));
+  api.get("/deployments", (c) => run(c, "list_deployments", {}));
+  api.get("/deployments/:id", (c) => run(c, "get_deployment", { deployment: c.req.param("id") }));
+  api.get("/venue/connections", async (c) => send(c, { ok: true, value: await c.get("services").execution.connections(c.get("caller").userId) }));
+  api.post("/venue/connections", async (c) => {
+    const input = ConnectionInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").execution.connect(c.get("caller").userId, input.data));
+  });
+  api.get("/venue/accounts/:id", async (c) => send(c, await c.get("services").execution.account(c.get("caller").userId, c.req.param("id"))));
+  api.delete("/venue/connections/:id", async (c) => send(c, await c.get("services").execution.disconnect(c.get("caller").userId, c.req.param("id"))));
+  api.post("/venue/signup", async (c) => send(c, await c.get("services").execution.stateSignup(c.get("caller").userId)));
+  api.post("/deployments/live", async (c) => {
+    const input = StartLiveInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").execution.startLive(c.get("caller").userId, input.data));
+  });
+
+  // Token hunts. Going live and answering a request to trade are the person's own acts, so they
+  // are here and not in the tool table (MN-PF-3).
+  const HuntId = idSchema("hunt");
+  const AskId = idSchema("ask");
+  api.get("/hunts", (c) => run(c, "list_token_hunts", {}));
+  api.get("/hunts/:id", (c) => run(c, "get_token_hunt", { hunt: c.req.param("id") }));
+  api.post("/hunts/live", async (c) => {
+    const input = LiveHuntInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").hunts.startLive(c.get("caller").userId, input.data));
+  });
+  api.post("/hunts/:id/asks/:ask/:act", async (c) => {
+    const at = z.object({ id: HuntId, ask: AskId, act: z.enum(["build", "confirm", "decline"]) }).safeParse(c.req.param());
+    if (!at.success) return send(c, { ok: false, error: inputError(at.error) });
+    const { id, ask, act } = at.data;
+    const user = c.get("caller").userId;
+    const hunts = c.get("services").hunts;
+    if (act === "build") return send(c, await hunts.build(user, id, ask));
+    if (act === "decline") return send(c, await hunts.decline(user, id, ask));
+    const input = AnswerAskInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await hunts.confirm(user, id, ask, input.data.signature));
+  });
+
+  // Prices to draw, and the candle store as CSV.
+  const ChartQuery = z.object({ symbol: z.string(), timeframe: z.string().optional(), bars: z.coerce.number().optional(), to: z.coerce.number().optional() });
+  api.get("/chart", async (c) => {
+    const q = ChartQuery.pipe(CandlesInput).safeParse(c.req.query());
+    if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
+    return send(c, await c.get("services").execution.chart(q.data));
+  });
+  api.get("/candles", async (c) => send(c, { ok: true, value: await c.get("services").execution.stored() }));
+  const CsvQuery = z.object({ symbol: z.string().regex(/^[A-Z0-9]{1,16}$/), timeframe: z.enum(TIMEFRAMES), from: z.coerce.number().int().min(0).default(0), to: z.coerce.number().int().min(0).default(Number.MAX_SAFE_INTEGER) });
+  api.get("/candles/:symbol/:timeframe", (c) => {
+    const q = CsvQuery.safeParse({ ...c.req.query(), symbol: c.req.param("symbol"), timeframe: c.req.param("timeframe") });
+    if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
+    const rows = c.get("services").execution.csv(q.data.symbol, q.data.timeframe, q.data.from, q.data.to);
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async pull(out) {
+        const next = await rows.next();
+        if (next.done === true) out.close();
+        else out.enqueue(encoder.encode(next.value));
+      },
+    });
+    return new Response(body, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="cognis-${q.data.symbol}-${q.data.timeframe}.csv"` } });
+  });
+
+  // Listing, buying and letting people in are the person's own acts: web only, no tool.
+  const listingId = (c: Context<Env>) => idSchema("list").safeParse(c.req.param("id"));
+  api.get("/listings/mine", async (c) => send(c, { ok: true, value: await c.get("services").listings.mine(c.get("caller").userId) }));
+  api.post("/listings", async (c) => {
+    const input = ListInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").listings.list(c.get("caller").userId, input.data));
+  });
+  api.delete("/listings/:id", async (c) => {
+    const id = listingId(c);
+    return send(c, id.success ? await c.get("services").listings.withdraw(c.get("caller").userId, id.data) : { ok: false, error: inputError(id.error) });
+  });
+  api.post("/listings/:id/ask", async (c) => {
+    const id = listingId(c);
+    if (!id.success) return send(c, { ok: false, error: inputError(id.error) });
+    const input = AskInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").listings.ask(c.get("caller").userId, id.data, input.data.note));
+  });
+  api.post("/listings/:id/check", async (c) => {
+    const id = listingId(c);
+    return send(c, id.success ? await c.get("services").listings.check(c.get("caller").userId, id.data) : { ok: false, error: inputError(id.error) });
+  });
+  api.post("/listings/:id/answer", async (c) => {
+    const id = listingId(c);
+    if (!id.success) return send(c, { ok: false, error: inputError(id.error) });
+    const input = AnswerInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").listings.answer(c.get("caller").userId, id.data, input.data));
+  });
 
   // The in-app inbox and notification settings.
   const Since = z.object({ since: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(200).default(50) });

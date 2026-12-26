@@ -1,3 +1,5 @@
+import { venueWallet, type VenueWallet } from "../platform/venue-wallet.js";
+import { wallets, type WalletInfo } from "../platform/wallet.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, apiKey, type Outcome } from "../api/client.js";
 import type { ApiError } from "../api/schemas.js";
@@ -8,7 +10,10 @@ import { router, type Location } from "../platform/router.js";
 
 export const useLocation = (): Location => useSyncExternalStore(router.subscribe, router.get);
 
-export type Resource<T> = { state: "loading" } | { state: "error"; error: ApiError; retry: () => void } | { state: "ready"; data: T; refresh: () => void };
+export type Resource<T> = { state: "loading" } | { state: "error"; error: ApiError; retry: () => void } | { state: "ready"; data: T; refresh: () => void; stale?: ApiError };
+
+/** Failures that say nothing about the data itself, so the last good copy stays on screen. */
+const PASSING = new Set(["network", "unavailable", "bad_reply", "rate_limited", "timeout"]);
 
 /** Every resource's cache, so changing the API key can clear them all. */
 const caches = new Set<Map<string, unknown>>();
@@ -44,13 +49,23 @@ export function resource<T>(fetcher: (key: string, signal: AbortSignal) => Promi
     const again = useCallback(() => setNonce((n) => n + 1), []);
     if (key === null) return { state: "loading" };
     const current = state.key === key ? state.outcome : null;
-    if (current !== null && !current.ok) return { state: "error", error: current.error, retry: again };
+    if (current !== null && !current.ok) {
+      const kept = cache.get(key);
+      if (kept !== undefined && PASSING.has(current.error.code)) return { state: "ready", data: kept, refresh: again, stale: current.error };
+      return { state: "error", error: current.error, retry: again };
+    }
     if (current !== null && current.ok) return { state: "ready", data: current.data, refresh: again };
     const hit = cache.get(key);
     if (hit !== undefined) return { state: "ready", data: hit, refresh: again };
     return { state: "loading" };
   };
 }
+
+/** Solana wallets in this browser, as they announce themselves. */
+export const useWallets = (): readonly WalletInfo[] => useSyncExternalStore(wallets.subscribe, wallets.get);
+
+/** The wallet picked for Pump.fun in this tab. */
+export const useVenueWallet = (): VenueWallet | null => useSyncExternalStore(venueWallet.subscribe, venueWallet.get);
 
 /** The sign-in providers this server has set up ("github", "google"). */
 export const useProviders = resource((_key, signal) => api.providers(signal));

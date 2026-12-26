@@ -1,5 +1,8 @@
 import type { AuthService } from "./auth.js";
 import type { CatalogService } from "./catalog.js";
+import type { ExecutionService } from "./execution.js";
+import type { HuntService } from "./hunts.js";
+import type { ListingService } from "./listings.js";
 import type { MarketService } from "./market.js";
 import type { NotifyService } from "./notify.js";
 import type { OAuthService } from "./oauth.js";
@@ -17,4 +20,11 @@ export interface Services {
   studies: StudyService;
   notify: NotifyService;
   watches: WatchService;
+  execution: ExecutionService;
+  listings: ListingService;
+  hunts: HuntService;
+  /** The page agent chats draw tool results with, or null when it was not built. */
+  card: () => Promise<string | null>;
+  /** Where this server's own pages live, for links out of a chat. */
+  home: string;
 }

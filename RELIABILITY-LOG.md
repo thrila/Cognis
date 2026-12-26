@@ -42,6 +42,223 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-26 — Pump.fun is a venue
+- **Type:** fix
+- **Spec:** "Web app" and "Venues"; owner confirmed: **yes** for Pump.fun being a venue ("pump fun is
+  a venue"), said after the change below gave it its own menu item.
+- **What changed:** Pump.fun is picked and its wallet connected under Venues; a new strategy says which
+  venue it is for; its strategies are in the same list, with their own shorter track; the menu item and
+  the word "hunt" are gone from the pages. Old /app/hunts addresses lead to the new ones. The API and
+  tool names are unchanged.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a missing import |
+  | oxlint | yes | 2 | an unused parameter, an unbound method |
+  | zod parse at boundary | yes | 0 | the kept wallet is parsed when read back |
+  | property tests (fast-check) | yes | 0 | live is never offered before a passed trial (MN-PF-3) |
+  | reference model, race, crash | no | | nothing stateful changed |
+  | Stryker | no | | no file in src/core changed |
+  | npm audit | no | | no dependency changed since the entry below |
+  | looking at it in the browser | yes | 1 | on a phone the panel opened below the fold, under the venues that are not ready; scripted scrolling did not fix it, so the panel now sits right under the two that trade |
+- **Shown to fail on a planted bug:** two by hand in venue.ts, both caught: live offered before the
+  trial passed, and an old address left without a new one.
+- **Rules bent or disabled:** none.
+- **Not verified:** a real wallet; connecting was seen with a stand-in one. All 522 tests ran before the
+  last layout change; after it, type check, lint, the 67 web tests and the build. Sideways overflow was
+  measured (none, five pages at three widths) before that change; after it, only Venues at 1280 was.
+- **Time:** not measured.
+- **Proposed spec changes:** none.
+
+### 2026-12-26 — escape: validating again threw away paper time
+- **Type:** escape
+- **Found by:** using it. A second `run_validation` on a strategy with a paper run in progress made
+  `get_readiness` list no runs at all.
+- **Introduced in:** the validation loop (2026-12-24): paper runs counted from the newest proof.
+- **Should have been caught by:** the MN-VAL-2 test, which never validated twice. With a twelve-hour
+  trial, "Validate again" would have cost a user those hours.
+- **Fix and new check:** hours count from the first of an unbroken row of passes with the same
+  version, program and guardrails; a miss or other guardrails starts over. The MN-VAL-2 test now
+  covers all three. Four bugs planted by hand in the query, all caught.
+
+### 2026-12-26 — five-step flow, sweeps, guardrail control, pump.fun hunts, 12-hour paper
+- **Type:** feature, with fixes
+- **Spec:** "Execution" (twelve hours, MN-GR-1, MN-SW-1), "Pump.fun (token hunts)" (new, MN-PF-1 to
+  MN-PF-7), "Venues", "Cards in agent chat", "Web app", MN-SOL-2 reworded; owner confirmed: **no**,
+  the new "must never" lists need their yes.
+- **What changed:** the workspace is one path (Build, Test, Validate, Paper, Live) with five places in
+  the navigation; up to 36 backtests at once, judged against luck; sliders for every guardrail,
+  tightened while running; token hunts on paper, and live only by the user's own wallet; moving
+  waiting states in the app and in chat; new chat cards for sweeps and hunts.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | several | while writing; clean at the end, root and web |
+  | oxlint | yes | 1 | an unused import in Venues.tsx |
+  | zod parse at boundary | yes | 1 | `beats_luck` was a boolean where the web expected a number |
+  | property tests (fast-check) | yes | 1 | MN-PF-1: a hunt could claim more than the daily limit left |
+  | reference model (fc.commands) | yes | 0 | hunts: what is held and why each trade ended |
+  | race test (fc.scheduler) | yes | 0 | two workers never book a trade twice |
+  | crash / fault tests | yes | 0 | a crash at any statement of a hunt step |
+  | Stryker | yes | | 87.3% over hunt.ts (88.1), sweep.ts (81.7) and `tighter` in guardrails.ts (100). Not run on the rest of guardrails.ts, which did not change. sweep.ts survivors are mostly checks for bars that cannot be missing |
+  | npm audit | yes | 0 high | 1 low, in hono, for its AWS Lambda adapter, which is not used |
+- **Found by reading and using it, fixed here:** a live purchase signed at the last second could land
+  unbooked and unwatched (MN-PF-7); the page could have sent a live trade twice after an error; one
+  failing token list failed the whole feed; a losing test was ticked as done; the landing page still
+  said Cognis does not trade meme pools.
+- **Shown to fail on a planted bug:** 18 planted by hand in a copy. 17 caught at once. "The same
+  signature booked twice" was missed: the table's key still refused it, but no test offered one
+  purchase to two hunts. That test was added and then caught it.
+- **Data check:** stored 4-hour closes for BTC, ETH and SOL (about 3,456 each, 28 May 2025 to
+  25 Dec 2026) against Bitfinex spot: median gap 0.07 to 0.08%, 99th percentile 0.9 to 1.8%, widest
+  5.7%, in the crash of 10 October 2025. Closes only, one exchange, three coins.
+- **Rules bent or disabled:** none new.
+- **Not verified:** no live hunt was ever run: no wallet signed and nothing was sent; only an unsigned
+  swap was checked. No twelve-hour trial has finished yet. Chat cards were seen with real results in a
+  stand-in chat window, not in a real chat app. Keyboard and screen-reader use was not tested by hand.
+  Nothing is deployed. shadcn's patterns were followed on native elements; its package was not added.
+- **Time:** not measured. Much was lost to an overloaded machine (load up to 360): one test file took
+  over a minute, so planted bugs were batched, one per test file and run.
+- **Proposed spec changes:** none.
+
+### 2026-12-25 — venues, account reads, deeper backtests, new workspace look
+- **Type:** feature, with one fix
+- **Spec:** "Venues" (new), "Market store" (MN-ST-5 new); owner confirmed: **no**, the MN-VN list
+  and MN-ST-5 need their yes.
+- **What changed:** `/app/venues` replaces `/app/garuda`, `/venues` replaces `/programs` (old paths
+  redirect). New tools `list_venues` and `get_venue_accounts`. A backtest now fetches the older
+  bars it needs. New stage, runway and setup drawings on the workspace's trading pages.
+  `web/src/pages/Garuda.tsx`, never committed, was replaced by `Venues.tsx`.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a missing import in listings.test.ts |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | venue list and account readings are parsed in the web app |
+  | property tests (fast-check) | yes | 0 | request ceiling (MN-ST-5), runway geometry |
+  | reference model (fc.commands) | no | | nothing stateful was added beyond a counter and a short cache |
+  | race test (fc.scheduler) | yes | 0 | the existing filler race; the new fetch uses the same step |
+  | crash / fault tests | yes | 1 | a reading failed whenever the venue's rules could not be read; it now uses the kept rules |
+  | Stryker | no | | no file in src/core changed |
+  | npm audit | yes | 0 high | 1 low, in hono |
+- **Found by using it:** a momentum breakout on 4-hour bars (BTC, ETH, SOL) made money over 6 months
+  with 9 to 12 trades each. Over 16 months the same rules lost money in all three. The 1,080-bar
+  window was hiding that, which is why backtests now fetch their own history.
+- **Shown to fail on a planted bug:** 14 planted by hand in a copy, all caught (ceiling and its
+  minute, fetching never, failing or endless; both disclosure mistakes; reading kept too long or
+  not at all, leaking the key, showing numbers on failure, skipping the owner check; runway).
+- **Rules bent or disabled:** none new.
+- **Not verified:** connecting a real venue key or reading a real account (the screens were seen
+  with stand-in data); the referral link with a real code; anything deployed. One test
+  failed once while two halves of the suite, lint and an audit ran together on an overloaded
+  machine; its name was not kept. That half then passed alone, and so did a full `npm test`, so it
+  looks like a timeout, but that is a guess.
+- **Time:** not measured.
+- **Proposed spec changes:** validation can pass on almost no edge. The mirrored short on ETH
+  passed with a test score of +0.109R over 29 trades (t about 0.4) and +0.008R sealed, and was one
+  of six rules tried. Proposal: also require t of at least 1 on the test pieces, the level at which
+  sizing starts to use Kelly at all.
+  **Owner's decision, 2026-12-26: keep validation as it is.**
+
+### 2026-12-24 — market store, leaderboard, baskets, charts, cards in agent chat
+- **Type:** feature, with two fixes
+- **Spec:** "Market store", "Leaderboard", "Structured products (paper)" and "Cards in agent
+  chat" (new); owner confirmed: **no**, the MN-ST, MN-LB, MN-SP and MN-CARD lists need their yes.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | an unnarrowed time value in price-chart.tsx |
+  | oxlint | yes | 1 | a service importing a dao; the candle store moved to repository/ |
+  | zod parse at boundary | yes | 0 | Solana replies, wallets, chat messages, stored results |
+  | property tests (fast-check) | yes | 0 | market-core.test.ts, prices.test.ts, mcp-app.test.ts |
+  | race test (fc.scheduler) | yes | 0 | two candle fillers; two payment checks |
+  | crash / fault tests | yes | 0 | candle filler, at either write |
+  | vitest | yes | 1 | a flaky test, see below |
+  | Stryker | in part | 6 gaps | five modules scored, all above 80%, see below |
+  | npm audit | yes | 0 high | 1 low, in hono |
+- **Found by using it, not by a gate:**
+  - The Garuda section stayed broken for five minutes after one failed answer: the failure was
+    sent with a five-minute browser cache. Now only a good, current answer may be kept, and a
+    dated copy is shown when Garuda does not answer.
+  - Garuda answered a request for about 5,760 bars with another instrument's prices (SOL at $307
+    when it was near $58) and no error. The client now refuses more than 2,200 bars (MN-ST-3).
+  - The first validation of a playbook ran but its result never appeared: the page reloaded with
+    an old copy of its own state. No test covers this; it was checked in the browser.
+  - A new listing did not show to its author for 30 seconds, because of a browser cache.
+  - A chat card reported its height only after a painted frame, so a card out of view stayed
+    small. It now also reports after each draw. No test covers this either.
+- **Shown to fail on a planted bug:** 21, each caught in the end and never left in: a late bar
+  skipped for good; page and series written in two steps; a race loser storing its page; an
+  oversized request; the codec losing gaps; extra tries costing nothing; a basket ignoring its
+  floor; underpayment opening access; the board leaking the rules; any token counted as USDC; a
+  payment without the reference; one payment opening two accesses; a followed strategy leaving
+  paper; a browser keeping a failed answer; card prices sent to the model; a tool that starts
+  something drawing a card; a mark on the bar before; a wallet called without itself; a remote
+  icon; any answer taken as the hello; the forming bar stored. Two were missed at first
+  (extra tries, mark on the bar before) and their tests were made stricter. The forming bar is
+  guarded twice, so it took removing both guards to store one.
+- **Flaky test fixed:** the sealed-key test in executor.test.ts changed the last base64 character,
+  some of whose bits are unused, so now and then nothing had changed and the key rightly opened.
+  It now changes a character that always counts; 400 repeats passed.
+- **Stryker:** candle-codec.ts 87.2%, product.ts 89.1%, ranking.ts 100% (88.5% together, 139 mutants).
+  The first run scored 82.7% with product.ts at 78.2%; tests were added for parts with
+  interleaved times, a part that falls to zero, and damaged text. The 16 survivors remove checks
+  that other checks repeat. An earlier 0% was a setup error: the config pointed at the real
+  project, so mutants were never tested. The two older modules that guard money were
+  scored too: guardrails.ts 82.4%, sizing.ts 91.1% (227 mutants, 9.5 minutes). That showed no
+  test pinned the 3.5 bps fee, nor two refusals to size; tests were added, each seen to fail on
+  a planted bug, and the score was not taken again. Not scored: playbook, decide, exec-state,
+  paper, backtest and proof, so section 10 is still not met for those. Services, repositories and web modules have
+  planted bugs only, no score.
+- **Dependency added:** `uqr` 0.1.3 (web), to draw the Solana Pay link as a QR code. MIT, no
+  dependencies, last updated April 2026.
+- **Rules bent or disabled:** `house/no-dynamic-import` is now disabled on ten lines, two of them
+  new (web/src/components/price-chart-lazy.tsx, and the leaderboard page in pages/routes.tsx), each
+  a fixed path that keeps a page's script out of the first load. No TLA+ model of the candle
+  filler or the payment check (a SHOULD); the filler has race and crash tests, the payment check a
+  race test. Basket values are floats, as SPEC.md states; they are ratios, never money.
+- **Not verified:** a real USDC payment (only a fake chain); a real Solana wallet signing in (a fake
+  one in tests); a card in a real chat app (only in a sandboxed frame here that spoke the same
+  messages with no network allowed); how the store behaves over months of filling; any of this
+  deployed. Migrations 0010 to 0013 are applied to the local database only.
+- **Known gaps:** a basket's floor acts only in the test, not across its paper runs. A buyer has to press
+  the check button after paying; nothing looks for the payment by itself.
+- **Proposed spec changes:** none beyond the four sections above.
+
+### 2026-12-24 — venue execution, validation loop, Kelly sizing, new public site
+- **Type:** feature
+- **Spec:** "Execution" and "Validation" (new), "Web app"; owner confirmed: **no**, the MN-EX
+  and MN-VAL lists need their yes.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 left | src, test, web |
+  | oxlint | yes | 4 | two `as CSSProperties` casts, each flagged by two rules, removed |
+  | zod parse at boundary | yes | 0 | Garuda replies, playbooks, stored proofs' policies |
+  | property tests (fast-check) | yes | 0 | proof.test.ts: MN-VAL-1, 3, 4 |
+  | race test (fc.scheduler) | yes | 0 | executor.test.ts, MN-EX-3 |
+  | crash / fault tests | yes | 0 | executor.test.ts, a crash at any database call |
+  | Stryker | see below | | |
+  | npm audit | yes | 0 high | 1 low |
+- **Shown to fail on a planted bug:** seven, each caught and reverted: sealed bars leaking into
+  the tests; the sealed piece played after a failed test; Kelly ignoring the cap; a late backtest
+  trading its warm-up; a live start skipping the paper run; a live start accepting a failed
+  validation; an outage counted as paper time.
+- **Stryker:** **no score yet.** Two earlier runs gave none: one crashed on a changing build folder, one was
+  stopped because the machine was overloaded. A third, over the eight engine modules (1,397
+  mutants), was stopped as too slow. Two of the eight were scored later, see the entry above.
+  **Section 10 is not met for the other six.**
+- **Rules bent or disabled:** `house/no-dynamic-import`, one line each with a reason, eight times
+  in web/src (pages/routes.tsx 6, App.tsx 1, Workspace.tsx 1), to load each page's script only
+  when opened. No TLA+ model of the executor (a SHOULD). Sizing uses floats for ratios only;
+  money stays in integers.
+- **Not verified:** the Garuda sandbox and live paths with a real key (only a fake venue); the
+  live-start screen with a connected account; a real six-hour paper run through to "cleared";
+  the hero on a real phone or a slow graphics chip.
+- **Known gaps:** a notification is sent after its event row is written, so a crash between the
+  two loses the message. Someone holding the user's API key can call the live-start route.
+- **Proposed spec changes:** none beyond the two sections above.
+
 ### 2026-12-13 — pool symbols and DEX in list_pools (MN-TR-8)
 - **Type:** feature
 - **Change:** SPEC.md "Tape recorder" gains the pool-name rule and MN-TR-8. Migration 0009

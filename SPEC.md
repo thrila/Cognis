@@ -334,7 +334,9 @@ Applies to every feature below.
 
 **Must never** (invariants)
 - MN-SOL-1: The hash on chain always equals the hash of the stored report.
-- MN-SOL-2: No transaction is ever sent to a cluster other than devnet.
+- MN-SOL-2: Cognis itself never sends a transaction to a cluster other than devnet, and never
+  signs for a user. A live pump.fun trade is signed and sent by the user's own wallet
+  (section "Pump.fun (token hunts)").
 - MN-SOL-3: Sign-in never asks the user to sign a transaction or move funds.
 - MN-SOL-4: The server keypair is never logged, returned or written to disk outside its env
   var.
@@ -344,6 +346,278 @@ Applies to every feature below.
 
 **Representation decisions**
 - Canonical JSON: keys sorted, no whitespace, amounts as strings.
+
+**Confirmed by owner:** not yet
+
+## Execution (playbooks, guardrails, deployments)
+
+Requested by the owner on 2026-12-24: strategies that trade a venue on paper or live, inside
+guardrails, with Garuda (garuda.markets) as the first venue. Cognis runs the user's own rules
+on an account the user owns at the venue. It never holds funds.
+
+**Must**
+- Accept a playbook: rules for one Garuda market as JSON data (timeframe, side, entry, exit,
+  risk), versioned like a strategy. A stop loss is required.
+- Backtest a playbook on Garuda's candles under a program's rules and the user's guardrails,
+  with the same `decide` function a deployment runs.
+- Validate a saved playbook on one tier, then clear it on paper, before it can trade live
+  (section "Validation").
+- Match a playbook to each Garuda tier: pass, breach or neither, and how much room was left.
+- Run a deployment in one of three modes: `paper` (Cognis fills at Garuda's mark price, no
+  account needed), `sandbox` (the user's Garuda paper account) and `live` (the user's Garuda
+  evaluation challenge).
+- Use guardrails that are tighter than the program's own limits: a daily stop, a total
+  drawdown stop, risk per trade, leverage, trades per day, a losing-streak pause and, where
+  the program has a best-day rule, a daily profit cap.
+- Send the stop loss and take profit with each opening order, and enforce both itself too:
+  Garuda's sandbox ignores them.
+- Notify the user when a deployment opens, closes, pauses, halts or cannot reach the venue.
+- Send people to Garuda only through Cognis's own referral link when one is configured, and
+  say beside every such link that Cognis earns a commission.
+
+**Must never** (invariants)
+- MN-EX-1: An opening order is never sent when its loss at the stop, with costs, would take
+  equity below the deployment's own stop floor. That floor is never below the program's floor.
+- MN-EX-2: Guardrails are never looser than 90% of the program's daily loss or drawdown limit.
+- MN-EX-3: An order intent is written before it is sent and is never sent twice, whatever
+  crashes and however many workers race on one deployment.
+- MN-EX-4: A decision never reads a candle that has not closed, except the last price, which
+  is used only to value the account and to trigger stops.
+- MN-EX-5: A venue key is never stored, logged or returned in plain text. It is sealed with
+  AES-GCM, bound to its owner and connection, and is only ever sent to the venue's own host.
+- MN-EX-6: A sandbox or live deployment only runs a playbook written in the same workspace.
+  Someone else's listed playbook can be run on paper only (MN-LB-2), because Garuda forbids
+  third-party copy trading.
+- MN-EX-7: A live deployment never starts without all of: a connection the venue confirms is
+  an evaluation account, a passed validation of that exact playbook version, program and
+  guardrails, a paper run that cleared since then, and the typed confirmation. MCP tools cannot start one.
+- MN-EX-8: At most one deployment is active on a venue account.
+- MN-EX-9: Cognis never closes a position it did not open; if one appears on the account, the
+  deployment halts and says so.
+
+**Validation**
+- The tape is cut in time order: four equal blocks, then a sealed last fifth. Round k sizes the
+  playbook on blocks 1 to k and trades block k+1 with that size, for k = 1 to 3. The rules never
+  change; only the risk per trade is fitted. The test pieces together need ten trades, a
+  positive mean result after costs and no breach. Then the sealed piece is played once and needs
+  three trades, a positive mean and no breach.
+- Results per trade are scored in R: profit after costs over the loss at the stop.
+- Size is a quarter of Kelly, E[R] / E[R squared], times 1 - 1/t squared where t is the
+  per-trade Sharpe times the root of the trade count. Under ten trades, or t at most 1, it is
+  0.1% of equity.
+- The paper run needs twelve hours or six bars, whichever is longer, of time the worker was seen
+  running, one closed trade, and no loss after fees. (Twelve hours: owner, 2026-12-26.)
+- MN-VAL-1: No round, size or decision before the seal depends on a sealed bar. Backtests and
+  tier matches stop before the seal too.
+- MN-VAL-2: Paper time counts only between equity points, at most 15 minutes a gap, and only for
+  runs started after the validation with its exact guardrails. Validating the same version,
+  program and guardrails again and passing again keeps the paper time served since the first of
+  those passes; a miss, or a pass with other guardrails, starts it over.
+- MN-VAL-3: Sizing never raises risk above the playbook's or the guardrails' own cap.
+- MN-VAL-4: The sealed piece is not played after a failed test, its trades and curve are never
+  returned, and every play is counted and shown.
+- Known limits: the seal is a share of a moving window, so sealed bars become visible as time
+  passes; and a user can validate many playbooks until one passes by luck.
+
+**Guardrails in the user's hands** (owner, 2026-12-26)
+- Every guardrail can be read and set before a test, a validation or a start, inside MN-EX-2.
+- On a running deployment each one can be tightened, never loosened; the next step uses it.
+- MN-GR-1: A change to a running deployment never makes any guardrail looser, whatever two people
+  or tabs send at once. A paper run whose guardrails changed no longer counts towards going live,
+  because it is no longer the run that was validated.
+
+**Many backtests at once** (owner, 2026-12-26)
+- One playbook over up to four markets, two bar lengths and nine stop and target pairs, at most 36
+  tests a request, on the bars before the seal, ranked by how hard the result is to explain by
+  luck. The bar a result must clear rises with the number of tests: the square root of 2 ln(tests).
+- Each backtest says how it did while the market rose, fell and went sideways, and which bars it
+  used: how many, from when, and how many are missing.
+- MN-SW-1: A sweep never reads a sealed bar, and always says how many tests were run.
+
+**Out of scope**
+- Funded accounts (Garuda's API refuses them), payouts, checkout, moving funds.
+- Signing on-chain transactions for a user. MN-SOL-2 still holds: Cognis sends nothing to mainnet.
+- Checking with Garuda that a user signed up through the referral link: it has no API for
+  this, so Cognis records what the user states and never claims it is verified.
+
+**Representation decisions**
+- Prices are `bigint` in 1e-8 USD, sizes `bigint` in 1e-6 base units, money `bigint`
+  micro-USD. Venue JSON numbers are read as the decimal text they were written as, rounded
+  half up to that precision, and never used in float arithmetic.
+- Paper fills cost 3.5 bps taker fee (Garuda's published rate) plus 5 bps for spread and
+  slippage, against the trader. If a stop and a target fall in one bar, the stop fills.
+- A day is a UTC day, as at Garuda.
+- A loss can still pass a floor if price jumps over the stop. The guardrails limit what is
+  risked on purpose; they do not promise a maximum loss.
+
+**Confirmed by owner:** not yet (built on the owner's request; the list above needs their yes)
+
+## Venues (onboarding and account reads)
+
+Requested by the owner on 2026-12-25: "replace garuda with venues", full onboarding, account
+reads, and a way for someone without an account to open one through the affiliate link.
+
+**Must**
+- List every venue with its state, live or coming. Garuda connects by an account key and
+  Pump.fun by the user's own wallet; nothing can be pressed for the others.
+- Take a person from "no account" to "connected" in one place: choose the venue, open an account
+  through Cognis's link or say they have one, paste a key, see the account.
+- Read a connected account from the venue on request: balance, equity, today's start, positions,
+  the program's floors and Cognis's tighter ones. The same reading is a read-only MCP tool.
+- Ask the venue about one account at most once in 15 seconds, however many ask.
+
+**Must never** (invariants)
+- MN-VN-1: An account is only read for the user who connected it, and no reading, error or tool
+  result contains any part of the key beyond its last four characters.
+- MN-VN-2: Numbers from a failed read are never shown as an account's state: the reply is an error
+  with a reason, and every reading carries the time the venue gave it.
+- MN-VN-3: A link that carries Cognis's referral code always comes with what Cognis earns, and a
+  link without one never says Cognis earns anything.
+
+**Out of scope**
+- Creating the account for the person, or paying for it. They do that at the venue.
+- A venue's private API beyond Garuda's.
+
+**Confirmed by owner:** not yet
+
+## Pump.fun (token hunts)
+
+Requested by the owner on 2026-12-26: a venue where a person trades pump.fun tokens with their own
+Solana wallet. They set token filters and guardrails; tokens that match are traded.
+
+**Must**
+- Take a hunt as data: filters on a token (stage, age, liquidity, market cap, holders, traders,
+  volume, what the developer and the top holders own, mint and freeze rights), an entry on its
+  last five minutes, exits (stop, target, trailing stop, longest hold) and guardrails in SOL.
+- Show which tokens match now, and which filter turned the others away, before anything starts.
+- Run a hunt on paper by itself, every 20 seconds, filling at Jupiter's real quotes for that size,
+  with 1% extra slippage, and network costs of 0.003 SOL to buy and 0.001 SOL to sell.
+- Pass a trial only after twelve hours of time the worker was seen running, ten closed trades and
+  a profit after costs.
+- After a passed trial, run the same rules live: Cognis asks for each trade, the person signs it in
+  their own wallet, and Cognis reads the result off the chain.
+
+**Must never**
+- MN-PF-1: A buy is never made or asked for unless losing it whole, with every other open token
+  going to zero, still leaves the cash above the total-loss line. Tokens can go to zero in seconds,
+  so a stop is not counted as protection.
+- MN-PF-2: Cognis never holds, asks for or sees a wallet's key, and never sends a transaction. It
+  hands over an unsigned swap whose only signer is the user's wallet and whose programs are all on
+  a fixed list; anything else is refused.
+- MN-PF-3: A live hunt never starts without a passed trial of exactly those rules, the typed
+  confirmation and the wallet. MCP tools cannot start one or answer a request to trade.
+- MN-PF-4: A token is never bought unless the same size could be sold back at that moment for less
+  than the user's largest round-trip cost. A held token with no price for ten minutes counts as
+  worth nothing, never as its last price.
+- MN-PF-5: A step is one write. A crash or a second worker never books a trade twice.
+- MN-PF-6: Trial time counts only between steps at most five minutes apart that had prices.
+- MN-PF-7: A purchase the user signed is never lost sight of. Its request stays bookable for three
+  minutes past its 90-second deadline, keeps its room meanwhile, and a hunt does not end before then.
+  The page keeps each signature until it is booked, so a reload never sends the same trade twice.
+
+**Known limits**
+- A live exit waits for a signature. A stop cannot act while the person is away, and the page and
+  every request say so.
+- Paper fills assume the quote holds for the few seconds it takes to land.
+- Live is off until the operator sets PUMP_LIVE and SOLANA_RPC_URL. It has never traded real money.
+
+**Out of scope:** bundles, sniping in the first block, copying other wallets, keys held by Cognis.
+
+**Representation:** SOL is `bigint` lamports. A token's mark is whole bps of its entry price.
+Filters compare the feed's own floating-point statistics; no money is computed from them.
+
+**Confirmed by owner:** not yet
+
+## Market store
+
+**Must**
+- Keep the last good copy of Garuda's tiers and markets, and show it with its date when Garuda
+  does not answer. Starting a deployment always needs the current rules.
+- Keep closed candles for every Garuda market on 5m, 15m, 1h and 4h bars, filled a few pages a
+  minute: first up to now, then back in time until Garuda has no more.
+- Use stored bars to lengthen backtests and validation to 3,000 bars. When Garuda does not answer,
+  test on stored bars alone if there are at least 500; the result shows the dates it covers.
+- When a backtest or validation needs a market whose stored history is short, fetch up to four
+  older pages then and there, so a slow strategy has enough trades to be judged.
+- Repeat a failed read of rules, markets or prices once. Orders are never repeated this way.
+- Give a signed-in user any stored range as CSV, or up to 1,000 bars as JSON.
+
+**Must never**
+- MN-ST-1: A bar that has not closed is never stored.
+- MN-ST-2: A stored bar never changes, is never stored twice, and a series never has a gap that
+  Garuda did not have, whatever crashes and however many fillers race.
+- MN-ST-3: Cognis never asks Garuda for more than 2,200 bars at once. Past some length Garuda
+  answers with another instrument's prices instead of an error (seen 2026-12-24).
+- MN-ST-4: A copy is never shown as current: it carries the time it was saved.
+- MN-ST-5: Backtests never spend more than eight requests a minute (per server instance) on older
+  bars, however many markets are tested, so running deployments keep their share of Garuda's thirty.
+
+**Out of scope**
+- Order-book and trade ticks from Garuda (its API has none). On-chain pool ticks stay in tapes.
+
+**Confirmed by owner:** not yet
+
+## Leaderboard
+
+**Must**
+- Let an author list a playbook version that passed validation, with a title, a pen name and a
+  short note, and withdraw it at any time.
+- Rank by how hard the test result is to explain by luck: the per-trade Sharpe times the root of
+  the trade count, less the square root of 2 ln(plays of the sealed piece).
+- Show results of validation and of the author's own paper runs, to anyone.
+- Let the author price access in USDC, or let people in by hand. Someone with access can run it
+  on paper and see its trades, not its rules.
+- Take payment from the buyer's wallet straight to the author's, by a Solana Pay link, and open
+  access once the chain shows it. Cognis never holds the money and takes no fee yet.
+
+**Must never**
+- MN-LB-1: A listing never contains the rules or a user id, and only a version that passed
+  validation can be listed.
+- MN-LB-2: Access never reveals the rules, and never starts a sandbox or live deployment.
+- MN-LB-3: Access opens only on the author's word, or on a finalised payment of at least the
+  price, in USDC, to the author's address, carrying that purchase's reference. One payment opens
+  one access.
+
+**Out of scope**
+- Refunds, subscriptions, a Cognis fee, checking who an author is.
+
+**Confirmed by owner:** not yet. Selling signals or strategies is regulated in many countries;
+paid access stays off until SOLANA_RPC_URL is set.
+
+## Structured products (paper)
+
+**Must**
+- Combine one to five of the user's playbooks by weight into a basket with a loss floor. The
+  share invested is the multiplier times the room above the floor, never above 100%; the rest
+  sits in cash.
+- Show the basket's history beside the same basket without a floor, before the seal only.
+- Start each leg as its own paper deployment, its risk scaled by its weight.
+
+**Must never**
+- MN-SP-1: In the simulation the basket never ends a step below the floor unless the basket's own
+  loss in that one step was more than 1 / multiplier.
+- MN-SP-2: A product never starts a sandbox or live deployment, and is never called guaranteed.
+
+**Representation:** basket values are floating-point ratios of the start (1 = 100%), shown in
+bps. No money is computed from them.
+
+**Out of scope:** issuing a product, pooling anyone's money, options.
+
+**Confirmed by owner:** not yet
+
+## Cards in agent chat
+
+**Must**
+- Answer chosen MCP tools with a card as well as text, by the MCP Apps standard (2026-01-26):
+  one self-contained HTML page at ui://cognis/card, no network access. The model still gets the
+  full text result; chart prices go only to the card.
+- While a tool runs, show moving bars, what is being done and the seconds so far. The words come
+  from the tool's name; a tool the card does not know gets plain ones.
+- Cards exist for backtests, sweeps, validation, readiness, deployments, candles, the leaderboard,
+  products, a token hunt, the list of hunts and a hunt preview.
+
+**Must never**
+- MN-CARD-1: A card never starts, stops or changes anything by itself, and never holds a key.
 
 **Confirmed by owner:** not yet
 
@@ -364,11 +638,23 @@ Applies to every feature below.
   the page was served from, never a placeholder host.
 - Keep the single accent `#AEF244` from the logo on neutral surfaces, use tabular figures for
   numbers, and pair every gain/loss with a sign and arrow so colour is never the only cue.
-- Render the home page's illustrative chart with Chart.js and the workspace's market charts
+- Draw the home page's illustrative chart as inline SVG and the workspace's market charts
   with lightweight-charts: subdued grid, thin lines, a text summary for screen readers and a
   data-table view; every illustrative series carries a visible "Simulated" label.
 - End the home page with a 50vh footer reveal carrying the brand mark, link columns, the
   CoinGecko credit, the devnet note and "Simulated results; no real funds".
+- Take a strategy through five steps in one place, each a tab: Build, Test, Validate, Paper, Live.
+  A step is ticked only when it is done, and a test that lost money is not ticked. Home shows what
+  is running, what needs the user, and each strategy's next step. (Owner, 2026-12-26.)
+- Treat Pump.fun as a venue, like Garuda (owner, 2026-12-26): it is picked and its wallet connected
+  under Venues, a new strategy says which venue it is for, and its strategies sit in the same list
+  as the rest. "Hunt" is the API's word only.
+- Keep the workspace's main navigation at four places (Home, Strategies, Venues, Leaderboard), the rest under More; on a phone it is a bar at the bottom.
+- Let the user set every guardrail with a slider before a run, each showing where the account
+  itself would end, and tighten it during one.
+- Any wait the user can see moves: the first load, a backtest, a sweep (each test appears as its
+  market finishes), a validation and a hunt preview. Reduced motion stops the movement.
+- In the interface a playbook is called a strategy; the API and tools keep "playbook".
 - Meet `docs/ui-spec.md` for layout, states, keyboard access and `prefers-reduced-motion`.
 
 **Must never** (invariants)
@@ -382,7 +668,8 @@ Applies to every feature below.
 - MN-WEB-5: No OAuth client secret, server key or CoinGecko key is ever bundled into `web/`.
 
 **Out of scope**
-- Wallet signing of swaps, funds and on-chain trading.
+- Wallet signing of swaps, funds and on-chain trading, except a hunt's own trades (section
+  "Pump.fun (token hunts)").
 - Teams and shared workspaces.
 - Server-side rendering.
 

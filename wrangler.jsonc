@@ -37,12 +37,15 @@
   "durable_objects": {
     "bindings": [
       { "name": "KEY_LIMITS", "class_name": "KeyLimits" },
-      { "name": "RECORDER", "class_name": "Recorder" }
+      { "name": "RECORDER", "class_name": "Recorder" },
+      // Steps the running deployments (SPEC.md Execution).
+      { "name": "EXECUTOR", "class_name": "Executor" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["KeyLimits"] },
-    { "tag": "v2", "new_sqlite_classes": ["Recorder"] }
+    { "tag": "v2", "new_sqlite_classes": ["Recorder"] },
+    { "tag": "v3", "new_sqlite_classes": ["Executor"] }
   ],
 
   // Notification deliveries (SPEC.md Notifications, spec/tla/Outbox.tla). Retries are driven
@@ -69,5 +72,8 @@
 
   // Secrets, set with `wrangler secret put`, never in this file:
   //   COINGECKO_API_KEY, DEVNET_KEYPAIR, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET,
+  //   VENUE_KEY_SECRET (32 random bytes as hex, `openssl rand -hex 32`; seals venue keys. Changing
+  //   it makes every stored key unreadable), GARUDA_REF_CODE (not secret: may go in "vars"),
+  //   SOLANA_RPC_URL (Solana mainnet, read only; turns on paid leaderboard access),
   //   RECORDER_ADMIN_TOKEN (at least 32 characters; without it /admin/recorder is closed)
 }
