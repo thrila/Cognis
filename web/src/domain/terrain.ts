@@ -1,17 +1,20 @@
-// The landscape of a strategy's neighbours: one ridge per stop, targets along it, height is the
-// return. Geometry only, so it can be tested without a browser (SPEC.md MN-WEB-6).
+// The landscape of a strategy's neighbours: one ridge per value of one variable, the other along it,
+// height is the return. Geometry only, so it can be tested without a browser (SPEC.md MN-WEB-6).
 
-export interface Tried {
-  readonly stop: number;
-  readonly take: number;
+/** One tested pair of values. */
+export interface Spot {
+  readonly down: number;
+  readonly along: number;
+}
+export interface Tried extends Spot {
   /** Return, in percent of the start. */
   readonly value: number;
 }
 export interface Grid<T extends Tried> {
-  /** Smallest first. The widest stop is nearest the viewer. */
-  readonly stops: readonly number[];
-  readonly takes: readonly number[];
-  /** By stop, then target. Null: not tested yet. */
+  /** Smallest first. The largest is nearest the viewer. */
+  readonly rows: readonly number[];
+  readonly cols: readonly number[];
+  /** By row, then column. Null: not tested yet. */
   readonly cells: readonly (readonly (T | null)[])[];
   readonly low: number;
   readonly high: number;
@@ -19,12 +22,12 @@ export interface Grid<T extends Tried> {
 
 const ascending = (a: number, b: number): number => a - b;
 /** `plan`: the pairs that will be tested, so the ground is there before the results are. */
-export function gridOf<T extends Tried>(tried: readonly T[], plan: readonly { readonly stop: number; readonly take: number }[] = []): Grid<T> {
-  const stops = [...new Set([...tried, ...plan].map((t) => t.stop))].sort(ascending);
-  const takes = [...new Set([...tried, ...plan].map((t) => t.take))].sort(ascending);
-  const at = new Map(tried.map((t) => [`${String(t.stop)} ${String(t.take)}`, t]));
+export function gridOf<T extends Tried>(tried: readonly T[], plan: readonly Spot[] = []): Grid<T> {
+  const rows = [...new Set([...tried, ...plan].map((t) => t.down))].sort(ascending);
+  const cols = [...new Set([...tried, ...plan].map((t) => t.along))].sort(ascending);
+  const at = new Map(tried.map((t) => [`${String(t.down)} ${String(t.along)}`, t]));
   const values = tried.map((t) => t.value);
-  return { stops, takes, cells: stops.map((s) => takes.map((t) => at.get(`${String(s)} ${String(t)}`) ?? null)), low: Math.min(0, ...values), high: Math.max(0, ...values) };
+  return { rows, cols, cells: rows.map((s) => cols.map((t) => at.get(`${String(s)} ${String(t)}`) ?? null)), low: Math.min(0, ...values), high: Math.max(0, ...values) };
 }
 
 /** `steps` samples from each value to the next, eased. Never above the higher or below the lower. */
@@ -52,7 +55,7 @@ export interface Dot<T> {
 }
 export interface Ridge<T> {
   readonly key: string;
-  /** A tested stop, or a line drawn between two of them. */
+  /** A tested value, or a line drawn between two of them. */
   readonly tested: boolean;
   readonly known: boolean;
   readonly points: readonly { readonly x: number; readonly y: number }[];
@@ -72,8 +75,8 @@ const BACK = 0.56;
 /** Every ridge, back to front, in pixels of a w by h drawing. */
 export function ridgesOf<T extends Tried>(g: Grid<T>, w: number, h: number): Ridge<T>[] {
   const span = g.high > g.low ? g.high - g.low : 1;
-  const last = g.stops.length - 1;
-  const columns = g.takes.length - 1;
+  const last = g.rows.length - 1;
+  const columns = g.cols.length - 1;
   const room = h * 0.46;
   const rowAt = (r: number): readonly (number | null)[] => (g.cells[r] ?? []).map((c) => c?.value ?? null);
   const line = (key: string, depth: number, row: readonly (number | null)[], dots: number | null): Ridge<T> => {

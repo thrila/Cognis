@@ -1,0 +1,259 @@
+// Starting points, as whole files. Each says what it does; none is a recommendation. The site shows
+// them, get_playbook_schema returns them, and the tests read every one.
+
+export interface Example {
+  readonly id: string;
+  readonly title: string;
+  readonly idea: string;
+  readonly source: string;
+}
+
+export const EXAMPLES: readonly Example[] = [
+  {
+    id: "pullback",
+    title: "Trend pullback",
+    idea: "Buys a dip, but only in a market that is already rising.",
+    source: `"""Buys a dip in a rising market. The stop follows how far price usually travels."""
+
+name = "Trend pullback"
+universe = ["BTC", "ETH", "SOL"]
+timeframe = "1h"
+
+# Variables: change them here, or pass new values when you test
+trend_len = param(120, min=40, max=200, step=10, label="Trend length")
+dip = param(38, min=20, max=50, label="Buy when RSI is under")
+stop_atr = param(2, min=1, max=5, step=0.25, label="Stop, in ATRs")
+reward = param(2, min=1, max=5, step=0.25, label="Target, in stops")
+
+# Risk, in percent of the account
+risk_per_trade = 0.5
+max_leverage = 3
+cooldown = 2
+
+trend = ema(close, trend_len)
+heat = rsi(close, 14)
+
+
+def on_bar():
+    if position.open:
+        if close < trend and position.profit > 0:
+            go_flat()
+        return
+
+    rising = close > trend and slope(trend, 12) > 0
+    if rising and heat < dip:
+        stop = pct(stop_atr * atr(14))
+        # The deepest dip goes first when several markets match
+        go_long(stop=stop, target=stop * reward, hold=72, score=dip - heat)
+`,
+  },
+  {
+    id: "breakout",
+    title: "Breakout",
+    idea: "Trades a new high or low when the market has gone quiet first.",
+    source: `"""Trades the first close outside a quiet range, either way."""
+
+name = "Quiet breakout"
+universe = ["BTC", "ETH", "SOL", "SPY", "GOLD"]
+timeframe = "1h"
+
+range_len = param(48, min=12, max=150, step=6, label="Range, in bars")
+stop_atr = param(1.5, min=0.75, max=4, step=0.25, label="Stop, in ATRs")
+reward = param(3, min=1, max=6, step=0.5, label="Target, in stops")
+quiet = param(1.0, min=0.6, max=1.6, step=0.05, label="Quiet when under")
+shorts = param(True, label="Trade breakdowns too")
+
+risk_per_trade = 0.5
+max_leverage = 3
+cooldown = 3
+
+# The range before this bar
+ceiling = highest(high, range_len)[1]
+floor = lowest(low, range_len)[1]
+# Recent travel against usual travel, under 1 when it is calm
+calm = atr(12) / atr(100)
+
+
+def on_bar():
+    stop = pct(stop_atr * atr(24))
+    if calm[1] > quiet:
+        return
+    if close > ceiling:
+        go_long(stop=stop, target=stop * reward, hold=96, score=1 / calm)
+    elif shorts and close < floor:
+        go_short(stop=stop, target=stop * reward, hold=96, score=1 / calm)
+`,
+  },
+  {
+    id: "stretch",
+    title: "Snap back",
+    idea: "Fades a stretched price in a market that is going nowhere.",
+    source: `"""Trades back towards the average when price is stretched and there is no trend."""
+
+name = "Snap back"
+universe = ["EURUSD", "GBPUSD", "GOLD", "SPY"]
+timeframe = "15m"
+
+length = param(60, min=20, max=150, step=5, label="Average length")
+stretch = param(2.2, min=1.2, max=3.5, step=0.1, label="Stretch, in deviations")
+stop_atr = param(2.5, min=1, max=6, step=0.25, label="Stop, in ATRs")
+flat = param(0.02, min=0.005, max=0.1, step=0.005, label="Trend allowed, % a bar")
+
+risk_per_trade = 0.4
+max_leverage = 5
+cooldown = 4
+
+z = zscore(close, length)
+drift = slope(close, length)
+
+
+def on_bar():
+    if position.open:
+        # Back at the average: the reason for the trade is gone
+        if (position.side > 0 and z > 0) or (position.side < 0 and z < 0):
+            go_flat()
+        return
+
+    if abs(drift) > flat:
+        return
+    stop = max(pct(stop_atr * atr(14)), 0.1)
+    if z < -stretch:
+        go_long(stop=stop, hold=48, score=-z)
+    elif z > stretch:
+        go_short(stop=stop, hold=48, score=z)
+`,
+  },
+  {
+    id: "momentum",
+    title: "Strongest wins",
+    idea: "Ranks six coins and holds the one with the most momentum.",
+    source: `"""Ranks the universe by momentum for its own volatility and holds the strongest."""
+
+name = "Strongest wins"
+universe = ["BTC", "ETH", "SOL", "SUI", "LINK", "DOGE"]
+timeframe = "4h"
+
+look = param(42, min=12, max=120, step=6, label="Momentum over, in bars")
+least = param(1.0, min=0.25, max=3, step=0.25, label="Least strength")
+stop_atr = param(2.5, min=1, max=6, step=0.25, label="Stop, in ATRs")
+
+risk_per_trade = 0.5
+max_leverage = 2
+cooldown = 1
+
+
+def strength(bars):
+    # Percent moved, against what this market usually moves in that time
+    usual = pct(atr(bars)) * bars ** 0.5
+    return change(close, bars) / usual
+
+
+def on_bar():
+    now = strength(look)
+    if position.open:
+        if now < 0:
+            go_flat()
+        return
+    if now > least and strength(look // 3) > 0:
+        go_long(stop=min(pct(stop_atr * atr(look)), 15), hold=60, score=now)
+`,
+  },
+  {
+    id: "cross",
+    title: "Trend cross",
+    idea: "Follows the trend both ways and turns round when it does.",
+    source: `"""Two averages: long when the fast one crosses above the slow one, short when below."""
+
+name = "Trend cross"
+universe = ["SOL"]
+timeframe = "1h"
+
+fast_len = param(12, min=4, max=40, label="Fast average")
+slow_len = param(48, min=20, max=160, step=4, label="Slow average")
+stop_pct = param(2, min=0.5, max=6, step=0.25, label="Stop, %")
+shorts = param(True, label="Go short too")
+
+risk_per_trade = 0.5
+max_leverage = 3
+cooldown = 1
+
+fast = ema(close, fast_len)
+slow = ema(close, slow_len)
+
+
+def on_bar():
+    if crossed_above(fast, slow):
+        # In a short, this closes it
+        go_long(stop=stop_pct)
+    if crossed_below(fast, slow):
+        if shorts:
+            go_short(stop=stop_pct)
+        else:
+            go_flat()
+`,
+  },
+  {
+    id: "session",
+    title: "US open",
+    idea: "Trades the first strong move after New York opens.",
+    source: `"""Follows a strong first hour after the US open, and is out by the close."""
+
+name = "US open drive"
+universe = ["QQQ", "NVDA", "TSLA", "BTC"]
+timeframe = "15m"
+
+push = param(1.2, min=0.5, max=3, step=0.1, label="Least move, in ATRs")
+stop_atr = param(2, min=1, max=5, step=0.25, label="Stop, in ATRs")
+reward = param(2, min=1, max=5, step=0.25, label="Target, in stops")
+
+risk_per_trade = 0.4
+max_leverage = 4
+cooldown = 8
+
+
+def on_bar():
+    # 14:00 to 15:59 UTC, Monday to Friday
+    if weekday > 4 or not 14 <= hour < 16:
+        return
+    moved = (close - open[3]) / atr(48)
+    stop = max(pct(stop_atr * atr(48)), 0.1)
+    if moved > push:
+        go_long(stop=stop, target=stop * reward, hold=20, score=moved)
+    elif moved < -push:
+        go_short(stop=stop, target=stop * reward, hold=20, score=-moved)
+`,
+  },
+];
+
+/** The language in one read, for agents and the editor's help. Every name in it is tested to exist. */
+export const LANGUAGE = `A strategy file is Python syntax, read by Cognis and never run as Python. No imports.
+
+At the top:
+  name = "..."                      required
+  universe = ["SOL", "ETH"]         required, 1 to 6 markets from list_venue_markets
+  timeframe = "1h"                  required: 5m, 15m, 1h or 4h
+  risk_per_trade = 0.5              percent of the account lost at the stop, 0.05 to 2
+  max_leverage = 3                  0.1 to 25
+  cooldown = 1                      bars to wait after a trade
+  x = param(14, min=2, max=50, step=1, label="RSI length")   a variable you can pass a value for
+  on = param(True, label="...")     a switch
+  fast = ema(close, 20)             lines can be named here too
+
+def on_bar():                       called for each market when its bar closes
+  go_long(stop=1.5, target=3, hold=24, score=1)
+  go_short(...)                     stop is required. stop and target are percent of price,
+                                    hold is bars, the highest score wins between markets
+  go_flat()                         leave the trade. The other side's order leaves it too
+Orders fill at the next open. One trade is open at a time. The last order on a bar counts.
+
+Prices: open, high, low, close, hl2, hlc3. close[1] is one bar earlier.
+Lines: sma(x, n) ema(x, n) rsi(x, n) stdev(x, n) zscore(x, n) highest(x, n) lowest(x, n)
+  change(x, n) percent moved, slope(x, n) percent a bar, atr(n) in price
+Tests: crossed_above(a, b) crossed_below(a, b)
+Maths: abs min max sqrt log + - * / // % **, and pct(amount): a price amount as percent of price
+Also: hour and weekday (UTC, Monday is 0), symbol == "SOL",
+  position.open, position.side (1 long, -1 short, 0 none), position.bars, position.profit (percent)
+Python you can use: if / elif / else, and / or / not, a if b else c, 30 < x < 70,
+  for i in range(5), helper functions with def, and x += 1.
+Lengths and range() need numbers known before the file runs: plain numbers or param variables.
+Nothing is kept between bars: work it out from past bars.`;

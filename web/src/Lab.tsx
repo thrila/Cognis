@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Screen } from "./Screen.js";
 import { match } from "./platform/router.js";
 import { ComparePage } from "./pages/Compare.js";
-import { useConnectPage } from "./pages/Connect.js";
 import { PoolsPage, ScenariosPage, useStrategiesPage } from "./pages/Library.js";
 import { useRunPage } from "./pages/RunView.js";
 import { RunsPage } from "./pages/Runs.js";
@@ -14,7 +13,6 @@ import { useScenarioBuilderPage } from "./pages/ScenarioBuilder.js";
 export default function Lab(props: { path: string; search: string }): ReactNode {
   const run = match("/app/runs/:id", props.path);
   if (run !== null) return <RunScreen path={props.path} id={run["id"] ?? ""} />;
-  if (props.path === "/app/connect") return <ConnectScreen path={props.path} />;
   if (props.path === "/app/strategies") return <StrategiesScreen path={props.path} />;
   if (props.path === "/app/scenarios/new") return <ScenarioBuilderScreen />;
   const simple: Record<string, [string, () => ReactNode]> = {
@@ -35,15 +33,6 @@ function RunScreen(props: { path: string; id: string }): ReactNode {
   const page = useRunPage(props.id);
   return (
     <Screen path="/app/runs" crumbs={["Runs", page.crumb]} inspector={page.inspector ?? undefined} toolbar={page.toolbar ?? undefined}>
-      {page.canvas}
-    </Screen>
-  );
-}
-
-function ConnectScreen(props: { path: string }): ReactNode {
-  const page = useConnectPage();
-  return (
-    <Screen path={props.path} crumbs={["Connect an agent"]} inspector={page.inspector}>
       {page.canvas}
     </Screen>
   );

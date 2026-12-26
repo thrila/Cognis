@@ -2,18 +2,24 @@ import { z } from "zod";
 import { compareFractions, fractionFromNumber, type Fraction } from "../model/decimal.js";
 import { PRICE_SCALE, ratio } from "../model/fixed.js";
 import { BAR_MS, TIMEFRAMES, type Candle, type Timeframe } from "../model/venue.js";
+import { EXAMPLES } from "./library.js";
+import { MAX_SOURCE } from "./script/lexer.js";
+import { MAX_UNIVERSE, readScript, type Script } from "./script/script.js";
+import { tapeOf } from "./script/tape.js";
 import { formatPath } from "./strategy.js";
 
 export { BAR_MS, TIMEFRAMES, type Candle, type Timeframe };
 
-// Playbooks, SPEC.md "Execution": rules for one venue market as data. Parsed and compiled to
-// exact fractions, then evaluated on closed candles only (MN-EX-4). Never run as code.
+// Playbooks: a strategy file with its values (SPEC.md "Strategy files"), or the older form, rules
+// for one market as data (SPEC.md "Execution"). Both are read once, then asked the same two
+// questions at each closed bar (MN-EX-4): what to open, and whether to leave. Never run as code.
 
 export const PLAYBOOK_METRICS = ["price", "change_pct", "rsi", "vs_sma_pct", "vs_high_pct", "vs_low_pct"] as const;
 export type PlaybookMetric = (typeof PLAYBOOK_METRICS)[number];
 const OPS = [">", "<", ">=", "<="] as const;
 export const MAX_LOOKBACK = 200;
 
+const MarketSymbol = z.string().regex(/^[A-Z0-9]{2,20}$/, "a market symbol in capitals, e.g. SOL or EURUSD");
 const Condition = z.strictObject({
   metric: z.enum(PLAYBOOK_METRICS),
   op: z.enum(OPS),
@@ -25,7 +31,7 @@ const Conditions = z.array(Condition).min(1).max(8);
 
 export const PlaybookInput = z.strictObject({
   name: z.string().trim().min(1).max(80),
-  symbol: z.string().regex(/^[A-Z0-9]{2,20}$/, "a market symbol in capitals, e.g. SOL or EURUSD"),
+  symbol: MarketSymbol,
   timeframe: z.enum(TIMEFRAMES),
   side: z.enum(["long", "short"]),
   entry: z.union([z.strictObject({ all: Conditions }), z.strictObject({ any: Conditions })]),
@@ -67,31 +73,81 @@ interface CompiledRule {
   readonly bars: number;
 }
 
-export interface Playbook {
+/** What both kinds have. `symbol` is the first market of the universe. */
+interface Common {
   readonly name: string;
   readonly symbol: string;
+  readonly universe: readonly string[];
   readonly timeframe: Timeframe;
+  readonly riskBps: number;
+  /** Leverage in hundredths: 3x is 300. */
+  readonly leverageX100: number;
+  readonly cooldownBars: number;
+  /** Bars it reads up to and including the one it judges. */
+  readonly lookback: number;
+}
+export interface ScriptPlaybook extends Common {
+  readonly kind: "script";
+  readonly script: Script;
+}
+export interface RulesPlaybook extends Common {
+  readonly kind: "rules";
   readonly side: "long" | "short";
   readonly entry: { readonly mode: "all" | "any"; readonly rules: readonly CompiledRule[] };
   readonly stopBps: number;
   readonly takeBps: number | null;
   readonly maxHoldBars: number | null;
   readonly exitRules: readonly CompiledRule[];
-  readonly riskBps: number;
-  /** Leverage in hundredths: 3x is 300. */
-  readonly leverageX100: number;
-  readonly cooldownBars: number;
+}
+export type Playbook = RulesPlaybook | ScriptPlaybook;
+
+/** A trade a playbook asks for: everything about it but its size. */
+export interface Plan {
+  readonly symbol: string;
+  readonly side: "long" | "short";
+  readonly stopBps: number;
+  readonly takeBps: number | null;
+  readonly holdBars: number | null;
 }
 
 export interface PlaybookIssue {
   readonly path: string;
   readonly message: string;
+  /** Where in a strategy file. */
+  readonly line?: number;
+  readonly column?: number;
 }
-export type PlaybookResult = { ok: true; playbook: Playbook } | { ok: false; issues: PlaybookIssue[]; example: typeof EXAMPLE_PLAYBOOK };
+export type PlaybookResult<P extends Playbook = Playbook> = { ok: true; playbook: P } | { ok: false; issues: PlaybookIssue[]; example: unknown };
+
+/** A strategy file, with the values and the universe to use it with. */
+export const FileInput = z.strictObject({
+  source: z.string().min(1).max(MAX_SOURCE),
+  params: z.record(z.string().max(60), z.union([z.number(), z.boolean()])).optional(),
+  universe: z.array(MarketSymbol).min(1).max(MAX_UNIVERSE).optional(),
+});
+export type FileInput = z.output<typeof FileInput>;
+export const isFile = (input: unknown): boolean => typeof input === "object" && input !== null && "source" in input;
+export const EXAMPLE_FILE = { source: EXAMPLES[0]?.source ?? "" };
 
 const DEFAULT_BARS = 14;
 
-export function parsePlaybook(input: unknown): PlaybookResult {
+/** Either kind. */
+export const parsePlaybook = (input: unknown): PlaybookResult => (isFile(input) ? parseFile(input) : parseRules(input));
+
+const bps = (v: number): number => Math.round(v * 100);
+export function parseFile(input: unknown): PlaybookResult<ScriptPlaybook> {
+  const parsed = FileInput.safeParse(input);
+  if (!parsed.success) return { ok: false, issues: parsed.error.issues.map((i) => ({ path: formatPath(i.path), message: i.message })), example: EXAMPLE_FILE };
+  const r = readScript(parsed.data.source, parsed.data);
+  if (!r.ok) return { ok: false, issues: [{ path: "source", ...r.issue }], example: EXAMPLE_FILE };
+  const { script } = r;
+  return {
+    ok: true,
+    playbook: { kind: "script", script, name: script.name, symbol: script.universe[0] ?? "", universe: script.universe, timeframe: script.timeframe, riskBps: bps(script.riskPct), leverageX100: bps(script.leverage), cooldownBars: script.cooldown, lookback: script.need + 1 },
+  };
+}
+
+export function parseRules(input: unknown): PlaybookResult<RulesPlaybook> {
   const parsed = PlaybookInput.safeParse(input);
   if (!parsed.success) return { ok: false, issues: parsed.error.issues.map((i) => ({ path: formatPath(i.path), message: i.message })), example: EXAMPLE_PLAYBOOK };
   const raw = parsed.data;
@@ -110,9 +166,12 @@ export function parsePlaybook(input: unknown): PlaybookResult {
   };
   const mode = "all" in raw.entry ? "all" : "any";
   const rules = "all" in raw.entry ? raw.entry.all : raw.entry.any;
-  const playbook: Playbook = {
+  const playbook: RulesPlaybook = {
+    kind: "rules",
     name: raw.name,
     symbol: raw.symbol,
+    universe: [raw.symbol],
+    lookback: MAX_LOOKBACK + 2,
     timeframe: raw.timeframe,
     side: raw.side,
     entry: { mode, rules: rules.map((c, i) => rule(c, `entry.${mode}[${String(i)}]`)) },
@@ -196,7 +255,29 @@ function holds(r: CompiledRule, candles: readonly Candle[], index: number): bool
   }
 }
 
-export const entrySignal = (p: Playbook, candles: readonly Candle[], index: number): boolean =>
+const entrySignal = (p: RulesPlaybook, candles: readonly Candle[], index: number): boolean =>
   p.entry.mode === "all" ? p.entry.rules.every((r) => holds(r, candles, index)) : p.entry.rules.some((r) => holds(r, candles, index));
 
-export const exitSignal = (p: Playbook, candles: readonly Candle[], index: number): boolean => p.exitRules.some((r) => holds(r, candles, index));
+const exitSignal = (p: RulesPlaybook, candles: readonly Candle[], index: number): boolean => p.exitRules.some((r) => holds(r, candles, index));
+
+export const planOf = (p: RulesPlaybook): Plan => ({ symbol: p.symbol, side: p.side, stopBps: p.stopBps, takeBps: p.takeBps, holdBars: p.maxHoldBars });
+
+export type Entry = { readonly plan: Plan; readonly score: number } | { readonly plan: null; readonly why: string | null };
+/** What to open on `symbol` once candles[index] has closed. */
+export function entryAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number): Entry {
+  if (p.kind === "rules") return entrySignal(p, candles, index) ? { plan: planOf(p), score: 0 } : { plan: null, why: null };
+  const act = p.script.judge(tapeOf(candles), index, symbol, null);
+  if (act.kind !== "go") return { plan: null, why: act.kind === "none" ? act.why : null };
+  const { score, ...ask } = act.ask;
+  return { plan: { symbol, ...ask }, score };
+}
+
+/** Whether the open trade should end now. Asking for the other side ends it too. */
+export function exitAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number, open: { readonly side: "long" | "short"; readonly entry: bigint; readonly bar: number }): boolean {
+  if (p.kind === "rules") return exitSignal(p, candles, index);
+  const now = candles[index];
+  if (now === undefined || open.entry <= 0n) return false;
+  const moved = (Number(now.close) / Number(open.entry) - 1) * 100;
+  const act = p.script.judge(tapeOf(candles), index, symbol, { side: open.side, bars: Math.round((now.time - open.bar) / BAR_MS[p.timeframe]), profit: open.side === "long" ? moved : -moved });
+  return act.kind === "flat" || (act.kind === "go" && act.ask.side !== open.side);
+}

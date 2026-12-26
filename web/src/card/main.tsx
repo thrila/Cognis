@@ -44,10 +44,12 @@ function Prices(props: { title: string; chart: z.infer<typeof Chart> | null; mar
 }
 
 function BacktestCard(props: { b: Backtest; chart: z.infer<typeof Chart> | null }): ReactNode {
-  const marks = useMemo(() => marksOf(props.b.result.recent_trades), [props.b]);
+  // The chart is of one market: the one that traded most. Only its trades belong on it.
+  const symbol = props.chart?.symbol ?? props.b.universe[0] ?? "";
+  const marks = useMemo(() => marksOf(props.b.result.recent_trades.filter((t) => t.symbol === symbol)), [props.b, symbol]);
   return (
     <BacktestView backtest={props.b}>
-      <Prices title={`${props.b.symbol}, where it traded`} chart={props.chart} marks={marks} />
+      <Prices title={`${symbol}, where it traded`} chart={props.chart} marks={marks} />
     </BacktestView>
   );
 }

@@ -7,10 +7,12 @@ import { reward } from "../domain/runway.js";
 type Bar = readonly [open: number, close: number];
 /** 0 is the bottom of the drawing, 100 the top. `at`: the bar it enters on. `line`: what it watches. */
 const SETUPS: Readonly<Record<string, { bars: readonly Bar[]; at: number; side: "long" | "short"; line: string }>> = {
-  dip: { bars: [[70, 76], [76, 71], [71, 60], [60, 48], [48, 36], [36, 26], [26, 34], [34, 45], [45, 56], [56, 62]], at: 6, side: "long", line: "M0 38C40 34 90 40 200 46" },
+  pullback: { bars: [[30, 42], [42, 52], [52, 64], [64, 56], [56, 47], [47, 42], [42, 52], [52, 66], [66, 78], [78, 88]], at: 6, side: "long", line: "M0 86C60 72 120 56 200 34" },
   breakout: { bars: [[38, 48], [48, 40], [40, 52], [52, 43], [43, 53], [53, 45], [45, 64], [64, 74], [74, 70], [70, 86]], at: 6, side: "long", line: "M0 44H200" },
-  fade: { bars: [[30, 34], [34, 31], [31, 42], [42, 58], [58, 74], [74, 88], [88, 79], [79, 66], [66, 55], [55, 46]], at: 6, side: "short", line: "M0 70C60 68 120 58 200 52" },
-  breakdown: { bars: [[62, 52], [52, 60], [60, 48], [48, 57], [57, 47], [47, 55], [55, 36], [36, 26], [26, 30], [30, 14]], at: 6, side: "short", line: "M0 56H200" },
+  stretch: { bars: [[30, 34], [34, 31], [31, 42], [42, 58], [58, 74], [74, 88], [88, 79], [79, 66], [66, 55], [55, 46]], at: 6, side: "short", line: "M0 60H200" },
+  momentum: { bars: [[14, 18], [18, 16], [16, 24], [24, 32], [32, 30], [30, 42], [42, 54], [54, 66], [66, 78], [78, 92]], at: 6, side: "long", line: "M0 92C80 84 140 70 200 62" },
+  cross: { bars: [[62, 54], [54, 46], [46, 40], [40, 34], [34, 40], [40, 48], [48, 58], [58, 66], [66, 74], [74, 80]], at: 6, side: "long", line: "M0 34C60 54 110 60 200 40" },
+  session: { bars: [[44, 46], [46, 43], [43, 45], [45, 44], [44, 47], [47, 60], [60, 72], [72, 80], [80, 77], [77, 86]], at: 6, side: "long", line: "M96 0V100" },
 };
 
 export function SetupSketch(props: { id: string }): ReactNode {

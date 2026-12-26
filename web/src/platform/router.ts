@@ -32,11 +32,19 @@ export const router = {
   go(to: string, opts: { replace?: boolean } = {}): void {
     if (to === `${current.path}${current.search}`) return;
     const replace = opts.replace === true;
-    if (navigator !== null) navigator(to, replace);
-    else if (replace) window.history.replaceState(null, "", to);
-    else window.history.pushState(null, "", to);
-    emit();
-    window.scrollTo({ top: 0 });
+    const move = (): void => {
+      if (navigator !== null) navigator(to, replace);
+      else if (replace) window.history.replaceState(null, "", to);
+      else window.history.pushState(null, "", to);
+      emit();
+      window.scrollTo({ top: 0 });
+    };
+    // Between two screens the browser fades from one to the other; without that, or for someone
+    // who asked for less motion, it is a plain change.
+    const calm = document.visibilityState !== "visible" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (calm || !("startViewTransition" in document) || to.split("?")[0] === current.path) return move();
+    // A second move while one is fading ends the first; that is not an error to report.
+    document.startViewTransition(move).ready.catch(() => undefined);
   },
   /** Writes the address without moving: the page is already showing what it says. */
   note(to: string): void {

@@ -16,6 +16,7 @@ export const useScenarios = resource((_k, signal) => api.scenarios(signal));
 
 export const usePrograms = resource((_k, signal) => api.programs(signal));
 export const useMarkets = resource((_k, signal) => api.markets(signal));
+export const useLanguage = resource((_k, signal) => api.language(signal));
 export const usePlaybooks = resource((_k, signal) => api.playbooks(signal));
 export const usePlaybook = resource((ref, signal) => api.playbook(ref, signal));
 /** Keyed "play_x@1 squire": one version on one tier. */

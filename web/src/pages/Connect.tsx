@@ -1,186 +1,93 @@
-import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
-import { Button, Section, cx } from "../components/ui.js";
+import { useState, type ReactNode } from "react";
+import { Check, Copy, Trash2 } from "lucide-react";
+import { AgentMark, AskAgent, useCopy } from "../components/agent.js";
+import { PageHead, Problem } from "../components/controls.js";
+import { Button, cx } from "../components/ui.js";
+import { AGENTS, KEY_PLACEHOLDER, mcpUrl } from "../domain/agents.js";
 import { useKeys } from "../hooks/actions.js";
-import { CLIENTS, mcpUrl } from "../domain/mcp.js";
 
-// Connect an agent (docs/ui-spec.md): one copyable config per client with the MCP URL, and
-// API keys made and revoked here. A new key is shown once and never again.
+// Agents: pick yours, press once, and paste. The press makes the key, so there is no key to go
+// and find. It is shown in what is copied, once, and never again.
 
-const pageMcpUrl = (): string => mcpUrl(window.location.origin);
-
-function CopyButton(props: { label: string; text: string }): ReactNode {
-  const [copied, setCopied] = useState<"no" | "yes" | "refused">("no");
-  const copy = (): void => {
-    navigator.clipboard.writeText(props.text).then(
-      () => {
-        setCopied("yes");
-        window.setTimeout(() => setCopied("no"), 2000);
-      },
-      () => setCopied("refused"),
-    );
-  };
+export function AgentsPage(): ReactNode {
+  const [id, setId] = useState(AGENTS[0]?.id ?? "");
+  const { add, revoke, issued, revoked } = useKeys();
+  const [old, setOld] = useState("");
+  const { state, copy } = useCopy();
+  const agent = AGENTS.find((a) => a.id === id) ?? AGENTS[0];
+  if (agent === undefined) return null;
+  const text = agent.text(mcpUrl(window.location.origin), issued?.key ?? KEY_PLACEHOLDER);
   return (
-    <span className="inline-flex flex-col items-end">
-      <Button kind={copied === "yes" ? "secondary" : "primary"} icon={copied === "yes" ? Check : Copy} onClick={copy} label={copied === "yes" ? "Copied" : `Copy ${props.label}`}>
-        {copied === "yes" ? "Copied" : "Copy"}
-      </Button>
-      <span className="sr-only" aria-live="polite">
-        {copied === "yes" ? "Copied to the clipboard." : ""}
-      </span>
-      {copied === "refused" ? (
-        <span role="alert" className="mt-1 text-small text-loss">
-          Copy was blocked. Select the text and press Ctrl+C.
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-function Code(props: { label: string; text: string; title: ReactNode }): ReactNode {
-  return (
-    <div className="card overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/60 px-3 py-2">
-        <span className="min-w-0 text-note text-text-2">{props.title}</span>
-        <CopyButton label={props.label} text={props.text} />
-      </div>
-      <pre className="max-h-80 overflow-auto p-4 font-mono text-note leading-[20px]" tabIndex={0} aria-label={props.label}>
-        {props.text}
-      </pre>
-    </div>
-  );
-}
-
-function ConnectCanvas(props: { issued: string | null }): ReactNode {
-  const [tab, setTab] = useState(0);
-  const client = CLIENTS[tab] ?? CLIENTS[0];
-  const key = props.issued ?? "YOUR_API_KEY";
-  const move = (e: KeyboardEvent<HTMLDivElement>): void => {
-    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (step === 0) return;
-    e.preventDefault();
-    const next = (tab + step + CLIENTS.length) % CLIENTS.length;
-    setTab(next);
-    document.getElementById(`client-tab-${String(next)}`)?.focus();
-  };
-  if (client === undefined) return null;
-  return (
-    <div className="mx-auto max-w-3xl space-y-5 p-4 pb-16">
-      <header>
-        <h1 className="text-head font-semibold leading-[26px]">Connect an agent</h1>
-        <p className="mt-1 text-text-2">
-          Cognis speaks the Model Context Protocol. Point your client at <code className="rounded-mark bg-surface-2 px-1 font-mono text-note">{pageMcpUrl()}</code> with an API key.
-        </p>
-      </header>
-
-      <ol className="grid gap-3 sm:grid-cols-3" aria-label="Steps">
-        {["Make a key in the panel", "Copy the config for your client", "Restart the client and ask it to run a test"].map((t, i) => (
-          <li key={t} className="flex items-start gap-2.5 rounded-tile border border-border bg-surface p-3 text-note leading-5">
-            <span aria-hidden className={cx("flex size-6 shrink-0 items-center justify-center rounded-full text-small font-semibold", i === 0 && props.issued !== null ? "bg-gain text-white" : "bg-accent/12 text-accent-text")}>
-              {i === 0 && props.issued !== null ? "✓" : String(i + 1)}
-            </span>
-            {t}
-          </li>
-        ))}
-      </ol>
-
-      <div>
-        <div role="tablist" aria-label="Client" onKeyDown={move} className="inline-flex rounded-full bg-surface-2 p-1">
-          {CLIENTS.map((c, i) => (
-            <button
-              key={c.name}
-              id={`client-tab-${String(i)}`}
-              type="button"
-              role="tab"
-              aria-selected={i === tab}
-              aria-controls="client-panel"
-              tabIndex={i === tab ? 0 : -1}
-              onClick={() => setTab(i)}
-              className={cx("h-8 rounded-full px-4 text-note font-medium transition-colors duration-(--dur-fast)", i === tab ? "bg-surface text-text shadow-sm" : "text-text-2 hover:text-text")}
-            >
-              {c.name}
+    <div className="screen !gap-10">
+      <PageHead title="Put your agent to work">It builds, tests and watches strategies here, inside the same limits as you.</PageHead>
+      <section aria-labelledby="pick-h" className="grid max-w-4xl gap-4">
+        <h2 id="pick-h" className="section-h !mb-0">
+          Which one do you use?
+        </h2>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {AGENTS.map((a) => (
+            <button key={a.id} type="button" className="by-market" aria-pressed={a.id === agent.id} onClick={() => setId(a.id)}>
+              <AgentMark name={a.mark} size={26} />
+              <span className="font-medium">{a.name}</span>
             </button>
           ))}
         </div>
-        <div id="client-panel" role="tabpanel" aria-labelledby={`client-tab-${String(tab)}`} className="mt-3">
-          <Code
-            label={`${client.name} config`}
-            text={client.config(pageMcpUrl(), key)}
-            title={
-              <>
-                Add to <code className="font-mono">{client.file}</code>
-              </>
-            }
-          />
-        </div>
-        {props.issued === null ? <p className="mt-2 text-note text-text-2">The config shows YOUR_API_KEY until you make a key; then it fills in.</p> : null}
-      </div>
-    </div>
-  );
-}
-
-export function useConnectPage(): { canvas: ReactNode; inspector: ReactNode } {
-  const keys = useKeys();
-  return { canvas: <ConnectCanvas issued={keys.issued?.key ?? null} />, inspector: <KeysPanel keys={keys} /> };
-}
-
-function KeysPanel(props: { keys: ReturnType<typeof useKeys> }): ReactNode {
-  const { add, revoke, issued, revoked } = props.keys;
-  const [label, setLabel] = useState("");
-  const [revokeId, setRevokeId] = useState("");
-  const make = (e: FormEvent): void => {
-    e.preventDefault();
-    void add.run(label);
-  };
-  const drop = (e: FormEvent): void => {
-    e.preventDefault();
-    if (window.confirm(`Revoke ${revokeId.trim()}? Agents using it stop working at once.`)) void revoke.run(revokeId);
-  };
-  return (
-    <div className="space-y-4">
-      <Section title="New key">
-        <form onSubmit={make} className="space-y-2">
-          <label htmlFor="key-label" className="block text-small font-medium text-text-2">
-            Label
-          </label>
-          <input id="key-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="my-agent" maxLength={40} className="h-8 w-full rounded-input border border-control-border bg-surface px-2" />
-          <Button kind="primary" type="submit" icon={KeyRound} busy={add.busy}>
-            Create key
-          </Button>
-          {add.error === null ? null : (
-            <p role="alert" className="text-note text-loss">
-              {add.error.message} {add.error.fix ?? ""}
-            </p>
-          )}
-        </form>
-        {issued === null ? null : (
-          <div className="mt-3 space-y-1" role="status">
-            <p className="text-note font-medium">Key {issued.id} made. Copy it now: it is not shown again.</p>
-            <Code label="new API key" text={issued.key} title="Your new key" />
+        <div key={agent.id} className="code-card">
+          <div className="code-bar">
+            <i aria-hidden data-ok={issued === null ? undefined : ""} />
+            <span className="mr-auto">{agent.where}</span>
+            {issued === null ? null : (
+              <Button kind="primary" icon={state === "yes" ? Check : Copy} onClick={() => copy(text)}>
+                {state === "yes" ? "Copied" : "Copy"}
+              </Button>
+            )}
           </div>
-        )}
-      </Section>
-      <Section title="Revoke a key">
-        <form onSubmit={drop} className="space-y-2">
-          <label htmlFor="revoke-id" className="block text-small font-medium text-text-2">
-            Key ID
+          <pre className={cx("overflow-x-auto p-5 font-mono text-note leading-6", issued === null && "text-text-2")} tabIndex={0} aria-label={`How to connect ${agent.name}`}>
+            {text}
+          </pre>
+          <div className="flex flex-wrap items-center gap-3 border-t border-border p-4">
+            {issued === null ? (
+              <>
+                <Button kind="primary" size="large" busy={add.busy} onClick={() => void add.run(agent.id)}>
+                  Make my key
+                </Button>
+                <span className="text-text-2">It is filled in above, ready to copy.</span>
+              </>
+            ) : (
+              <p role="status">
+                Copy it now: the key is not shown again. <span className="text-text-2">Its name is {issued.id}.</span>
+              </p>
+            )}
+          </div>
+        </div>
+        <Problem error={add.error} />
+        {state === "refused" ? (
+          <p role="alert" className="text-note text-loss">
+            Your browser blocked copying. Select the text and copy it yourself.
+          </p>
+        ) : null}
+      </section>
+      <AskAgent title="Then tell it what you want" />
+      <details className="max-w-4xl border-t border-border pt-5">
+        <summary className="cursor-pointer text-text-2 hover:text-text">Turn off a key</summary>
+        <form
+          className="mt-4 flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (window.confirm(`Turn off ${old.trim()}? Agents using it stop working at once.`)) void revoke.run(old);
+          }}
+        >
+          <label className="grid gap-1.5 text-note text-text-2">
+            Key name
+            <input value={old} onChange={(e) => setOld(e.target.value)} placeholder="key_…" className="h-9 w-64 rounded-input border border-control-border bg-surface px-3 font-mono text-text" />
           </label>
-          <input id="revoke-id" value={revokeId} onChange={(e) => setRevokeId(e.target.value)} placeholder="key_…" className="h-8 w-full rounded-input border border-control-border bg-surface px-2 font-mono" />
-          <Button kind="destructive" type="submit" icon={Trash2} busy={revoke.busy} disabled={revokeId.trim() === ""}>
-            Revoke key
+          <Button kind="destructive" type="submit" icon={Trash2} busy={revoke.busy} disabled={old.trim() === ""}>
+            Turn off
           </Button>
-          {revoke.error === null ? null : (
-            <p role="alert" className="text-note text-loss">
-              {revoke.error.message} {revoke.error.fix ?? ""}
-            </p>
-          )}
-          {revoked === null ? null : (
-            <p role="status" className="text-note">
-              Revoked {revoked}.
-            </p>
-          )}
+          {revoked === null ? null : <p role="status">{revoked} is off.</p>}
         </form>
-      </Section>
+        <Problem error={revoke.error} />
+      </details>
     </div>
   );
 }

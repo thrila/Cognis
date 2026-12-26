@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { buttonClass } from '@/components/ui/Button';
-import { KEY_PLACEHOLDER, mcpUrl, urlConfig } from '@/domain/mcp';
+import { KEY_PLACEHOLDER, mcpUrl, urlConfig } from '@/domain/agents';
 
 type StepId = 'write' | 'stress' | 'promote';
 type ClientTab = 'claude' | 'cursor' | 'curl';

@@ -33,7 +33,7 @@ export const STARTER_RISK_BPS = 10;
 const KELLY_DIVISOR = 4;
 
 /** Each trade's result in R. */
-export const rMultiples = (trades: readonly BacktestTrade[], stopBps: number): number[] => trades.map((t) => Number((t.pnl * 10_000n) / lossAtStop(t.size, t.entry, stopBps)) / 10_000);
+export const rMultiples = (trades: readonly BacktestTrade[]): number[] => trades.map((t) => Number((t.pnl * 10_000n) / lossAtStop(t.size, t.entry, t.stopBps)) / 10_000);
 
 const mean = (v: readonly number[]): number => (v.length === 0 ? 0 : v.reduce((a, b) => a + b, 0) / v.length);
 

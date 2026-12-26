@@ -10,7 +10,7 @@ export function VenueSwitch(props: { at: Traded }): ReactNode {
       {TRADED.map((v) => (
         <Link key={v} to={newStrategy(v)} current={v === props.at}>
           {VENUE_NAME[v]}
-          <span>{v === "garuda" ? "Prop firm account" : "Your Solana wallet"}</span>
+          <span>{v === "garuda" ? "Prop firm account" : "New Solana tokens"}</span>
         </Link>
       ))}
     </nav>

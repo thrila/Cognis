@@ -1,9 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { pathOf } from "../domain/corridor.js";
-import { dotAt, gridOf, peakOf, ridgesOf, stepTo, type Dot, type Tried } from "../domain/terrain.js";
+import { shown } from "../domain/strategy-file.js";
+import { dotAt, gridOf, peakOf, ridgesOf, stepTo, type Dot, type Spot, type Tried } from "../domain/terrain.js";
 import { cx } from "./ui.js";
 
-// A strategy's neighbours as a landscape: each ridge is a stop, targets run along it, height is
+// A strategy's neighbours as a landscape: one variable runs along each ridge, the other from ridge to ridge, height is
 // the return, lime where it made money. Every tested pair is a dot; the lines only join them.
 
 export interface Place extends Tried {
@@ -13,7 +14,11 @@ export interface Place extends Tried {
 export interface LandscapeProps {
   readonly places: readonly Place[];
   /** Pairs still to come: flat ground until they are in. */
-  readonly plan?: readonly { readonly stop: number; readonly take: number }[];
+  readonly plan?: readonly Spot[];
+  /** What a place is called: "Stop: 2 · Target: 3". */
+  readonly name: (p: Spot) => string;
+  /** The two variables. No `down`: there is one ridge. */
+  readonly axes: { readonly along: string; readonly down: string | null };
   readonly height: number;
   readonly label: string;
   /** Tries the pair that was picked. */
@@ -26,7 +31,7 @@ export interface LandscapeProps {
 export const signedPct = (v: number): string => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}%`;
 const NOTHING: readonly never[] = [];
 /** Flat ground for the first moment, before the server has said which pairs it will test. */
-const BLANK = Array.from({ length: 24 }, (_, i) => ({ stop: 1 + Math.floor(i / 2), take: 1 + (i % 2) }));
+const BLANK = Array.from({ length: 24 }, (_, i) => ({ down: 1 + Math.floor(i / 2), along: 1 + (i % 2) }));
 
 export function Landscape(props: LandscapeProps): ReactNode {
   const { places, height } = props;
@@ -46,7 +51,7 @@ export function Landscape(props: LandscapeProps): ReactNode {
   const ridges = useMemo(() => (w === 0 ? [] : ridgesOf(grid, w, height)), [grid, w, height]);
   const dots = useMemo(() => ridges.flatMap((r) => r.dots), [ridges]);
   // A new width or new results move the dots: point at the same pair where it is now.
-  const picked = at === null ? null : (dots.find((d) => d.test.stop === at.test.stop && d.test.take === at.test.take) ?? null);
+  const picked = at === null ? null : (dots.find((d) => d.test.down === at.test.down && d.test.along === at.test.along) ?? null);
   const best = peakOf(dots);
   const own = dots.find((d) => d.test.own) ?? null;
   const whole = places.length > 0 && ridges.every((r) => r.known);
@@ -68,8 +73,8 @@ export function Landscape(props: LandscapeProps): ReactNode {
     } else if (e.key === "Enter" && picked !== null && props.use !== undefined) props.use(picked.test);
     else if (e.key === "Escape") setAt(null);
   };
-  const first = grid.takes[0];
-  const last = grid.takes.at(-1);
+  const first = grid.cols[0];
+  const last = grid.cols.at(-1);
   return (
     <figure className={cx("land", props.className)}>
       <div
@@ -133,9 +138,7 @@ export function Landscape(props: LandscapeProps): ReactNode {
             <i aria-hidden className="land-ring" style={{ left: picked.x, top: picked.y }} />
             <div className="land-card" data-under={picked.y < 170 ? "" : undefined} style={{ left: Math.min(Math.max(picked.x, 104), Math.max(104, w - 104)), top: picked.y }}>
               <b className={picked.test.value > 0 ? "text-gain" : picked.test.value < 0 ? "text-loss" : undefined}>{signedPct(picked.test.value)}</b>
-              <span>
-                Stop {picked.test.stop}%, target {picked.test.take}%
-              </span>
+              <span>{props.name(picked.test)}</span>
               <span>{picked.test.trades} trades</span>
               {props.use === undefined || picked.test.own ? null : (
                 <button type="button" onClick={() => props.use?.(picked.test)}>
@@ -149,7 +152,7 @@ export function Landscape(props: LandscapeProps): ReactNode {
           Arrow keys move between the tested versions.
         </p>
         <p aria-live="polite" className="sr-only">
-          {picked === null ? "" : `Stop ${String(picked.test.stop)}%, target ${String(picked.test.take)}%: ${signedPct(picked.test.value)}, ${String(picked.test.trades)} trades`}
+          {picked === null ? "" : `${props.name(picked.test)}: ${signedPct(picked.test.value)}, ${String(picked.test.trades)} trades`}
         </p>
       </div>
       {first === undefined || last === undefined || places.length === 0 ? (
@@ -158,9 +161,12 @@ export function Landscape(props: LandscapeProps): ReactNode {
         </figcaption>
       ) : (
         <figcaption className="land-axis">
-          <span>{first}%</span>
-          <span>Profit target. Each ridge is a stop, {grid.stops[0]}% at the back to {grid.stops.at(-1)}% in front.</span>
-          <span>{last}%</span>
+          <span>{shown(first)}</span>
+          <span>
+            {props.axes.along}
+            {props.axes.down === null || grid.rows.length < 2 ? "" : `. Each ridge: ${props.axes.down}, ${shown(grid.rows[0] ?? 0)} at the back to ${shown(grid.rows.at(-1) ?? 0)} in front.`}
+          </span>
+          <span>{shown(last)}</span>
         </figcaption>
       )}
     </figure>

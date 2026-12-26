@@ -8,6 +8,7 @@ const ProgramsPage = lazy(async () => ({ default: (await import('@/pages/Program
 const PublicBoardPage = lazy(async () => ({ default: (await import('@/pages/PublicBoard')).PublicBoardPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, splits the page out
 const DocsPage = lazy(async () => ({ default: (await import('@/pages/DocsPage')).DocsPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, splits the page out
 const TapesPage = lazy(async () => ({ default: (await import('@/pages/TapesPage')).TapesPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, splits the page out
+const FilmPage = lazy(async () => ({ default: (await import('@/pages/FilmPage')).FilmPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, splits the page out
 const PrivacyPage = lazy(async () => ({ default: (await import('@/pages/Legal')).PrivacyPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, splits the page out
 const TermsPage = lazy(async () => ({ default: (await import('@/pages/Legal')).TermsPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, splits the page out
 
@@ -20,6 +21,7 @@ export function AppRoutes() {
       <Route path="/leaderboard" element={<PublicBoardPage />} />
       <Route path="/tapes" element={<TapesPage />} />
       <Route path="/docs" element={<DocsPage />} />
+      <Route path="/film" element={<FilmPage />} />
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/terms" element={<TermsPage />} />
       <Route path="/programs" element={<Navigate to="/venues" replace />} />

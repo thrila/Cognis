@@ -399,3 +399,29 @@ Each rule above comes from a bug that got past the rule before it, reproduced on
   never did.
 - oxlint's type-aware rules caught `!`, `any`, an unsafe `as`, a floating promise, a
   non-exhaustive `switch`, an unsafe return and unsafe member access in one file.
+
+## 15. Screenshots and CPU use
+
+Set by the owner on 26 December 2026. These are hard rules for every agent, whatever tool runs it.
+
+1. **Screenshots MUST be taken with [Blood Browser](https://github.com/context-dot-dev/blood-browser)**
+   wherever it runs: Apple silicon Macs, and Linux with glibc 2.28 or newer.
+
+   ```sh
+   npx -y @context-dot-dev/blood-browser@0.1.1 screenshot http://localhost:8787/app -o page.png
+   ```
+
+   Keep the version pinned. Read the release notes before raising it.
+2. **It has no build for Intel Macs** (checked at 0.1.1). There, and where a page needs something it
+   cannot do (WebGL, video, a signed-in session), use one browser that is already open: the built-in
+   browser of the app you run in, or a single headless Chrome. Say in the log which one you used.
+   MUST NOT install Docker or build it from source just to follow rule 1.
+3. **Open only this project's pages in it**, and never on a machine-wide profile. Its authors say it
+   has had no security audit.
+4. **Keep CPU use low**, so that reviews go faster and the machine stays usable:
+   - One browser and one tab at a time. Close what you opened.
+   - One heavy job at a time: a build, the full test suite, mutation testing or a video render.
+   - Run long jobs with `nice -n 19`, and Stryker with `concurrency` at half the cores or fewer.
+   - While working, run the tests of the files you changed. Run everything once, before merging.
+   - Prefer reading the page's text to taking a picture of it. Take a picture to judge how it looks.
+   - Low CPU use is never a reason to skip a check in section 13.

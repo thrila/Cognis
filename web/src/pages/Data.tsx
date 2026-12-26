@@ -3,7 +3,7 @@ import { Download } from "lucide-react";
 import { PageHead } from "../components/controls.js";
 import { Button, Failure, Loading } from "../components/ui.js";
 import { barMs } from "../domain/prices.js";
-import { TIMEFRAMES } from "../domain/playbook.js";
+import { TIMEFRAMES } from "../domain/strategy-file.js";
 import { useDownload } from "../hooks/actions.js";
 import { useMarkets, useStored } from "../hooks/queries.js";
 import { PricePanel } from "./PricePanel.js";

@@ -1,0 +1,382 @@
+/* The strategy editor (components/editor.tsx) and the market picker (pages/UniversePicker.tsx). */
+.code-card {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.code-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 10px 0 18px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}
+.code-bar > i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--loss);
+  transition: background-color var(--dur-fast);
+}
+.code-bar > i[data-ok] {
+  background: var(--accent-line);
+}
+.code {
+  --code-line: 22px;
+  --code-pad: 14px;
+  display: flex;
+  height: min(70dvh, 640px);
+  min-height: 320px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-family: var(--font-mono);
+  font-size: var(--fs-note);
+  line-height: var(--code-line);
+}
+.code:focus-within {
+  box-shadow: inset 2px 0 0 var(--accent-line);
+}
+.code-lines {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  align-content: start;
+  height: max-content;
+  min-height: 100%;
+  min-width: 52px;
+  padding: var(--code-pad) 14px;
+  background: var(--surface);
+  color: var(--text-2);
+  text-align: right;
+  user-select: none;
+}
+.code-lines span {
+  height: var(--code-line);
+}
+.code-lines [data-bad] {
+  color: var(--loss);
+  font-weight: 600;
+}
+.code-page {
+  position: relative;
+  flex: 1 0 auto;
+  height: max-content;
+  min-height: 100%;
+}
+.code-page pre,
+.code-page textarea {
+  margin: 0;
+  padding: var(--code-pad) 28px var(--code-pad) 4px;
+  border: 0;
+  font: inherit;
+  letter-spacing: 0;
+  tab-size: 4;
+  white-space: pre;
+}
+.code-page pre {
+  position: relative;
+  min-width: 100%;
+  width: max-content;
+  pointer-events: none;
+  color: var(--text);
+}
+.code-page textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--accent-text);
+}
+.code-page textarea::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.code-bad {
+  position: absolute;
+  inset-inline: 0;
+  height: var(--code-line);
+  background: color-mix(in srgb, var(--loss) 14%, transparent);
+}
+:is(.code, .film-code) [data-tone="comment"],
+:is(.code, .film-code) [data-tone="text"] {
+  color: var(--text-2);
+}
+:is(.code, .film-code) [data-tone="number"] {
+  color: var(--warn);
+}
+:is(.code, .film-code) [data-tone="word"] {
+  color: var(--series-3);
+}
+:is(.code, .film-code) [data-tone="call"] {
+  color: var(--shock-stale);
+}
+:is(.code, .film-code) [data-tone="order"] {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+:root:not([data-theme="dark"]) :is(.code, .film-code) [data-tone="call"] {
+  color: var(--series-4);
+}
+.code-foot,
+.code-problem {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-note);
+  line-height: 20px;
+  text-align: left;
+  color: var(--text-2);
+}
+.code-problem {
+  color: var(--loss);
+}
+.code-problem b {
+  margin-right: 8px;
+}
+@media (pointer: coarse) {
+  /* An iPhone zooms into any text box smaller than this. */
+  .code {
+    --code-line: 25px;
+    font-size: 16px;
+  }
+}
+
+.asset {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  border-radius: var(--r-button);
+  background: var(--surface-2);
+  padding: 0 14px 0 7px;
+}
+.asset > button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: -8px;
+  border-radius: 50%;
+  color: var(--text-2);
+}
+.asset > button:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+}
+.asset-add {
+  gap: 4px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  padding: 0 14px 0 10px;
+}
+.asset-add:hover {
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.asset-list {
+  display: grid;
+  gap: 14px;
+  max-height: 300px;
+  margin-top: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.asset-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  border-radius: var(--r-item);
+  padding: 0 8px;
+  text-align: left;
+  font-size: var(--fs-note);
+}
+.asset-row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.asset-row:disabled {
+  opacity: 0.4;
+}
+.asset-row[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* Opens to the height of what is in it. */
+.unfold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms var(--ease-out);
+}
+.unfold[data-open] {
+  grid-template-rows: 1fr;
+}
+.unfold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Moving between screens and steps: the frame holds still and the page changes in it. */
+.tab-page {
+  min-width: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tab-page {
+    animation: page-in 320ms var(--ease-out) backwards;
+  }
+  .screen,
+  .stage-wide.home-stage {
+    animation: page-in 320ms var(--ease-out) backwards;
+  }
+  ::view-transition-old(root) {
+    animation: page-out 130ms ease-in both;
+  }
+  ::view-transition-new(root) {
+    animation: page-fade 240ms ease-out both;
+  }
+  ::view-transition-group(frame),
+  ::view-transition-group(topbar) {
+    animation-duration: 1ms;
+  }
+}
+@media (min-width: 1024px) {
+  .rail {
+    view-transition-name: frame;
+  }
+}
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes page-out {
+  to { opacity: 0; }
+}
+@keyframes page-fade {
+  from { opacity: 0; }
+}
+
+/* Setting up (pages/Start.tsx). */
+.venue-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: clamp(220px, 34vh, 340px);
+  border-radius: var(--r-stage);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+  padding: clamp(20px, 2.6vw, 34px);
+  text-align: left;
+  transition: box-shadow var(--dur-fast), transform 300ms var(--ease-out);
+}
+.venue-card:hover {
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+  transform: translateY(-3px);
+}
+.venue-go {
+  position: absolute;
+  right: 28px;
+  top: 32px;
+  color: var(--text-2);
+  transition: transform 300ms var(--ease-out), color var(--dur-fast);
+}
+.venue-card:hover .venue-go {
+  color: var(--accent-text);
+  transform: translateX(5px);
+}
+.pick-first {
+  border-color: var(--accent-line);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.by-market {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  border-radius: var(--r-tile);
+  padding: 10px 16px 10px 12px;
+  text-align: left;
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: box-shadow var(--dur-fast), background-color var(--dur-fast);
+}
+.by-market:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.by-market[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chip-link[aria-current] {
+  border-color: var(--accent-line);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .start-step {
+    animation: step-on 380ms var(--ease-out) backwards;
+  }
+  .start-step.is-back {
+    animation-name: step-off;
+  }
+}
+@keyframes step-on {
+  from { opacity: 0; transform: translateX(36px); }
+}
+@keyframes step-off {
+  from { opacity: 0; transform: translateX(-36px); }
+}
+
+/* Agents (components/agent.tsx, pages/Connect.tsx). */
+.agent-mark[data-agent="claude"] {
+  color: var(--agent-claude);
+}
+.ask {
+  display: grid;
+  gap: 16px;
+  max-width: 56rem;
+}
+.ask-box {
+  display: grid;
+  gap: 14px;
+  border-radius: var(--r-stage);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border), 0 24px 80px -40px color-mix(in srgb, var(--accent) 45%, transparent);
+  padding: 20px 20px 16px 22px;
+  transition: box-shadow 300ms var(--ease-out);
+}
+.ask-box:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent-line), 0 24px 90px -36px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.ask-box textarea {
+  width: 100%;
+  resize: none;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-size: var(--text-large);
+  line-height: 1.5;
+  color: var(--text);
+  field-sizing: content;
+}
+.ask-box textarea::placeholder {
+  color: var(--text-2);
+}

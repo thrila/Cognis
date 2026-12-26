@@ -19,6 +19,8 @@
   --gain: #187030;
   --loss: #c4261d;
   --warn: #9a5b00;
+  /* Claude's own colour, for its mark. */
+  --agent-claude: #c6613f;
   /* Outlines that identify a control (inputs, checkboxes) need 3:1 (WCAG 1.4.11). */
   --control-border: #86868b;
   /* Chart series, one per compared run: each at least 3.5:1 on this theme's surface. */
@@ -52,6 +54,7 @@
     --gain: #aef244;
     --loss: #ff7264;
     --warn: #ff9f0a;
+  --agent-claude: #d97757;
     --control-border: #6b7371;
     --series-1: #0a84ff;
     --series-2: #ff9f0a;
@@ -83,6 +86,7 @@
   --gain: #aef244;
   --loss: #ff7264;
   --warn: #ff9f0a;
+  --agent-claude: #d97757;
   --control-border: #6b7371;
   --series-1: #0a84ff;
   --series-2: #ff9f0a;
@@ -137,6 +141,7 @@
   --r-panel: 18px;
   --r-stage: 28px;
   --r-button: 999px;
+  --r-film: 36px; /* The launch film is drawn at 1920 wide, so its corners are larger. */
   --dur-fast: 150ms;
   --dur-slow: 600ms;
   --face-display: "Geist Variable", -apple-system, sans-serif;

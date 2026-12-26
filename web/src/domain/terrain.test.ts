@@ -5,10 +5,10 @@ import { dotAt, eased, gridOf, peakOf, ridgesOf, stepTo, type Tried } from "./te
 const W = 1000;
 const H = 500;
 const value = fc.double({ min: -100, max: 1_000_000, noNaN: true });
-/** Every stop with every target, as a map is tested. */
+/** Every down with every target, as a map is tested. */
 const map = fc
-  .record({ stops: fc.integer({ min: 1, max: 12 }), takes: fc.integer({ min: 1, max: 12 }), values: fc.array(value, { minLength: 144, maxLength: 144 }) })
-  .map(({ stops, takes, values }): Tried[] => Array.from({ length: stops * takes }, (_, i) => ({ stop: 1 + Math.floor(i / takes), take: 1 + (i % takes), value: values[i] ?? 0 })));
+  .record({ rows: fc.integer({ min: 1, max: 12 }), cols: fc.integer({ min: 1, max: 12 }), values: fc.array(value, { minLength: 144, maxLength: 144 }) })
+  .map(({ rows, cols, values }): Tried[] => Array.from({ length: rows * cols }, (_, i) => ({ down: 1 + Math.floor(i / cols), along: 1 + (i % cols), value: values[i] ?? 0 })));
 
 describe("the landscape", () => {
   // MN-WEB-6: between two tested values nothing is above the higher or below the lower.
@@ -47,15 +47,15 @@ describe("the landscape", () => {
     );
   });
   it("draws from back to front, and leaves untested ground flat", () => {
-    const plan = [1, 2, 3].flatMap((stop) => [4, 5].map((take) => ({ stop, take })));
-    const ridges = ridgesOf(gridOf([{ stop: 2, take: 4, value: 5 }, { stop: 2, take: 5, value: -3 }], plan), W, H);
+    const plan = [1, 2, 3].flatMap((down) => [4, 5].map((along) => ({ down, along })));
+    const ridges = ridgesOf(gridOf([{ down: 2, along: 4, value: 5 }, { down: 2, along: 5, value: -3 }], plan), W, H);
     expect(ridges.filter((r) => r.tested).map((r) => r.known)).toEqual([false, true, false]);
     expect(ridges.filter((r) => !r.tested && r.known)).toEqual([]);
     expect(ridges.map((r) => r.foot)).toEqual([...ridges.map((r) => r.foot)].sort((a, b) => a - b));
     for (const r of ridges.filter((x) => !x.known)) for (const p of r.points) expect(p.y).toBeCloseTo(r.foot, 6);
   });
   it("finds the best, the pointed-at and the next", () => {
-    const tried = [[1, 1, 3], [1, 2, 9], [2, 1, 4], [2, 2, -1]].map(([stop = 0, take = 0, v = 0]) => ({ stop, take, value: v }));
+    const tried = [[1, 1, 3], [1, 2, 9], [2, 1, 4], [2, 2, -1]].map(([down = 0, along = 0, v = 0]) => ({ down, along, value: v }));
     const dots = ridgesOf(gridOf(tried), W, H).flatMap((r) => r.dots);
     const best = peakOf(dots);
     expect(best?.test.value).toBe(9);

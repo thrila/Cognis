@@ -1,0 +1,265 @@
+/* The launch film (film/Film.tsx): a fixed 1920 by 1080 drawing, so its measures are pixels. */
+.film {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  perspective: 1700px;
+  perspective-origin: 50% 46%;
+}
+.film * {
+  transition: none;
+  animation: none;
+}
+.film-shot {
+  position: absolute;
+  inset: 0;
+  /* Its own depth: a layer that fades is drawn flat, and would lose the film's. */
+  perspective: 1700px;
+  perspective-origin: 50% 46%;
+}
+.film-glow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 900px;
+  height: 700px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 26%, transparent), transparent);
+}
+.film-words {
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+.film-word {
+  display: inline-block;
+  overflow: clip;
+  overflow-clip-margin: 0.16em;
+  margin-right: 0.24em;
+}
+.film-word > span {
+  display: inline-block;
+  transform-origin: 0 100%;
+}
+.film-sub {
+  font-size: 2.4rem;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+.film-note {
+  font-size: 1.5rem;
+  color: var(--text-2);
+}
+.film-centre {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 56px;
+  perspective: 1400px;
+}
+.film-end {
+  flex-direction: column;
+  gap: 44px;
+}
+.film-end > .display {
+  font-size: 7rem;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+.film-url {
+  font-size: 2.5rem;
+  color: var(--accent-text);
+}
+.film-name {
+  font-size: 15rem;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+.film-mark {
+  position: relative;
+  display: inline-block;
+  perspective: 1200px;
+}
+.film-mark img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.film-mark i {
+  position: absolute;
+  right: -28%;
+  top: 14%;
+  width: 72%;
+  height: 72%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 80%, transparent), transparent);
+}
+.film-ask {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  width: 1500px;
+  min-height: 190px;
+  border-radius: var(--r-film);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--accent-line), 0 60px 160px -50px color-mix(in srgb, var(--accent) 60%, transparent);
+  padding: 0 44px 0 56px;
+  font-size: 2.75rem;
+}
+.film-ask > span {
+  flex: 1;
+}
+.film-ask i {
+  display: inline-block;
+  width: 4px;
+  height: 1.05em;
+  margin-left: 6px;
+  vertical-align: -0.16em;
+  background: var(--accent-line);
+}
+.film-ask b {
+  border-radius: var(--r-button);
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 22px 44px;
+  font-size: 2rem;
+  font-weight: 600;
+}
+.film-agent {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  font-size: 2.1rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.film-code {
+  width: 1090px;
+  border-radius: var(--r-film);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--border), 0 90px 200px -50px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.film-code > p {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-bottom: 2px solid var(--border);
+  padding: 26px 40px;
+  font-size: 1.6rem;
+  color: var(--text-2);
+}
+.film-code > p > i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent-line);
+}
+.film-code pre {
+  padding: 34px 40px 44px;
+  font-family: var(--font-mono);
+  font-size: 1.95rem;
+  line-height: 1.68;
+}
+.film-count {
+  font-size: 15rem;
+  letter-spacing: -0.06em;
+  line-height: 0.9;
+}
+.film-wall {
+  display: grid;
+  grid-template-columns: repeat(6, 190px);
+  gap: 34px 26px;
+  transform-style: preserve-3d;
+}
+.film-wall > span {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 18px;
+  height: 230px;
+  border-radius: var(--r-film);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--border);
+  font-size: 1.5rem;
+  color: var(--text-2);
+}
+.film-nets {
+  display: flex;
+  gap: 26px;
+}
+.film-tag {
+  font-size: 2.1rem;
+  font-weight: 500;
+}
+.film-tag[data-tone="ours"] {
+  color: var(--accent-text);
+}
+.film-tag[data-tone="firm"] {
+  color: var(--loss);
+}
+.film-screens {
+  transform-style: preserve-3d;
+}
+.film-screens img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1080px;
+  max-width: none;
+  border-radius: var(--r-stage);
+  box-shadow: 0 0 0 2px var(--control-border), 0 80px 160px -40px var(--bg);
+}
+.film-screens .film-phone {
+  width: 250px;
+  border-radius: var(--r-film);
+  box-shadow: 0 0 0 9px var(--surface-2), 0 0 0 11px var(--control-border), 0 80px 140px -30px var(--bg);
+}
+.film-still {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: var(--bg);
+}
+.film-page {
+  display: grid;
+  gap: 18px;
+  background: var(--bg);
+  padding: 96px clamp(12px, 3vw, 40px) 32px;
+}
+.film-box {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--r-stage);
+}
+.film-bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-inline: auto;
+  width: min(100%, 60rem);
+}
+.film-bar button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.film-bar input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.film-bar a {
+  color: var(--text-2);
+}
+.film-bar a:hover {
+  color: var(--text);
+}

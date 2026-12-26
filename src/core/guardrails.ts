@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { bpsOf, divRound, notional, PRICE_SCALE, SIZE_SCALE } from "../model/fixed.js";
 import type { AccountView, ProgramRules, VenuePosition } from "../model/venue.js";
-import type { Playbook } from "./playbook.js";
 
 // Guardrails, SPEC.md "Execution". A program (a prop firm tier) has limits; a policy is the
 // user's own, always tighter (MN-EX-2). Everything here is pure integer arithmetic.
@@ -111,7 +110,7 @@ export type Sizing = { ok: true; size: bigint; notional: bigint; risk: bigint; c
  * How much to open (MN-EX-1): the smallest of the risk budget, the room left above the
  * deployment's stop floor, and the leverage cap.
  */
-export function sizeEntry(a: AccountView, playbook: Playbook, r: ProgramRules, p: Policy, market: { maxLeverage: number }, price: bigint): Sizing {
+export function sizeEntry(a: AccountView, playbook: { readonly stopBps: number; readonly riskBps: number; readonly leverageX100: number }, r: ProgramRules, p: Policy, market: { maxLeverage: number }, price: bigint): Sizing {
   if (price <= 0n) return { ok: false, reason: "no price" };
   const f = floorsOf(a, r, p);
   const room = a.equity - max(f.daily, f.drawdown);

@@ -42,6 +42,61 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-26 — strategy files, universes, onboarding, agents first, and the launch film
+- **Type:** feature
+- **Spec:** "Strategy files" (MN-SF-1 to MN-SF-7) and MN-WEB-7 added, "Web app" extended; owner asked for the
+  features, the "must never" lists are confirmed: **not yet**
+- **What changed:** a strategy is one Python-style file with `param(...)` variables and a universe of one to six
+  markets. Cognis reads it with its own reader (`src/core/script`); nothing is ever run as code. Backtests, maps,
+  validation, paper and live runs all take a universe. Older JSON playbooks still run and are shown as files.
+  On the web: an editor, a universe picker, token logos (`@web3icons/react`, MIT), three-step venue setup,
+  fades between screens, an Agents page, and a launch film at `/film` with a recorder in `design/launch`.
+  `AGENTS.md` section 15 (screenshots and CPU use) was written at the owner's request.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 at the end | errors while writing were not counted |
+  | oxlint | yes | 3 | layer rule: the agent marks and the film sat where screens may not import them; moved |
+  | zod parse at boundary | yes | 0 | |
+  | property tests (fast-check) | yes | 1 | "older playbooks ask for the same trades as their file", seed -1495337299. The test was wrong, not the engine: it waited 30 hours, not 30 bars, and the series had gaps. Kept as an example; 12,000 more runs agree |
+  | reference model (fc.commands) | see "Rules bent" | | |
+  | race test (fc.scheduler) | not added | | no new check-then-act across an await |
+  | crash / fault tests | existing ones ran | 0 | saved state has two new fields; reading older state is tested |
+  | look rules (styles.test.ts) | yes | 1 | pixel corners in the film's CSS; now tokens |
+  | Stryker | STRYKER_CELL |
+  | npm audit | yes | 0 high | one low advisory in `hono` 4.x; its fix is outside our range, left for its own change |
+  | looking at the app | yes | 4 | below |
+- **Found by looking, not by a gate:** pressing Run while a file was being checked did nothing (the button was
+  disabled for that moment); the first test of a six-market strategy gave +2.0% and the next +4.0% because older
+  bars were still arriving (the page now says when histories differ); a header hidden by a layout class; the
+  film's layers lost their depth while fading.
+- **Shown to fail on a planted bug:** web modules, 18 by hand: 16 caught. One survivor cannot change anything
+  (every known currency code has three letters); the other, the film's easing, now has a test that catches it.
+  The older-playbooks example fails when hours are counted again. Core modules: Stryker, above.
+- **Rules bent or disabled:** the language has no `fc.commands` model, because a file keeps no state between
+  bars; its second implementation is the older rules engine, compared trade by trade. Screenshots were taken with
+  the app's built-in browser and one headless Chrome: Blood Browser has no build for this Intel Mac. The film's
+  frames also come from headless Chrome. Two shell checks ran side by side at times, against section 15.4.
+- **Not verified:** anything in production; `/film` and the fades on a real phone; the code typed on a phone
+  keyboard; real agents following the copied text; QuantPilot's own format beyond what a search showed (its page
+  refused us); CPU time on Cloudflare. Measured here: 36 tests over three markets of 2,400 bars, 1.8 s of CPU.
+- **Time:** not measured. Mutation testing had to be restarted once because it starved a two-core laptop.
+- **Proposed spec changes:** the layer rule only looks at relative imports, so `@/data/...` from a component passes
+  unseen (six older files and the film do it). Either teach the rule the alias and allow `data`, or list `data`
+  as a layer.
+
+### 2026-12-26 — escape: a backtest held trades one bar longer than a live run
+- **Type:** escape
+- **Found by:** comparing both paths while adding universes
+- **Introduced in:** the first venue execution change
+- **Should have been caught by:** a property comparing a backtest with a paper run on the same bars. Each was
+  tested against its own expectations, and the two disagreed about which bar a trade starts on (the signal's or
+  the fill's), so `max_hold_bars` ended one bar later in a backtest.
+- **Fix and new check:** both count from the signal's bar. The fix was first logged as covered when it was not:
+  putting the bug back passed all 80 tests. `src/core/universe.test.ts`, "lasts exactly as many bars as it was
+  given in a backtest", now fails on it, for files and older rules. That the live side counts the same way was
+  read in the code, not tested; a property running both on the same bars is still missing.
+
 ### 2026-12-26 — launch readiness: shared prices, traffic limits, paper-only labels
 - **Type:** fix
 - **Spec:** MN-ST-6, MN-API-5 and MN-VN-4 added; owner confirmed: **not yet**

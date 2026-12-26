@@ -1,6 +1,6 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from "react";
-import { Bot, Check, FlaskConical, LayoutGrid, Play, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
-import type { Guardrails, Match, Program, Readiness } from "../api/schemas.js";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Bot, Check, FlaskConical, LayoutGrid, Play, Plus, Save, ShieldCheck } from "lucide-react";
+import type { Guardrails, Match, Playbook, Program, Readiness } from "../api/schemas.js";
 import { money, VERDICT } from "../components/backtest.js";
 import { Facts, Meter, PageHead, Problem, Segmented } from "../components/controls.js";
 import { GuardrailSliders } from "../components/guardrails.js";
@@ -9,21 +9,22 @@ import { TestResult } from "./TestResult.js";
 import { PumpRow, StrategyRow } from "./Desk.js";
 import { hunting } from "../components/hunt.js";
 import { VenueSwitch } from "../components/venue.js";
-import { PRESETS } from "../domain/hunt.js";
-import { newStrategy, pumpWords } from "../domain/venue.js";
+import { newStrategy } from "../domain/venue.js";
 import { ProofView } from "../components/proof.js";
 import { Link } from "../components/shell.js";
-import { SetupSketch } from "../components/sketch.js";
+import { Starters } from "./Starters.js";
+import { TokenLogo } from "../components/ui/TokenLogo.js";
+import { BuildStep } from "./Build.js";
 import { SweepView } from "../components/sweep.js";
-import { Badge, Button, cx, Failure, IconButton, Loading, Signed } from "../components/ui.js";
+import { Badge, Button, cx, Failure, Loading, Signed } from "../components/ui.js";
 import { Working } from "../components/working.js";
 import { controlsFor, fit, same } from "../domain/guardrails.js";
-import { METRICS, OPS, readOut, rulesOf, TEMPLATES, TIMEFRAMES, type Rule, type Spec } from "../domain/playbook.js";
+import { bodyOf, fitParams, TIMEFRAMES, withPlace, withTimeframe, withUniverse, type Draft } from "../domain/strategy-file.js";
 import { hoursOf, isStep, share, STEPS, timeLeft, type Step } from "../domain/steps.js";
 import type { Test } from "../domain/sweep.js";
-import { proofKey, replaceUrl, useLaunch, useMap, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
+import { proofKey, replaceUrl, useCheck, useLaunch, useMap, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
-import { useConnections, useDeployments, useHunts, useMarkets, usePlaybook, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
+import { useConnections, useDeployments, useHunts, useLanguage, useMarkets, usePlaybook, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
 
 // Strategies: the list with each one's next step, and one strategy as five steps in order:
 // build, test, validate, paper, live. ("Playbook" is the same thing's name in the API.)
@@ -66,33 +67,14 @@ export function PlaybooksPage(): ReactNode {
         <h2 id="tpl-h" className="section-h">
           Start on Garuda
         </h2>
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {TEMPLATES.map((t) => (
-            <li key={t.id}>
-              <Link to={newStrategy("garuda", t.id)} className="setup">
-                <SetupSketch id={t.id} />
-                <span className="mt-4 block text-large font-semibold">{t.title}</span>
-                <span className="mt-0.5 block text-text-2">{t.idea}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 text-note text-text-2">Most of these lost money over the last 90 days. Change them.</p>
+        <Starters at="garuda" />
+        <p className="mt-3 text-note text-text-2">Places to start, not advice. Test one before you trust it.</p>
       </section>
       <section aria-labelledby="pump-h">
         <h2 id="pump-h" className="section-h">
           Start on Pump.fun
         </h2>
-        <ul className="grid gap-3 sm:grid-cols-3">
-          {PRESETS.map((p) => (
-            <li key={p.id}>
-              <Link to={newStrategy("pumpfun", p.id)} className="setup">
-                <span className="block text-large font-semibold">{p.label}</span>
-                <span className="mt-0.5 block text-text-2">{pumpWords(p.spec)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Starters at="pumpfun" />
       </section>
     </div>
   );
@@ -104,30 +86,55 @@ const stepIn = (search: string): Step => {
 };
 
 export function NewPlaybookPage(props: { search: string }): ReactNode {
+  const lang = useLanguage("all");
   const from = new URLSearchParams(props.search).get("from");
-  const spec = (TEMPLATES.find((t) => t.id === from) ?? TEMPLATES[0])?.spec;
-  return spec === undefined ? null : <Builder key={from ?? "new"} initial={spec} saved={null} tier={null} step="build" />;
+  if (lang.state === "loading") return <Loading label="Loading the editor" rows={8} />;
+  if (lang.state === "error") return <Failure what="The editor" error={lang.error} retry={lang.retry} />;
+  const first = lang.data.examples.find((e) => e.id === from) ?? lang.data.examples[0];
+  return first === undefined ? null : <Builder key={first.id} title={first.title} initial={{ source: first.source, params: {} }} saved={null} older={false} tier={null} step="build" starters={lang.data.examples.map((e) => ({ id: e.id, title: e.title, on: e === first }))} />;
 }
+
+/** A saved version as a draft: markets passed to it are written into its text. */
+const draftOf = (p: Playbook): Draft => {
+  const own = p.file === null ? p.params : fitParams(p.params, p.file);
+  return { source: withUniverse(p.source, p.universe), params: own };
+};
 
 export function PlaybookPage(props: { id: string; search: string }): ReactNode {
   const p = usePlaybook(props.id);
   if (p.state === "loading") return <Loading label="Loading the strategy" />;
   if (p.state === "error") return <Failure what="This strategy" error={p.error} retry={p.retry} />;
-  return <Builder key={`${p.data.id}@${String(p.data.version)}`} initial={p.data.spec} saved={`${p.data.id}@${String(p.data.version)}`} tier={p.data.validated_on} step={stepIn(props.search)} />;
+  const ref = `${p.data.id}@${String(p.data.version)}`;
+  return <Builder key={ref} title={p.data.name} initial={draftOf(p.data)} saved={ref} older={p.data.older} tier={p.data.validated_on} step={stepIn(props.search)} starters={[]} />;
 }
 
-function Builder(props: { initial: Spec; saved: string | null; tier: string | null; step: Step }): ReactNode {
+interface Starter {
+  readonly id: string;
+  readonly title: string;
+  readonly on: boolean;
+}
+function Builder(props: { title: string; initial: Draft; saved: string | null; older: boolean; tier: string | null; step: Step; starters: readonly Starter[] }): ReactNode {
   const id = useId();
-  const [spec, setSpec] = useState<Spec>(props.initial);
+  const [draft, setDraft] = useState<Draft>(props.initial);
+  const [over, setOver] = useState<readonly string[]>([]);
   const [tier, setTier] = useState(props.tier ?? "squire");
   // Null: the account's own default guardrails.
   const [policy, setPolicy] = useState<Guardrails | null>(null);
   const [step, setStep] = useState<Step>(props.step);
+  const check = useCheck(draft);
+  const good = check.good;
+  const body = bodyOf(draft);
+  const bodyKey = JSON.stringify(body);
+  // Editing the file can take away a variable, or move its bounds: values it has no place for go.
+  const file = good?.file ?? null;
+  useEffect(() => {
+    if (file !== null) setDraft((d) => (sameValues(d.params, fitParams(d.params, file)) ? d : { ...d, params: fitParams(d.params, file) }));
+  }, [file]);
   const programs = usePrograms("all");
   const prove = useProve();
-  const saved = useSavedPlaybook(props.saved === null ? null : { ref: props.saved, key: JSON.stringify(props.initial) });
+  const saved = useSavedPlaybook(props.saved === null ? null : { ref: props.saved, key: JSON.stringify(bodyOf(props.initial)) });
   const keep = useSaveStrategy(saved.save);
-  const ref = saved.key === JSON.stringify(spec) ? saved.ref : null;
+  const ref = saved.key === bodyKey ? saved.ref : null;
   const readiness = useReadiness(ref === null ? null : `${ref} ${tier}`);
   usePolling(readiness, step === "paper", 15_000);
   const ready = ref !== null && readiness.state === "ready" ? readiness.data : null;
@@ -140,16 +147,16 @@ function Builder(props: { initial: Spec; saved: string | null; tier: string | nu
     saved.save,
     useCallback(() => latest.current?.(), []),
   );
-  const fresh = prove.proof !== null && prove.proof.key === proofKey(spec, policy) && prove.proof.backtest.program.id === tier;
-  const map = useMap(prove.proof === null || prove.busy ? null : `${prove.proof.key} ${prove.proof.backtest.program.id}`, fresh ? spec : null, tier, policy);
+  const fresh = prove.proof !== null && prove.proof.key === proofKey(body, policy) && prove.proof.backtest.program.id === tier;
+  const map = useMap(prove.proof === null || prove.busy ? null : `${prove.proof.key} ${prove.proof.backtest.program.id}`, fresh ? body : null, tier, policy, over);
   const profitable = fresh && prove.proof?.backtest.result.net_pnl.startsWith("-") === false && prove.proof.backtest.result.trades > 0;
   const go = (s: Step): void => {
     setStep(s);
     replaceUrl(s);
   };
-  const test = (s = spec, t = tier, p = policy): void => {
+  const test = (d = draft, t = tier, p = policy): void => {
     go("test");
-    void prove.run(s, t, p);
+    void prove.run(bodyOf(d), t, p);
   };
   const all = programs.state === "ready" ? programs.data.programs : [];
   const program = all.find((p) => p.id === tier) ?? null;
@@ -158,59 +165,69 @@ function Builder(props: { initial: Spec; saved: string | null; tier: string | nu
     const kept = policy === null || p === undefined ? null : fit(policy, p);
     setTier(next);
     setPolicy(kept);
-    if (prove.proof !== null) test(spec, next, kept);
+    if (prove.proof !== null) test(draft, next, kept);
+  };
+  /** Takes a tested version's values, and its market and bars when it was tested on others. */
+  const use = (t: Test, elsewhere: boolean): void => {
+    const next = withPlace(elsewhere ? { ...draft, source: withTimeframe(withUniverse(draft.source, [t.symbol]), t.timeframe) } : draft, t.axes, t);
+    const d = file === null ? next : { ...next, params: fitParams(next.params, file) };
+    setDraft(d);
+    test(d);
   };
   const passed = ready?.validation?.result.passed === true;
   const done = STEPS.filter((s) => (s === "build" && ref !== null) || (s === "test" && (profitable || passed)) || (s === "validate" && passed) || (s === "paper" && ready?.paper?.passed === true));
+  const broken = check.at?.valid === false;
 
   return (
     <div className="screen !gap-6">
       {props.saved === null && saved.ref === null && step === "build" ? <VenueSwitch at="garuda" /> : null}
       <PageHead
-        title={spec.name === "" ? "Untitled" : spec.name}
+        title={good?.name ?? props.title}
         actions={
-          <Button kind="ghost" icon={ref === null ? Save : Check} busy={keep.busy} disabled={ref !== null} onClick={() => void keep.run(spec)}>
+          <Button kind="ghost" icon={ref === null ? Save : Check} busy={keep.busy} disabled={ref !== null || broken} onClick={() => void keep.run(body)}>
             {ref === null ? "Save" : "Saved"}
           </Button>
         }
       >
-        {readOut(spec)}
+        {file?.about ?? ""}
+        {props.older && ref !== null ? <span className="mt-1 block text-note">Made with the old rules. This file trades the same way; saving a change keeps it as a file.</span> : null}
         <Problem error={keep.error} />
       </PageHead>
+      {props.starters.length > 0 && step === "build" && saved.ref === null ? (
+        <nav aria-label="Start from" className="flex flex-wrap gap-1.5">
+          {props.starters.map((s) => (
+            <Link key={s.id} to={newStrategy("garuda", s.id)} current={s.on} className="chip chip-link">
+              {s.title}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
       <StepTabs id={id} value={step} done={done} change={go} />
-      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${step}`}>
+      <div role="tabpanel" key={step} className="tab-page" id={`${id}-panel`} aria-labelledby={`${id}-${step}`}>
         {step === "build" ? (
-          <form
-            className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"
-            onSubmit={(e) => {
-              e.preventDefault();
-              test();
-            }}
-          >
-            <div className="panel space-y-6">
-              <Rules spec={spec} change={setSpec} />
-            </div>
-            <div className="grid gap-4 lg:sticky lg:top-16">
-              <Guards programs={all} program={program} policy={policy} move={move} change={setPolicy} />
-              {programs.state === "error" ? <Failure what="The accounts" error={programs.error} retry={programs.retry} /> : null}
-              <Button kind="primary" size="large" type="submit" icon={FlaskConical} busy={prove.busy}>
-                Run the backtest
-              </Button>
-            </div>
-          </form>
+          <BuildStep
+            draft={draft}
+            check={check}
+            busy={prove.busy}
+            change={setDraft}
+            test={() => test()}
+            guards={
+              <>
+                <Guards programs={all} program={program} policy={policy} move={move} change={setPolicy} />
+                {programs.state === "error" ? <Failure what="The accounts" error={programs.error} retry={programs.retry} /> : null}
+              </>
+            }
+          />
         ) : null}
-        {step === "test" ? <TestStep spec={spec} tier={tier} policy={policy} prove={prove} map={map} fresh={fresh} test={() => test()} move={move} next={() => go("validate")} use={(t) => {
-          const s: Spec = { ...spec, symbol: t.symbol, timeframe: t.timeframe, exit: { ...spec.exit, stop_loss_pct: t.stop_loss_pct, take_profit_pct: t.take_profit_pct } };
-          setSpec(s);
-          test(s);
-        }} /> : null}
-        {step === "validate" ? <ValidateStep ready={ready} program={program} busy={validate.busy} run={() => void validate.run(spec, tier, policy)} next={() => go("paper")} error={<Problem error={validate.error} />} /> : null}
-        {step === "paper" ? <PaperStep spec={spec} ready={ready} program={program} policy={policy} save={saved.save} back={() => go("validate")} next={() => go("live")} /> : null}
-        {step === "live" ? <LiveStep spec={spec} ready={ready} save={saved.save} go={go} /> : null}
+        {step === "test" ? <TestStep draft={draft} check={check} tier={tier} policy={policy} prove={prove} map={map} over={over} setOver={setOver} fresh={fresh} test={() => test()} move={move} next={() => go("validate")} use={use} /> : null}
+        {step === "validate" ? <ValidateStep ready={ready} program={broken ? null : program} busy={validate.busy} run={() => void validate.run(body, tier, policy)} next={() => go("paper")} error={<Problem error={validate.error} />} /> : null}
+        {step === "paper" ? <PaperStep spec={body} ready={ready} program={program} policy={policy} save={saved.save} back={() => go("validate")} next={() => go("live")} /> : null}
+        {step === "live" ? <LiveStep spec={body} ready={ready} save={saved.save} go={go} /> : null}
       </div>
     </div>
   );
 }
+const sameValues = (a: Draft["params"], b: Draft["params"]): boolean => JSON.stringify(bodyOf({ source: "", params: a })) === JSON.stringify(bodyOf({ source: "", params: b }));
 
 /** Which account's limits to trade under, and how far inside them to stay. */
 function Guards(props: { programs: readonly Program[]; program: Program | null; policy: Guardrails | null; move: (id: string) => void; change: (g: Guardrails | null) => void }): ReactNode {
@@ -243,13 +260,15 @@ function Guards(props: { programs: readonly Program[]; program: Program | null; 
   );
 }
 
-function TestStep(props: { spec: Spec; tier: string; policy: Guardrails | null; prove: ReturnType<typeof useProve>; map: ReturnType<typeof useMap>; fresh: boolean; test: () => void; move: (id: string) => void; next: () => void; use: (t: Test) => void }): ReactNode {
+function TestStep(props: { draft: Draft; check: ReturnType<typeof useCheck>; tier: string; policy: Guardrails | null; prove: ReturnType<typeof useProve>; map: ReturnType<typeof useMap>; over: readonly string[]; setOver: (v: readonly string[]) => void; fresh: boolean; test: () => void; move: (id: string) => void; next: () => void; use: (t: Test, elsewhere: boolean) => void }): ReactNode {
   const { prove, fresh } = props;
+  const good = props.check.good;
+  const numbers = (good?.file?.params ?? []).filter((p) => p.min !== null).map((p) => ({ name: p.name, label: p.label }));
   const [view, setView] = useState<"one" | "many">("one");
   if (prove.busy)
     return (
       <Working
-        title={`Testing ${props.spec.symbol} on ${props.spec.timeframe} bars`}
+        title={good === null ? "Testing" : `Testing ${good.universe.join(", ")} on ${good.timeframe} bars`}
         steps={[
           { label: "Every account size", state: prove.phase === "tiers" ? "now" : "done" },
           { label: "Full run with your guardrails", state: prove.phase === "full" ? "now" : "next" },
@@ -268,7 +287,7 @@ function TestStep(props: { spec: Spec; tier: string; policy: Guardrails | null; 
     );
   return (
     <div className="grid gap-7">
-      <Segmented label="View" value={view} options={[{ value: "one", label: "This version" }, { value: "many", label: "Other markets" }]} change={setView} />
+      <Segmented label="View" value={view} options={[{ value: "one", label: "This version" }, { value: "many", label: "One market at a time" }]} change={setView} />
       <Problem error={prove.error} />
       {fresh ? null : (
         <div className="need">
@@ -279,14 +298,14 @@ function TestStep(props: { spec: Spec; tier: string; policy: Guardrails | null; 
         </div>
       )}
       <div hidden={view !== "one"} className={cx("space-y-10", !fresh && "opacity-60")}>
-        <TestResult backtest={prove.proof.backtest} map={props.map} use={props.use} />
+        <TestResult backtest={prove.proof.backtest} map={props.map} numbers={numbers} setOver={props.setOver} use={(t) => props.use(t, false)} />
         <Tiers match={prove.proof.match} shown={props.tier} pick={props.move} />
       </div>
       <div hidden={view !== "many"}>
-        <Compare spec={props.spec} tier={props.tier} policy={props.policy} use={(t) => {
+        {good === null ? null : <Compare body={bodyOf(props.draft)} universe={good.universe} timeframe={good.timeframe} over={props.over} tier={props.tier} policy={props.policy} use={(t) => {
           setView("one");
-          props.use(t);
-        }} />
+          props.use(t, true);
+        }} />}
       </div>
       <div className="flex flex-wrap items-center gap-3 border-t border-border pt-6">
         <Button kind="primary" size="large" icon={ShieldCheck} disabled={!fresh} onClick={props.next}>
@@ -298,24 +317,25 @@ function TestStep(props: { spec: Spec; tier: string; policy: Guardrails | null; 
 }
 
 const POPULAR = ["BTC", "ETH", "SOL"];
-/** The same rules with other stops, targets, markets and bars, all at once. */
-function Compare(props: { spec: Spec; tier: string; policy: Guardrails | null; use: (t: Test) => void }): ReactNode {
-  const { spec } = props;
+/** The same file on one market at a time, with nine pairs of values each. */
+function Compare(props: { body: unknown; universe: readonly string[]; timeframe: string; over: readonly string[]; tier: string; policy: Guardrails | null; use: (t: Test) => void }): ReactNode {
+  const { body, universe, timeframe } = props;
   const markets = useMarkets("all");
   const tradable = markets.state === "ready" ? markets.data.filter((m) => m.tradable).map((m) => m.symbol) : [];
-  const offered = [...new Set([spec.symbol, ...POPULAR.filter((s) => tradable.includes(s))])].slice(0, 4);
-  const [symbols, setSymbols] = useState<readonly string[]>([spec.symbol]);
-  const [frames, setFrames] = useState<readonly string[]>([spec.timeframe]);
+  const offered = [...new Set([...universe, ...POPULAR.filter((s) => tradable.includes(s))])].slice(0, 6);
+  const [symbols, setSymbols] = useState<readonly string[]>(universe.slice(0, 4));
+  const [frames, setFrames] = useState<readonly string[]>([timeframe]);
   const sweep = useSweep();
-  const plan = symbols.flatMap((symbol) => frames.map((timeframe) => ({ symbol, timeframe })));
+  const plan = symbols.flatMap((symbol) => frames.map((f) => ({ symbol, timeframe: f })));
   const flip = (list: readonly string[], v: string, most: number): readonly string[] => (list.includes(v) ? (list.length === 1 ? list : list.filter((x) => x !== v)) : [...list, v].slice(-most));
-  const key = proofKey(spec, props.policy) + props.tier;
+  const key = proofKey(body, props.policy) + props.tier + props.over.join(" ");
   const run = sweep.sweep;
   const old = run !== null && run.key !== key;
   const chips = (label: string, all: readonly string[], on: readonly string[], set: (v: string) => void): ReactNode => (
     <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
       {all.map((v) => (
         <button key={v} type="button" aria-pressed={on.includes(v)} disabled={sweep.busy} onClick={() => set(v)} className="chip">
+          {label === "Markets" ? <TokenLogo symbol={v} size={18} /> : null}
           {v}
         </button>
       ))}
@@ -325,11 +345,11 @@ function Compare(props: { spec: Spec; tier: string; policy: Guardrails | null; u
     <section aria-label="Compare versions">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="grid gap-3">
-          <p className="text-text-2">Your rules with nine stop and target pairs, on each market you pick.</p>
+          <p className="text-text-2">Nine versions on each market by itself, to see which ones carry it.</p>
           {chips("Markets", offered, symbols, (v) => setSymbols(flip(symbols, v, 4)))}
           {chips("Bars", TIMEFRAMES.map((t) => t.value), frames, (v) => setFrames(flip(frames, v, 2)))}
         </div>
-        <Button kind="secondary" icon={LayoutGrid} busy={sweep.busy} onClick={() => void sweep.run(key, spec, props.tier, props.policy, plan.slice(0, 4))}>
+        <Button kind="secondary" icon={LayoutGrid} busy={sweep.busy} onClick={() => void sweep.run(key, body, props.tier, props.policy, props.over, plan.slice(0, 4))}>
           {sweep.busy ? `Testing ${run?.now ?? ""}` : `Run ${String(Math.min(4, plan.length) * 9)} backtests`}
         </Button>
       </div>
@@ -355,7 +375,7 @@ function ValidateStep(props: { ready: Readiness | null; program: Program | null;
   if (v === null)
     return (
       <div className="grid justify-items-start gap-4 py-8">
-        <p className="display max-w-xl text-big leading-7">A backtest can flatter rules you tuned to it. This one plays them on data they never saw.</p>
+        <p className="display max-w-xl text-big leading-7">A backtest can flatter a file you tuned to it. This one plays it on data it never saw.</p>
         <Button kind="primary" size="large" icon={ShieldCheck} disabled={props.program === null} onClick={props.run}>
           Validate on {props.program?.name ?? "this account"}
         </Button>
@@ -386,7 +406,7 @@ function Using(props: { program: Program; policy: Guardrails }): ReactNode {
   return <Facts items={controlsFor(props.program).map((c) => ({ label: c.label, value: c.show(props.policy[c.key]) }))} />;
 }
 
-function PaperStep(props: { spec: Spec; ready: Readiness | null; program: Program | null; policy: Guardrails | null; save: ReturnType<typeof useSavedPlaybook>["save"]; back: () => void; next: () => void }): ReactNode {
+function PaperStep(props: { spec: unknown; ready: Readiness | null; program: Program | null; policy: Guardrails | null; save: ReturnType<typeof useSavedPlaybook>["save"]; back: () => void; next: () => void }): ReactNode {
   const { ready, program } = props;
   const launch = useLaunch(props.save);
   const connections = useConnections("all");
@@ -454,7 +474,7 @@ function PaperStep(props: { spec: Spec; ready: Readiness | null; program: Progra
   );
 }
 
-function LiveStep(props: { spec: Spec; ready: Readiness | null; save: ReturnType<typeof useSavedPlaybook>["save"]; go: (s: Step) => void }): ReactNode {
+function LiveStep(props: { spec: unknown; ready: Readiness | null; save: ReturnType<typeof useSavedPlaybook>["save"]; go: (s: Step) => void }): ReactNode {
   const { ready } = props;
   const connections = useConnections("all");
   const launch = useLaunch(props.save);
@@ -522,186 +542,7 @@ function LiveStep(props: { spec: Spec; ready: Readiness | null; save: ReturnType
   );
 }
 
-interface NumProps {
-  label: string;
-  min: number;
-  max: number;
-  step: number;
-  unit?: string;
-}
-
-function Num(props: NumProps & { value: number; change: (v: number) => void }): ReactNode {
-  return <NumField {...props} required change={(v) => (v === undefined ? undefined : props.change(v))} />;
-}
-
-/** `value` undefined is an empty box: the playbook does not use that limit. */
-function NumField(props: NumProps & { value: number | undefined; required: boolean; change: (v: number | undefined) => void }): ReactNode {
-  const id = useId();
-  const [text, setText] = useState(props.value === undefined ? "" : String(props.value));
-  return (
-    <label htmlFor={id} className="block min-w-0">
-      <span className="mb-1 block text-small text-text-2">
-        {props.label}
-        {props.unit === undefined ? "" : ` (${props.unit})`}
-      </span>
-      <input
-        id={id}
-        type="number"
-        inputMode="decimal"
-        required={props.required}
-        placeholder={props.required ? undefined : "None"}
-        className="field num"
-        min={props.min}
-        max={props.max}
-        step={props.step}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          if (e.target.value === "") props.change(undefined);
-          else if (Number.isFinite(e.target.valueAsNumber)) props.change(e.target.valueAsNumber);
-        }}
-      />
-    </label>
-  );
-}
-
-function Rules(props: { spec: Spec; change: (s: Spec) => void }): ReactNode {
-  const { spec, change } = props;
-  const markets = useMarkets("all");
-  const { mode, rules } = rulesOf(spec.entry);
-  const setRules = (next: Rule[], m = mode): void => change({ ...spec, entry: m === "all" ? { all: next } : { any: next } });
-  const symbols = markets.state === "ready" ? markets.data.filter((m) => m.tradable).map((m) => m.symbol) : [];
-  const options = symbols.includes(spec.symbol) ? symbols : [spec.symbol, ...symbols];
-  return (
-    <>
-      <div>
-        <label htmlFor="pb-name" className="mb-1 block text-small text-text-2">
-          Name
-        </label>
-        <input id="pb-name" className="field text-lead font-medium" required maxLength={80} value={spec.name} onChange={(e) => change({ ...spec, name: e.target.value })} />
-      </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        <label className="block min-w-0">
-          <span className="mb-1 block text-small text-text-2">Market</span>
-          <select className="field" value={spec.symbol} onChange={(e) => change({ ...spec, symbol: e.target.value })}>
-            {options.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
-        <label className="block min-w-0">
-          <span className="mb-1 block text-small text-text-2">Bars</span>
-          <select className="field" value={spec.timeframe} onChange={(e) => change({ ...spec, timeframe: e.target.value })}>
-            {TIMEFRAMES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block min-w-0">
-          <span className="mb-1 block text-small text-text-2">Side</span>
-          <select className="field" value={spec.side} onChange={(e) => change({ ...spec, side: e.target.value === "short" ? "short" : "long" })}>
-            <option value="long">Buy</option>
-            <option value="short">Sell short</option>
-          </select>
-        </label>
-      </div>
-
-      <fieldset className="space-y-2">
-        <legend className="mb-2 flex w-full items-center gap-2 text-body font-semibold">
-          Get in when
-          <select aria-label="How rules combine" className="field !h-7 !w-auto text-note" value={mode} onChange={(e) => setRules(rules, e.target.value === "any" ? "any" : "all")}>
-            <option value="all">all of these</option>
-            <option value="any">any of these</option>
-          </select>
-        </legend>
-        {rules.map((r, i) => (
-          <RuleRow
-            key={`${String(i)}-${String(rules.length)}`}
-            rule={r}
-            change={(n) => setRules(rules.map((x, j) => (j === i ? n : x)))}
-            remove={rules.length === 1 ? null : () => setRules(rules.filter((_, j) => j !== i))}
-          />
-        ))}
-        {rules.length >= 8 ? null : (
-          <Button kind="ghost" icon={Plus} onClick={() => setRules([...rules, { metric: "rsi", op: "<", value: 40, bars: 14 }])}>
-            Add a rule
-          </Button>
-        )}
-      </fieldset>
-
-      <fieldset>
-        <legend className="mb-2 text-body font-semibold">Get out at</legend>
-        <div className="grid grid-cols-3 gap-2">
-          <Num label="Stop" unit="%" min={0.1} max={20} step={0.1} value={spec.exit.stop_loss_pct} change={(v) => change({ ...spec, exit: { ...spec.exit, stop_loss_pct: v } })} />
-          <NumField label="Profit" unit="%" required={false} min={0.1} max={100} step={0.1} value={spec.exit.take_profit_pct} change={(v) => change({ ...spec, exit: { ...spec.exit, take_profit_pct: v } })} />
-          <NumField label="Time" unit="bars" required={false} min={1} max={1000} step={1} value={spec.exit.max_hold_bars} change={(v) => change({ ...spec, exit: { ...spec.exit, max_hold_bars: v } })} />
-        </div>
-      </fieldset>
-
-      <details>
-        <summary className="cursor-pointer text-text-2 hover:text-text">Position size and rest between trades</summary>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <Num label="Per trade" unit="%" min={0.05} max={2} step={0.05} value={spec.risk.risk_per_trade_pct} change={(v) => change({ ...spec, risk: { ...spec.risk, risk_per_trade_pct: v } })} />
-          <Num label="Leverage" unit="x" min={0.1} max={25} step={0.1} value={spec.risk.max_leverage} change={(v) => change({ ...spec, risk: { ...spec.risk, max_leverage: v } })} />
-          <Num label="Rest" unit="bars" min={0} max={500} step={1} value={spec.risk.cooldown_bars} change={(v) => change({ ...spec, risk: { ...spec.risk, cooldown_bars: v } })} />
-        </div>
-      </details>
-    </>
-  );
-}
-
-function RuleRow(props: { rule: Rule; change: (r: Rule) => void; remove: (() => void) | null }): ReactNode {
-  const { rule, change } = props;
-  const metric = METRICS.find((m) => m.value === rule.metric);
-  return (
-    <div className="rounded-card border border-border bg-bg p-2">
-      <div className="flex items-center gap-1">
-        <select
-          aria-label="Measure"
-          className="field"
-          value={rule.metric}
-          onChange={(e) => {
-            const next = METRICS.find((m) => m.value === e.target.value);
-            if (next !== undefined) change(next.bars ? { ...rule, metric: next.value, bars: rule.bars ?? 14 } : { metric: next.value, op: rule.op, value: rule.value });
-          }}
-        >
-          {METRICS.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-        {props.remove === null ? null : <IconButton icon={Trash2} label="Remove this rule" onClick={props.remove} />}
-      </div>
-      <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 items-end gap-2">
-        <label className="block min-w-0">
-          <span className="mb-1 block text-small text-text-2">Test</span>
-          <select
-            className="field"
-            value={rule.op}
-            onChange={(e) => {
-              const op = OPS.find((o) => o.value === e.target.value);
-              if (op !== undefined) change({ ...rule, op: op.value });
-            }}
-          >
-            {OPS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Num label="Value" {...(metric === undefined || metric.unit === "" ? {} : { unit: metric.unit })} min={-1e9} max={1e9} step={0.01} value={rule.value} change={(v) => change({ ...rule, value: v })} />
-        {metric?.bars === true ? <Num key={rule.metric} label="Look back" unit="bars" min={2} max={200} step={1} value={rule.bars ?? 14} change={(v) => change({ ...rule, bars: v })} /> : null}
-      </div>
-      <p className="mt-1.5 text-small text-text-2">{metric?.hint}</p>
-    </div>
-  );
-}
-
-/** The same rules on every account size; picking one moves the test there. */
+/** The same file on every account size; picking one moves the test there. */
 function Tiers(props: { match: Match; shown: string; pick: (id: string) => void }): ReactNode {
   const { match } = props;
   return (

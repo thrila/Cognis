@@ -8,6 +8,7 @@ import { hunting, Sol } from "../components/hunt.js";
 import { Link } from "../components/shell.js";
 import { Runway } from "../components/runway.js";
 import { Badge, Button, Failure, IconButton, Loading, Signed, Stale } from "../components/ui.js";
+import { LogoStack, TokenLogo } from "../components/ui/TokenLogo.js";
 import { ago } from "../domain/format.js";
 import { newStrategy, strategyPath, TRADED, venueIn, type Traded } from "../domain/venue.js";
 import { forgetPumpWallet, useConnectPumpWallet, useConnectVenue, useDisconnectVenue, useStateSignup } from "../hooks/actions.js";
@@ -28,7 +29,16 @@ export function VenuesPage(props: { search: string }): ReactNode {
   const mine = res.state === "ready" ? res.data.connections : [];
   return (
     <div className="screen">
-      <PageHead title="Venues">{mine.length === 0 ? "Where your strategies trade. On paper you need no account." : "Read from each venue while this page is open."}</PageHead>
+      <PageHead
+        title="Venues"
+        actions={
+          <Button kind={mine.length === 0 ? "primary" : "ghost"} icon={ArrowRight} href="/app/start">
+            Set up a venue
+          </Button>
+        }
+      >
+        {mine.length === 0 ? "Where your strategies trade. On paper you need no account." : "Read from each venue while this page is open."}
+      </PageHead>
 
       {mine.length === 0 ? null : (
         <ul className="grid gap-4 xl:grid-cols-2">
@@ -144,6 +154,7 @@ function Reading(props: { a: VenueAccount }): ReactNode {
           {a.positions.map((p, i) => (
             <li key={`${p.symbol}-${String(i)}`} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5">
               <span className="font-medium">
+                <TokenLogo symbol={p.symbol} size={22} className="mr-2 align-middle" />
                 {p.side === "long" ? "Long" : "Short"} <span className="num">{p.size}</span> {p.symbol}
               </span>
               <span className="text-text-2">
@@ -173,7 +184,10 @@ function Board(props: { venues: readonly Venue[]; data: Connections; refresh: ()
           return id === undefined ? null : (
             <li key={v.id}>
               <button type="button" className="board-row" aria-pressed={id === props.picked} onClick={() => props.pick(id)}>
-                <span className="board-name display">{v.name}</span>
+                <span className="board-name display flex flex-wrap items-center gap-3">
+                  {v.name}
+                  <LogoStack symbols={id === "pumpfun" ? ["SOL"] : ["BTC", "ETH", "SOL", "SPY", "GOLD"]} size={24} />
+                </span>
                 <Badge tone={connected(id) ? "gain" : "accent"}>{connected(id) ? "Connected" : v.paper_only ? "Paper only" : "Available"}</Badge>
                 <span className="text-text-2">{about(v)}</span>
               </button>
@@ -200,7 +214,7 @@ function Board(props: { venues: readonly Venue[]; data: Connections; refresh: ()
 }
 
 /** Pump.fun trades from the person's own wallet: picking it is the whole of connecting. */
-function Pumpfun(props: { paper: boolean }): ReactNode {
+export function Pumpfun(props: { paper: boolean }): ReactNode {
   const wallets = useWallets();
   // No wallet is asked for while there is nothing to sign.
   const all = props.paper ? [] : wallets;
@@ -282,9 +296,9 @@ type Step = "ask" | "open" | "key" | "done";
 const AT: Record<Step, number> = { ask: 0, open: 0, key: 1, done: 2 };
 
 /** One venue, from "do you have an account?" to its first reading. */
-function Connect(props: { venue: Venue; data: Connections; refresh: () => void }): ReactNode {
+export function Connect(props: { venue: Venue; data: Connections; refresh: () => void; first?: Step; next?: () => void }): ReactNode {
   const { venue, data } = props;
-  const [step, setStep] = useState<Step>("ask");
+  const [step, setStep] = useState<Step>(props.first ?? "ask");
   const at = AT[step];
   return (
     <div className="panel">
@@ -318,7 +332,7 @@ function Connect(props: { venue: Venue; data: Connections; refresh: () => void }
           <h3 className="display text-big leading-7">Connected.</h3>
           <p className="mt-2 max-w-lg text-lead leading-6 text-text-2">Nothing trades until you start a strategy on it.</p>
           <div className="mt-5 flex flex-wrap gap-2">
-            <Button kind="primary" size="large" icon={ArrowRight} href="/app/playbooks">
+            <Button kind="primary" size="large" icon={ArrowRight} {...(props.next === undefined ? { href: "/app/playbooks" } : { onClick: props.next })}>
               Choose a strategy
             </Button>
             <Button kind="ghost" size="large" onClick={() => setStep("ask")}>

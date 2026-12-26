@@ -58,8 +58,8 @@ describe("guardrail controls", () => {
   });
 });
 
-const test = (t: number | null): Sweep["tests"][number] => ({ symbol: "SOL", timeframe: "1h", stop_loss_pct: 1, take_profit_pct: 2, own: false, verdict: "not_yet", net_pnl: "1.00", trades: 20, wins: 10, worst_drawdown_bps: 10, t, curve: [0] });
-const part = (ts: readonly (number | null)[]): Sweep => ({ name: "x", program: { id: "a", name: "A" }, tests_run: ts.length, luck_bar: 0, beats_luck: true, note: "", markets: [], skipped: [], tests: ts.map(test) });
+const test = (t: number | null): Sweep["tests"][number] => ({ symbol: "SOL", timeframe: "1h", x: 1, y: 2, own: false, verdict: "not_yet", net_pnl: "1.00", trades: 20, wins: 10, worst_drawdown_bps: 10, t, curve: [0] });
+const part = (ts: readonly (number | null)[]): Sweep => ({ name: "x", program: { id: "a", name: "A" }, tests_run: ts.length, luck_bar: 0, beats_luck: true, note: "", markets: [], skipped: [], axes: [{ name: "stop", label: "Stop" }], tests: ts.map(test) });
 
 describe("sweeps joined", () => {
   // Invariant: splitting the same tests into more sweeps never makes luck easier to beat.

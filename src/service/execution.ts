@@ -1,9 +1,13 @@
 import { z } from "zod";
-import { headroomBps, runBacktest, type BacktestResult } from "../core/backtest.js";
+import { headroomBps, runBacktest, type BacktestResult, type Market as Priced } from "../core/backtest.js";
 import { decodeState, encodeState, newState, type ExecState } from "../core/exec-state.js";
 import { defaultPolicy, feeOn, floorsOf, PolicyInput, policyIssues, tighter, type Policy } from "../core/guardrails.js";
 import { openPaper } from "../core/paper.js";
-import { closedCandles, EXAMPLE_PLAYBOOK, MAX_LOOKBACK, parsePlaybook, playbookJsonSchema, type Playbook } from "../core/playbook.js";
+import { closedCandles, EXAMPLE_PLAYBOOK, FileInput, isFile, MAX_LOOKBACK, parseFile, parsePlaybook, playbookJsonSchema, type Playbook, type PlaybookIssue } from "../core/playbook.js";
+import { EXAMPLES, LANGUAGE } from "../core/library.js";
+import { MAX_UNIVERSE } from "../core/script/script.js";
+import { MAX_NEED } from "../core/script/values.js";
+import { sourceOf } from "../core/translate.js";
 import { beforeSeal, MIN_SEALED_TRADES, MIN_TEST_TRADES, prove, type Proof, type ProofFailure } from "../core/proof.js";
 import type { Random } from "../core/random.js";
 import { edgeOf, rMultiples, sizeByEdge, type Edge, type Sizing } from "../core/sizing.js";
@@ -19,7 +23,7 @@ import type { ConnectionRow, DeploymentRow, ExecutionRepository, Mode, NewDeploy
 import type { NotifyService } from "./notify.js";
 import type { MarketStore } from "./market-store.js";
 import { basket, deepestFall } from "../core/product.js";
-import { byRegime, coverage, luckBar, MAP_PARTS, mapOf, mapPart, MAX_TESTS, MIN_RANKED_TRADES, tOf, variants } from "../core/sweep.js";
+import { axisOf, byRegime, coverage, luckBar, MAP_PARTS, mapOf, mapPart, pairsNear, pairsPart, REGIMES, type Axis, MAX_TESTS, MIN_RANKED_TRADES, tOf, variants } from "../core/sweep.js";
 
 // Playbooks, program matching, venue connections and deployments (SPEC.md "Execution"): what a
 // person or agent asks for. The worker that trades is ./executor.ts.
@@ -54,6 +58,8 @@ const policyJson = (p: Policy): string => JSON.stringify(PolicyInput.parse({ ...
 
 export const programOf = (d: DeploymentRow): ProgramRules => ProgramJson.parse(JSON.parse(d.programJson));
 export const policyOf = (d: DeploymentRow): Policy => PolicyInput.parse(JSON.parse(d.policyJson));
+/** Where in a file an issue is, for the fix line. */
+const whereIn = (i: PlaybookIssue | undefined): string | undefined => (i?.line === undefined ? undefined : `line ${String(i.line)}, column ${String(i.column ?? 1)} of the file`);
 export function playbookOf(row: PlaybookRow): Playbook {
   const r = parsePlaybook(JSON.parse(row.specJson));
   if (!r.ok) throw new Error(`saved playbook ${row.id}@${String(row.version)} no longer parses`);
@@ -67,8 +73,8 @@ export function playbookOf(row: PlaybookRow): Playbook {
 export interface MarketData {
   rules(): Promise<ProgramRules[]>;
   markets(): Promise<Market[]>;
-  /** The latest bars, the last of which may still be forming. */
-  live(symbol: string, timeframe: Timeframe): Promise<Candle[]>;
+  /** The latest bars, enough for a playbook that reads `lookback`. The last may still be forming. */
+  live(symbol: string, timeframe: Timeframe, lookback?: number): Promise<Candle[]>;
   /** The backtest's window. */
   window(symbol: string, timeframe: Timeframe): Promise<Candle[]>;
 }
@@ -120,6 +126,9 @@ export function newAccountReads(clock: Clock): AccountReads {
   return { get: (id, load) => kept.get(id, READ_MS, async () => ({ account: await load(), at: clock.now() })) };
 }
 
+/** The live window for a file that looks back further than MAX_LOOKBACK. Two windows, so runs share prices. */
+const LONG_LOOKBACK = MAX_NEED + 1;
+
 /** Asks again once: Garuda's slow minutes are often one lost request. Reads only; never an order. */
 const twice = <T>(ask: () => Promise<T>): Promise<T> => ask().catch(ask);
 
@@ -131,12 +140,14 @@ export function newMarketData(venue: Venue, clock: Clock, join = false): MarketD
   return {
     rules: () => rules.get("", 600_000, () => twice(() => venue.rules())),
     markets: () => markets.get("", 60_000, () => twice(() => venue.markets())),
-    live: (symbol, tf) =>
-      live.get(`${symbol} ${tf}`, Math.max(10_000, live.size * 2_500), () => {
+    live: (symbol, tf, lookback = 0) => {
+      const bars = lookback <= MAX_LOOKBACK + 2 ? MAX_LOOKBACK : LONG_LOOKBACK;
+      return live.get(`${symbol} ${tf} ${String(bars)}`, Math.max(10_000, live.size * 2_500), () => {
         const now = clock.now();
-        // Twice the longest look-back, so a weekend's gap still leaves enough bars.
-        return venue.candles(symbol, tf, now - BAR_MS[tf] * MAX_LOOKBACK * 2, now);
-      }),
+        // Twice the look-back, so a weekend's gap still leaves enough bars.
+        return venue.candles(symbol, tf, now - BAR_MS[tf] * bars * 2, now);
+      });
+    },
     window: (symbol, tf) =>
       windows.get(`${symbol} ${tf}`, 300_000, () => {
         const now = clock.now();
@@ -149,6 +160,9 @@ const PolicyArg = PolicyInput.optional();
 const DraftOrRef = {
   playbook: versionedRef("play").optional(),
   draft: z.unknown().optional(),
+  /** For a strategy file: values for its variables, and the markets to use, for this test only. */
+  params: FileInput.shape.params,
+  universe: FileInput.shape.universe,
 };
 export const BacktestPlaybookInput = z.strictObject({ ...DraftOrRef, program: z.string().min(1).max(40).default("squire"), policy: PolicyArg });
 export const MatchInput = z.strictObject(DraftOrRef);
@@ -169,6 +183,8 @@ export const SweepInput = z.strictObject({
   /** Left out: the playbook's own market and bar length. */
   symbols: z.array(Symbol).min(1).max(4).optional(),
   timeframes: z.array(z.enum(TIMEFRAMES)).min(1).max(2).optional(),
+  /** One or two of a file's variables to try values of. Left out: its first two numbers. */
+  over: z.array(z.string().max(60)).min(1).max(2).optional(),
   /** One part of the 144-test map of one market, instead of the nine pairs. */
   map_part: z.number().int().min(0).max(MAP_PARTS - 1).optional(),
   program: z.string().min(1).max(40).default("squire"),
@@ -194,6 +210,32 @@ export const ConnectionInput = z.strictObject({
   /** Needed with a personal key: the evaluation to trade. */
   account: z.string().trim().min(1).max(200).optional(),
 });
+
+type Draft = { playbook?: { id: string; version: number | null } | undefined; draft?: unknown; params?: FileInput["params"]; universe?: string[] | undefined };
+/** What to test: read, with the saved row it came from and the file it is, if it is one. */
+interface Picked {
+  playbook: Playbook;
+  row: PlaybookRow | null;
+  file: FileInput | null;
+}
+const parsedFile = (saved: unknown): FileInput | null => {
+  const r = FileInput.safeParse(saved);
+  return r.success ? r.data : null;
+};
+/** What a strategy file says about itself, for a person or an agent to read. */
+const fileView = (p: Playbook) =>
+  p.kind === "rules"
+    ? null
+    : {
+        about: p.script.about,
+        sides: p.script.sides,
+        lookback_bars: p.script.need,
+        risk_per_trade_pct: p.script.riskPct,
+        max_leverage: p.script.leverage,
+        cooldown_bars: p.script.cooldown,
+        params: p.script.params.map((v) => ({ name: v.name, label: v.label, value: v.value, default: v.initial, min: v.range?.min ?? null, max: v.range?.max ?? null, step: v.range?.step ?? null })),
+      };
+const headView = (p: Playbook) => ({ name: p.name, universe: p.universe, timeframe: p.timeframe, file: fileView(p) });
 
 export interface ExecutionDeps {
   repo: ExecutionRepository;
@@ -268,7 +310,7 @@ const resultView = (r: BacktestResult, rules: ProgramRules, detail: boolean) => 
     ...(detail
       ? {
           curve: r.curve.map((c) => ({ at: c.at, equity: usd(c.equity) })),
-          recent_trades: r.trades.slice(-50).map((t) => ({ side: t.side, opened_at: t.openedAt, closed_at: t.closedAt, entry: price(t.entry), exit: price(t.exit), size: size(t.size), pnl: usd(t.pnl), reason: t.reason })),
+          recent_trades: r.trades.slice(-50).map((t) => ({ symbol: t.symbol, side: t.side, opened_at: t.openedAt, closed_at: t.closedAt, entry: price(t.entry), exit: price(t.exit), size: size(t.size), pnl: usd(t.pnl), reason: t.reason })),
         }
       : {}),
   };
@@ -369,27 +411,36 @@ export class ExecutionService {
   }
 
   schema() {
-    return { schema: playbookJsonSchema(), example: EXAMPLE_PLAYBOOK, notes: "A playbook trades one market. Position size comes from risk_per_trade_pct and stop_loss_pct; the guardrails can only make it smaller. Metrics read closed bars only." };
+    return {
+      notes: "Send a playbook as {source, params?, universe?}: source is a strategy file in the Python syntax below. Position size comes from the stop and risk_per_trade; the guardrails can only make it smaller. It reads closed bars only.",
+      language: LANGUAGE,
+      examples: EXAMPLES,
+      max_universe: MAX_UNIVERSE,
+      older_rules: { schema: playbookJsonSchema(), example: EXAMPLE_PLAYBOOK, notes: "The older form, still accepted: a flat list of rules for one market." },
+    };
   }
 
   validate(input: unknown) {
     const r = parsePlaybook(input);
-    return r.ok ? { valid: true, issues: [] } : { valid: false, issues: r.issues, example: r.example };
+    return r.ok ? { valid: true, issues: [], ...headView(r.playbook) } : { valid: false, issues: r.issues, example: r.example };
   }
 
   async create(userId: string, input: unknown, createdBy: string, id: string | null): Promise<Result<unknown>> {
     const parsed = parsePlaybook(input);
-    if (!parsed.ok) return fail(appError("invalid_input", parsed.issues[0]?.message ?? "invalid playbook", { path: parsed.issues[0]?.path ?? "", fix: "validate_playbook lists every issue; get_playbook_schema has an example" }));
+    if (!parsed.ok) return fail(appError("invalid_input", parsed.issues[0]?.message ?? "invalid playbook", { path: parsed.issues[0]?.path ?? "", fix: whereIn(parsed.issues[0]) ?? "validate_playbook lists every issue; get_playbook_schema has an example" }));
     if (id !== null && (await this.d.repo.playbooks.get(userId, id, null)) === null) return fail(notFound("playbook", "list_playbooks shows yours; omit id to make a new one"));
     const row = { id: id ?? newId("play", this.d.random()), userId, name: parsed.playbook.name, symbol: parsed.playbook.symbol, specJson: JSON.stringify(input), createdBy: createdBy.slice(0, 60), createdAt: this.d.clock.now() };
     const version = await this.d.repo.playbooks.insertNextVersion(row);
-    return ok({ playbook: `${row.id}@${String(version)}`, name: row.name, symbol: row.symbol });
+    return ok({ playbook: `${row.id}@${String(version)}`, name: row.name, symbol: row.symbol, universe: parsed.playbook.universe });
   }
 
   /** `validated_on`: the program this version was last validated on, passed or not. */
   private playbookView(r: PlaybookRow, proven: ReadonlyMap<string, string>) {
     const spec: unknown = JSON.parse(r.specJson);
-    return { validated_on: proven.get(`${r.id}@${String(r.version)}`) ?? null, id: r.id, version: r.version, name: r.name, symbol: r.symbol, spec, created_by: r.createdBy, created_at: r.createdAt };
+    const p = playbookOf(r);
+    // An older playbook is shown as the file that asks for the same trades. Its own rules are what runs.
+    const file = parsedFile(spec) ?? { source: sourceOf(spec) ?? "" };
+    return { ...headView(p), source: file.source, params: file.params ?? {}, older: p.kind === "rules", validated_on: proven.get(`${r.id}@${String(r.version)}`) ?? null, id: r.id, version: r.version, name: r.name, symbol: r.symbol, spec, created_by: r.createdBy, created_at: r.createdAt };
   }
 
   async list(userId: string) {
@@ -403,22 +454,34 @@ export class ExecutionService {
   }
 
   /** A saved playbook of this user's, or a draft that is not saved. */
-  private async pick(userId: string, i: { playbook?: { id: string; version: number | null } | undefined; draft?: unknown }): Promise<Result<{ playbook: Playbook; row: PlaybookRow | null }>> {
+  private async pick(userId: string, i: Draft): Promise<Result<Picked>> {
+    let row: PlaybookRow | null = null;
+    let input = i.draft;
     if (i.playbook !== undefined) {
-      const row = await this.d.repo.playbooks.get(userId, i.playbook.id, i.playbook.version);
-      return row === null ? fail(notFound("playbook", "list_playbooks shows yours")) : ok({ playbook: playbookOf(row), row });
+      row = await this.d.repo.playbooks.get(userId, i.playbook.id, i.playbook.version);
+      if (row === null) return fail(notFound("playbook", "list_playbooks shows yours"));
+      input = JSON.parse(row.specJson);
     }
-    const r = parsePlaybook(i.draft);
-    if (r.ok) return ok({ playbook: r.playbook, row: null });
-    return fail(appError("invalid_input", r.issues[0]?.message ?? "invalid playbook", { path: `draft.${r.issues[0]?.path ?? ""}`, fix: "send playbook (a saved id) or draft (a playbook object)" }));
+    const passed = i.params !== undefined || i.universe !== undefined;
+    if (passed && !isFile(input)) return fail(appError("invalid_input", "only a strategy file takes params and a universe", { path: i.params === undefined ? "universe" : "params", fix: "get_playbook_schema shows how to write one" }));
+    const kept = parsedFile(input);
+    const file = kept === null || !passed ? kept : { source: kept.source, params: { ...kept.params, ...i.params }, universe: i.universe ?? kept.universe };
+    const r = parsePlaybook(file ?? input);
+    if (r.ok) return ok({ playbook: r.playbook, row: passed ? null : row, file });
+    const issue = r.issues[0];
+    return fail(appError("invalid_input", issue?.message ?? "invalid playbook", { path: `draft.${issue?.path ?? ""}`, fix: whereIn(issue) ?? "send playbook (a saved id) or draft (a playbook object)" }));
   }
 
-  private async history(p: Playbook): Promise<Result<{ market: Market; candles: Candle[] }>> {
+  /** The bars of every market in a universe, oldest first. */
+  private async history(p: { readonly universe: readonly string[]; readonly timeframe: Timeframe }): Promise<Result<Priced[]>> {
     try {
-      const market = (await this.d.store.markets()).value.find((m) => m.symbol === p.symbol);
-      if (market === undefined) return fail(notFound(`market ${p.symbol} at Garuda`, "list_programs and GET /api/v1/venue/markets list what it trades"));
-      const candles = closedCandles(await this.d.store.history(p.symbol, p.timeframe), p.timeframe, this.d.clock.now());
-      return candles.length < 40 ? fail(appError("conflict", `Garuda has only ${String(candles.length)} closed ${p.timeframe} bars for ${p.symbol}`, { fix: "use a longer timeframe or another market" })) : ok({ market, candles });
+      const listed = (await this.d.store.markets()).value;
+      const missing = p.universe.find((s) => !listed.some((m) => m.symbol === s));
+      if (missing !== undefined) return fail(notFound(`market ${missing} at Garuda`, "list_venue_markets lists what it trades"));
+      const now = this.d.clock.now();
+      const markets = await Promise.all(p.universe.map(async (symbol): Promise<Priced> => ({ symbol, maxLeverage: listed.find((m) => m.symbol === symbol)?.maxLeverage ?? 0, candles: closedCandles(await this.d.store.history(symbol, p.timeframe), p.timeframe, now) })));
+      const short = markets.find((m) => m.candles.length < 40);
+      return short === undefined ? ok(markets) : fail(appError("conflict", `Garuda has only ${String(short.candles.length)} closed ${p.timeframe} bars for ${short.symbol}`, { fix: "use a longer timeframe or another market" }));
     } catch (e) {
       return fail(unreachable(e));
     }
@@ -445,10 +508,21 @@ export class ExecutionService {
     if (!policy.ok) return policy;
     const h = await this.history(playbook);
     if (!h.ok) return h;
-    const candles = beforeSeal(h.value.candles);
-    const r = runBacktest({ playbook, rules, policy: policy.value, market: h.value.market, candles });
-    const scores = rMultiples(r.trades, playbook.stopBps);
-    return ok({ label: "Simulated", playbook: row === null ? null : `${row.id}@${String(row.version)}`, symbol: playbook.symbol, timeframe: playbook.timeframe, program: programView(rules, this.refUrl()), policy: policy.value, result: resultView(r, rules, true), data: coverage(candles, playbook.timeframe), regimes: byRegime(r.trades, candles, playbook.timeframe).map((g) => ({ regime: g.regime, trades: g.trades, wins: g.wins, pnl: usd(g.pnl) })), edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.value.risk_per_trade_bps))) });
+    const seen = beforeSeal(h.value);
+    const r = runBacktest({ playbook, rules, policy: policy.value, markets: seen });
+    const scores = rMultiples(r.trades);
+    const { timeframe } = playbook;
+    const each = seen.map((m) => {
+      const trades = r.trades.filter((t) => t.symbol === m.symbol);
+      return { view: { symbol: m.symbol, ...coverage(m.candles, timeframe), trades: trades.length, wins: trades.filter((t) => t.pnl > 0n).length, pnl: usd(trades.reduce((sum, t) => sum + t.pnl, 0n)) }, regimes: byRegime(trades, m.candles, timeframe) };
+    });
+    // The market to draw when only one is drawn.
+    const busiest = each.reduce<{ symbol: string; trades: number }>((a, e) => (e.view.trades > a.trades ? e.view : a), { symbol: playbook.symbol, trades: 0 }).symbol;
+    const regimes = REGIMES.map((regime) => {
+      const mine = each.flatMap((e) => e.regimes.filter((g) => g.regime === regime));
+      return { regime, trades: mine.reduce((n, g) => n + g.trades, 0), wins: mine.reduce((n, g) => n + g.wins, 0), pnl: usd(mine.reduce((sum, g) => sum + g.pnl, 0n)) };
+    });
+    return ok({ label: "Simulated", playbook: row === null ? null : `${row.id}@${String(row.version)}`, symbol: busiest, universe: playbook.universe, timeframe, program: programView(rules, this.refUrl()), policy: policy.value, result: resultView(r, rules, true), markets: each.map((e) => e.view), data: coverage(seen[0]?.candles ?? [], timeframe), regimes, edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.value.risk_per_trade_bps))) });
   }
 
   /**
@@ -468,35 +542,36 @@ export class ExecutionService {
     if (rules === undefined) return fail(notFound(`program ${i.program}`, "list_programs shows the ids"));
     const policy = this.policy(i.policy, rules);
     if (!policy.ok) return policy;
-    const symbols = [...new Set(i.symbols ?? [playbook.symbol])];
     const timeframes = [...new Set(i.timeframes ?? [playbook.timeframe])];
-    const stop = playbook.stopBps / 100;
-    const take = playbook.takeBps === null ? null : playbook.takeBps / 100;
-    const tries = i.map_part === undefined ? variants(stop, take, playbook.side) : mapPart(stop, take, playbook.side, i.map_part);
-    if (tries.length === 0) return fail(appError("invalid_input", "this map has fewer parts: its smallest stops are all at the limit", { path: "map_part", fix: "ask for a lower part" }));
-    const count = symbols.length * timeframes.length * tries.length;
+    // One test a market when markets are named; otherwise the whole universe at once.
+    const universes = i.symbols === undefined ? [playbook.universe] : [...new Set(i.symbols)].map((x) => [x]);
+    const planned = this.versions(picked.value, i);
+    if (!planned.ok) return planned;
+    const { axes, tries, own } = planned.value;
+    const count = universes.length * timeframes.length * tries.length;
     if (count > MAX_TESTS) return fail(appError("invalid_input", `that is ${String(count)} tests; at most ${String(MAX_TESTS)} at once`, { path: "symbols", fix: "send fewer markets or one bar length, and call again for the rest" }));
     const tests: { score: number; view: unknown }[] = [];
     const markets: unknown[] = [];
     const skipped: { symbol: string; timeframe: Timeframe; why: string }[] = [];
-    for (const symbol of symbols)
+    for (const universe of universes)
       for (const timeframe of timeframes) {
-        const h = await this.history({ ...playbook, symbol, timeframe });
+        const symbol = universe.join(", ");
+        const h = await this.history({ universe, timeframe });
         if (!h.ok) {
           skipped.push({ symbol, timeframe, why: h.error.message });
           continue;
         }
-        const candles = beforeSeal(h.value.candles);
-        markets.push({ symbol, timeframe, ...coverage(candles, timeframe) });
+        const seen = beforeSeal(h.value);
+        for (const m of seen) markets.push({ symbol: m.symbol, timeframe, ...coverage(m.candles, timeframe) });
         for (const v of tries) {
-          const p: Playbook = { ...playbook, symbol, timeframe, stopBps: Math.round(v.stop * 100), takeBps: Math.round(v.take * 100) };
-          const r = runBacktest({ playbook: p, rules, policy: policy.value, market: h.value.market, candles });
-          const e = edgeOf(rMultiples(r.trades, p.stopBps));
+          const p: Playbook = { ...v.playbook, symbol: universe[0] ?? "", universe, timeframe };
+          const r = runBacktest({ playbook: p, rules, policy: policy.value, markets: seen });
+          const e = edgeOf(rMultiples(r.trades));
           const ranked = e.trades >= MIN_RANKED_TRADES;
           const every = Math.max(1, Math.ceil(r.curve.length / 40));
           tests.push({
             score: ranked ? tOf(e) : -Infinity,
-            view: { symbol, timeframe, stop_loss_pct: v.stop, take_profit_pct: v.take, own: v.stop * 100 === playbook.stopBps && v.take * 100 === playbook.takeBps && symbol === playbook.symbol && timeframe === playbook.timeframe, verdict: r.verdict, net_pnl: usd(r.netPnl), trades: e.trades, wins: r.wins, worst_drawdown_bps: r.worstDrawdownBps, expectancy_r: round(e.expectancy, 3), t: ranked ? round(tOf(e), 2) : null, curve: r.curve.filter((_, n) => n % every === 0 || n === r.curve.length - 1).map((c) => Math.round(Number(((c.equity - rules.accountSize) * 10_000n) / rules.accountSize))) },
+            view: { symbol, timeframe, x: v.x, y: v.y, ...(playbook.kind === "rules" ? { stop_loss_pct: v.x, take_profit_pct: v.y } : {}), own: v.x === own.x && v.y === own.y && symbol === playbook.universe.join(", ") && timeframe === playbook.timeframe, verdict: r.verdict, net_pnl: usd(r.netPnl), trades: e.trades, wins: r.wins, worst_drawdown_bps: r.worstDrawdownBps, expectancy_r: round(e.expectancy, 3), t: ranked ? round(tOf(e), 2) : null, curve: r.curve.filter((_, n) => n % every === 0 || n === r.curve.length - 1).map((c) => Math.round(Number(((c.equity - rules.accountSize) * 10_000n) / rules.accountSize))) },
           });
         }
       }
@@ -516,9 +591,45 @@ export class ExecutionService {
       note: `The best of ${String(tests.length)} tests with no edge at all lands near t = ${bar.toFixed(1)}. ${best > bar ? "The best here is above that. Validate it before believing it." : "None here is clearly above that."}`,
       markets,
       skipped,
-      ...(i.map_part === undefined ? {} : { map: mapOf(stop, take, playbook.side) }),
+      axes: axes.map((x) => ({ name: x.name, label: x.label })),
+      ...(i.map_part === undefined ? {} : { map: { xs: axes[0]?.values ?? [], ys: axes[1]?.values ?? [], parts: Math.min(MAP_PARTS, axes[0]?.values.length ?? 0) } }),
       tests: tests.map((t) => t.view),
     });
+  }
+
+  /** The versions of a playbook one sweep tries: a file's over two of its variables, older rules' over stop and target. */
+  private versions(picked: Picked, i: z.output<typeof SweepInput>): Result<{ axes: Axis[]; tries: { x: number; y: number | null; playbook: Playbook }[]; own: { x: number; y: number | null } }> {
+    const { playbook, file } = picked;
+    const empty = appError("invalid_input", "this map has fewer parts", { path: "map_part", fix: "ask for a lower part; the first part's map says how many there are" });
+    if (playbook.kind === "rules") {
+      if (i.over !== undefined) return fail(appError("invalid_input", "only a strategy file has variables to sweep", { path: "over" }));
+      const [stop, take] = [playbook.stopBps / 100, playbook.takeBps === null ? null : playbook.takeBps / 100];
+      const tries = i.map_part === undefined ? variants(stop, take, playbook.side) : mapPart(stop, take, playbook.side, i.map_part);
+      const all = mapOf(stop, take, playbook.side);
+      const axis = (name: string, label: string, values: number[], own: number): Axis => ({ name, label, values, own: values.indexOf(own) });
+      return tries.length === 0
+        ? fail(empty)
+        : ok({ axes: [axis("stop_loss_pct", "Stop, %", all.stops, stop), axis("take_profit_pct", "Target, %", all.takes, take ?? -1)], own: { x: stop, y: take }, tries: tries.map((v) => ({ x: v.stop, y: v.take, playbook: { ...playbook, stopBps: Math.round(v.stop * 100), takeBps: Math.round(v.take * 100) } })) });
+    }
+    const ranged = playbook.script.params.filter((p) => p.range !== null);
+    const chosen = i.over === undefined ? ranged.slice(0, 2) : i.over.map((n) => ranged.find((p) => p.name === n));
+    const axes: Axis[] = [];
+    for (const p of chosen) {
+      const axis = p === undefined ? null : axisOf(p);
+      if (axis === null) return fail(appError("invalid_input", "the file has no such number to sweep", { path: "over", fix: `its variables with a range: ${ranged.map((q) => q.name).join(", ") || "none"}` }));
+      axes.push(axis);
+    }
+    const [x, y = null] = axes;
+    if (x === undefined || file === null) return fail(appError("invalid_input", "the file has no variables with a range to sweep", { path: "draft.source", fix: "add one at the top, as in length = param(14, min=2, max=50)" }));
+    const pairs = i.map_part === undefined ? pairsNear(x, y) : pairsPart(x, y, i.map_part);
+    if (pairs.length === 0) return fail(empty);
+    const tries: { x: number; y: number | null; playbook: Playbook }[] = [];
+    for (const pair of pairs) {
+      const r = parseFile({ ...file, params: { ...file.params, [x.name]: pair.x, ...(y === null || pair.y === null ? {} : { [y.name]: pair.y }) } });
+      // Some pairs make no sense together, such as a stop the language refuses. They are left out.
+      if (r.ok) tries.push({ ...pair, playbook: r.playbook });
+    }
+    return tries.length === 0 ? fail(appError("conflict", "none of these values gives a file that can run", { path: "over" })) : ok({ axes, tries, own: { x: x.values[x.own] ?? NaN, y: y === null ? null : (y.values[y.own] ?? NaN) } });
   }
 
   /** Makes a running deployment's guardrails tighter; what would loosen one is ignored (MN-GR-1). */
@@ -567,7 +678,7 @@ export class ExecutionService {
       const playbook = playbookOf(row);
       const h = await this.history(playbook);
       if (!h.ok) return h;
-      legs.push({ ref: `${row.id}@${String(row.version)}`, name: row.name, symbol: row.symbol, weight: l.weight_pct / 100, start: rules.accountSize, result: runBacktest({ playbook, rules, policy: defaultPolicy(rules), market: h.value.market, candles: beforeSeal(h.value.candles) }) });
+      legs.push({ ref: `${row.id}@${String(row.version)}`, name: row.name, symbol: row.symbol, weight: l.weight_pct / 100, start: rules.accountSize, result: runBacktest({ playbook, rules, policy: defaultPolicy(rules), markets: beforeSeal(h.value) }) });
     }
     const floor = 1 - i.max_loss_pct / 100;
     // Bars of different lengths reach back differently: start where every leg has begun.
@@ -649,10 +760,10 @@ export class ExecutionService {
     } catch (e) {
       return fail(unreachable(e));
     }
-    const seen = beforeSeal(h.value.candles);
+    const seen = beforeSeal(h.value);
     const out = programs.map((rules) => {
       const policy = defaultPolicy(rules);
-      return { rules, policy, r: runBacktest({ playbook, rules, policy, market: h.value.market, candles: seen }) };
+      return { rules, policy, r: runBacktest({ playbook, rules, policy, markets: seen }) };
     });
     const fits = out.filter((o) => {
       const room = headroomBps(o.r, o.rules);
@@ -685,7 +796,7 @@ export class ExecutionService {
     const playbook = playbookOf(row);
     const h = await this.history(playbook);
     if (!h.ok) return h;
-    const p = prove({ playbook, rules, policy: policy.value, ...h.value });
+    const p = prove({ playbook, rules, policy: policy.value, markets: h.value });
     const sized: Policy = { ...policy.value, risk_per_trade_bps: p.sizing.riskBps };
     const saved: ProofRow = { id: newId("proof", this.d.random()), userId, playbookId: row.id, version: row.version, program: rules.id, policyJson: policyJson(sized), passed: p.passed, opened: p.sealed !== null, resultJson: JSON.stringify(proofView(p)), createdAt: this.d.clock.now() };
     await this.d.repo.playbooks.saveProof(saved);
@@ -846,7 +957,7 @@ export class ExecutionService {
       stateJson: encodeState(newState(mode === "paper" ? openPaper(rules.accountSize, now) : null)),
       createdAt: now,
     };
-    const started = await this.d.repo.start(d, MAX_RUNNING, { at: now, kind: "started", text: `Started ${row.name} (${row.symbol}) in ${mode} mode under ${rules.name} limits.` });
+    const started = await this.d.repo.start(d, MAX_RUNNING, { at: now, kind: "started", text: `Started ${row.name} (${playbookOf(row).universe.join(", ")}) in ${mode} mode under ${rules.name} limits.` });
     if (started === "busy") return fail(appError("conflict", "a deployment is already running on that account", { fix: "stop it first" }));
     if (started === "limit") return fail(appError("limit_reached", `at most ${String(MAX_RUNNING)} deployments can run at once`, { fix: "stop one first" }));
     this.d.wake();
@@ -867,7 +978,9 @@ export class ExecutionService {
     if (mode === "paper" && connectionId !== undefined) return fail<never>(appError("invalid_input", "paper mode takes no connection", { path: "connection" }));
     if (connection !== null && connection.mode !== mode) return fail<never>(appError("conflict", `that connection is a ${connection.mode} account`, { path: "connection" }));
     try {
-      if (!(await this.d.data.markets()).some((m) => m.symbol === row.symbol)) return fail<never>(notFound(`market ${row.symbol} at Garuda`, "GET /api/v1/venue/markets lists what it trades"));
+      const listed = await this.d.data.markets();
+      const missing = playbookOf(row).universe.find((s) => !listed.some((m) => m.symbol === s));
+      if (missing !== undefined) return fail<never>(notFound(`market ${missing} at Garuda`, "GET /api/v1/venue/markets lists what it trades"));
       const rules = connection === null ? (await this.d.data.rules()).find((r) => r.id === (program ?? "squire")) : await this.rulesFor(connection);
       if (rules === undefined || rules === null) return fail<never>(notFound("program", "list_programs shows the ids"));
       // Left out, the guardrails are the ones this version last passed validation with.
@@ -917,6 +1030,7 @@ export class ExecutionService {
     const policy = policyOf(d);
     const f = floorsOf({ starting, startOfDay }, rules, policy);
     const t = state.memory.open;
+    const run = playbook === null ? null : playbookOf(playbook);
     return {
       id: d.id,
       mode: d.mode,
@@ -925,8 +1039,9 @@ export class ExecutionService {
       status_reason: d.statusReason,
       playbook: `${d.playbookId}@${String(d.playbookVersion)}`,
       name: playbook?.name ?? d.playbookId,
-      symbol: playbook?.symbol ?? "",
-      timeframe: playbook === null ? null : playbookOf(playbook).timeframe,
+      symbol: t?.symbol ?? playbook?.symbol ?? "",
+      universe: run?.universe ?? [],
+      timeframe: run?.timeframe ?? null,
       /** False: someone else's, run through access to it. Its rules stay theirs. */
       own: playbook?.userId === d.userId,
       program: rules.name,
@@ -939,7 +1054,7 @@ export class ExecutionService {
       start_of_day: usd(startOfDay),
       floors: { program_daily: usd(f.programDaily), program_drawdown: usd(f.programDrawdown), daily: usd(f.daily), drawdown: usd(f.drawdown), target: usd(f.target) },
       last: s === null ? null : { at: s.at, price: price(s.price), why: s.why },
-      position: t === null ? null : { side: t.side, size: size(t.size), entry: price(t.entry), stop: price(t.stop), take: t.take === null ? null : price(t.take) },
+      position: t === null ? null : { symbol: t.symbol ?? playbook?.symbol ?? "", side: t.side, size: size(t.size), entry: price(t.entry), stop: price(t.stop), take: t.take === null ? null : price(t.take) },
       trades_today: state.memory.tradesToday,
       trading_days: state.memory.days.length,
       min_trading_days: rules.minTradingDays,

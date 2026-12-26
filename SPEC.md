@@ -352,6 +352,47 @@ Applies to every feature below.
 
 **Confirmed by owner:** not yet
 
+## Strategy files
+
+Requested by the owner on 2026-12-26: a sturdier structure than a flat list of rules, in the style of
+QuantPilot's Python-based script: strategy files, variables that can be passed in, a universe of
+assets and token logos. A strategy file is what a playbook is now; the older JSON rules still run.
+
+**Must**
+- Read a strategy as one Python-syntax file: `name`, `universe`, `timeframe` and risk settings at the
+  top, `param(...)` variables with a default and bounds, helper functions, and `on_bar()`, which calls
+  `go_long`, `go_short` or `go_flat`. Every file is also valid Python, so editors and agents can read it.
+- Say what is wrong with a file by line and column, in words that say how to fix it.
+- Take new values for the file's variables, and another universe, at a test without changing the file.
+  A saved version holds the file with its values, and that pair is what is validated and run.
+- Trade a universe of one to six markets with one open trade at a time. When several markets signal on
+  the same bar, the highest `score` is taken, then the file's own order.
+- Test 144 versions around a strategy over any two of its variables.
+- Show an older playbook as a file that asks for the same trades.
+
+**Numbers.** Signals are ratios, so they are computed in double precision with only + - * / and
+square root and logarithm. Stops and targets are rounded once, to the nearest whole basis point, when a
+trade is asked for. Money, sizes and prices stay integers, as in "Execution".
+
+**Must never** (invariants)
+- MN-SF-1: A file is never run as code. It is read into a tree and worked out by Cognis. It has no
+  imports, files, network, clock or randomness, and anything not listed in the language is refused.
+- MN-SF-2: Reading a file and working out a bar always finishes: length, nesting, loops and
+  total size are bounded before anything runs. No input makes the reader throw.
+- MN-SF-3: A decision at a bar depends only on that bar and the file's stated number of bars before it:
+  not on later bars, and not on how much history was loaded. A test and a live run therefore decide alike.
+- MN-SF-4: A variable is never outside its stated bounds, and a version's values never change.
+- MN-SF-5: A trade is never asked for without a stop from 0.1% to 20%. A bar where a value cannot be
+  worked out, such as a division by zero, gives no trade.
+- MN-SF-6: A strategy never holds two markets at once, and never opens one outside its universe.
+- MN-SF-7: The seal is one moment for the whole universe: no test reads any market's bar after it.
+
+**Out of scope**
+- Running any Python library, keeping state between bars, order books, volume (Garuda sends none),
+  reading one market while trading another, more than one open trade.
+
+**Confirmed by owner:** not yet
+
 ## Execution (playbooks, guardrails, deployments)
 
 Requested by the owner on 2026-12-24: strategies that trade a venue on paper or live, inside
@@ -662,7 +703,16 @@ bps. No money is computed from them.
 - Treat Pump.fun as a venue, like Garuda (owner, 2026-12-26): it is picked and its wallet connected
   under Venues, a new strategy says which venue it is for, and its strategies sit in the same list
   as the rest. "Hunt" is the API's word only.
-- Keep the workspace's main navigation at four places (Home, Strategies, Venues, Leaderboard), the rest under More; on a phone it is a bar at the bottom.
+- Keep the workspace's main navigation at five places (Home, Agents, Strategies, Venues, Leaderboard), the
+  rest under More; on a phone it is a bar at the bottom, with Leaderboard under More too.
+- Put the user's own agent first (owner, 2026-12-26: "make it agent first"): the home page and the first
+  screen open with a box for telling an agent what to do, and Agents connects one in a press and a paste.
+  Cognis runs no model of its own: the box copies text for the user's agent, and says so.
+- Set up a venue in three short steps, one at a time: venue, account, strategy. Paper needs no account
+  and is always offered first.
+- Move between screens with a fade the browser draws, where it can; not for reduced motion.
+- Show the launch film at `/film`: every frame depends only on its second, so it can be scrubbed and
+  recorded. Results in it are real tests of Cognis's, labelled simulated, losses included.
 - Let the user set every guardrail with a slider before a run, each showing where the account
   itself would end, and tighten it during one.
 - Any wait the user can see moves: the first load, a backtest, a sweep (each test appears as its
@@ -694,6 +744,8 @@ bps. No money is computed from them.
 - MN-WEB-6: The landscape never shows a return no test had: it passes through every tested pair at
   its own height, and what is drawn between two of them is never above the higher or below the lower.
   When the map and the result beside it were tested on different bars, the screen says so.
+- MN-WEB-7: What the site gives a person to paste to their agent never asks it to trade for real: it asks
+  for a test, a validation, and paper.
 
 **Out of scope**
 - Wallet signing of swaps, funds and on-chain trading, except a hunt's own trades (section

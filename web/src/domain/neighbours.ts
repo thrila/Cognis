@@ -1,31 +1,32 @@
 import type { Sweep } from "../api/schemas.js";
 import { join, type Test } from "./sweep.js";
+import type { Spot, Tried } from "./terrain.js";
 
 // What the versions around a strategy say about it, in numbers the test screen can print.
 
-export interface Neighbour {
-  readonly stop: number;
-  readonly take: number;
-  readonly value: number;
+export interface Neighbour extends Tried {
   readonly own: boolean;
   readonly trades: number;
   readonly test: Test;
 }
 export interface Around {
   readonly places: readonly Neighbour[];
-  readonly plan: readonly { readonly stop: number; readonly take: number }[];
+  readonly plan: readonly Spot[];
   readonly won: number;
   /** Tests that clear what luck alone would reach over all of them. */
   readonly beats: number;
   readonly total: number;
 }
 
+/** The second variable runs along a ridge. With only one, it does, and there is one ridge. */
+const spotOf = (x: number, y: number | null): Spot => (y === null ? { down: 0, along: x } : { down: x, along: y });
+
 /** `size`: the account's start, in dollars. */
 export function aroundOf(parts: readonly Sweep[], size: number): Around {
   const { tests, beats } = join(parts);
   const map = parts[0]?.map;
-  const places = tests.map((t) => ({ stop: t.stop_loss_pct, take: t.take_profit_pct, value: size > 0 ? (Number(t.net_pnl) / size) * 100 : 0, own: t.own, trades: t.trades, test: t }));
-  const plan = map === undefined ? [] : map.stops.flatMap((stop) => map.takes.map((take) => ({ stop, take })));
+  const places = tests.map((t) => ({ ...spotOf(t.x, t.y), value: size > 0 ? (Number(t.net_pnl) / size) * 100 : 0, own: t.own, trades: t.trades, test: t }));
+  const plan = map === undefined ? [] : map.xs.flatMap((x) => (map.ys.length === 0 ? [spotOf(x, null)] : map.ys.map((y) => spotOf(x, y))));
   return { places, plan, won: places.filter((p) => p.value > 0).length, beats, total: map === undefined ? places.length : plan.length };
 }
 

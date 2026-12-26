@@ -1,13 +1,15 @@
 import { useMemo, type ReactNode } from "react";
 import type { Sweep } from "../api/schemas.js";
 import { pathOf } from "../domain/corridor.js";
+import { atPlace } from "../domain/strategy-file.js";
 import { join, type Test } from "../domain/sweep.js";
 import { money, pct } from "./backtest.js";
 import { Badge, cx, Signed } from "./ui.js";
+import { TokenLogo } from "./ui/TokenLogo.js";
 
 // Many backtests side by side: where each lands against luck, then each one's equity.
 
-const nameOf = (t: Test): string => `${t.symbol} ${t.timeframe}, stop ${String(t.stop_loss_pct)}%, target ${String(t.take_profit_pct)}%`;
+const nameOf = (t: Test): string => `${t.symbol} ${t.timeframe}, ${atPlace(t.axes, t)}`;
 
 /** Every test's evidence on one line, with the point luck alone would reach. */
 function LuckLine(props: { tests: readonly Test[]; bar: number }): ReactNode {
@@ -42,7 +44,7 @@ function Mini(props: { t: Test; most: number }): ReactNode {
 }
 
 const PENDING = 9;
-/** `waiting`: cells still being tested. `use`: put a test's stop and target into the rules. */
+/** `waiting`: cells still being tested. `use`: pass a test's values to the file. */
 export function SweepView(props: { parts: readonly Sweep[]; waiting?: boolean; use?: (t: Test) => void }): ReactNode {
   const { tests, bar, best, beats } = useMemo(() => join(props.parts), [props.parts]);
   const most = Math.max(50, ...tests.flatMap((t) => t.curve.map(Math.abs)));
@@ -62,7 +64,8 @@ export function SweepView(props: { parts: readonly Sweep[]; waiting?: boolean; u
           <li key={nameOf(t)}>
             <Cell {...(props.use === undefined ? {} : { type: "button" as const, onClick: () => props.use?.(t), "aria-label": `Use ${nameOf(t)}` })} className={cx("sweep-cell", t === best && beats > 0 && "is-best")}>
               <span className="flex items-baseline justify-between gap-2">
-                <span className="font-medium">
+                <span className="flex items-center gap-2 font-medium">
+                  <TokenLogo symbol={t.symbol} size={20} />
                   {t.symbol} {t.timeframe}
                 </span>
                 {t.own ? <Badge>Yours</Badge> : null}
@@ -73,7 +76,7 @@ export function SweepView(props: { parts: readonly Sweep[]; waiting?: boolean; u
                 <span className="text-text-2 num">{t.trades} trades</span>
               </span>
               <span className="text-small text-text-2">
-                stop {t.stop_loss_pct}% · target {t.take_profit_pct}% · at worst −{pct(t.worst_drawdown_bps)}
+                {atPlace(t.axes, t)} · at worst −{pct(t.worst_drawdown_bps)}
               </span>
             </Cell>
           </li>

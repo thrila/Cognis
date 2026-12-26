@@ -23,7 +23,7 @@ const tape = (moves: readonly number[]): Candle[] => {
     return { time: T0 + i * HOUR, open, close: p, high: open > p ? open : p, low: open < p ? open : p };
   });
 };
-const input = (candles: readonly Candle[]) => ({ playbook: playbook(), rules: RULES, policy: defaultPolicy(RULES), market: { maxLeverage: 10 }, candles });
+const input = (candles: readonly Candle[]) => ({ playbook: playbook(), rules: RULES, policy: defaultPolicy(RULES), markets: [{ symbol: "SOL", maxLeverage: 10, candles }] });
 const RISING = Array.from({ length: 500 }, (_, i) => (i % 3 === 2 ? -40 : 90));
 const moves = fc.array(fc.integer({ min: -90, max: 110 }), { minLength: 200, maxLength: 400, size: "max" });
 
@@ -72,7 +72,7 @@ describe("the validation loop", () => {
   it("tests each round on the bars right after the ones that sized it, and holds back a fifth", () => {
     const p = prove(input(tape(RISING)));
     expect(p.rounds.map((r) => [(r.testFrom - T0) / HOUR, (r.testTo - T0) / HOUR])).toEqual([[100, 200], [200, 300], [300, 400]]);
-    expect([(p.sealedFrom - T0) / HOUR, (p.to - T0) / HOUR, beforeSeal(tape(RISING)).length]).toEqual([400, 500, 400]);
+    expect([(p.sealedFrom - T0) / HOUR, (p.to - T0) / HOUR, beforeSeal([{ candles: tape(RISING) }])[0]?.candles.length]).toEqual([400, 500, 400]);
     expect(p.test.trades).toBe(p.rounds.reduce((s, r) => s + r.test.trades, 0));
   });
 });
@@ -81,7 +81,7 @@ describe("a backtest that starts late", () => {
   it("opens nothing before its first bar and starts from a fresh account", () => {
     fc.assert(
       fc.property(moves, fc.integer({ min: 0, max: 190 }), (a, from) => {
-        const r = runBacktest({ ...input(tape(a)), from });
+        const r = runBacktest({ ...input(tape(a)), from: T0 + from * HOUR });
         for (const t of r.trades) expect(t.openedAt).toBeGreaterThan(T0 + from * HOUR);
         expect([r.from, r.bars]).toEqual([T0 + from * HOUR, a.length - from]);
         expect(r.finalEquity - r.netPnl).toBe(RULES.accountSize);

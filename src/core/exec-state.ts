@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NEW_MEMORY, type Memory } from "./decide.js";
+import { ANY_MARKET, NEW_MEMORY, type Memory } from "./decide.js";
 import type { PaperAccount } from "./paper.js";
 
 // What a deployment remembers between ticks, as the JSON kept in its row. Money and prices are
@@ -8,16 +8,20 @@ import type { PaperAccount } from "./paper.js";
 const Big = z.string().regex(/^-?\d{1,40}$/).transform(BigInt);
 const Side = z.enum(["long", "short"]);
 
+const PlanJson = z.object({ symbol: z.string(), side: Side, stopBps: z.number().int(), takeBps: z.number().int().nullable(), holdBars: z.number().int().nullable() });
 const MemoryJson = z.object({
   day: z.number().int(),
   tradesToday: z.number().int().min(0),
   lossesInRow: z.number().int().min(0),
-  open: z.object({ side: Side, size: Big, entry: Big, stop: Big, take: Big.nullable(), bar: z.number().int(), balanceBefore: Big }).nullable(),
-  judgedBar: z.number().int(),
+  open: z.object({ symbol: z.string().nullable().default(null), holdBars: z.number().int().nullable().default(null), side: Side, size: Big, entry: Big, stop: Big, take: Big.nullable(), bar: z.number().int(), balanceBefore: Big }).nullable(),
+  judged: z.record(z.string(), z.number().int()).default({}),
+  /** In a state saved before strategies had a universe: the last bar judged in its only market. */
+  judgedBar: z.number().int().optional(),
+  asked: PlanJson.nullable().default(null),
   waitUntil: z.number().int(),
   pausedDay: z.number().int().nullable(),
   days: z.array(z.number().int()),
-});
+}).transform(({ judgedBar, ...m }): Memory => (judgedBar === undefined ? m : { ...m, judged: { [ANY_MARKET]: judgedBar, ...m.judged } }));
 const PaperJson = z.object({
   starting: Big,
   balance: Big,

@@ -1,5 +1,5 @@
 import { closedCandles, type Playbook } from "../core/playbook.js";
-import { booked, decide, opened, type Action, type Memory } from "../core/decide.js";
+import { booked, decide, heldSymbol, opened, type Action, type MarketView, type Memory } from "../core/decide.js";
 import { decodeState, encodeState, type ExecState } from "../core/exec-state.js";
 import { applyLimits, paperClose, paperOpen, rollDay, viewPaper } from "../core/paper.js";
 import type { Policy } from "../core/guardrails.js";
@@ -124,19 +124,19 @@ export class Executor {
    * The part both kinds of account share: decide on this account, and do everything except
    * trade. Returns the order to place, or null when the step is finished.
    */
-  private async judge(c: Ctx, state: ExecState, account: AccountView, priceOf: (last: bigint) => bigint): Promise<{ state: ExecState; act: Opening | Closing; events: EventRow[]; bar: number; price: bigint } | null> {
+  private async judge(c: Ctx, state: ExecState, account: AccountView, markets: readonly MarketView[]): Promise<{ state: ExecState; act: Opening | Closing; events: EventRow[]; bar: number; price: bigint } | null> {
     const { playbook, rules, policy, d } = c;
-    const candles = await this.x.data.live(playbook.symbol, playbook.timeframe);
-    const market = (await this.x.data.markets()).find((m) => m.symbol === playbook.symbol);
     const now = this.x.clock.now();
-    const last = candles.at(-1);
-    if (last === undefined || market === undefined) throw new VenueError(502, `Garuda has no ${playbook.symbol} prices`);
-    const closed = closedCandles(candles, playbook.timeframe, now);
-    const price = priceOf(last.close);
-    const bar = closed.at(-1)?.time ?? 0;
+    const held = heldSymbol(playbook, state.memory);
+    /** The market an action is about: its price, and its last closed bar. */
+    const on = (symbol: string): { bar: number; price: bigint } => {
+      const m = markets.find((k) => k.symbol === symbol) ?? markets[0];
+      return { bar: m?.closed.at(-1)?.time ?? 0, price: m?.price ?? 0n };
+    };
+    const { bar, price } = on(held ?? playbook.symbol);
 
     if (d.status === "stopping") {
-      const own = account.positions.find((p) => p.symbol === playbook.symbol && p.side === state.memory.open?.side);
+      const own = account.positions.find((p) => p.symbol === held && p.side === state.memory.open?.side);
       const after = this.seen(state, account, price, "Stopping.");
       if (own === undefined) {
         const left = account.positions.length > 0 ? " The account has a position Cognis did not open; it was left alone." : "";
@@ -146,7 +146,7 @@ export class Executor {
       return { state: after, act: { kind: "close", reason: "requested", size: own.size, why: "You stopped the deployment." }, events: [], bar, price };
     }
 
-    const step = decide({ playbook, rules, policy, market, closed, price, account, memory: state.memory, now });
+    const step = decide({ playbook, rules, policy, markets, account, memory: state.memory, now });
     const { action } = step;
     const next = this.seen({ ...state, memory: step.memory }, account, price, action.why);
     const events: EventRow[] = [];
@@ -161,23 +161,47 @@ export class Executor {
       const point = now - state.lastPoint >= POINT_MS ? { at: now, equity: account.equity.toString(), startOfDay: account.startOfDay.toString() } : null;
       const tell: Tell | null =
         step.ended !== null
-          ? { severity: "notable", title: `${playbook.name}: trade closed ${signed(step.ended.pnl)}`, body: `${playbook.symbol}, closed at Garuda.` }
+          ? { severity: "notable", title: `${playbook.name}: trade closed ${signed(step.ended.pnl)}`, body: `${held ?? playbook.symbol}, closed at Garuda.` }
           : step.paused !== null
             ? { severity: "notable", title: `${playbook.name}: paused for the day`, body: step.paused }
             : null;
       await this.write(c, point === null ? next : { ...next, lastPoint: now }, { events, point, release: this.nextAt(c, step.memory) }, tell);
       return null;
     }
-    return { state: next, act: action, events, bar, price };
+    return { state: next, act: action, events, ...(action.kind === "open" ? on(action.symbol) : { bar, price }) };
   }
 
-  private orderRow(c: Ctx, act: Opening | Closing, account: AccountView, bar: number, status: OrderRow["status"], extra: Partial<Pick<OrderRow, "price" | "pnl">> = {}): OrderRow {
+  /**
+   * The markets this step needs: the open trade's, or the whole universe when flat. A market that
+   * cannot be read is left out while another can; with none, the step fails and is tried again.
+   */
+  private async markets(c: Ctx, state: ExecState): Promise<MarketView[]> {
+    const { playbook } = c;
+    const held = heldSymbol(playbook, state.memory);
+    const listed = await this.x.data.markets();
+    const wanted = held === null ? playbook.universe : [held];
+    const read = await Promise.allSettled(
+      wanted.map(async (symbol): Promise<MarketView> => {
+        const candles = await this.x.data.live(symbol, playbook.timeframe, playbook.lookback);
+        const market = listed.find((m) => m.symbol === symbol);
+        const last = candles.at(-1);
+        if (last === undefined || market === undefined) throw new VenueError(502, `Garuda has no ${symbol} prices`);
+        return { symbol, maxLeverage: market.maxLeverage, tradable: market.tradable, closed: closedCandles(candles, playbook.timeframe, this.x.clock.now()), price: last.close };
+      }),
+    );
+    const got = read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    const failed = read.find((r) => r.status === "rejected");
+    if (got.length === 0 && failed !== undefined) throw failed.reason;
+    return got;
+  }
+
+  private orderRow(c: Ctx, state: ExecState, act: Opening | Closing, account: AccountView, bar: number, status: OrderRow["status"], extra: Partial<Pick<OrderRow, "price" | "pnl">> = {}): OrderRow {
     const now = this.x.clock.now();
     return {
       id: newId("ord", this.x.random()),
       deploymentId: c.d.id,
       kind: act.kind,
-      side: c.playbook.side,
+      side: act.kind === "open" ? act.side : (state.memory.open?.side ?? "long"),
       size: act.size.toString(),
       stop: act.kind === "open" ? act.stop.toString() : null,
       take: act.kind === "open" ? (act.take?.toString() ?? null) : null,
@@ -199,16 +223,18 @@ export class Executor {
     const now = this.x.clock.now();
     const at = `$${price(f.price)}`;
     if (kind === "open") {
-      const own = f.account.positions.find((p) => p.symbol === playbook.symbol);
+      const symbol = state.memory.asked?.symbol ?? playbook.symbol;
+      const own = f.account.positions.find((p) => p.symbol === symbol);
       const memory = opened(state.memory, playbook, { size: own?.size ?? 0n, entry: f.price }, bar, balanceBefore, now);
-      return { state: this.seen({ ...state, memory, rejections: 0, lastPoint: now }, f.account, f.price, why), event: this.event("opened", `Opened a ${playbook.side} at ${at}. ${why}`), tell: { severity: "info", title: `${playbook.name}: opened ${playbook.symbol} ${playbook.side}`, body: `At ${at}. ${why}` }, price: f.price.toString(), pnl: null };
+      return { state: this.seen({ ...state, memory, rejections: 0, lastPoint: now }, f.account, f.price, why), event: this.event("opened", `Opened a ${memory.open?.side ?? "trade"} on ${symbol} at ${at}. ${why}`), tell: { severity: "info", title: `${playbook.name}: opened ${symbol} ${memory.open?.side ?? ""}`, body: `At ${at}. ${why}` }, price: f.price.toString(), pnl: null };
     }
+    const symbol = heldSymbol(playbook, state.memory) ?? playbook.symbol;
     const done = booked(state.memory, playbook, f.account.balance, bar, now);
     const pnl = done?.pnl ?? 0n;
     return {
       state: this.seen({ ...state, memory: done?.memory ?? state.memory, rejections: 0, lastPoint: now }, f.account, f.price, why),
       event: this.event("closed", `Closed at ${at}: ${signed(pnl)}. ${why}`),
-      tell: { severity: "notable", title: `${playbook.name}: trade closed ${signed(pnl)}`, body: `${playbook.symbol} at ${at}. ${why}` },
+      tell: { severity: "notable", title: `${playbook.name}: trade closed ${signed(pnl)}`, body: `${symbol} at ${at}. ${why}` },
       price: f.price.toString(),
       pnl: pnl.toString(),
     };
@@ -216,22 +242,22 @@ export class Executor {
 
   private async paper(c: Ctx, state: ExecState): Promise<void> {
     if (state.paper === null) throw new Error("a paper deployment without its account");
-    const candles = await this.x.data.live(c.playbook.symbol, c.playbook.timeframe);
-    const mark = candles.at(-1)?.close;
-    if (mark === undefined) throw new VenueError(502, `Garuda has no ${c.playbook.symbol} prices`);
+    const markets = await this.markets(c, state);
+    // What the open trade is worth. With none open the price changes nothing.
+    const mark = markets.find((m) => m.symbol === state.paper?.position?.symbol)?.price ?? markets[0]?.price ?? 0n;
     const now = this.x.clock.now();
     const book = applyLimits(rollDay(state.paper, now), c.rules, mark);
     const account = viewPaper(book, c.rules, mark);
-    const j = await this.judge(c, { ...state, paper: book }, account, () => mark);
+    const j = await this.judge(c, { ...state, paper: book }, account, markets);
     if (j === null) return;
     // On paper the fill is Cognis's own, so the order and its result are one write.
-    const r = j.act.kind === "open" ? paperOpen(book, { symbol: c.playbook.symbol, side: j.act.side, size: j.act.size }, mark, now) : paperClose(book, mark, now);
+    const r = j.act.kind === "open" ? paperOpen(book, j.act, j.price, now) : paperClose(book, mark, now);
     if (r === null) {
       await this.write(c, j.state, { events: j.events, release: this.nextAt(c, j.state.memory) });
       return;
     }
-    const f = this.filled(c, { ...j.state, paper: r.account }, j.act.kind, j.act.why, j.bar, book.balance, { price: r.fill.price, account: viewPaper(r.account, c.rules, mark) });
-    const order = this.orderRow(c, j.act, account, j.bar, "filled", { price: f.price, pnl: f.pnl });
+    const f = this.filled(c, { ...j.state, paper: r.account }, j.act.kind, j.act.why, j.bar, book.balance, { price: r.fill.price, account: viewPaper(r.account, c.rules, j.price) });
+    const order = this.orderRow(c, state, j.act, account, j.bar, "filled", { price: f.price, pnl: f.pnl });
     const written = await this.write(c, f.state, { order, events: [...j.events, f.event], point: { at: now, equity: (f.state.seen?.equity ?? 0n).toString(), startOfDay: account.startOfDay.toString() }, release: this.nextAt(c, f.state.memory) }, f.tell);
     // Refused because a stop arrived during this step: nothing was applied, so hand it back now.
     if (!written) await this.write(c, j.state, { release: now });
@@ -261,9 +287,10 @@ export class Executor {
       now = await this.reconcile(c, state, pending, account);
     }
 
-    const j = await this.judge(c, now, account, (last) => account.positions.find((p) => p.symbol === c.playbook.symbol)?.mark ?? last);
+    const markets = (await this.markets(c, now)).map((m) => ({ ...m, price: account.positions.find((p) => p.symbol === m.symbol)?.mark ?? m.price }));
+    const j = await this.judge(c, now, account, markets);
     if (j === null) return;
-    const order = this.orderRow(c, j.act, account, j.bar, "sending");
+    const order = this.orderRow(c, now, j.act, account, j.bar, "sending");
     // The intent. False means the lease is lost or the deployment is stopping: send nothing.
     if (!(await this.write(c, j.state, { order, events: j.events }))) {
       await this.write(c, now, { release: this.x.clock.now() });
@@ -274,8 +301,9 @@ export class Executor {
       await this.write(c, j.state, { settle: { id: order.id, status: "lost", price: null, pnl: null, note: "Not sent: the step ran out of time." }, release: this.x.clock.now() });
       return;
     }
-    const buying = j.act.kind === "open" ? j.act.side === "long" : c.playbook.side === "short";
-    const r = await this.x.venue.order(key, { symbol: c.playbook.symbol, side: buying ? "buy" : "sell", size: j.act.size, reduceOnly: j.act.kind === "close", stop: j.act.kind === "open" ? j.act.stop : null, take: j.act.kind === "open" ? j.act.take : null }, order.id);
+    const symbol = j.act.kind === "open" ? j.act.symbol : (heldSymbol(c.playbook, now.memory) ?? c.playbook.symbol);
+    const buying = (order.side === "long") === (j.act.kind === "open");
+    const r = await this.x.venue.order(key, { symbol, side: buying ? "buy" : "sell", size: j.act.size, reduceOnly: j.act.kind === "close", stop: j.act.kind === "open" ? j.act.stop : null, take: j.act.kind === "open" ? j.act.take : null }, order.id);
     if (r.kind === "unknown") {
       await this.write(c, { ...j.state, failures: j.state.failures + 1 }, { release: this.x.clock.now() + SETTLE_MS });
       return;
@@ -311,7 +339,8 @@ export class Executor {
 
   /** Reads an order's outcome from the account: the position is there, or it is not. */
   private settled(c: Ctx, state: ExecState, order: OrderRow, account: AccountView, mark: bigint): { state: ExecState; end: OrderEnd; events: EventRow[]; tell: Tell | null } {
-    const own = account.positions.find((p) => p.symbol === c.playbook.symbol) ?? null;
+    const symbol = (order.kind === "open" ? state.memory.asked?.symbol : heldSymbol(c.playbook, state.memory)) ?? c.playbook.symbol;
+    const own = account.positions.find((p) => p.symbol === symbol) ?? null;
     const ours = own !== null && own.side === order.side && own.size <= BigInt(order.size);
     const lost = (note: string) => ({ state, end: { id: order.id, status: "lost" as const, price: null, pnl: null, note }, events: [], tell: null });
     if (order.kind === "open" && !ours) return lost("No position appeared, so the order did not fill or closed at once.");

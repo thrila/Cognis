@@ -1,0 +1,142 @@
+import type { At } from "./parser.js";
+import { ScriptError } from "./lexer.js";
+import type { Tape, Values } from "./tape.js";
+
+// What an expression can be once a file is read: known now, worked out each bar, or a whole line.
+
+/** One reading of a file at one bar. Reused from bar to bar. */
+export interface Run {
+  tape: Tape;
+  i: number;
+  symbol: string;
+  side: number;
+  held: number;
+  profit: number;
+  readonly slots: Float64Array;
+  act: Act;
+  /** Source line of a value that could not be worked out; 0 for none. */
+  bad: number;
+}
+export interface Ask {
+  readonly side: "long" | "short";
+  readonly stopBps: number;
+  readonly takeBps: number | null;
+  readonly holdBars: number | null;
+  readonly score: number;
+}
+export type Act = { readonly kind: "none"; readonly why: string | null } | { readonly kind: "flat" } | { readonly kind: "go"; readonly ask: Ask };
+
+export interface Line {
+  readonly kind: "line";
+  /** What it says, in one spelling: equal keys are equal lines. */
+  readonly key: string;
+  /** Earlier bars its value needs. */
+  readonly need: number;
+  readonly values: (t: Tape) => Values;
+}
+export type Val =
+  | { readonly kind: "const"; readonly value: number }
+  | { readonly kind: "flag"; readonly value: boolean }
+  | { readonly kind: "text"; readonly value: string }
+  | { readonly kind: "list"; readonly items: readonly Val[] }
+  | { readonly kind: "num"; readonly read: (r: Run) => number }
+  | { readonly kind: "bool"; readonly read: (r: Run) => boolean }
+  | Line
+  | { readonly kind: "symbol" }
+  | { readonly kind: "act"; readonly run: (r: Run) => void }
+  | { readonly kind: "none" };
+
+export const SAID: Readonly<Record<Val["kind"], string>> = {
+  const: "a number",
+  flag: "True or False",
+  text: "text",
+  list: "a list",
+  num: "a number worked out each bar",
+  bool: "a yes or no",
+  line: "a line of values",
+  symbol: "the market's symbol",
+  act: "an order",
+  none: "nothing",
+};
+
+/** The most bars a file may look back, and the most work its lines may ask for on each bar. */
+export const MAX_NEED = 600;
+const MAX_KEY = 300;
+const MAX_WORK = 5_000;
+const MAX_NODES = 20_000;
+const MAX_DEPTH = 150;
+
+/** Counts what a file asks for while it is read, so nothing it can say runs away (MN-SF-2). */
+export class Budget {
+  need = 0;
+  slots = 0;
+  private depth = 0;
+  private nodes = 0;
+  private work = 0;
+  private readonly known = new Set<string>();
+  readonly sides = new Set<"long" | "short">();
+
+  /** Reads one level further in; how deep is bounded, so no file can exhaust the stack. */
+  deeper<T>(at: At, read: () => T): T {
+    this.depth += 1;
+    if (this.depth > MAX_DEPTH) throw new ScriptError(at, "this is too long or too deeply nested: split it into steps");
+    const v = read();
+    this.depth -= 1;
+    return v;
+  }
+  node(at: At): void {
+    this.nodes += 1;
+    if (this.nodes > MAX_NODES) throw new ScriptError(at, "this file does too much: shorten its loops or its functions");
+  }
+  /** A line made from others, worked out once per market. `work`: values read for each bar. */
+  line(at: At, key: string, need: number, work: number, reader: (t: Tape) => (i: number) => number): Line {
+    if (key.length > MAX_KEY) throw new ScriptError(at, "this line is built from too many others: split it up or simplify it");
+    if (need > MAX_NEED) throw new ScriptError(at, `this looks back ${String(need)} bars; the most is ${String(MAX_NEED)}`);
+    if (!this.known.has(key)) {
+      this.known.add(key);
+      this.work += work;
+      if (this.work > MAX_WORK) throw new ScriptError(at, "this file has too many long indicators: shorten some, or use fewer");
+    }
+    let last: Tape | null = null;
+    let kept: Values | null = null;
+    return {
+      kind: "line",
+      key,
+      need,
+      values: (t) => {
+        if (kept === null || last !== t) {
+          kept = t.line(key, reader);
+          last = t;
+        }
+        return kept;
+      },
+    };
+  }
+
+  /** The value at the bar being read. */
+  number(v: Val, at: At): Extract<Val, { kind: "const" | "num" }> {
+    if (v.kind === "const" || v.kind === "num") return v;
+    if (v.kind !== "line") throw new ScriptError(at, `expected a number here, but this is ${SAID[v.kind]}`);
+    this.need = Math.max(this.need, v.need);
+    const { values } = v;
+    return {
+      kind: "num",
+      read: (r) => {
+        const x = values(r.tape)[r.i] ?? NaN;
+        if (!Number.isFinite(x) && r.bad === 0) r.bad = at.line;
+        return x;
+      },
+    };
+  }
+  bool(v: Val, at: At): Extract<Val, { kind: "flag" | "bool" }> {
+    if (v.kind === "flag" || v.kind === "bool") return v;
+    throw new ScriptError(at, `expected a yes or no here, but this is ${SAID[v.kind]}: compare it with something, such as \`> 0\``);
+  }
+  asLine(v: Val, at: At): Line {
+    if (v.kind === "line") return v;
+    if (v.kind === "const") return this.line(at, String(v.value), 0, 1, () => () => v.value);
+    throw new ScriptError(at, `expected a line of values here, such as \`close\`, but this is ${SAID[v.kind]}`);
+  }
+}
+export const reader = (v: Extract<Val, { kind: "const" | "num" }>): ((r: Run) => number) => (v.kind === "num" ? v.read : () => v.value);
+export const asker = (v: Extract<Val, { kind: "flag" | "bool" }>): ((r: Run) => boolean) => (v.kind === "bool" ? v.read : () => v.value);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parsePlaybook } from "../core/playbook.js";
 import { rankScore } from "../core/ranking.js";
 import type { Random } from "../core/random.js";
 import { base58Decode, base58Encode } from "../model/base58.js";
@@ -37,7 +38,6 @@ const Result_ = z.object({
   sealed: z.object({ trades: z.number(), expectancy_r: z.number(), return_bps: z.number() }),
   rounds: z.array(z.object({ curve: z.array(z.object({ at: z.number(), bps: z.number() })) })),
 });
-const Bars = z.object({ timeframe: z.string() });
 
 export interface ListingDeps {
   listings: ListingRepository;
@@ -53,6 +53,13 @@ export interface ListingDeps {
 
 const notFound = (): AppError => appError("not_found", "no such listing", { fix: "get_leaderboard shows what is listed" });
 
+/** What it trades and on which bars, from the saved rules or strategy file. */
+function barsOf(specJson: string): { timeframe: string; universe: readonly string[] } {
+  const r = parsePlaybook(JSON.parse(specJson));
+  if (!r.ok) throw new Error("a listed playbook no longer reads");
+  return { timeframe: r.playbook.timeframe, universe: r.playbook.universe };
+}
+
 function boardView(r: BoardRow) {
   const p = Result_.parse(JSON.parse(r.result_json));
   return {
@@ -61,7 +68,7 @@ function boardView(r: BoardRow) {
     author: r.author,
     about: r.about,
     symbol: r.symbol,
-    timeframe: Bars.parse(JSON.parse(r.spec_json)).timeframe,
+    ...barsOf(r.spec_json),
     program: r.program,
     listed_at: r.created_at,
     price_usdc: r.price === null ? null : (BigInt(r.price) / USDC).toString(),
