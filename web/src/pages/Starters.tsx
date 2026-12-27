@@ -9,10 +9,10 @@ import { LogoStack } from "../components/ui/TokenLogo.js";
 
 /** Strategies to start from at one venue. Garuda's are whole files, Pump.fun's are filters. */
 export function Starters(props: { at: Traded }): ReactNode {
-  return props.at === "garuda" ? <Files /> : <Filters />;
+  return props.at === "pumpfun" ? <Filters /> : <Files at={props.at} />;
 }
 
-function Files(): ReactNode {
+function Files(props: { at: Traded }): ReactNode {
   const lang = useLanguage("all");
   if (lang.state === "error") return <Failure what="The starters" error={lang.error} retry={lang.retry} />;
   return (
@@ -25,7 +25,7 @@ function Files(): ReactNode {
           ))
         : lang.data.examples.map((e) => (
             <li key={e.id}>
-              <Link to={newStrategy("garuda", e.id)} className="setup">
+              <Link to={newStrategy(props.at, e.id)} className="setup">
                 <SetupSketch id={e.id} />
                 <span className="mt-4 flex items-center justify-between gap-3">
                   <span className="text-large font-semibold">{e.title}</span>

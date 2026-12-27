@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Code2, GitCompare, Play } from 'lucide-react';
+import { ArrowRight, Bot, CheckCircle2, Code2, GitCompare, Play } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CopyButton } from '@/components/ui/CopyButton';
@@ -22,46 +22,50 @@ const STEPS: readonly LoopStep[] = [
   {
     id: 'write',
     number: '01',
-    title: 'Your agent writes a strategy as data',
-    body: 'Entry, exit, position sizing, and risk caps are submitted as validated JSON via create_strategy. Strategies never run arbitrary code and every revision gets an immutable version.',
-    artifactTitle: 'create_strategy → strat_mom@2',
-    artifactBadge: 'JSON schema · immutable',
-    code: `{
-  "name": "Momentum with liquidity guard",
-  "universe": { "max_pools": 3, "min_liquidity_usd": 200000 },
-  "entry": { "all": [{ "metric": "volume_1h_usd", "op": ">", "value": 50000 }] },
-  "size": { "type": "pct_equity", "value": 25, "max_slippage_pct": 1.8 },
-  "exit": { "any": [{ "type": "stop_loss_pct", "value": 12 }, { "type": "max_hold_ticks", "value": 180 }] },
-  "risk": { "max_drawdown_pct": 25, "halt_on_stale_ticks": 3 }
-}`,
+    title: 'It writes the strategy',
+    body: 'One Python-style file, with the numbers you may want to change as variables. Cognis reads it and never runs it as code.',
+    artifactTitle: 'trend_pullback.py',
+    artifactBadge: 'create_playbook',
+    code: `universe = ["BTC", "ETH", "SOL"]
+timeframe = "1h"
+
+trend_len = param(120, min=40, max=200, step=10)
+dip = param(38, min=20, max=50)
+
+trend = ema(close, trend_len)
+heat = rsi(close, 14)
+
+def on_bar():
+    if close > trend and heat < dip:
+        stop = pct(2 * atr(14))
+        go_long(stop=stop, target=stop * 2)`,
   },
   {
     id: 'stress',
     number: '02',
-    title: 'It replays calm and under all five shocks',
-    body: 'Your agent runs start_batch across recorded CoinGecko tapes under calm, rug_storm, drain, wick, fake volume, and hidden holdouts. The tape never changes and no look-ahead is possible.',
-    artifactTitle: 'start_batch → tape_5rfg9hry88 (3 pools · 8,928 ticks)',
-    artifactBadge: 'Example output, simulated',
-    code: `scenario          return     max_dd   worst_slip   stress_score
-────────────────────────────────────────────────────────────────
-calm              +8.40%     -2.10%       34 bps        91 / 100
-rug_storm (v1)   -61.80%    -63.40%    4,820 bps        22 / 100
-rug_storm (v2)    +3.10%     -4.60%      145 bps        86 / 100
-holdout_seed_7    +6.20%     -3.90%       92 bps        89 / 100`,
+    title: 'It tests every version',
+    body: 'Fees and slippage included, inside the account\u2019s own limits. The last fifth of history stays sealed until the strategy is judged.',
+    artifactTitle: 'Trend pullback on Phoenix prices, 24 Aug to 2 Dec 2026',
+    artifactBadge: 'backtest_playbook, simulated',
+    code: `markets     BTC, ETH, SOL   2,400 hourly bars each
+trades      15
+result      -184.58 USD on a 5,000 USD account
+verdict     lost money
+
+next        change a variable, or drop it`,
   },
   {
     id: 'promote',
     number: '03',
-    title: 'It diffs versions, verifies the hash & promotes',
-    body: 'diff_strategies shows the exact parameter delta between v1 and v2. Every report carries a deterministic SHA-256 hash so you or any reviewer can replay it and verify the exact same output.',
-    artifactTitle: 'diff_strategies(strat_mom@1, strat_mom@2)',
-    artifactBadge: 'sha256:9f4a81d2…c81e',
-    code: `  universe.min_liquidity_usd:  0        →  200000
-  size.max_slippage_pct:       50.0     →  1.8
-  risk.halt_on_stale_ticks:    null     →  3
-
-  verdict: PROMOTED (stress_score +64 pts, max_dd -58.8% improved)
-  proof:   sha256:9f4a81d2c7e04b93a8f10d24e7b51c81e`,
+    title: 'Only what holds up goes to paper',
+    body: 'Twelve hours on live prices with every order booked. Going live is not one of its tools: that button is yours alone.',
+    artifactTitle: 'What your agent can and cannot do',
+    artifactBadge: 'start_deployment',
+    code: `can      write, test, validate, start paper runs
+can      tighten a running strategy's limits
+cannot   loosen them
+cannot   start anything live
+cannot   see your keys`,
   },
 ];
 
@@ -80,10 +84,10 @@ const CURSOR_SNIPPET = JSON.stringify(
   null,
   2,
 );
-const CURL_SNIPPET = `curl -sS ${ORIGIN}/api/v1/tools/start_run \\
+const CURL_SNIPPET = `curl -sS ${ORIGIN}/api/v1/tools/browse_assets \\
   -H "Authorization: Bearer ${KEY_PLACEHOLDER}" \\
   -H "Content-Type: application/json" \\
-  -d '{"strategy":"strat_mom@2","tape":"tape_5rfg9hry88","scenario":"rug_storm","seed":"7"}'`;
+  -d '{"kind":"perp","query":"nvidia"}'`;
 
 const CLIENT_SNIPPETS: Readonly<Record<ClientTab, { label: string; code: string; hint: string }>> = {
   claude: {
@@ -94,7 +98,7 @@ const CLIENT_SNIPPETS: Readonly<Record<ClientTab, { label: string; code: string;
   cursor: {
     label: 'Cursor / Windsurf',
     code: CURSOR_SNIPPET,
-    hint: 'Paste into .cursor/mcp.json to give your IDE agent all 48 tools.',
+    hint: 'Paste into .cursor/mcp.json to give your editor\u2019s agent every tool.',
   },
   curl: {
     label: 'HTTP / curl',
@@ -116,10 +120,10 @@ export function HowItWorks() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="rise max-w-2xl">
                         <h2 id="how-title" className="display text-title">
-              Or hand the whole loop to your agent.
+              Your agent does the work. You keep the say.
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted">
-              It writes, tests and paper trades over MCP or HTTP. Starting a live evaluation is not one of its tools; you do that yourself.
+              Claude, Codex, Cursor, Gemini or any other agent that speaks MCP. Connect it once, then ask in your own words.
             </p>
           </div>
           <Link to="/docs" className={buttonClass('secondary', 'md', 'shrink-0')}>
@@ -182,6 +186,13 @@ export function HowItWorks() {
             </div>
           )}
         </div>
+
+        <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-border bg-surface/50 px-5 py-4 text-sm">
+          <Bot aria-hidden="true" className="h-5 w-5 text-accent-text" />
+          <span className="font-medium">No agent of your own?</span>
+          <span className="text-muted">One that lives in Cognis and works for you around the clock.</span>
+          <span className="ml-auto text-muted">Coming soon</span>
+        </p>
 
         <div id="mcp-setup" className="mt-10 overflow-hidden rounded-card border border-border bg-surface">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">

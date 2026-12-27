@@ -2,9 +2,9 @@ import { z } from "zod";
 import type { SqlDb, SqlStatement } from "./db.js";
 import { parseOptionalRow } from "./rows.js";
 
-// GitHub and Google accounts linked to users (migrations/0008_oauth.sql).
+// GitHub, Google and Privy accounts linked to users (migrations/0008_oauth.sql, 0015_privy.sql).
 
-export type Provider = "github" | "google";
+export type Provider = "github" | "google" | "privy";
 
 export interface IdentityRow {
   provider: Provider;
@@ -15,7 +15,7 @@ export interface IdentityRow {
 }
 
 const Row = z
-  .object({ provider: z.enum(["github", "google"]), subject: z.string(), user_id: z.string(), handle: z.string().nullable(), created_at: z.number().int() })
+  .object({ provider: z.enum(["github", "google", "privy"]), subject: z.string(), user_id: z.string(), handle: z.string().nullable(), created_at: z.number().int() })
   .transform((r): IdentityRow => ({ provider: r.provider, subject: r.subject, userId: r.user_id, handle: r.handle, createdAt: r.created_at }));
 
 export interface IdentityDao {

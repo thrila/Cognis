@@ -76,7 +76,7 @@ export default {
     const parsed = Bindings.safeParse(env);
     if (parsed.success) ctx.waitUntil(wakeExecutor(parsed.data).catch((e: unknown) => console.error("executor wake failed", e instanceof Error ? e.message : "")));
     // Six of the thirty requests a minute Garuda allows; the executor needs the others.
-    if (parsed.success) ctx.waitUntil(marketStoreFor(parsed.data).fill(6).catch((e: unknown) => console.error("candle fill failed", e instanceof Error ? e.message : "")));
+    if (parsed.success) ctx.waitUntil(marketStoreFor(parsed.data).fill(20).catch((e: unknown) => console.error("candle fill failed", e instanceof Error ? e.message : "")));
     return Promise.resolve();
   },
 };

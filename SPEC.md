@@ -352,6 +352,32 @@ Applies to every feature below.
 
 **Confirmed by owner:** not yet
 
+## Sign-in with Privy
+
+Requested by the owner on 2026-12-27: sign in with Privy, with the app id Sparta uses, and trade
+Pump.fun for real from the wallet it makes.
+
+**Must**
+- Sign a person in with email, Google or X through Privy, and give them a Solana wallet of their own.
+- Check Privy's access token on the server with Privy's published keys. No Privy secret is needed or asked for.
+- Offer the Privy wallet wherever a Solana wallet can be picked, so a live Pump.fun trade can be signed with it.
+
+**Must never** (invariants)
+- MN-PV-1: Nobody is signed in on what the page says. The account comes only from a token whose ES256
+  signature, issuer, audience (our app id) and expiry all check out.
+- MN-PV-2: A token signed with another algorithm, by an unknown key or for another app is refused.
+- MN-PV-3: The Privy token is never stored or logged. It is swapped at once for a Cognis key.
+- MN-PV-4: Privy's code is loaded only when it is asked for, so a visitor's page never fetches it.
+- MN-PV-5: Cognis passes on a transaction only when its person signed it, and the server signs none.
+
+**Known limits**
+- The app id is shared with Sparta and Meems, so a token made on either site is good here too. They have one owner.
+- Privy serves only the web addresses listed in its dashboard; Cognis's must be added there by the owner.
+
+**Out of scope:** trading while the person is away, which needs Privy's app secret and a signing key.
+
+**Confirmed by owner:** not yet
+
 ## Strategy files
 
 Requested by the owner on 2026-12-26: a sturdier structure than a flat list of rules, in the style of
@@ -540,6 +566,8 @@ Solana wallet. They set token filters and guardrails; tokens that match are trad
   volume, what the developer and the top holders own, mint and freeze rights), an entry on its
   last five minutes, exits (stop, target, trailing stop, longest hold) and guardrails in SOL.
 - Show which tokens match now, and which filter turned the others away, before anything starts.
+- Take tokens from other Solana launchpads too (owner, 2026-12-27): LetsBonk, Raydium LaunchLab, Meteora,
+  Bags, Moonshot and Jupiter Studio, picked as a filter. A hunt that says nothing takes pump.fun only.
 - Run a hunt on paper by itself, every 20 seconds, filling at Jupiter's real quotes for that size,
   with 1% extra slippage, and network costs of 0.003 SOL to buy and 0.001 SOL to sell.
 - Pass a trial only after twelve hours of time the worker was seen running, ten closed trades and
@@ -565,6 +593,9 @@ Solana wallet. They set token filters and guardrails; tokens that match are trad
   minutes past its 90-second deadline, keeps its room meanwhile, and a hunt does not end before then.
   The page keeps each signature until it is booked, so a reload never sends the same trade twice.
 
+- MN-PF-8: Real trades are made on pump.fun tokens only. A hunt that takes any other launchpad stays on
+  paper, however its trial went, and no swap is built for a token of another launchpad.
+
 **Known limits**
 - A live exit waits for a signature. A stop cannot act while the person is away, and the page and
   every request say so.
@@ -578,13 +609,56 @@ Filters compare the feed's own floating-point statistics; no money is computed f
 
 **Confirmed by owner:** not yet
 
+## Phoenix
+
+Requested by the owner on 2026-12-27: Phoenix as a perp venue, on paper. Garuda's markets are Phoenix's.
+
+**Must**
+- Offer Phoenix as a venue of its own: paper only, a $5,000 account of one's own, no challenge and no
+  profit target. Phoenix sets no loss limits, so Cognis's outer ones are 10% a day and 30% in all, and
+  the person's guardrails stay inside them as they would inside a firm's.
+- Take prices from Phoenix when Garuda gives none. Compared on 2026-12-27 over 1,596 hourly bars of SOL,
+  BTC, NVDA and EURUSD: every close was the same; one open in ten differed, by 39 basis points at most.
+- Fill the market store from Phoenix, whose limits are wider, and from Garuda when it does not answer.
+
+**Must never**
+- MN-PX-1: Nothing sends Phoenix an order, a key or anything about a person. It is read, and only read.
+- MN-PX-2: A Phoenix run is never offered live, and is never suggested as a challenge to buy.
+
+**Known limits**
+- Phoenix is closed to people in the United States, Canada and the United Kingdom, among others. Paper
+  trading uses its public prices only.
+- It does not publish its request limits, so the store asks for at most 20 pages a minute.
+
+**Out of scope:** real orders on Phoenix, its order book and funding payments (paper leaves funding out).
+
+**Confirmed by owner:** not yet
+
+## Assets
+
+Requested by the owner on 2026-12-27: people browse assets and add their own.
+
+**Must**
+- Let a signed-in person, or their agent, browse every Phoenix market and search every Solana token the
+  feed knows by name, symbol or address, and keep a list of up to 200.
+- Say of each whether a strategy file can trade it, and whether a token is verified.
+
+**Must never**
+- MN-AS-1: What is kept about an asset comes from the feed, never from the caller. A token is known by its
+  address: two with one name are two assets, and the address is always shown.
+- MN-AS-2: Nobody sees or changes another person's list.
+
+**Known limits:** tokens can be listed and hunted, not yet traded by a strategy file.
+
+**Confirmed by owner:** not yet
+
 ## Market store
 
 **Must**
 - Keep the last good copy of Garuda's tiers and markets, and show it with its date when Garuda
   does not answer. Starting a deployment always needs the current rules.
-- Keep closed candles for every Garuda market on 5m, 15m, 1h and 4h bars, filled a few pages a
-  minute: first up to now, then back in time until Garuda has no more.
+- Keep closed candles for every Garuda market on 5m, 15m, 1h and 4h bars, filled twenty pages a
+  minute: first up to now, then back in time until there are no more.
 - Use stored bars to lengthen backtests and validation to 3,000 bars. When Garuda does not answer,
   test on stored bars alone if there are at least 500; the result shows the dates it covers.
 - When a backtest or validation needs a market whose stored history is short, fetch up to four

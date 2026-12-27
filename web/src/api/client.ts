@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline } from "./schemas.js";
+import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -104,8 +104,9 @@ export const api = {
   devKey: () => call("/auth/dev", IssuedKey, { method: "POST" }),
   challenge: (address: string) => call("/auth/siws/challenge", Challenge, { method: "POST", body: { address } }),
   verify: (nonce: string, signature: string) => call("/auth/siws/verify", IssuedKey, { method: "POST", body: { nonce, signature } }),
-  providers: (signal?: AbortSignal) => call("/auth/providers", z.object({ providers: z.array(z.string()) }), signal === undefined ? {} : { signal }),
+  providers: (signal?: AbortSignal) => call("/auth/providers", z.object({ providers: z.array(z.string()), privy_app_id: z.string().nullable().default(null) }), signal === undefined ? {} : { signal }),
   redeem: (ticket: string) => call("/auth/oauth/redeem", IssuedKey, { method: "POST", body: { ticket } }),
+  privy: (token: string) => call("/auth/privy", IssuedKey, { method: "POST", body: { token } }),
 
   tapes: (signal?: AbortSignal) => call("/tapes", z.array(Tape), signal === undefined ? {} : { signal }),
   pools: (signal?: AbortSignal) => call("/pools", z.array(Pool), signal === undefined ? {} : { signal }),
@@ -140,6 +141,9 @@ export const api = {
   start: (body: { playbook: string; mode: "paper" | "sandbox"; program?: string; connection?: string; policy?: Guardrails }) => call("/tools/start_deployment", Started, { method: "POST", body }),
   startLive: (body: { playbook: string; connection: string; confirm: string }) => call("/deployments/live", Started, { method: "POST", body }),
   stopDeployment: (deployment: string) => call("/tools/stop_deployment", z.unknown(), { method: "POST", body: { deployment } }),
+  assets: (kind: string, query: string, signal?: AbortSignal) => call("/tools/browse_assets", FoundAssets, { method: "POST", body: { kind, query }, ...(signal === undefined ? {} : { signal }) }),
+  myAssets: (signal?: AbortSignal) => call("/tools/list_my_assets", MyAssets, { method: "POST", body: {}, ...(signal === undefined ? {} : { signal }) }),
+  setAsset: (on: boolean, kind: string, ref: string) => call(`/tools/${on ? "add_asset" : "remove_asset"}`, z.unknown(), { method: "POST", body: { kind, ref } }),
   hunts: (signal?: AbortSignal) => call("/hunts", z.array(Hunt), signal === undefined ? {} : { signal }),
   hunt: (id: string, signal?: AbortSignal) => call(`/hunts/${encodeURIComponent(id)}`, HuntDetail, signal === undefined ? {} : { signal }),
   previewHunt: (hunt: unknown) => call("/tools/preview_token_hunt", HuntPreview, { method: "POST", body: { hunt } }),
@@ -147,6 +151,7 @@ export const api = {
   startLiveHunt: (body: { trial: string; wallet: string; confirm: string }) => call("/hunts/live", HuntStarted, { method: "POST", body }),
   stopHunt: (hunt: string) => call("/tools/stop_token_hunt", z.unknown(), { method: "POST", body: { hunt } }),
   buildSwap: (hunt: string, ask: string) => call(`/hunts/${encodeURIComponent(hunt)}/asks/${encodeURIComponent(ask)}/build`, BuiltSwap, { method: "POST" }),
+  relaySwap: (hunt: string, ask: string, transaction: string) => call(`/hunts/${encodeURIComponent(hunt)}/asks/${encodeURIComponent(ask)}/relay`, z.object({ signature: z.string() }), { method: "POST", body: { transaction } }),
   confirmSwap: (hunt: string, ask: string, signature: string) => call(`/hunts/${encodeURIComponent(hunt)}/asks/${encodeURIComponent(ask)}/confirm`, Booked, { method: "POST", body: { signature } }),
   declineSwap: (hunt: string, ask: string) => call(`/hunts/${encodeURIComponent(hunt)}/asks/${encodeURIComponent(ask)}/decline`, z.unknown(), { method: "POST" }),
   venues: (signal?: AbortSignal) => call("/venues", z.array(Venue), signal === undefined ? {} : { signal }),

@@ -37,10 +37,27 @@ export const PUMPFUN: VenueInfo = {
   keyPrefix: null,
 };
 
+/** Its own exchange, traded on paper with Cognis's outer limits instead of a firm's. */
+export const PHOENIX: VenueInfo = {
+  id: "phoenix",
+  name: "Phoenix",
+  status: "live",
+  kind: "Perps on Solana",
+  trades: "Crypto, stocks, FX and commodity perps",
+  about: "The exchange itself, with no challenge to pass. Paper only.",
+  // No link to open an account: it is paper only here, and Phoenix is closed in several countries.
+  site: null,
+  keyPrefix: null,
+};
+
 export const VENUES: readonly VenueInfo[] = [
   GARUDA,
   PUMPFUN,
+  PHOENIX,
   { id: "hyrotrader", name: "HyroTrader", status: "soon", kind: "Prop firm", trades: "Crypto", about: "Crypto challenges.", site: null, keyPrefix: null },
   { id: "breakout", name: "Breakout", status: "soon", kind: "Prop firm", trades: "Crypto", about: "Crypto challenges.", site: null, keyPrefix: null },
   { id: "ftmo", name: "FTMO", status: "soon", kind: "Prop firm", trades: "FX, indexes and metals", about: "FX, index and metals challenges.", site: null, keyPrefix: null },
+  { id: "base", name: "Base", status: "soon", kind: "Chain", trades: "New tokens", about: "New tokens on Base.", site: null, keyPrefix: null },
+  { id: "bnb", name: "BNB Chain", status: "soon", kind: "Chain", trades: "New tokens", about: "New tokens on BNB Chain.", site: null, keyPrefix: null },
+  { id: "hyperliquid", name: "Hyperliquid", status: "soon", kind: "Perps", trades: "Crypto perps", about: "Perps on their own chain.", site: null, keyPrefix: null },
 ];

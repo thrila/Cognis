@@ -8,6 +8,7 @@ import { bodyOf, type Draft } from "../domain/strategy-file.js";
 import { router } from "../platform/router.js";
 import { saveFile } from "../platform/files.js";
 import { sentTrades } from "../platform/sent.js";
+import { privy } from "../platform/privy.js";
 import { connectWallet, type Account } from "../platform/wallet.js";
 import { session } from "./data.js";
 import type { Checked } from "../api/schemas.js";
@@ -76,6 +77,7 @@ const useSimple = <A extends unknown[]>(send: (...args: A) => Promise<{ ok: true
       [send, then],
     ),
   );
+export const useAsset = (then: () => void): Action<[boolean, string, string]> => useSimple(api.setAsset, then);
 export const useStopDeployment = (then: () => void): Action<[string]> => useSimple(api.stopDeployment, then);
 export const useConnectVenue = (then: () => void): Action<[{ label: string; key: string; account?: string }]> => useSimple(api.connect, then);
 export const useDisconnectVenue = (then: () => void): Action<[string]> => useSimple(api.disconnect, then);
@@ -360,6 +362,8 @@ export const useStartLiveHunt = (): Action<[string, string, string]> =>
   );
 
 const bytesOf = (base64: string): Uint8Array => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+/** Signed trades that Cognis has not yet passed on, for this page only. */
+const signed = new Map<string, string>();
 const BOOK_TRIES = 12;
 const BOOK_EVERY_MS = 2_500;
 /**
@@ -383,10 +387,30 @@ export function useSignSwap(then: () => void): Action<[string, string, string, s
           setAccount(from);
           const built = await api.buildSwap(hunt, ask);
           if (!built.ok) return built.error;
-          const out = await from.send(bytesOf(built.data.transaction));
-          if (!out.ok) return { code: "wallet", message: out.message };
-          signature = base58Encode(out.value);
-          sentTrades.keep(ask, signature);
+          if (from.signOnly === null) {
+            const out = await from.send(bytesOf(built.data.transaction));
+            if (!out.ok) return { code: "wallet", message: out.message };
+            signature = base58Encode(out.value);
+            sentTrades.keep(ask, signature, Date.now());
+          } else {
+            const out = await from.signOnly(bytesOf(built.data.transaction));
+            if (!out.ok) return { code: "wallet", message: out.message };
+            // Kept before it is sent: whatever happens next, this trade is not signed twice.
+            signature = base58Encode(out.value.slice(1, 65));
+            sentTrades.keep(ask, signature, Date.now());
+            signed.set(ask, btoa(Array.from(out.value, (v) => String.fromCharCode(v)).join("")));
+          }
+        }
+        const unsent = signed.get(ask);
+        if (unsent !== undefined) {
+          const r = await api.relaySwap(hunt, ask, unsent);
+          if (r.ok) signed.delete(ask);
+          else if (r.error.code === "conflict") {
+            signed.delete(ask);
+            sentTrades.forget(ask);
+            then();
+            return r.error;
+          }
         }
         for (let i = 0; i < BOOK_TRIES; i++) {
           const r = await api.confirmSwap(hunt, ask, signature);
@@ -402,6 +426,12 @@ export function useSignSwap(then: () => void): Action<[string, string, string, s
             return null;
           }
           await new Promise((done) => setTimeout(done, BOOK_EVERY_MS));
+        }
+        if (sentTrades.lost(ask, Date.now())) {
+          sentTrades.forget(ask);
+          signed.delete(ask);
+          then();
+          return { code: "lost", message: "That trade never reached Solana, and can no longer do so. Nothing was spent.", fix: "Sign it again." };
         }
         return { code: "waiting", message: "It was sent, and Solana has not confirmed it yet.", fix: "Press the button again to check. It will not be sent twice." };
       },
@@ -552,6 +582,24 @@ export function useOAuthReturn(): { busy: boolean; error: ApiError | null } {
   return { busy, error };
 }
 
+/** Email, Google or X through Privy: its token is swapped for a key at once (MN-PV-3). */
+export const usePrivySignIn = (): Action<[]> =>
+  useAction(
+    useCallback(async () => {
+      let token: string | null;
+      try {
+        token = await privy.login();
+      } catch {
+        return { code: "privy", message: "Privy did not open on this site.", fix: "Reload the page, or sign in another way." };
+      }
+      if (token === null) return { code: "privy", message: "The sign-in was closed." };
+      const r = await api.privy(token);
+      if (!r.ok) return r.error;
+      session.set(r.data.key);
+      return null;
+    }, []),
+  );
+
 export const useWalletSignIn = (): Action<[string]> =>
   useAction(
     useCallback(async (wallet: string) => {
@@ -591,6 +639,7 @@ export function useKeys(): { add: Action<[string]>; revoke: Action<[string]>; is
 }
 
 export const signOut = (): void => {
+  void privy.logout().catch(() => undefined);
   session.set(null);
   router.go("/app");
 };

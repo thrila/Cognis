@@ -4,7 +4,8 @@ import { newId } from "../model/ids.js";
 import type { Clock } from "../platform/clock.js";
 import { randomHex } from "../platform/entropy.js";
 import { sha256Bytes, sha256Hex } from "../platform/hash.js";
-import type { OAuthProvider } from "../platform/oauth.js";
+import type { OAuthProvider, ProviderAccount } from "../platform/oauth.js";
+import type { PrivyTokens } from "../platform/privy.js";
 import type { AccountRepository, Provider } from "../repository/accounts.js";
 import type { AuthService, IssuedKey } from "./auth.js";
 
@@ -20,14 +21,19 @@ import type { AuthService, IssuedKey } from "./auth.js";
 //   SHA-256 and valid for TICKET_TTL_MS, and the web app swaps it for a key (redeem).
 
 export const PROVIDERS = ["github", "google"] as const;
+type Redirecting = (typeof PROVIDERS)[number];
 export const STATE_TTL_MS = 10 * 60_000;
 export const TICKET_TTL_MS = 2 * 60_000;
 
-export const isProvider = (p: string): p is Provider => PROVIDERS.some((x) => x === p);
+export const isProvider = (p: string): p is Redirecting => PROVIDERS.some((x) => x === p);
 
 export interface OAuthService {
   /** The providers this server has credentials for. */
-  enabled(): Provider[];
+  enabled(): Redirecting[];
+  /** Privy's public app id, or null when Privy sign-in is off. */
+  privyApp(): string | null;
+  /** A Privy access token for a new API key (SPEC.md MN-PV-1). */
+  privy(token: string): Promise<Result<IssuedKey>>;
   /** Where to send the browser to sign in. */
   start(provider: string, redirectUri: string): Promise<Result<{ url: string }>>;
   /** The provider sent the browser back: returns the ticket for the web app. */
@@ -44,15 +50,50 @@ const refused = <T>(fix = "start the sign-in again"): Result<T> => fail(appError
 
 class OAuth implements OAuthService {
   constructor(
-    private readonly providers: Partial<Record<Provider, OAuthProvider>>,
+    private readonly providers: Partial<Record<Redirecting, OAuthProvider>>,
     private readonly accounts: AccountRepository,
     private readonly auth: AuthService,
     private readonly clock: Clock,
     private readonly random: () => Random,
     private readonly log: (message: string) => void,
+    private readonly tokens: PrivyTokens | null,
   ) {}
 
-  enabled(): Provider[] {
+  privyApp(): string | null {
+    return this.tokens?.appId ?? null;
+  }
+
+  async privy(token: string): Promise<Result<IssuedKey>> {
+    if (this.tokens === null) return fail(appError("not_found", "sign-in with Privy is not set up here", { fix: "use a wallet or an API key" }));
+    let subject: string | null;
+    try {
+      subject = await this.tokens.subject(token, this.clock.now());
+    } catch (e) {
+      this.log(`privy keys unavailable: ${e instanceof Error ? e.message : String(e)}`);
+      return refused("Privy could not be reached; try again in a moment");
+    }
+    if (subject === null) return refused();
+    return ok(await this.auth.addKey(await this.userOf("privy", { subject, handle: null }), "privy"));
+  }
+
+  /** The user an outside account signs in, made on its first visit. */
+  private async userOf(provider: Provider, account: ProviderAccount): Promise<string> {
+    const known = (await this.accounts.getIdentity(provider, account.subject))?.userId;
+    if (known !== undefined) return known;
+    const now = this.clock.now();
+    const fresh = newId("usr", this.random());
+    try {
+      await this.accounts.createUserWithIdentity({ id: fresh, walletPubkey: null, createdAt: now }, { provider, subject: account.subject, userId: fresh, handle: account.handle, createdAt: now });
+      return fresh;
+    } catch (e) {
+      // Two first sign-ins of one account at once: the other one's insert won.
+      const won = (await this.accounts.getIdentity(provider, account.subject))?.userId;
+      if (won === undefined) throw e;
+      return won;
+    }
+  }
+
+  enabled(): Redirecting[] {
     return PROVIDERS.filter((p) => this.providers[p] !== undefined);
   }
 
@@ -83,19 +124,8 @@ class OAuth implements OAuthService {
       this.log(`${name} sign-in failed: ${e instanceof Error ? e.message : String(e)}`);
       return refused(`${name} did not confirm the sign-in; start it again`);
     }
+    const userId = await this.userOf(name, account);
     const now = this.clock.now();
-    let userId = (await this.accounts.getIdentity(name, account.subject))?.userId ?? null;
-    if (userId === null) {
-      const fresh = newId("usr", this.random());
-      try {
-        await this.accounts.createUserWithIdentity({ id: fresh, walletPubkey: null, createdAt: now }, { provider: name, subject: account.subject, userId: fresh, handle: account.handle, createdAt: now });
-        userId = fresh;
-      } catch (e) {
-        // Two first sign-ins of one account at once: the other one's insert won.
-        userId = (await this.accounts.getIdentity(name, account.subject))?.userId ?? null;
-        if (userId === null) throw e;
-      }
-    }
     const ticket = randomHex(32);
     await this.accounts.addLoginTicket({ ticketHash: await sha256Hex(ticket), userId, provider: name, expiresAt: now + TICKET_TTL_MS, usedAt: null });
     return ok({ ticket });
@@ -110,10 +140,11 @@ class OAuth implements OAuthService {
 }
 
 export const newOAuthService = (
-  providers: Partial<Record<Provider, OAuthProvider>>,
+  providers: Partial<Record<Redirecting, OAuthProvider>>,
   accounts: AccountRepository,
   auth: AuthService,
   clock: Clock,
   random: () => Random,
   log: (message: string) => void = () => undefined,
-): OAuthService => new OAuth(providers, accounts, auth, clock, random, log);
+  tokens: PrivyTokens | null = null,
+): OAuthService => new OAuth(providers, accounts, auth, clock, random, log, tokens);

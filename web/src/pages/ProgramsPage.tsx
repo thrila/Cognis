@@ -15,7 +15,7 @@ export function LivePrograms() {
   return (
     <>
       {res.data.current ? null : <KeptRules at={res.data.as_of} />}
-      <ProgramTable programs={res.data.programs} />
+      <ProgramTable programs={res.data.programs.filter((p) => p.id !== "phoenix")} />
       <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
         <Link to="/app/playbooks" className={buttonClass('primary', 'lg')}>
           Find the one you fit

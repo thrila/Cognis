@@ -411,7 +411,7 @@ describe("live deployments", () => {
   it("say what Cognis earns beside its own link, and nothing beside a plain one", () => {
     for (const code of ["COGNIS", null]) {
       const venues = new ExecutionService(deps(db, code)).venues();
-      expect(venues.filter((v) => v.status === "live").map((v) => v.id)).toEqual(["garuda", "pumpfun"]);
+      expect(venues.filter((v) => v.status === "live").map((v) => v.id)).toEqual(["garuda", "pumpfun", "phoenix"]);
       for (const v of venues) {
         if (v.id !== "garuda") expect(v.signup).toBeNull();
         else expect(v.signup).toEqual(code === null ? { url: "https://garuda.markets", affiliate: false, disclosure: null } : { url: "https://garuda.markets/?ref=COGNIS", affiliate: true, disclosure: AFFILIATE_NOTE });

@@ -1,3 +1,4 @@
+import { hasTarget } from "../domain/runway.js";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Backtest } from "../api/schemas.js";
 import { BacktestView, marksOf, money, VERDICT } from "../components/backtest.js";
@@ -27,6 +28,7 @@ export function TestResult(props: { backtest: Backtest; map: MapRun & { retry: (
   const late = markets.filter((m) => m.from - Math.min(...markets.map((x) => x.from)) > 7 * 86_400_000);
   const axes = map.parts[0]?.axes ?? [];
   const size = Number(program.account_size);
+  const aims = hasTarget(size, Number(program.target));
   const around = useMemo(() => aroundOf(map.parts, size), [map.parts, size]);
   const curves = useMemo(() => around.places.map((p) => p.test.curve), [around]);
   const own = around.places.find((p) => p.own)?.test.curve ?? null;
@@ -47,7 +49,7 @@ export function TestResult(props: { backtest: Backtest; map: MapRun & { retry: (
             <LogoStack symbols={universe} size={36} />
             <div>
               <h2 id="res-h" className="text-large font-medium">
-                {stopped ? "Stopped at your loss limit" : VERDICT[result.verdict].label}
+                {stopped ? "Stopped at your loss limit" : aims || result.trades === 0 ? VERDICT[result.verdict].label : result.net_pnl.startsWith("-") ? "Lost money" : "Made money"}
               </h2>
               <p className="flex items-center gap-2 text-text-2">
                 {universe.length > 3 ? `${String(universe.length)} markets` : universe.join(", ")}, {timeframe} bars, {program.name} <Badge>Simulated</Badge>

@@ -459,6 +459,7 @@ export const HuntSpec = z.object({
   name: z.string(),
   filters: z.object({
     stage: z.enum(["any", "curve", "graduated"]),
+    launchpads: z.array(z.string()).default(["pump.fun"]),
     min_age_min: z.number(),
     max_age_min: z.number(),
     min_liquidity_usd: z.number(),
@@ -490,7 +491,7 @@ export const HuntPreview = z.object({
   looked_at: z.number(),
   matched: z.number(),
   turned_away: z.array(z.object({ filter: z.string(), tokens: z.number() })),
-  tokens: z.array(z.object({ mint: z.string(), symbol: z.string(), icon: z.string().nullable(), age_min: z.number(), stage: z.string(), mcap_usd: z.number(), liquidity_usd: z.number(), holders: z.number(), volume_1h_usd: z.number(), change_5m_pct: z.number() })),
+  tokens: z.array(z.object({ mint: z.string(), symbol: z.string(), launchpad: z.string().default("pump.fun"), icon: z.string().nullable(), age_min: z.number(), stage: z.string(), mcap_usd: z.number(), liquidity_usd: z.number(), holders: z.number(), volume_1h_usd: z.number(), change_5m_pct: z.number() })),
 });
 export type HuntPreview = z.infer<typeof HuntPreview>;
 export const Hunt = z.object({
@@ -529,3 +530,11 @@ export type HuntDetail = z.infer<typeof HuntDetail>;
 export const HuntStarted = z.object({ hunt: z.string() });
 export const BuiltSwap = z.object({ transaction: z.string(), wallet: z.string(), receives: z.string().nullable() });
 export const Booked = z.object({ booked: z.boolean(), waiting: z.boolean() });
+
+// Assets to browse, and the person's own list. Figures are the feeds' own.
+const AssetHead = z.object({ kind: z.enum(["perp", "token"]), ref: z.string(), symbol: z.string(), name: z.string(), logo: z.string().nullable() });
+const Num = z.number().nullable().optional();
+export const FoundAsset = AssetHead.extend({ class: z.string(), mine: z.boolean(), in_strategies: z.boolean(), verified: z.boolean(), max_leverage: z.number().optional(), open: z.boolean().optional(), price_usd: Num, market_cap_usd: Num, liquidity_usd: Num, change_24h_pct: Num });
+export type FoundAsset = z.infer<typeof FoundAsset>;
+export const FoundAssets = z.object({ total: z.number(), classes: z.array(z.string()).optional(), assets: z.array(FoundAsset) });
+export const MyAssets = z.object({ assets: z.array(AssetHead.extend({ added_at: z.number() })) });

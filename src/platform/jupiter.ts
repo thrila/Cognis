@@ -1,5 +1,7 @@
+import { verifyEd25519 } from "./solana.js";
 import { z } from "zod";
 import type { Token } from "../core/hunt.js";
+import { isLaunchpad } from "../model/launchpads.js";
 import { base58Decode, base58Encode } from "../model/base58.js";
 
 // Jupiter's public API: what pump.fun tokens are doing, what a swap would return, and an
@@ -36,12 +38,13 @@ const Listed = z
   })
   .transform((t): Token | null => {
     const born = Date.parse(t.firstPool?.createdAt ?? t.createdAt ?? "");
-    if (t.launchpad !== "pump.fun" || t.usdPrice === undefined || !Number.isFinite(born)) return null;
+    if (!isLaunchpad(t.launchpad) || t.usdPrice === undefined || !Number.isFinite(born)) return null;
     const buys = t.stats5m?.numBuys ?? 0;
     const sells = t.stats5m?.numSells ?? 0;
     const volume = (s: z.output<typeof Stats>): number => (s?.buyVolume ?? 0) + (s?.sellVolume ?? 0);
     return {
       mint: t.id,
+      launchpad: t.launchpad,
       symbol: t.symbol.slice(0, 20),
       icon: t.icon?.startsWith("https://") === true ? t.icon : null,
       createdAt: born,
@@ -84,6 +87,39 @@ export interface TokenFeed {
   quote(from: string, to: string, amount: bigint, slippageBps: number): Promise<Quote>;
   /** An unsigned swap for `wallet`, checked (MN-PF-2). */
   swap(quote: Quote, wallet: string): Promise<string>;
+}
+
+/** Any Solana token, as a list to browse: figures are the feed's own, shown and never counted with. */
+export interface FoundToken {
+  readonly mint: string;
+  readonly symbol: string;
+  readonly name: string;
+  readonly icon: string | null;
+  readonly launchpad: string | null;
+  readonly verified: boolean;
+  readonly usd: number | null;
+  readonly mcap: number | null;
+  readonly liquidity: number | null;
+  readonly change24h: number | null;
+}
+/** By name, symbol or address; with nothing asked, what trades most now. */
+export type TokenSearch = (query: string) => Promise<FoundToken[]>;
+const Found = z
+  .object({ id: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/), symbol: z.string(), name: z.string(), icon: z.string().nullish(), launchpad: z.string().max(40).nullish(), isVerified: z.boolean().nullish(), usdPrice: z.number().nullish(), mcap: z.number().nullish(), liquidity: z.number().nullish(), stats24h: z.object({ priceChange: z.number().nullish() }).nullish() })
+  .transform((t): FoundToken => ({ mint: t.id, symbol: t.symbol.slice(0, 20), name: t.name.slice(0, 60), icon: t.icon?.startsWith("https://") === true ? t.icon : null, launchpad: t.launchpad ?? null, verified: t.isVerified === true, usd: t.usdPrice ?? null, mcap: t.mcap ?? null, liquidity: t.liquidity ?? null, change24h: t.stats24h?.priceChange ?? null }));
+
+export function newTokenSearch(fetchFn: SwapFetch, apiKey: string | null, spend: () => boolean): TokenSearch {
+  return async (query) => {
+    if (!spend()) throw new FeedError("the token feed's request limit is used up for this minute");
+    const path = query === "" ? "/tokens/v2/toptraded/24h?limit=100" : `/tokens/v2/search?query=${encodeURIComponent(query)}`;
+    const res = await fetchFn(`${apiKey === null ? "https://lite-api.jup.ag" : "https://api.jup.ag"}${path}`, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: "application/json", ...(apiKey === null ? {} : { "x-api-key": apiKey }) } });
+    const rows = z.array(z.unknown()).safeParse(await res.json().catch(() => null));
+    if (res.status !== 200 || !rows.success) throw new FeedError(`the token feed answered ${String(res.status)}`);
+    return rows.data.flatMap((r) => {
+      const t = Found.safeParse(r);
+      return t.success ? [t.data] : [];
+    });
+  };
 }
 
 export function newJupiter(fetchFn: SwapFetch, apiKey: string | null, spend: () => boolean): TokenFeed {
@@ -202,6 +238,28 @@ export function swapProblem(base64: string, wallet: string): string | null {
   }
 }
 
+/** A swap its wallet has signed: the signature, or what is wrong with it (MN-PV-5). */
+export async function signedSwap(base64: string, wallet: string): Promise<{ ok: true; signature: string } | { ok: false; problem: string }> {
+  let b: Uint8Array<ArrayBuffer>;
+  try {
+    b = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  } catch {
+    return { ok: false, problem: "it is not base64" };
+  }
+  const signature = b.slice(1, 65);
+  // The same swap as it was before signing, held to the same rules.
+  const before = Uint8Array.from(b).fill(0, 1, 65);
+  const problem = swapProblem(btoa(Array.from(before, (v) => String.fromCharCode(v)).join("")), wallet);
+  if (problem !== null) return { ok: false, problem };
+  const key = base58Decode(wallet);
+  if (key === null || !(await verifyEd25519(Uint8Array.from(key), b.slice(65), signature))) return { ok: false, problem: "its wallet did not sign it" };
+  return { ok: true, signature: base58Encode(signature) };
+}
+
+const SentReply = z.union([z.object({ result: z.string() }), z.object({ error: z.object({ code: z.number(), message: z.string() }) })]);
+/** The simulation failed, or the transaction is too old: it was not taken and changed nothing. */
+const NOT_TAKEN = -32002;
+
 const Held = z.object({ mint: z.string(), owner: z.string().optional(), uiTokenAmount: z.object({ amount: z.string().regex(/^\d{1,30}$/) }) });
 const Lamports = z.array(z.number().int().min(0).max(Number.MAX_SAFE_INTEGER));
 const Reply = z.object({
@@ -223,9 +281,20 @@ export interface Moved {
 export interface ChainReader {
   /** What a confirmed transaction did to this wallet; null while the chain does not show it. */
   moved(signature: string, wallet: string, mint: string): Promise<Moved | null>;
+  /** Passes on a transaction its owner signed. False when Solana did not take it. */
+  relay(signed: string): Promise<boolean>;
 }
 export function newChainReader(rpcUrl: string, fetchFn: SwapFetch): ChainReader {
   return {
+    relay: async (signed) => {
+      const res = await fetchFn(rpcUrl, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "sendTransaction", params: [signed, { encoding: "base64", preflightCommitment: "confirmed", maxRetries: 5 }] }) });
+      const r = SentReply.safeParse(await res.json());
+      if (!r.success) throw new FeedError("Solana did not answer as expected");
+      if ("result" in r.data) return true;
+      if (/already been processed/i.test(r.data.error.message)) return true;
+      if (r.data.error.code === NOT_TAKEN) return false;
+      throw new FeedError("Solana could not take it just now");
+    },
     moved: async (signature, wallet, mint) => {
       const res = await fetchFn(rpcUrl, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }] }) });
       const parsed = Reply.safeParse(await res.json());

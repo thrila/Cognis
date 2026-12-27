@@ -8,6 +8,7 @@ import { StartHuntInput } from "../service/hunts.js";
 import type { Services } from "../service/services.js";
 import { NotifyInput } from "../service/notify.js";
 import { CreateStudyInput } from "../service/studies.js";
+import { AssetInput, BrowseInput } from "../service/assets.js";
 import { WatchInput } from "../service/watches.js";
 import { BacktestPlaybookInput, CandlesInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
 
@@ -127,6 +128,7 @@ const Empty = z.strictObject({});
 
 const withResult = async <T>(p: Promise<T>): Promise<Result<T>> => ok(await p);
 
+const AssetWire = z.strictObject({ kind: z.enum(["perp", "token"]), ref: z.string().describe("ref from browse_assets: a market symbol, or a token address") });
 const huntRef = z.strictObject({ hunt: z.string().describe("hunt_ id from list_token_hunts") });
 const huntId = z.strictObject({ hunt: idSchema("hunt") });
 const productWire = z.strictObject({
@@ -327,6 +329,16 @@ export const OPERATIONS: readonly Operation[] = [
     (ctx, i) => ctx.services.execution.start(ctx.caller.userId, i),
   ),
   op(
+    "browse_assets",
+    "Find something to trade or watch: Phoenix perp markets (crypto, stocks, FX, commodities) or any Solana token by name, symbol or address. in_strategies says whether a strategy file can trade it.",
+    z.strictObject({ kind: z.enum(["perp", "token"]).optional().describe("default perp"), query: z.string().optional().describe("part of a name or symbol, or a token address; leave out for everything (perps) or the most traded (tokens)"), class: z.string().optional().describe("perps only: one of the classes in the reply") }),
+    BrowseInput,
+    (ctx, i) => ctx.services.assets.browse(ctx.caller.userId, i),
+  ),
+  op("add_asset", "Add an asset to the user's own list. It is looked up first, so the name and logo are the feed's.", AssetWire, AssetInput, (ctx, i) => ctx.services.assets.add(ctx.caller.userId, i)),
+  op("remove_asset", "Take an asset off the user's own list.", AssetWire, AssetInput, (ctx, i) => ctx.services.assets.remove(ctx.caller.userId, i)),
+  same("list_my_assets", "The assets the user added, newest first.", Empty, (ctx) => ctx.services.assets.mine(ctx.caller.userId)),
+  op(
     "get_candles",
     "Price bars of a venue market, newest last, as rows of [time, open, high, low, close]. Up to 1,000 bars; the last may still be forming.",
     z.strictObject({ symbol: z.string().describe('e.g. "SOL"'), timeframe: z.enum(["5m", "15m", "1h", "4h"]).optional(), bars: z.number().int().optional().describe("10 to 1000 (default 120)"), to: z.number().int().optional().describe("UTC ms; the latest if omitted") }),
@@ -354,10 +366,10 @@ export const OPERATIONS: readonly Operation[] = [
     TightenInput,
     (ctx, i) => ctx.services.execution.tighten(ctx.caller.userId, i),
   ),
-  same("preview_token_hunt", "Which pump.fun tokens a hunt's filters let through right now, and which filter turned the others away. Starts nothing. Every field has a default, so send only what you want to change.", StartHuntInput, (ctx, i) => ctx.services.hunts.preview(i.hunt)),
+  same("preview_token_hunt", "Which Solana launchpad tokens a hunt's filters let through right now, and which filter turned the others away. Starts nothing. Every field has a default, so send only what you want to change.", StartHuntInput, (ctx, i) => ctx.services.hunts.preview(i.hunt)),
   same(
     "start_token_hunt",
-    "Run a hunt on paper: Cognis buys pump.fun tokens that match, at real quotes with costs, and exits by its rules. It passes after 12 hours, 10 closed trades and a profit. Only the user can take it live, in the web app, signing each trade in their own wallet.",
+    "Run a hunt on paper: Cognis buys tokens that match, from pump.fun or the launchpads you list, at real quotes with costs, and exits by its rules. It passes after 12 hours, 10 closed trades and a profit. Only the user can take it live, in the web app, signing each trade in their own wallet.",
     StartHuntInput,
     (ctx, i) => ctx.services.hunts.start(ctx.caller.userId, i),
   ),

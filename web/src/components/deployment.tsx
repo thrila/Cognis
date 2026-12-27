@@ -1,3 +1,4 @@
+import { hasTarget } from "../domain/runway.js";
 import type { ReactNode } from "react";
 import type { Deployment, DeploymentDetail } from "../api/schemas.js";
 import type { TradeMark } from "../domain/prices.js";
@@ -25,7 +26,7 @@ export function ModeBadge(props: { mode: Deployment["mode"] }): ReactNode {
 }
 
 const linesOf = (d: Deployment): ToneLine[] => [
-  { key: "target", label: "Target", value: Number(d.floors.target), tone: "target" },
+  ...(hasTarget(Number(d.starting), Number(d.floors.target)) ? [{ key: "target", label: "Target", value: Number(d.floors.target), tone: "target" as const }] : []),
   { key: "yours", label: "Your stop", value: Number(d.floors.drawdown), tone: "yours" },
   { key: "program", label: "Account ends", value: Number(d.floors.program_drawdown), tone: "program" },
 ];

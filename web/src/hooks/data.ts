@@ -1,6 +1,7 @@
 import { lookTokens, PLAIN, type Look } from "../domain/look.js";
 import { overrideTokens } from "../platform/look.js";
 import { venueWallet, type VenueWallet } from "../platform/venue-wallet.js";
+import { privy } from "../platform/privy.js";
 import { wallets, type WalletInfo } from "../platform/wallet.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, apiKey, type Outcome } from "../api/client.js";
@@ -85,6 +86,16 @@ export const useVenueWallet = (): VenueWallet | null => useSyncExternalStore(ven
 
 /** The sign-in providers this server has set up ("github", "google"). */
 export const useProviders = resource((_key, signal) => api.providers(signal));
+
+/** Offers the Privy wallet and sign-in where the server has them, and says when Privy's code is wanted. */
+export function usePrivyOffer(): { offered: boolean; wanted: string | null } {
+  const providers = useProviders("providers");
+  const id = providers.state === "ready" ? providers.data.privy_app_id : null;
+  useEffect(() => {
+    if (id !== null) privy.offer(id);
+  }, [id]);
+  return { offered: id !== null, wanted: useSyncExternalStore(privy.subscribe, privy.wanted) };
+}
 
 /** The API key, shared by every screen; changing it clears cached replies. */
 type KeyListener = () => void;

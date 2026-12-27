@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { ask, ASK_MS, chainFill, declined, decodeHunt, encodeHunt, equityOf, FILTERS, HuntInput, LAMPORTS, lossLine, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Closed, type Filter, type Hunt, type HuntState, type Token } from "../core/hunt.js";
+import { ask, ASK_MS, chainFill, declined, decodeHunt, encodeHunt, equityOf, FILTERS, HuntInput, LAMPORTS, lossLine, mayGoLive, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Closed, type Filter, type Hunt, type HuntState, type Token } from "../core/hunt.js";
 import type { Random } from "../core/random.js";
 import { appError, fail, ok, type AppError, type Result } from "../model/errors.js";
 import { newId } from "../model/ids.js";
 import type { Clock } from "../platform/clock.js";
-import { FeedError, LISTS, NoRoute, SOL_MINT, type ChainReader, type ListName, type TokenFeed } from "../platform/jupiter.js";
+import { FeedError, LISTS, NoRoute, signedSwap, SOL_MINT, type ChainReader, type ListName, type TokenFeed } from "../platform/jupiter.js";
 import type { HuntRepository, HuntRow, HuntWrite } from "../repository/hunts.js";
 import { LIVE_CONFIRMATION } from "./execution.js";
 import type { NotifyService } from "./notify.js";
@@ -75,7 +75,7 @@ const feedDown = (e: unknown): AppError => {
 };
 const specOf = (r: HuntRow): Hunt => HuntInput.parse(JSON.parse(r.specJson));
 
-const tokenView = (t: Token, now: number) => ({ mint: t.mint, symbol: t.symbol, icon: t.icon, age_min: Math.max(0, Math.floor((now - t.createdAt) / 60_000)), stage: t.graduated ? "graduated" : "curve", mcap_usd: Math.round(t.mcap), liquidity_usd: Math.round(t.liquidity), holders: t.holders, volume_1h_usd: Math.round(t.volume1h), change_5m_pct: Number(t.change5m.toFixed(1)) });
+const tokenView = (t: Token, now: number) => ({ mint: t.mint, symbol: t.symbol, launchpad: t.launchpad, icon: t.icon, age_min: Math.max(0, Math.floor((now - t.createdAt) / 60_000)), stage: t.graduated ? "graduated" : "curve", mcap_usd: Math.round(t.mcap), liquidity_usd: Math.round(t.liquidity), holders: t.holders, volume_1h_usd: Math.round(t.volume1h), change_5m_pct: Number(t.change5m.toFixed(1)) });
 
 export class HuntService {
   constructor(private readonly d: HuntDeps) {}
@@ -135,7 +135,7 @@ export class HuntService {
       held: s.held.map((p) => ({ mint: p.mint, symbol: p.symbol, cost_sol: sol(p.cost), change_pct: Number((p.markBps / 100 - 100).toFixed(1)), opened_at: p.openedAt, priced: p.missingSince === null && p.stuckSince === null })),
       asks: r.status === "stopped" ? [] : s.asks.map((a) => ({ id: a.id, kind: a.kind, mint: a.mint, symbol: a.symbol, amount_sol: a.kind === "buy" ? sol(a.amount) : null, exit: a.exit, at: a.at, expires_at: a.kind === "buy" ? a.at + ASK_MS : null })),
       trial: r.mode === "live" ? null : { ran_ms: s.ranMs, needs_ms: TRIAL_MS, trades: s.closed, needs_trades: TRIAL_TRADES, needs, passed: needs.length === 0 },
-      live_open: this.d.chain !== null,
+      live_open: this.d.chain !== null && mayGoLive(h),
     };
   }
 
@@ -169,6 +169,7 @@ export class HuntService {
     if (i.confirm !== LIVE_CONFIRMATION) return fail(appError("invalid_input", `type ${LIVE_CONFIRMATION} to confirm`, { path: "confirm" }));
     const r = await this.d.repo.get(userId, i.trial);
     if (r?.mode !== "paper") return fail(notFound("trial"));
+    if (!mayGoLive(specOf(r))) return fail(appError("conflict", "only pump.fun tokens can be traded for real; this one takes other launchpads", { path: "trial", fix: "run a trial with pump.fun alone" }));
     if (trialNeeds(decodeHunt(r.stateJson)).length > 0) return fail(appError("conflict", "this trial has not passed", { path: "trial", fix: "get_token_hunt shows what is left" }));
     return this.launch(userId, specOf(r), "live", i.wallet, r.id);
   }
@@ -196,6 +197,7 @@ export class HuntService {
     if (!r.ok) return r;
     const { a, row, wallet } = r.value;
     if (a.kind === "buy" && this.d.clock.now() - a.at >= ASK_MS) return fail(appError("conflict", "this request ran out", { fix: "wait for the next one" }));
+    if (!mayGoLive(specOf(row))) return fail(appError("conflict", "only pump.fun tokens can be traded for real"));
     try {
       const buying = a.kind === "buy";
       const q = await this.d.feed.quote(buying ? SOL_MINT : a.mint, buying ? a.mint : SOL_MINT, a.amount, buying ? SLIPPAGE_BPS : EXIT_SLIPPAGE_BPS);
@@ -204,6 +206,25 @@ export class HuntService {
         if (roundTripBps(a.amount, back.out) > specOf(row).guardrails.max_round_trip_pct * 100) return fail(appError("conflict", "it now costs too much to sell back", { fix: "let this one go" }));
       }
       return ok({ transaction: await this.d.feed.swap(q, wallet), wallet, receives: buying ? null : sol(q.out) });
+    } catch (e) {
+      return fail(feedDown(e));
+    }
+  }
+
+  /** Passes on the swap for one open request, signed by the hunt's own wallet (MN-PV-5). Safe to ask twice. */
+  async relay(userId: string, id: string, askId: string, signed: string): Promise<Result<unknown>> {
+    const r = await this.asked(userId, id, askId);
+    if (!r.ok) return r;
+    const { a, wallet, chain } = r.value;
+    const s = await signedSwap(signed, wallet);
+    if (!s.ok) return fail(appError("invalid_input", `that is not the signed trade: ${s.problem}`, { path: "transaction", fix: "sign the one just prepared" }));
+    try {
+      const landed = async (): Promise<boolean> => (await chain.moved(s.signature, wallet, a.mint)) !== null;
+      if (await landed()) return ok({ signature: s.signature });
+      if (a.kind === "buy" && this.d.clock.now() - a.at >= ASK_MS) return fail(appError("conflict", "this request ran out", { fix: "wait for the next one" }));
+      // Refused as too old may mean that it landed earlier, so the chain has the last word.
+      if (!(await chain.relay(signed)) && !(await landed())) return fail(appError("conflict", "Solana did not take the trade, and nothing was spent", { fix: "sign it again" }));
+      return ok({ signature: s.signature });
     } catch (e) {
       return fail(feedDown(e));
     }

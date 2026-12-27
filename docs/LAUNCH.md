@@ -1,6 +1,7 @@
 # Launch checklist
 
-For the person who deploys. Launch is on paper only: no real trade can be placed.
+For the person who deploys. As it stands no real trade can be placed. The owner asked on 2026-12-27 for
+real Pump.fun trades through Privy: "Real Pump.fun trades" below turns them on.
 Deploy the evening before, not on the day: price history fills a little each minute, and a paper
 trial needs 12 hours.
 
@@ -10,10 +11,12 @@ trial needs 12 hours.
       100,000 database rows written a day. One landscape part used about 290 ms when measured.
 - [ ] `npx wrangler secret list` shows none of these:
   - `DEV_SIGNUP`: anyone could make an account without signing in.
-  - `PUMP_LIVE`: opens real Pump.fun trades.
-  - `SOLANA_RPC_URL`: turns on selling strategies, which is regulated in many countries.
+  - `PUMP_LIVE`: opens real Pump.fun trades. Set it only as "Real Pump.fun trades" says.
+  - `SELL_STRATEGIES`: lets authors sell strategies, which is regulated in many countries.
   - `VENUE_KEY_SECRET`: opens real Garuda orders, never yet tried with a real key. If it is already
     there, stop and ask; do not delete or replace it.
+- [ ] In Privy's dashboard, under Configuration, App settings, Domains, `https://cognis.thrila.dev` is an
+      allowed origin. Without it Privy's window opens and every sign-in fails.
 - [ ] Optional: `npx wrangler secret put GARUDA_REF_CODE`, or sign-ups earn no commission.
 - [ ] Write down the way back:
   - `npx wrangler deployments list` (the version live now)
@@ -24,7 +27,8 @@ trial needs 12 hours.
 1. `npm ci`
 2. `npm run check`
 3. `npm run web:build`
-4. `npx wrangler d1 migrations list cognis --remote` (expect 0010 to 0014; they only add tables)
+4. `npx wrangler d1 migrations list cognis --remote` (expect 0010 to 0016; 0015 rebuilds the
+   small table of sign-in accounts with the same rows, the rest only add tables)
 5. `npx wrangler d1 migrations apply cognis --remote`
 6. `npx wrangler deploy`
 
@@ -32,12 +36,24 @@ trial needs 12 hours.
 
 - [ ] The front page says "Trade the one that holds up".
 - [ ] `/api/v1/venues` opens without signing in, and Garuda and Pump.fun both say `"paper_only": true`.
-- [ ] Sign in with GitHub, with Google and with a wallet.
+- [ ] Sign in with GitHub, with Google, with a wallet, and with an email through Privy.
 - [ ] Backtest a strategy, open its landscape, start it on paper. Do the same on Pump.fun.
 - [ ] A minute later, both paper runs show a time they were last checked.
 - [ ] Connect an agent and ask it to list venues.
 - [ ] Paste the link into a chat: the preview shows the new picture (chats may keep the old one a while).
 - [ ] `npx wrangler tail --status error` stays quiet for ten minutes.
+
+## Real Pump.fun trades
+
+Never yet done with real money. Do it after the checks above, with a wallet holding a small amount.
+
+1. `npx wrangler secret put SOLANA_RPC_URL` (a paid Solana mainnet endpoint; the public one refuses browsers and bursts)
+2. `npx wrangler secret put PUMP_LIVE` with `1`
+3. A trial has to pass first: twelve hours, ten closed trades and a profit. Then take it live with the Privy wallet,
+   0.01 SOL a trade, and sign one buy and one sell. Compare what Cognis booked with the transaction on Solscan.
+4. To turn it off: `npx wrangler secret delete PUMP_LIVE`. Open positions then have to be sold in the wallet.
+
+Every trade is signed by its owner. Cognis cannot sell for someone who is away, so a stop waits for them.
 
 ## If it goes wrong
 

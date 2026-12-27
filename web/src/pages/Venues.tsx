@@ -68,7 +68,7 @@ export function VenuesPage(props: { search: string }): ReactNode {
         {programs.state === "loading" ? <Loading label="Loading the challenges" rows={4} /> : null}
         {programs.state === "error" ? <Failure what="The challenges" error={programs.error} retry={programs.retry} /> : null}
         {programs.state === "ready" && !programs.data.current ? <KeptRules at={programs.data.as_of} /> : null}
-        {programs.state === "ready" ? <ProgramTable programs={programs.data.programs} /> : null}
+        {programs.state === "ready" ? <ProgramTable programs={programs.data.programs.filter((p) => p.id !== "phoenix")} /> : null}
       </section> : null}
     </div>
   );
@@ -175,7 +175,7 @@ function Reading(props: { a: VenueAccount }): ReactNode {
 function Board(props: { venues: readonly Venue[]; data: Connections; refresh: () => void; picked: Traded; pick: (v: Traded) => void }): ReactNode {
   const wallet = useVenueWallet();
   const venue = props.venues.find((v) => v.id === props.picked);
-  const connected = (v: Traded): boolean => (v === "pumpfun" ? wallet !== null : props.data.connections.length > 0);
+  const connected = (v: Traded): boolean => (v === "pumpfun" ? wallet !== null : v === "phoenix" ? false : props.data.connections.length > 0);
   const about = (v: Venue): string => `${v.kind}. ${v.trades}.`;
   return (
     <div className="board">
@@ -198,7 +198,7 @@ function Board(props: { venues: readonly Venue[]; data: Connections; refresh: ()
         })}
       </ul>
       <div className="board-panel">
-        {venue === undefined ? null : props.picked === "pumpfun" ? <Pumpfun paper={venue.paper_only} /> : props.data.ready ? <Connect venue={venue} data={props.data} refresh={props.refresh} /> : <p className="panel text-text-2">Connecting accounts is switched off on this server. Paper trading works without it.</p>}
+        {venue === undefined ? null : props.picked === "pumpfun" ? <Pumpfun paper={venue.paper_only} /> : props.picked === "phoenix" ? <OwnAccount /> : props.data.ready ? <Connect venue={venue} data={props.data} refresh={props.refresh} /> : <p className="panel text-text-2">Connecting accounts is switched off on this server. Paper trading works without it.</p>}
       </div>
       <ul className="board-list" aria-label="Coming soon">
         {props.venues.map((v) =>
@@ -211,6 +211,19 @@ function Board(props: { venues: readonly Venue[]; data: Connections; refresh: ()
           ),
         )}
       </ul>
+    </div>
+  );
+}
+
+/** Phoenix has no challenge: a paper account of one's own, ready at once. */
+function OwnAccount(): ReactNode {
+  return (
+    <div className="panel grid justify-items-start gap-4">
+      <h3 className="display text-big leading-7">Trade Phoenix on paper</h3>
+      <p className="max-w-lg text-text-2">A $5,000 paper account at Phoenix&rsquo;s live prices. No challenge, no target, and your own guardrails. Real orders are not open.</p>
+      <Button kind="primary" size="large" icon={ArrowRight} href={newStrategy("phoenix")}>
+        New strategy
+      </Button>
     </div>
   );
 }

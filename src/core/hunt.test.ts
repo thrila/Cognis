@@ -1,7 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { MINT, token } from "../../test/fake-jupiter.js";
-import { ask, ASK_MS, blocked, BUY_COST, chainFill, declined, decodeHunt, encodeHunt, equityOf, FILTERS, HuntInput, lamports, lossLine, LAND_MS, LOST_MS, MAX_GAP_MS, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, SELL_COST, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Hunt, type HuntState, type Token } from "./hunt.js";
+import { LAUNCHPADS } from "../model/launchpads.js";
+import { ask, ASK_MS, blocked, BUY_COST, chainFill, declined, decodeHunt, encodeHunt, equityOf, FILTERS, HuntInput, lamports, lossLine, LAND_MS, mayGoLive, LOST_MS, MAX_GAP_MS, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, SELL_COST, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Hunt, type HuntState, type Token } from "./hunt.js";
 
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -21,6 +22,8 @@ describe("filters", () => {
   });
   const curveOnly: Hunt = { ...HUNT, filters: { ...HUNT.filters, stage: "curve" } };
   it.each<[string, Partial<Token>, Hunt]>([
+    ["launchpad", { launchpad: "letsbonk.fun" }, HUNT],
+    ["launchpad", { launchpad: "pump.fun" }, { ...HUNT, filters: { ...HUNT.filters, launchpads: ["moonshot", "met-dbc"] } }],
     ["stage", {}, curveOnly],
     ["stage", { graduated: false }, { ...HUNT, filters: { ...HUNT.filters, stage: "graduated" } }],
     ["age", { createdAt: T0 - 4 * MIN }, HUNT],
@@ -46,6 +49,17 @@ describe("filters", () => {
   it("a filter that is off refuses nothing, even when the feed is silent", () => {
     const open: Hunt = { ...curveOnly, filters: { ...HUNT.filters, stage: "curve", max_dev_pct: 100, max_top_holders_pct: 100, safe_rights: false } };
     expect(refusedBy(open, young({ graduated: false, devPct: null, topPct: null, safeRights: false }), T0)).toBeNull();
+  });
+  it("MN-PF-8: only rules that take pump.fun and nothing else may go live, and older rules take pump.fun", () => {
+    const of = (launchpads: Hunt["filters"]["launchpads"]): Hunt => ({ ...HUNT, filters: { ...HUNT.filters, launchpads } });
+    expect(HUNT.filters.launchpads).toEqual(["pump.fun"]);
+    fc.assert(
+      fc.property(fc.uniqueArray(fc.constantFrom(...LAUNCHPADS), { minLength: 1 }), (pads) => {
+        expect(mayGoLive(of(pads))).toBe(pads.length === 1 && pads[0] === "pump.fun");
+        for (const l of LAUNCHPADS) expect(refusedBy(of(pads), young({ launchpad: l }), T0)).toBe(pads.includes(l) ? null : "launchpad");
+      }),
+    );
+    for (const launchpads of [[], ["pump.fun", "pump.fun"], ["pumpfun"]]) expect(HuntInput.safeParse({ name: "h", filters: { launchpads }, entry: {}, exit: {}, guardrails: {} }).success).toBe(false);
   });
   it("settings that contradict each other are refused", () => {
     const bad = (over: object) => HuntInput.safeParse({ name: "h", filters: {}, entry: {}, exit: {}, guardrails: {}, ...over }).error?.issues[0]?.path.join(".");

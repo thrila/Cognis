@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Check, Copy, Trash2 } from "lucide-react";
+import { Bot, Check, Copy, Trash2 } from "lucide-react";
 import { AgentMark, AskAgent, useCopy } from "../components/agent.js";
 import { PageHead, Problem } from "../components/controls.js";
 import { Button, cx } from "../components/ui.js";
@@ -68,6 +68,16 @@ export function AgentsPage(): ReactNode {
         ) : null}
       </section>
       <AskAgent title="Then tell it what you want" />
+      <section className="panel flex max-w-4xl flex-wrap items-center gap-x-5 gap-y-2" aria-labelledby="own-h">
+        <Bot aria-hidden size={28} strokeWidth={1.5} className="text-accent-text" />
+        <div className="min-w-0 flex-1">
+          <h2 id="own-h" className="text-large font-semibold">
+            An agent inside Cognis
+          </h2>
+          <p className="text-text-2">No setup: it watches your strategies and works on them while you are away.</p>
+        </div>
+        <span className="text-text-2">Coming soon</span>
+      </section>
       <details className="max-w-4xl border-t border-border pt-5">
         <summary className="cursor-pointer text-text-2 hover:text-text">Turn off a key</summary>
         <form

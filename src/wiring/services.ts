@@ -12,7 +12,10 @@ import { newRunRepository } from "../repository/runs.js";
 import { newNotificationRepository } from "../repository/notifications.js";
 import { newStudyRepository } from "../repository/studies.js";
 import { newAuthService } from "../service/auth.js";
+import { AssetList, AssetService } from "../service/assets.js";
+import { AssetRepository } from "../repository/assets.js";
 import { newOAuthService } from "../service/oauth.js";
+import { newPrivyTokens, type PrivyTokens } from "../platform/privy.js";
 import { githubProvider, googleProvider, type Fetch } from "../platform/oauth.js";
 import { newCatalogService } from "../service/catalog.js";
 import { newMarketService } from "../service/market.js";
@@ -21,6 +24,7 @@ import type { Services } from "../service/services.js";
 import { ExecutionService, newAccountReads, newMarketData } from "../service/execution.js";
 import { Executor } from "../service/executor.js";
 import { ExecutionRepository } from "../repository/execution.js";
+import { newPhoenix, phoenixFirst, withPhoenix } from "../platform/phoenix.js";
 import { newGaruda, type VenueFetch } from "../platform/garuda.js";
 import { MarketStoreDao } from "../repository/market-store.js";
 import { MarketStore, newSpare } from "../service/market-store.js";
@@ -28,7 +32,7 @@ import { sharedCandles } from "../service/shared-candles.js";
 import { ListingService } from "../service/listings.js";
 import { ListingRepository } from "../repository/listings.js";
 import { newPaymentReader, type RpcFetch } from "../platform/solana-pay.js";
-import { newChainReader, newJupiter, type SwapFetch } from "../platform/jupiter.js";
+import { newChainReader, newJupiter, newTokenSearch, type SwapFetch } from "../platform/jupiter.js";
 import { HuntRepository } from "../repository/hunts.js";
 import { HuntService, TokenLists } from "../service/hunts.js";
 import { newVault, type Vault } from "../platform/vault.js";
@@ -77,6 +81,8 @@ export const Bindings = z.object({
   /** Google OAuth client (the secret is a secret). Without both, Google sign-in is off. */
   GOOGLE_CLIENT_ID: z.string().min(10).max(200).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(10).max(100).optional(),
+  /** Privy's public app id. Without it, Privy sign-in is off. Its secret is never needed. */
+  PRIVY_APP_ID: z.string().regex(/^[a-z0-9]{20,40}$/).optional(),
   /** Bearer token for POST /admin/recorder (secret). Without it, the route is closed. */
   RECORDER_ADMIN_TOKEN: z.string().min(32).optional(),
   /** Sign-in requests one address may make a minute. Without it, there is no limit. */
@@ -89,8 +95,10 @@ export const Bindings = z.object({
   VENUE_KEY_SECRET: z.string().regex(/^[0-9a-f]{64}$/i, "VENUE_KEY_SECRET must be 64 hex characters").optional(),
   /** The web app's built files; the chat card is one of them. */
   ASSETS: z.custom<Fetcher>(has("fetch"), "ASSETS binding missing").optional(),
-  /** Solana mainnet JSON-RPC, read only, to see USDC payments. Without it, access cannot be sold. */
+  /** Solana mainnet JSON-RPC: reads payments and trades, and passes on trades their owner signed. */
   SOLANA_RPC_URL: z.url({ protocol: /^https$/ }).optional(),
+  /** "1" lets authors sell access to leaderboard strategies. Also needs SOLANA_RPC_URL. */
+  SELL_STRATEGIES: z.string().optional(),
   /** "1" opens live pump.fun hunts, signed in the user's own wallet. Also needs SOLANA_RPC_URL. */
   PUMP_LIVE: z.string().optional(),
   /** Jupiter API key (secret). Without it the free tier is used. */
@@ -200,20 +208,21 @@ const anchorFor = async (keypair: string | undefined, rpcUrl: string | undefined
 };
 
 const venueFetch: VenueFetch = (url, init) => fetch(url, init);
-const garuda = newGaruda(venueFetch);
+const phoenix = newPhoenix(venueFetch);
+const garuda = withPhoenix(newGaruda(venueFetch), phoenix);
 /** Garuda's public prices and rules, kept for every request this isolate serves. */
 const marketData = newMarketData(garuda, systemClock);
 
 const accountReads = newAccountReads(systemClock);
-/** The cron takes six of Garuda's thirty requests a minute and backtests at most eight; the rest are the executor's. */
+/** Stored history comes from Phoenix, so of Garuda's thirty requests a minute most are the executor's. */
 const spare = newSpare(systemClock, 8);
 /** Charts and backtests share the newest bars, and ask for them at most ten times a minute. */
 const newest = sharedCandles(garuda, systemClock, newSpare(systemClock, 10));
-export const marketStoreFor = (env: Bindings): MarketStore => new MarketStore(new MarketStoreDao(sqlDb(env.DB)), marketData, garuda, systemClock, spare, newest);
+export const marketStoreFor = (env: Bindings): MarketStore => new MarketStore(new MarketStoreDao(sqlDb(env.DB)), marketData, phoenixFirst(garuda, phoenix), systemClock, spare, newest);
 
 const swapFetch: SwapFetch = (url, init) => fetch(url, init);
 /** Jupiter's free tier takes about five requests in ten seconds. A refusal is retried on a later step. */
-const swapSpare = newSpare(systemClock, 5, 10_000);
+const swapSpare = newSpare(systemClock, 4, 10_000);
 /** The token lists, kept for every request this isolate serves. */
 let hunting: { key: string | null; feed: ReturnType<typeof newJupiter>; lists: TokenLists } | null = null;
 const pumpLive = (env: Bindings): boolean => env.PUMP_LIVE === "1" && env.SOLANA_RPC_URL !== undefined;
@@ -226,6 +235,17 @@ function huntsFor(env: Bindings, notify: Services["notify"], random: () => Retur
   const chain = pumpLive(env) && env.SOLANA_RPC_URL !== undefined ? newChainReader(env.SOLANA_RPC_URL, swapFetch) : null;
   return new HuntService({ repo: new HuntRepository(sqlDb(env.DB)), feed: hunting.feed, lists: hunting.lists, chain, clock: systemClock, random, notify, wake });
 }
+
+/** Privy's keys are kept for every request this isolate serves. */
+let privy: PrivyTokens | null = null;
+const privyFor = (appId: string, web: Fetch): PrivyTokens => {
+  if (privy?.appId !== appId) privy = newPrivyTokens(appId, web);
+  return privy;
+};
+
+/** Searching tokens has its own small share of Jupiter's free tier, so browsing never starves a running hunt. */
+const searchSpare = newSpare(systemClock, 2, 10_000);
+const assetList = new AssetList(phoenix, systemClock);
 
 const rpcFetch: RpcFetch = (url, init) => fetch(url, init);
 
@@ -290,6 +310,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
     clock,
     random,
     (m) => console.log(m),
+    env.PRIVY_APP_ID === undefined ? null : privyFor(env.PRIVY_APP_ID, web),
   );
   const catalog = newCatalogService(strategies, scenarios, clock, random);
   const market = newMarketService(tapes);
@@ -317,12 +338,14 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
     listings: new ListingRepository(db),
     execution: executionRepo,
     runner: execution,
-    payments: env.SOLANA_RPC_URL === undefined ? null : newPaymentReader(env.SOLANA_RPC_URL, rpcFetch),
+    payments: env.SELL_STRATEGIES !== "1" || env.SOLANA_RPC_URL === undefined ? null : newPaymentReader(env.SOLANA_RPC_URL, rpcFetch),
     clock,
     random,
     bytes: () => crypto.getRandomValues(new Uint8Array(32)),
   });
-  return { auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts: huntsFor(env, notify, random, () => background(wakeExecutor(env))), card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
+  const store = marketStoreFor(env);
+  const assets = new AssetService({ repo: new AssetRepository(db), phoenix, tokens: newTokenSearch(swapFetch, env.JUPITER_API_KEY ?? null, searchSpare), traded: async () => new Set((await store.markets()).value.map((m) => m.symbol)), clock }, assetList);
+  return { assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts: huntsFor(env, notify, random, () => background(wakeExecutor(env))), card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the

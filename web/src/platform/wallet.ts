@@ -27,12 +27,14 @@ export interface Account {
   sign: (text: string) => Promise<WalletResult<Uint8Array>>;
   /** Shows a prepared transaction for signing, and sends it. Gives its signature. */
   send: (transaction: Uint8Array) => Promise<WalletResult<Uint8Array>>;
+  /** For a wallet that signs and leaves the sending to us: gives the signed transaction. */
+  signOnly: ((transaction: Uint8Array) => Promise<WalletResult<Uint8Array>>) | null;
 }
-interface Found {
+export interface Found {
   name: string;
   icon: string | null;
   /** `send` is null when the wallet cannot send a transaction handed to it as bytes. */
-  open: () => Promise<{ address: string; sign: (m: Uint8Array) => Promise<Uint8Array>; send: ((t: Uint8Array) => Promise<Uint8Array>) | null }>;
+  open: () => Promise<{ address: string; sign: (m: Uint8Array) => Promise<Uint8Array>; send: ((t: Uint8Array) => Promise<Uint8Array>) | null; signOnly?: (t: Uint8Array) => Promise<Uint8Array> }>;
 }
 export interface WalletInfo {
   name: string;
@@ -123,6 +125,13 @@ const register = (...wallets: unknown[]): (() => void) => {
   };
 };
 
+/** Adds a wallet of our own making to the list, once. */
+export const offerWallet = (w: Found): void => {
+  if (found.some((f) => f.name === w.name)) return;
+  found = [...found, w];
+  refresh();
+};
+
 let listening = false;
 export const wallets = {
   get: (): readonly WalletInfo[] => shown,
@@ -146,6 +155,7 @@ export async function connectWallet(name: string): Promise<WalletResult<Account>
   if (wallet === null) return { ok: false, message: "That wallet is no longer available. Reload the page." };
   try {
     const a = await wallet.open();
+    const { signOnly } = a;
     return {
       ok: true,
       value: {
@@ -157,6 +167,17 @@ export async function connectWallet(name: string): Promise<WalletResult<Account>
             return { ok: false, message: "Signing was cancelled in the wallet." };
           }
         },
+        signOnly:
+          signOnly === undefined
+            ? null
+            : async (transaction) => {
+                try {
+                  return { ok: true, value: await signOnly(transaction) };
+                } catch {
+                  // Nothing was sent: this wallet only signs.
+                  return { ok: false, message: "Signing was cancelled. Nothing was sent." };
+                }
+              },
         send: async (transaction) => {
           if (a.send === null) return { ok: false, message: "This wallet cannot send a prepared trade. Update it, or use another." };
           try {

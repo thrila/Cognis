@@ -14,6 +14,7 @@ export function LandingPage() {
   return (
     <>
       <Hero />
+      <HowItWorks />
       <Twelve />
       <Gauntlet />
       <Venues />
@@ -29,7 +30,6 @@ export function LandingPage() {
         </div>
       </section>
       <TwoWorlds />
-      <HowItWorks />
       <Closing />
     </>
   );

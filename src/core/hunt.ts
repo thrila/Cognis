@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LAUNCHPADS, LIVE_LAUNCHPAD, type Launchpad } from "../model/launchpads.js";
 
 // Token hunts on pump.fun, SPEC.md "Pump.fun": filters, entry, exits and guardrails as data, and
 // what to do next, decided from what is known now. Pure. SOL is bigint lamports throughout.
@@ -33,8 +34,9 @@ export const HuntInput = z
   .strictObject({
     name: z.string().trim().min(1).max(60),
     filters: z.strictObject({
-      /** `curve`: still on pump.fun's bonding curve. `graduated`: moved to a pool. */
+      /** `curve`: still on its launchpad's bonding curve. `graduated`: moved to a pool. */
       stage: z.enum(["any", "curve", "graduated"]).default("any"),
+      launchpads: z.array(z.enum(LAUNCHPADS)).min(1).max(LAUNCHPADS.length).refine((l) => new Set(l).size === l.length, "each launchpad once").default([LIVE_LAUNCHPAD]),
       min_age_min: z.number().int().min(0).max(1_000_000).default(5),
       max_age_min: z.number().int().min(1).max(1_000_000).default(1_440),
       min_liquidity_usd: usd.default(10_000),
@@ -80,12 +82,16 @@ export const HuntInput = z
   .refine((h) => h.guardrails.per_trade_sol < h.guardrails.daily_loss_sol, { path: ["guardrails", "per_trade_sol"], message: "must be below the daily loss limit: one token can go to zero" });
 export type Hunt = z.output<typeof HuntInput>;
 
+/** Whether these rules may ever trade for real (MN-PF-8). */
+export const mayGoLive = (h: Hunt): boolean => h.filters.launchpads.every((l) => l === LIVE_LAUNCHPAD);
+
 export const lamports = (sol: number): bigint => BigInt(Math.round(sol * 1e9));
 
 /** What the feed says about one token. Statistics are its own floats, used only to compare. */
 export interface Token {
   readonly mint: string;
   readonly symbol: string;
+  readonly launchpad: Launchpad;
   readonly icon: string | null;
   readonly createdAt: number;
   readonly graduated: boolean;
@@ -104,7 +110,7 @@ export interface Token {
   readonly safeRights: boolean;
 }
 
-export const FILTERS = ["stage", "age", "liquidity", "mcap", "holders", "traders", "volume", "dev", "top_holders", "rights", "move", "buyers"] as const;
+export const FILTERS = ["launchpad", "stage", "age", "liquidity", "mcap", "holders", "traders", "volume", "dev", "top_holders", "rights", "move", "buyers"] as const;
 export type Filter = (typeof FILTERS)[number];
 
 /** The first filter that refuses this token, or null when it matches. */
@@ -113,6 +119,7 @@ export function refusedBy(h: Hunt, t: Token, now: number): Filter | null {
   const age = (now - t.createdAt) / 60_000;
   const inside = (v: number, min: number, max: number): boolean => v >= min && v <= max;
   const within = (v: number | null, max: number): boolean => max >= 100 || (v !== null && v <= max);
+  if (!f.launchpads.includes(t.launchpad)) return "launchpad";
   if (f.stage !== "any" && t.graduated !== (f.stage === "graduated")) return "stage";
   if (!inside(age, f.min_age_min, f.max_age_min)) return "age";
   if (!(t.liquidity >= f.min_liquidity_usd)) return "liquidity";

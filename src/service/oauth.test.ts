@@ -70,3 +70,36 @@ describe("OAuth with both providers", () => {
     expect(oauth.enabled()).toEqual(["github", "google"]);
   });
 });
+
+describe("Privy", () => {
+  const with_ = (subject: (token: string) => Promise<string | null>) => {
+    const db2 = sqliteDb();
+    let n = 1n;
+    let k = 0;
+    const said: string[] = [];
+    const clock = fixedClock(1_700_000_000_000);
+    const accounts = newAccountRepository(db2);
+    const auth = newAuthService(accounts, clock, () => seededRandom(n++), () => (k++).toString(16).padStart(48, "d"));
+    return { said, service: newOAuthService({}, accounts, auth, clock, () => seededRandom(n++), (m) => said.push(m), { appId: "app", subject }) };
+  };
+  it("gives one person one account, and a key each time", async () => {
+    const { service } = with_((t) => Promise.resolve(`did:privy:${t}`));
+    const [a, again, b] = [value(await service.privy("a")), value(await service.privy("a")), value(await service.privy("b"))];
+    expect(again.userId).toBe(a.userId);
+    expect(again.key).not.toBe(a.key);
+    expect(b.userId).not.toBe(a.userId);
+    expect([service.enabled(), service.privyApp()]).toEqual([[], "app"]);
+  });
+  it("gives one account to two first sign-ins at once", async () => {
+    const { service } = with_(() => Promise.resolve("did:privy:same"));
+    const both = await Promise.all([service.privy("x"), service.privy("x")]);
+    expect(new Set(both.map((r) => value(r).userId)).size).toBe(1);
+  });
+  it("MN-PV-1, MN-PV-3: refuses a bad token, and never writes a token to the log", async () => {
+    const { service, said } = with_((t) => (t === "down" ? Promise.reject(new Error("HTTP 503")) : Promise.resolve(null)));
+    expect(await service.privy("secret-token")).toMatchObject({ ok: false, error: { code: "unauthorized" } });
+    expect(await service.privy("down")).toMatchObject({ ok: false, error: { fix: "Privy could not be reached; try again in a moment" } });
+    expect(said).toEqual(["privy keys unavailable: HTTP 503"]);
+    expect(await oauth.privy("t")).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+});

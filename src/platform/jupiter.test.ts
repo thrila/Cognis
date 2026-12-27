@@ -1,10 +1,9 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { FeedError, newChainReader, newJupiter, NoRoute, SOL_MINT, swapProblem, type SwapFetch } from "./jupiter.js";
+import { signing, SWAP } from "../../test/fake-jupiter.js";
+import { FeedError, newChainReader, newJupiter, NoRoute, signedSwap, SOL_MINT, swapProblem, type SwapFetch } from "./jupiter.js";
 
-// An unsigned swap Jupiter built on 2026-12-26 for a well-known address, not a user's.
-const TX =
-  "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAQAGCX6MCIdgv94d3c8ywX8gm4JC7lKq8TH6zYjQ6ixtCwbybQ/ffN89KMzS1moKr3xD+eaLjFLD93Uu7/6fCChoRW+HEDv/GCz4q8zvmGhDQI9Lt/1pAdlOpwzy73T+QCYwcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwZGb+UhFzL/7K26csOb57yM5bvF9xJrLEObOkAAAAAEedVb8jHAbu50xW7OaBUH/bGy3qP0jlECsc2iVrwTjwbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpjJclj04kifG7PRApFI4NgwtaE5na/xCEBI572Nvp+Fm0P/on9df2SnTAmx8pWHneSwmrNt/J3VFLMhqns4zl6M57gbC0MHHlPIfjGrw1rSRGmJ0eztsp1TSwlrbXIwYXBwQABQJsPQEABAAJA90UAAAAAAAAAwIAAQwCAAAAAOH1BQAAAAAGAQEBEQcGAAIAFgMUAQEFHhQAAQIFFgUIBREJDgwNAQIWEw8RABQGEhURCwoQBSflF8uXeuOtKgEAAABLAAAAAGQAAQDh9QUAAAAABZFoXwAAAAAsAQAGAwEAAAEJAeqgJcOx/FC94J02Ed1REuXmAcfJwn/9wAQXKq/j1LOuCPfs+/nw8vTtBiTrDR0i+A==";
+const TX = SWAP;
 const WALLET = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
 const bytes = (): Uint8Array => Uint8Array.from(atob(TX), (c) => c.charCodeAt(0));
 const pack = (b: Uint8Array): string => btoa(String.fromCharCode(...b));
@@ -58,8 +57,8 @@ describe("MN-PF-2: what a wallet is asked to sign", () => {
 describe("the feed", () => {
   const listed = { id: "Hg5Ja55T5wESq4vyFoiVCMeHXtGyVA69X2UHq8hgpump", symbol: "baton", launchpad: "pump.fun", graduatedPool: "x", usdPrice: 0.0037, mcap: 1, liquidity: 2, holderCount: 3, firstPool: { createdAt: "2026-12-26T06:55:30Z" }, stats5m: { priceChange: -1.8, buyVolume: 10, sellVolume: 20, numBuys: 1, numSells: 3 }, stats1h: { numTraders: 21, buyVolume: 5, sellVolume: 6 }, audit: { mintAuthorityDisabled: true, freezeAuthorityDisabled: true, devBalancePercentage: 0 } };
   it("keeps pump.fun tokens it can read, and drops the rest", async () => {
-    const j = newJupiter(answer(200, [listed, { ...listed, launchpad: "other" }, { id: 5 }, { ...listed, usdPrice: undefined }]), null, () => true);
-    expect(await j.list("recent")).toEqual([{ mint: listed.id, symbol: "baton", icon: null, createdAt: Date.UTC(2026, 11, 26, 6, 55, 30), graduated: true, usd: 0.0037, liquidity: 2, mcap: 1, holders: 3, traders1h: 21, volume1h: 11, volume5m: 30, change5m: -1.8, buyShare5m: 25, devPct: 0, topPct: null, safeRights: true }]);
+    const j = newJupiter(answer(200, [listed, { ...listed, launchpad: "other" }, { ...listed, launchpad: undefined }, { id: 5 }, { ...listed, usdPrice: undefined }]), null, () => true);
+    expect(await j.list("recent")).toEqual([{ mint: listed.id, launchpad: "pump.fun", symbol: "baton", icon: null, createdAt: Date.UTC(2026, 11, 26, 6, 55, 30), graduated: true, usd: 0.0037, liquidity: 2, mcap: 1, holders: 3, traders1h: 21, volume1h: 11, volume5m: 30, change5m: -1.8, buyShare5m: 25, devPct: 0, topPct: null, safeRights: true }]);
     expect(await j.tokens(["other"])).toEqual([]);
   });
   it("says when rights are not known to be given up", async () => {
@@ -93,5 +92,41 @@ describe("the chain", () => {
     expect(await read(tx({}, "someone"))).toMatchObject({ failed: true });
     expect(await read({ result: null })).toBeNull();
     await expect(read({ error: 1 })).rejects.toThrow(FeedError);
+  });
+});
+
+describe("MN-PV-5: a signed trade", () => {
+  it("is taken from its own wallet only, unchanged, and still only a swap", async () => {
+    const [mine, other] = [await signing(), await signing()];
+    const good = await mine.sign();
+    const r = await signedSwap(good, mine.wallet);
+    expect(r).toMatchObject({ ok: true });
+    expect(r.ok && r.signature.length).toBeGreaterThan(80);
+    expect(await signedSwap(good, other.wallet)).toEqual({ ok: false, problem: "someone else would pay for it" });
+    expect(await signedSwap(TX, WALLET)).toEqual({ ok: false, problem: "its wallet did not sign it" });
+    expect(await signedSwap("***", mine.wallet)).toEqual({ ok: false, problem: "it is not base64" });
+  });
+  // Invariant: one flipped bit anywhere and it is not passed on.
+  it("is refused after any change", async () => {
+    const mine = await signing();
+    const size = atob(await mine.sign()).length;
+    await fc.assert(
+      fc.asyncProperty(fc.nat({ max: size - 1 }), fc.integer({ min: 0, max: 7 }), async (at, bit) => {
+        const touched = await mine.sign((b) => void (b[at] = (b[at] ?? 0) ^ (1 << bit)));
+        expect((await signedSwap(touched, mine.wallet)).ok).toBe(false);
+      }),
+      { numRuns: 400 },
+    );
+  });
+  it("is passed on once Solana takes it, and is known when it does not", async () => {
+    const say = (body: unknown) => newChainReader("https://rpc.test", answer(200, body)).relay("tx");
+    expect(await say({ result: "sig" })).toBe(true);
+    expect(await say({ error: { code: -32002, message: "This transaction has already been processed" } })).toBe(true);
+    expect(await say({ error: { code: -32002, message: "Blockhash not found" } })).toBe(false);
+    await expect(say({ error: { code: -32005, message: "Node is behind" } })).rejects.toThrow(FeedError);
+    await expect(say({})).rejects.toThrow(FeedError);
+    let sent: unknown;
+    await newChainReader("https://rpc.test", (_u, init) => ((sent = JSON.parse(init.body ?? "")), Promise.resolve({ status: 200, json: () => Promise.resolve({ result: "s" }) }))).relay("tx");
+    expect(sent).toMatchObject({ method: "sendTransaction", params: ["tx", { encoding: "base64" }] });
   });
 });
