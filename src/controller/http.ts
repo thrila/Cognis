@@ -89,7 +89,16 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     c.header("referrer-policy", "no-referrer");
     return c.redirect(`/app/sign-in#${fragment}`, 302);
   };
-  api.get("/auth/providers", async (c) => c.json({ ok: true, data: { providers: (await servicesFor(c.env, backgroundOf(c))).oauth.enabled() } }));
+  api.get("/auth/providers", async (c) => {
+    const s = (await servicesFor(c.env, backgroundOf(c))).oauth;
+    return c.json({ ok: true, data: { providers: s.enabled(), privy_app_id: s.privyApp() } });
+  });
+  const PrivyToken = z.strictObject({ token: z.string().min(20).max(4_096) });
+  api.post("/auth/privy", async (c) => {
+    const input = PrivyToken.safeParse(await body(c));
+    if (!input.success) return c.json(errorBody(inputError(input.error)), 400);
+    return reply(c, await (await servicesFor(c.env, backgroundOf(c))).oauth.privy(input.data.token));
+  });
   api.get("/auth/oauth/:provider/start", async (c) => {
     const provider = c.req.param("provider");
     const r = await (await servicesFor(c.env, backgroundOf(c))).oauth.start(provider, callbackUri(c, provider));
@@ -223,6 +232,8 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   // are here and not in the tool table (MN-PF-3).
   const HuntId = idSchema("hunt");
   const AskId = idSchema("ask");
+  // A Solana transaction is at most 1,232 bytes.
+  const SignedTrade = z.strictObject({ transaction: z.string().min(88).max(1_700) });
   api.get("/hunts", (c) => run(c, "list_token_hunts", {}));
   api.get("/hunts/:id", (c) => run(c, "get_token_hunt", { hunt: c.req.param("id") }));
   api.post("/hunts/live", async (c) => {
@@ -231,13 +242,17 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     return send(c, await c.get("services").hunts.startLive(c.get("caller").userId, input.data));
   });
   api.post("/hunts/:id/asks/:ask/:act", async (c) => {
-    const at = z.object({ id: HuntId, ask: AskId, act: z.enum(["build", "confirm", "decline"]) }).safeParse(c.req.param());
+    const at = z.object({ id: HuntId, ask: AskId, act: z.enum(["build", "relay", "confirm", "decline"]) }).safeParse(c.req.param());
     if (!at.success) return send(c, { ok: false, error: inputError(at.error) });
     const { id, ask, act } = at.data;
     const user = c.get("caller").userId;
     const hunts = c.get("services").hunts;
     if (act === "build") return send(c, await hunts.build(user, id, ask));
     if (act === "decline") return send(c, await hunts.decline(user, id, ask));
+    if (act === "relay") {
+      const signed = SignedTrade.safeParse(await body(c));
+      return send(c, signed.success ? await hunts.relay(user, id, ask, signed.data.transaction) : { ok: false, error: inputError(signed.error) });
+    }
     const input = AnswerAskInput.safeParse(await body(c));
     if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
     return send(c, await hunts.confirm(user, id, ask, input.data.signature));

@@ -1,3 +1,4 @@
+import { base58Encode } from "../src/model/base58.js";
 import type { Token } from "../src/core/hunt.js";
 import { FeedError, NoRoute, SOL_MINT, type Moved, type TokenFeed } from "../src/platform/jupiter.js";
 
@@ -42,5 +43,40 @@ export class FakeJupiter implements TokenFeed {
 
 export class FakeChain {
   readonly seen = new Map<string, Moved>();
+  /** What Solana says to a signed trade, and every one it was given. */
+  takes: boolean | Error = true;
+  readonly relayed: string[] = [];
+  relay = (signed: string): Promise<boolean> => {
+    this.relayed.push(signed);
+    return this.takes instanceof Error ? Promise.reject(this.takes) : Promise.resolve(this.takes);
+  };
   moved = (signature: string): Promise<Moved | null> => Promise.resolve(this.seen.get(signature) ?? null);
+}
+
+// An unsigned swap Jupiter built on 2026-12-26, for a well-known address, not a
+// user's. Its payer is replaced to test signing.
+export const SWAP =
+  "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAQAGCX6MCIdgv94d3c8ywX8gm4JC7lKq8TH6zYjQ6ixtCwbybQ/ffN89KMzS1moKr3xD+eaLjFLD93Uu7/6fCChoRW+HEDv/GCz4q8zvmGhDQI9Lt/1pAdlOpwzy73T+QCYwcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwZGb+UhFzL/7K26csOb57yM5bvF9xJrLEObOkAAAAAEedVb8jHAbu50xW7OaBUH/bGy3qP0jlECsc2iVrwTjwbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpjJclj04kifG7PRApFI4NgwtaE5na/xCEBI572Nvp+Fm0P/on9df2SnTAmx8pWHneSwmrNt/J3VFLMhqns4zl6M57gbC0MHHlPIfjGrw1rSRGmJ0eztsp1TSwlrbXIwYXBwQABQJsPQEABAAJA90UAAAAAAAAAwIAAQwCAAAAAOH1BQAAAAAGAQEBEQcGAAIAFgMUAQEFHhQAAQIFFgUIBREJDgwNAQIWEw8RABQGEhURCwoQBSflF8uXeuOtKgEAAABLAAAAAGQAAQDh9QUAAAAABZFoXwAAAAAsAQAGAwEAAAEJAeqgJcOx/FC94J02Ed1REuXmAcfJwn/9wAQXKq/j1LOuCPfs+/nw8vTtBiTrDR0i+A==";
+export interface Signing {
+  readonly wallet: string;
+  /** The swap signed by this wallet; `touch` changes the bytes after signing. */
+  sign(touch?: (b: Uint8Array) => void): Promise<string>;
+}
+/** A wallet made for one test, and its signed swap. */
+export async function signing(): Promise<Signing> {
+  const made = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+  if (!("privateKey" in made)) throw new Error("no key pair");
+  const raw = await crypto.subtle.exportKey("raw", made.publicKey);
+  if (!(raw instanceof ArrayBuffer)) throw new Error("no raw key");
+  const key = new Uint8Array(raw);
+  return {
+    wallet: base58Encode(key),
+    sign: async (touch) => {
+      const b = Uint8Array.from(atob(SWAP), (c) => c.charCodeAt(0));
+      b.set(key, 70);
+      b.set(new Uint8Array(await crypto.subtle.sign("Ed25519", made.privateKey, b.slice(65))), 1);
+      touch?.(b);
+      return btoa(String.fromCharCode(...b));
+    },
+  };
 }

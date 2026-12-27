@@ -4,7 +4,7 @@ import type { Random } from "../core/random.js";
 import { appError, fail, ok, type AppError, type Result } from "../model/errors.js";
 import { newId } from "../model/ids.js";
 import type { Clock } from "../platform/clock.js";
-import { FeedError, LISTS, NoRoute, SOL_MINT, type ChainReader, type ListName, type TokenFeed } from "../platform/jupiter.js";
+import { FeedError, LISTS, NoRoute, signedSwap, SOL_MINT, type ChainReader, type ListName, type TokenFeed } from "../platform/jupiter.js";
 import type { HuntRepository, HuntRow, HuntWrite } from "../repository/hunts.js";
 import { LIVE_CONFIRMATION } from "./execution.js";
 import type { NotifyService } from "./notify.js";
@@ -204,6 +204,25 @@ export class HuntService {
         if (roundTripBps(a.amount, back.out) > specOf(row).guardrails.max_round_trip_pct * 100) return fail(appError("conflict", "it now costs too much to sell back", { fix: "let this one go" }));
       }
       return ok({ transaction: await this.d.feed.swap(q, wallet), wallet, receives: buying ? null : sol(q.out) });
+    } catch (e) {
+      return fail(feedDown(e));
+    }
+  }
+
+  /** Passes on the swap for one open request, signed by the hunt's own wallet (MN-PV-5). Safe to ask twice. */
+  async relay(userId: string, id: string, askId: string, signed: string): Promise<Result<unknown>> {
+    const r = await this.asked(userId, id, askId);
+    if (!r.ok) return r;
+    const { a, wallet, chain } = r.value;
+    const s = await signedSwap(signed, wallet);
+    if (!s.ok) return fail(appError("invalid_input", `that is not the signed trade: ${s.problem}`, { path: "transaction", fix: "sign the one just prepared" }));
+    try {
+      const landed = async (): Promise<boolean> => (await chain.moved(s.signature, wallet, a.mint)) !== null;
+      if (await landed()) return ok({ signature: s.signature });
+      if (a.kind === "buy" && this.d.clock.now() - a.at >= ASK_MS) return fail(appError("conflict", "this request ran out", { fix: "wait for the next one" }));
+      // Refused as too old may mean that it landed earlier, so the chain has the last word.
+      if (!(await chain.relay(signed)) && !(await landed())) return fail(appError("conflict", "Solana did not take the trade, and nothing was spent", { fix: "sign it again" }));
+      return ok({ signature: s.signature });
     } catch (e) {
       return fail(feedDown(e));
     }

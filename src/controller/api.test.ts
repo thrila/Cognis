@@ -304,7 +304,7 @@ describe("sign-in with GitHub or Google (OAuth, checklist section 10)", () => {
   const KeyReply = Data(z.object({ key: z.string(), userId: z.string() }));
 
   it("lists only the providers that are set up", async () => {
-    expect((await call("/api/v1/auth/providers")).json).toEqual({ ok: true, data: { providers: ["github"] } });
+    expect((await call("/api/v1/auth/providers")).json).toEqual({ ok: true, data: { providers: ["github"], privy_app_id: null } });
   });
 
   it("start → provider → callback gives a ticket once; the ticket gives a working key once", async () => {

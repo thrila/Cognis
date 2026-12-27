@@ -352,6 +352,32 @@ Applies to every feature below.
 
 **Confirmed by owner:** not yet
 
+## Sign-in with Privy
+
+Requested by the owner on 2026-12-27: sign in with Privy, with the app id Sparta uses, and trade
+Pump.fun for real from the wallet it makes.
+
+**Must**
+- Sign a person in with email, Google or X through Privy, and give them a Solana wallet of their own.
+- Check Privy's access token on the server with Privy's published keys. No Privy secret is needed or asked for.
+- Offer the Privy wallet wherever a Solana wallet can be picked, so a live Pump.fun trade can be signed with it.
+
+**Must never** (invariants)
+- MN-PV-1: Nobody is signed in on what the page says. The account comes only from a token whose ES256
+  signature, issuer, audience (our app id) and expiry all check out.
+- MN-PV-2: A token signed with another algorithm, by an unknown key or for another app is refused.
+- MN-PV-3: The Privy token is never stored or logged. It is swapped at once for a Cognis key.
+- MN-PV-4: Privy's code is loaded only when it is asked for, so a visitor's page never fetches it.
+- MN-PV-5: Cognis passes on a transaction only when its person signed it, and the server signs none.
+
+**Known limits**
+- The app id is shared with Sparta and Meems, so a token made on either site is good here too. They have one owner.
+- Privy serves only the web addresses listed in its dashboard; Cognis's must be added there by the owner.
+
+**Out of scope:** trading while the person is away, which needs Privy's app secret and a signing key.
+
+**Confirmed by owner:** not yet
+
 ## Strategy files
 
 Requested by the owner on 2026-12-26: a sturdier structure than a flat list of rules, in the style of

@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { FakeChain, FakeJupiter, MINT, token } from "../../test/fake-jupiter.js";
+import { FakeChain, FakeJupiter, MINT, signing, token } from "../../test/fake-jupiter.js";
 import { sqliteDb, type TestDb } from "../../test/sqlite-db.js";
 import { decodeHunt, HuntInput, type Token } from "../core/hunt.js";
 import { seededRandom } from "../core/random.js";
@@ -297,10 +297,10 @@ describe("live hunts", () => {
     await s.stop(U, id);
     await s.tickDue();
   };
-  const goLive = async (s: HuntService): Promise<string> => {
+  const goLive = async (s: HuntService, wallet = WALLET): Promise<string> => {
     const trial = await begin(s);
     await passed(s, trial);
-    return value(z.object({ hunt: z.string() }), await s.startLive(U, { trial, wallet: WALLET, confirm: LIVE_CONFIRMATION })).hunt;
+    return value(z.object({ hunt: z.string() }), await s.startLive(U, { trial, wallet, confirm: LIVE_CONFIRMATION })).hunt;
   };
   const firstAsk = async (s: HuntService, id: string) => {
     const a = (await look(s, id)).asks[0];
@@ -355,6 +355,43 @@ describe("live hunts", () => {
     chain.seen.set("6".repeat(88), { failed: false, at: clock.now(), lamports: 50_000_000n, tokens: -9_000n });
     expect(await s.confirm(U, id, sale.id, "6".repeat(88))).toMatchObject({ ok: true, value: { booked: true } });
     expect(await look(s, id)).toMatchObject({ cash_sol: "4.949", held: [], trades: [{ exit: "stop", pnl_sol: "-0.051" }] });
+  });
+  it("MN-PV-5: passes on only the signed swap of the hunt's own wallet, and says when Solana did not take it", async () => {
+    const [mine, other] = [await signing(), await signing()];
+    const s = make();
+    const id = await goLive(s, mine.wallet);
+    await step(s);
+    const a = await firstAsk(s, id);
+    const good = await mine.sign();
+    for (const bad of [await other.sign(), await mine.sign((b) => void (b[200] = (b[200] ?? 0) ^ 1)), "x"]) expect(await s.relay(U, id, a.id, bad)).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect((await s.relay(OTHER, id, a.id, good)).ok).toBe(false);
+    expect(chain.relayed).toEqual([]);
+    const sent = await s.relay(U, id, a.id, good);
+    expect(sent).toMatchObject({ ok: true });
+    expect(chain.relayed).toEqual([good]);
+    // Sending books nothing: the chain does.
+    expect(await look(s, id)).toMatchObject({ held: [], cash_sol: "5.00" });
+    chain.takes = false;
+    expect(await s.relay(U, id, a.id, good)).toMatchObject({ ok: false, error: { code: "conflict", message: "Solana did not take the trade, and nothing was spent" } });
+    chain.takes = new Error("down");
+    expect((await s.relay(U, id, a.id, good)).ok).toBe(false);
+    // Already on the chain: nothing is sent again.
+    const { signature } = value(z.object({ signature: z.string() }), sent);
+    chain.seen.set(signature, { failed: false, at: clock.now(), lamports: -101_000_000n, tokens: 9_000n });
+    const before = chain.relayed.length;
+    expect(await s.relay(U, id, a.id, good)).toMatchObject({ ok: true, value: { signature } });
+    expect(chain.relayed.length).toBe(before);
+    expect(await s.confirm(U, id, a.id, signature)).toMatchObject({ ok: true, value: { booked: true } });
+  });
+  it("does not pass on a purchase whose time ran out", async () => {
+    const mine = await signing();
+    const s = make();
+    const id = await goLive(s, mine.wallet);
+    await step(s);
+    const a = await firstAsk(s, id);
+    clock.advance(90_000);
+    expect(await s.relay(U, id, a.id, await mine.sign())).toMatchObject({ ok: false, error: { message: "this request ran out" } });
+    expect(chain.relayed).toEqual([]);
   });
   it("one purchase cannot answer two hunts", async () => {
     const s = make();
