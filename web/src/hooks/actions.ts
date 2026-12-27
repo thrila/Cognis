@@ -77,6 +77,7 @@ const useSimple = <A extends unknown[]>(send: (...args: A) => Promise<{ ok: true
       [send, then],
     ),
   );
+export const useAsset = (then: () => void): Action<[boolean, string, string]> => useSimple(api.setAsset, then);
 export const useStopDeployment = (then: () => void): Action<[string]> => useSimple(api.stopDeployment, then);
 export const useConnectVenue = (then: () => void): Action<[{ label: string; key: string; account?: string }]> => useSimple(api.connect, then);
 export const useDisconnectVenue = (then: () => void): Action<[string]> => useSimple(api.disconnect, then);

@@ -634,6 +634,24 @@ Requested by the owner on 2026-12-27: Phoenix as a perp venue, on paper. Garuda'
 
 **Confirmed by owner:** not yet
 
+## Assets
+
+Requested by the owner on 2026-12-27: people browse assets and add their own.
+
+**Must**
+- Let a signed-in person, or their agent, browse every Phoenix market and search every Solana token the
+  feed knows by name, symbol or address, and keep a list of up to 200.
+- Say of each whether a strategy file can trade it, and whether a token is verified.
+
+**Must never**
+- MN-AS-1: What is kept about an asset comes from the feed, never from the caller. A token is known by its
+  address: two with one name are two assets, and the address is always shown.
+- MN-AS-2: Nobody sees or changes another person's list.
+
+**Known limits:** tokens can be listed and hunted, not yet traded by a strategy file.
+
+**Confirmed by owner:** not yet
+
 ## Market store
 
 **Must**

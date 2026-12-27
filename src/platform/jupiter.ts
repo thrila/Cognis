@@ -89,6 +89,39 @@ export interface TokenFeed {
   swap(quote: Quote, wallet: string): Promise<string>;
 }
 
+/** Any Solana token, as a list to browse: figures are the feed's own, shown and never counted with. */
+export interface FoundToken {
+  readonly mint: string;
+  readonly symbol: string;
+  readonly name: string;
+  readonly icon: string | null;
+  readonly launchpad: string | null;
+  readonly verified: boolean;
+  readonly usd: number | null;
+  readonly mcap: number | null;
+  readonly liquidity: number | null;
+  readonly change24h: number | null;
+}
+/** By name, symbol or address; with nothing asked, what trades most now. */
+export type TokenSearch = (query: string) => Promise<FoundToken[]>;
+const Found = z
+  .object({ id: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/), symbol: z.string(), name: z.string(), icon: z.string().nullish(), launchpad: z.string().max(40).nullish(), isVerified: z.boolean().nullish(), usdPrice: z.number().nullish(), mcap: z.number().nullish(), liquidity: z.number().nullish(), stats24h: z.object({ priceChange: z.number().nullish() }).nullish() })
+  .transform((t): FoundToken => ({ mint: t.id, symbol: t.symbol.slice(0, 20), name: t.name.slice(0, 60), icon: t.icon?.startsWith("https://") === true ? t.icon : null, launchpad: t.launchpad ?? null, verified: t.isVerified === true, usd: t.usdPrice ?? null, mcap: t.mcap ?? null, liquidity: t.liquidity ?? null, change24h: t.stats24h?.priceChange ?? null }));
+
+export function newTokenSearch(fetchFn: SwapFetch, apiKey: string | null, spend: () => boolean): TokenSearch {
+  return async (query) => {
+    if (!spend()) throw new FeedError("the token feed's request limit is used up for this minute");
+    const path = query === "" ? "/tokens/v2/toptraded/24h?limit=100" : `/tokens/v2/search?query=${encodeURIComponent(query)}`;
+    const res = await fetchFn(`${apiKey === null ? "https://lite-api.jup.ag" : "https://api.jup.ag"}${path}`, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: "application/json", ...(apiKey === null ? {} : { "x-api-key": apiKey }) } });
+    const rows = z.array(z.unknown()).safeParse(await res.json().catch(() => null));
+    if (res.status !== 200 || !rows.success) throw new FeedError(`the token feed answered ${String(res.status)}`);
+    return rows.data.flatMap((r) => {
+      const t = Found.safeParse(r);
+      return t.success ? [t.data] : [];
+    });
+  };
+}
+
 export function newJupiter(fetchFn: SwapFetch, apiKey: string | null, spend: () => boolean): TokenFeed {
   const base = apiKey === null ? "https://lite-api.jup.ag" : "https://api.jup.ag";
   const send = async (path: string, body?: unknown): Promise<{ status: number; json: unknown }> => {

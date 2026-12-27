@@ -45,7 +45,8 @@ export const PHOENIX: VenueInfo = {
   kind: "Perps on Solana",
   trades: "Crypto, stocks, FX and commodity perps",
   about: "The exchange itself, with no challenge to pass. Paper only.",
-  site: "https://phoenix.trade",
+  // No link to open an account: it is paper only here, and Phoenix is closed in several countries.
+  site: null,
   keyPrefix: null,
 };
 

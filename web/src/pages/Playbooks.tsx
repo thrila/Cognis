@@ -88,10 +88,12 @@ const stepIn = (search: string): Step => {
 export function NewPlaybookPage(props: { search: string }): ReactNode {
   const lang = useLanguage("all");
   const from = new URLSearchParams(props.search).get("from");
+  const asked = new URLSearchParams(props.search).get("market");
+  const market = asked !== null && /^[A-Z0-9]{1,20}$/.test(asked) ? asked : null;
   if (lang.state === "loading") return <Loading label="Loading the editor" rows={8} />;
   if (lang.state === "error") return <Failure what="The editor" error={lang.error} retry={lang.retry} />;
   const first = lang.data.examples.find((e) => e.id === from) ?? lang.data.examples[0];
-  return first === undefined ? null : <Builder key={first.id} title={first.title} initial={{ source: first.source, params: {} }} saved={null} older={false} at={venueIn(props.search)} tier={firstProgram(venueIn(props.search))} step="build" starters={lang.data.examples.map((e) => ({ id: e.id, title: e.title, on: e === first }))} />;
+  return first === undefined ? null : <Builder key={first.id} title={first.title} initial={{ source: market === null ? first.source : withUniverse(first.source, [market]), params: {} }} saved={null} older={false} at={venueIn(props.search)} tier={firstProgram(venueIn(props.search))} step="build" starters={lang.data.examples.map((e) => ({ id: e.id, title: e.title, on: e === first }))} />;
 }
 
 /** A saved version as a draft: markets passed to it are written into its text. */

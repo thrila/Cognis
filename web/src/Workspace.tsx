@@ -3,6 +3,7 @@ import { Loading } from "./components/ui.js";
 import { navigate } from "./hooks/actions.js";
 import { useApiKey, useLocation, usePrivyOffer } from "./hooks/data.js";
 import { DeploymentPage, DeskPage } from "./pages/Desk.js";
+import { AssetsPage } from "./pages/Assets.js";
 import { BasketsPage } from "./pages/Baskets.js";
 import { DataPage } from "./pages/Data.js";
 import { HuntPage, NewHuntPage } from "./pages/Hunts.js";
@@ -96,6 +97,7 @@ function Pages(props: { path: string; search: string }): ReactNode {
     "/app/start": ["Set up", () => <StartPage key={search} venue={search.includes("venue=") ? venueIn(search) : null} />],
     "/app/baskets": ["Baskets", () => <BasketsPage />],
     "/app/leaderboard": ["Leaderboard", () => <LeaderboardPage />],
+    "/app/assets": ["Assets", () => <AssetsPage />],
     "/app/data": ["Market data", () => <DataPage />],
   };
   const page = simple[path];

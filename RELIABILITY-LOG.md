@@ -42,6 +42,41 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-27 — Privy, more launchpads, Phoenix, and assets to browse
+- **Type:** feature
+- **Spec:** "Sign-in with Privy" (MN-PV-1 to 5), MN-PF-8, "Phoenix" (MN-PX-1, 2) and "Assets" (MN-AS-1, 2) added; asked
+  for by the owner, the "must never" lists are confirmed: **not yet**
+- **What changed:** sign-in with email, Google or X through Privy, whose wallet can sign Pump.fun trades; Cognis passes
+  on a trade only when it is the prepared kind of swap and that wallet signed it. Six more Solana launchpads, paper only.
+  Phoenix as a paper venue, as a fallback for Garuda's prices and as the source of stored history (20 pages a minute, was
+  6). A page and four tools to browse and add assets. The landing page shows the agent's work first. Selling strategies has
+  its own switch, so real Pump.fun trades no longer turn it on.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 6 | missing imports and fields while wiring |
+  | oxlint | yes | 2 | platform importing core; an unused import |
+  | zod parse at boundary | yes | 0 | tokens, Phoenix's markets and bars, found tokens |
+  | property tests (fast-check) | yes | 0 | tampered tokens (300) and signed trades (400 single bits); lists of two people |
+  | npm audit | yes | 12 high | all from `es-toolkit` under Privy; pinned to a fixed version, with `semver` |
+  | race test (fc.scheduler) | no | | two first sign-ins at once are tested with one order only |
+  | Stryker | PARTLY | | see below |
+  | looking at the app | yes | 3 | a shared class name twice; Privy refuses addresses not on its list |
+- **Stryker, for this change and the one before it:** `decide.ts` 83%, first 120 lines of `backtest.ts` 71%, both before the
+  tests written from their survivors. Stopped after that: it left the two-core laptop too slow to work on. Still to run:
+  the rest of `backtest`, `exec-state`, `sizing`, `guardrails`, `proof`, `sweep`, `playbook`, `translate`, `script/*`, `hunt`.
+- **Shown to fail on a planted bug:** 22 by hand in the new code: 19 caught at once. One cannot change a result; the other
+  two led to tests (a lookalike token listed first; the longest range Phoenix may be asked for), which now catch them.
+- **Found while reading:** a signed sale that never reached Solana blocked that token from being sold again, for good. After
+  five minutes, when it can no longer land, the page now offers to sign again.
+- **Rules bent or disabled:** Stryker, as above. One lint exemption: a dynamic import in `Workspace.tsx`, so that Privy's large
+  code is fetched only when asked for. New dependencies: `@privy-io/react-auth` (Apache-2.0, released this month) and the four
+  Solana packages it needs.
+- **Not verified:** a complete Privy sign-in, since its dashboard does not list this address yet (its window opens, and it
+  refuses the rest); any real trade; Phoenix's request limits, which it does not publish; the new pages on a real phone.
+- **Time:** not measured.
+- **Proposed spec changes:** none.
+
 ### 2026-12-27 — the launch film cut to music, with venues and an order
 - **Type:** feature
 - **Spec:** "Web app" (film); owner asked for it, no new "must never"

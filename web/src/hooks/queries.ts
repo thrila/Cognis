@@ -14,6 +14,13 @@ export const useStrategies = resource((_k, signal) => api.strategies(signal));
 export const useStrategy = resource((ref, signal) => api.strategy(ref, signal));
 export const useScenarios = resource((_k, signal) => api.scenarios(signal));
 
+/** Keyed "perp nvid" or "token bonk": what to list, and what was typed. */
+export const useAssets = resource((key, signal) => {
+  const at = key.indexOf(" ");
+  return api.assets(key.slice(0, at), key.slice(at + 1), signal);
+});
+export const useMyAssets = resource((_k, signal) => api.myAssets(signal));
+
 export const usePrograms = resource((_k, signal) => api.programs(signal));
 export const useMarkets = resource((_k, signal) => api.markets(signal));
 export const useLanguage = resource((_k, signal) => api.language(signal));

@@ -12,6 +12,8 @@ import { newRunRepository } from "../repository/runs.js";
 import { newNotificationRepository } from "../repository/notifications.js";
 import { newStudyRepository } from "../repository/studies.js";
 import { newAuthService } from "../service/auth.js";
+import { AssetList, AssetService } from "../service/assets.js";
+import { AssetRepository } from "../repository/assets.js";
 import { newOAuthService } from "../service/oauth.js";
 import { newPrivyTokens, type PrivyTokens } from "../platform/privy.js";
 import { githubProvider, googleProvider, type Fetch } from "../platform/oauth.js";
@@ -30,7 +32,7 @@ import { sharedCandles } from "../service/shared-candles.js";
 import { ListingService } from "../service/listings.js";
 import { ListingRepository } from "../repository/listings.js";
 import { newPaymentReader, type RpcFetch } from "../platform/solana-pay.js";
-import { newChainReader, newJupiter, type SwapFetch } from "../platform/jupiter.js";
+import { newChainReader, newJupiter, newTokenSearch, type SwapFetch } from "../platform/jupiter.js";
 import { HuntRepository } from "../repository/hunts.js";
 import { HuntService, TokenLists } from "../service/hunts.js";
 import { newVault, type Vault } from "../platform/vault.js";
@@ -220,7 +222,7 @@ export const marketStoreFor = (env: Bindings): MarketStore => new MarketStore(ne
 
 const swapFetch: SwapFetch = (url, init) => fetch(url, init);
 /** Jupiter's free tier takes about five requests in ten seconds. A refusal is retried on a later step. */
-const swapSpare = newSpare(systemClock, 5, 10_000);
+const swapSpare = newSpare(systemClock, 4, 10_000);
 /** The token lists, kept for every request this isolate serves. */
 let hunting: { key: string | null; feed: ReturnType<typeof newJupiter>; lists: TokenLists } | null = null;
 const pumpLive = (env: Bindings): boolean => env.PUMP_LIVE === "1" && env.SOLANA_RPC_URL !== undefined;
@@ -240,6 +242,10 @@ const privyFor = (appId: string, web: Fetch): PrivyTokens => {
   if (privy?.appId !== appId) privy = newPrivyTokens(appId, web);
   return privy;
 };
+
+/** Searching tokens has its own small share of Jupiter's free tier, so browsing never starves a running hunt. */
+const searchSpare = newSpare(systemClock, 2, 10_000);
+const assetList = new AssetList(phoenix, systemClock);
 
 const rpcFetch: RpcFetch = (url, init) => fetch(url, init);
 
@@ -337,7 +343,9 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
     random,
     bytes: () => crypto.getRandomValues(new Uint8Array(32)),
   });
-  return { auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts: huntsFor(env, notify, random, () => background(wakeExecutor(env))), card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
+  const store = marketStoreFor(env);
+  const assets = new AssetService({ repo: new AssetRepository(db), phoenix, tokens: newTokenSearch(swapFetch, env.JUPITER_API_KEY ?? null, searchSpare), traded: async () => new Set((await store.markets()).value.map((m) => m.symbol)), clock }, assetList);
+  return { assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts: huntsFor(env, notify, random, () => background(wakeExecutor(env))), card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the

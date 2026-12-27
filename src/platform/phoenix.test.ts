@@ -29,6 +29,7 @@ describe("Phoenix's market data", () => {
         const ok = await newPhoenix(fetcher).candles("SOL", tf, 0, bars * BAR_MS[tf]).then(() => true, () => false);
         expect([ok, asked.length]).toEqual(bars <= PHOENIX_MAX_BARS ? [true, 1] : [false, 0]);
       }),
+      { examples: [["1h", PHOENIX_MAX_BARS], ["1h", PHOENIX_MAX_BARS + 1]] },
     );
   });
   it("lists assets, drops what it cannot read, and takes pictures only from Phoenix itself", async () => {

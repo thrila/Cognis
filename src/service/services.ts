@@ -1,3 +1,4 @@
+import type { AssetService } from "./assets.js";
 import type { AuthService } from "./auth.js";
 import type { CatalogService } from "./catalog.js";
 import type { ExecutionService } from "./execution.js";
@@ -23,6 +24,7 @@ export interface Services {
   execution: ExecutionService;
   listings: ListingService;
   hunts: HuntService;
+  assets: AssetService;
   /** The page agent chats draw tool results with, or null when it was not built. */
   card: () => Promise<string | null>;
   /** Where this server's own pages live, for links out of a chat. */

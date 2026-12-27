@@ -1,11 +1,13 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { VenueMark } from '@/components/ui/VenueMark';
 import { Texture } from './Texture';
 
 const VENUES = [
-  { name: 'Pump.fun', status: 'Paper now', text: 'Set filters for new pump.fun tokens and limits on what you can lose. It trades them on paper, at live quotes. Real trades, signed in your own wallet, are not open yet.', to: '/app/venues?venue=pumpfun', link: 'Open Pump.fun' },
-  { name: 'Perps', status: 'Trade now', text: 'Validate on real venue prices, then run on paper or in a prop-firm challenge, inside limits tighter than theirs.', to: '/app/playbooks', link: 'Build a strategy' },
-  { name: 'Options', status: 'Coming soon', text: 'The same loop, for trades with a known worst case.', to: null, link: null },
+  { name: 'Garuda', mark: 'garuda', status: 'Paper now', text: 'A prop firm on Phoenix perps: crypto, stocks, metals and currencies. Cognis stops inside its limits.', to: '/app/start?venue=garuda', link: 'Start on paper' },
+  { name: 'Pump.fun', mark: 'pumpfun', status: 'Paper now', text: 'New Solana tokens by your own filters. LetsBonk, LaunchLab, Meteora, Bags, Moonshot and Jupiter Studio too, on paper.', to: '/app/start?venue=pumpfun', link: 'Set your filters' },
+  { name: 'Phoenix', mark: 'phoenix', status: 'Paper now', text: 'The perps exchange itself, with no challenge to pass and no target. Your guardrails, its live prices.', to: '/app/start?venue=phoenix', link: 'Start on paper' },
+  { name: 'Next', mark: null, status: 'Coming soon', text: 'Base, BNB Chain and Hyperliquid. HyroTrader, Breakout and FTMO.', to: null, link: null },
 ] as const;
 
 export function Venues() {
@@ -19,7 +21,8 @@ export function Venues() {
         <ul className="m-0 mt-8 list-none p-0">
           {VENUES.map((v) => (
             <li key={v.name} className="grid items-end gap-x-10 gap-y-3 border-t border-border py-8 lg:grid-cols-[1.5fr_1fr]">
-              <h3 className={`venue-name display ${v.to === null ? 'text-text-2' : ''}`}>
+              <h3 className={`venue-name display flex items-center gap-5 ${v.to === null ? 'text-text-2' : ''}`}>
+                {v.mark === null ? null : <VenueMark venue={v.mark} size={56} />}
                 {v.name}
               </h3>
               <div className="rise">

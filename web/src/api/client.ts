@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline } from "./schemas.js";
+import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -141,6 +141,9 @@ export const api = {
   start: (body: { playbook: string; mode: "paper" | "sandbox"; program?: string; connection?: string; policy?: Guardrails }) => call("/tools/start_deployment", Started, { method: "POST", body }),
   startLive: (body: { playbook: string; connection: string; confirm: string }) => call("/deployments/live", Started, { method: "POST", body }),
   stopDeployment: (deployment: string) => call("/tools/stop_deployment", z.unknown(), { method: "POST", body: { deployment } }),
+  assets: (kind: string, query: string, signal?: AbortSignal) => call("/tools/browse_assets", FoundAssets, { method: "POST", body: { kind, query }, ...(signal === undefined ? {} : { signal }) }),
+  myAssets: (signal?: AbortSignal) => call("/tools/list_my_assets", MyAssets, { method: "POST", body: {}, ...(signal === undefined ? {} : { signal }) }),
+  setAsset: (on: boolean, kind: string, ref: string) => call(`/tools/${on ? "add_asset" : "remove_asset"}`, z.unknown(), { method: "POST", body: { kind, ref } }),
   hunts: (signal?: AbortSignal) => call("/hunts", z.array(Hunt), signal === undefined ? {} : { signal }),
   hunt: (id: string, signal?: AbortSignal) => call(`/hunts/${encodeURIComponent(id)}`, HuntDetail, signal === undefined ? {} : { signal }),
   previewHunt: (hunt: unknown) => call("/tools/preview_token_hunt", HuntPreview, { method: "POST", body: { hunt } }),

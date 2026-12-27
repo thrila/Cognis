@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { Activity, Bot, Columns, Database, Droplet, Ellipsis, GitBranch, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
+import { Activity, Bot, Coins, Columns, Database, Droplet, Ellipsis, GitBranch, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
 import { router } from "../platform/router.js";
 import { Button, cx, IconButton } from "./ui.js";
@@ -40,6 +40,7 @@ export const MORE: readonly { group: string; items: readonly Place[] }[] = [
   {
     group: "Tools",
     items: [
+      { to: "/app/assets", label: "Assets", icon: Coins },
       { to: "/app/baskets", label: "Baskets", icon: Umbrella },
       { to: "/app/data", label: "Market data", icon: Database },
     ],

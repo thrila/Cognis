@@ -6,7 +6,7 @@ Live at **[cognis.thrila.dev](https://cognis.thrila.dev)** · MCP endpoint: `htt
 
 An agent writes a strategy as validated JSON data (never executable code), replays it second-by-second on recorded CoinGecko Solana pool tapes through shadow constant-product pools under adversarial shock scenarios (rug pulls, liquidity drains, price wicks, fake volume, stale feeds), and reads a deterministic report whose SHA-256 hash can be checked by replaying it. Pre-registered studies hold test tapes back to prevent overfitting, and agents can run live forward tests or leave watches on live ticks.
 
-It runs on Cloudflare: one Worker serves the HTTP API (`/api/v1`), the Streamable HTTP MCP endpoint (`/mcp`, 55 tools), and the Vite + React web app's static files. D1 stores accounts, strategies, tapes, runs, studies, and notifications. A Durable Object per API key enforces run limits and notification rate limits, a Recorder Durable Object ingests live CoinGecko Solana pools, and a Queue + cron trigger deliver notifications.
+It runs on Cloudflare: one Worker serves the HTTP API (`/api/v1`), the Streamable HTTP MCP endpoint (`/mcp`, 59 tools), and the Vite + React web app's static files. D1 stores accounts, strategies, tapes, runs, studies, and notifications. A Durable Object per API key enforces run limits and notification rate limits, a Recorder Durable Object ingests live CoinGecko Solana pools, and a Queue + cron trigger deliver notifications.
 
 This README covers setup and deployment. For specifications and verification logs, read:
 
@@ -26,7 +26,7 @@ This README covers setup and deployment. For specifications and verification log
 - **Venues:** one place to choose a venue, open an account through your referral link or connect one you have, and read its balance, limits and positions. Agents read them with `list_venues` and `get_venue_accounts`.
 - **Market data, leaderboard and baskets:** stored venue candles (5m, 15m, 1h, 4h) with CSV download, a public leaderboard whose rules stay private, and paper baskets with a loss floor.
 - **Charts in agent chat:** ten MCP tools answer with an interactive card in chats that support MCP Apps.
-- **Agent API (HTTP + Streamable HTTP MCP):** 55 tools covering discovery, strategy validation/versioning/diffs, scenarios, runs, comparisons, explanations, pre-registered studies with holdout tapes, watches, and notifications.
+- **Agent API (HTTP + Streamable HTTP MCP):** 59 tools covering discovery, strategy validation/versioning/diffs, scenarios, runs, comparisons, explanations, pre-registered studies with holdout tapes, watches, and notifications.
 - **Auth & Limits:** GitHub OAuth, Google OAuth (PKCE + single-use tickets), and non-custodial Sign-In With Solana (SIWS), backed by hashed `cg_` API keys and per-key Durable Object rate limits.
 - **Notifications & Watches:** In-app SSE inbox, Telegram bot alerts, and HMAC-SHA256 signed webhooks.
 - **Web App (`web/`):** Public landing page, live tape catalog (`/tapes`), interactive docs (`/docs`), and the `/app` workspace (runs, run report, side-by-side compare, strategies, visual scenario builder, pools & tapes, and 1-click MCP agent setup). The launch film is at `/film`; `design/launch/` records it to an MP4 and makes its soundtrack.
@@ -37,7 +37,8 @@ Optional / upgradeable components (see [docs/CHECKLIST.md](docs/CHECKLIST.md)):
 - Setting a custom `DEVNET_RPC_URL` enables production Solana Devnet memo anchoring from Cloudflare Workers.
 - Setting `VENUE_KEY_SECRET` (a secret: 32 random bytes as hex) allows connecting Garuda keys. Changing it makes stored keys unreadable.
 - Setting `GARUDA_REF_CODE` puts your referral code on every Garuda sign-up link.
-- Setting `SOLANA_RPC_URL` (a Solana mainnet endpoint, read only) turns on paid access to leaderboard strategies. Without it, authors let people in by hand.
+- `SELL_STRATEGIES=1` with `SOLANA_RPC_URL` (a Solana mainnet endpoint) turns on paid access to leaderboard strategies. Without them, authors let people in by hand.
+- `PRIVY_APP_ID` (public, in `wrangler.jsonc`) turns on sign-in with email, Google or X and gives each person a Solana wallet. Privy's dashboard must allow the site's address.
 - Enabling an R2 bucket archives finished tapes outside D1.
 
 ## Requirements
@@ -175,7 +176,8 @@ Launching or updating the live site? Follow [docs/LAUNCH.md](docs/LAUNCH.md).
    | `TELEGRAM_WEBHOOK_SECRET` | Secret token on the bot webhook. Use at least 16 characters. | Telegram chats cannot be linked. |
    | `VENUE_KEY_SECRET` | Seals the Garuda keys people connect. 32 random bytes as hex (`openssl rand -hex 32`). Check `npx wrangler secret list` first: replacing one makes every stored key unreadable. | Garuda runs on paper only. |
    | `GARUDA_REF_CODE` | Your referral code on Garuda sign-up links: 4 to 16 capitals and digits. | There is no referral link. |
-   | `SOLANA_RPC_URL` | A Solana mainnet endpoint, read only, for paid leaderboard access. | Authors let people in by hand. |
+   | `SOLANA_RPC_URL` | A Solana mainnet endpoint: reads payments and passes on trades their owner signed. | No live Pump.fun trades and no paid access. |
+   | `SELL_STRATEGIES` | `1`, together with `SOLANA_RPC_URL`, opens paid leaderboard access. | Authors let people in by hand. |
    | `PUMP_LIVE` | `1`, together with `SOLANA_RPC_URL`, opens live Pump.fun trading. | Pump.fun runs on paper only. |
    | `JUPITER_API_KEY` | Your own Jupiter rate limit for Pump.fun prices and swaps. | The free tier is used. |
 
