@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 const [site = "http://localhost:8787", out = join(tmpdir(), "cognis-film")] = process.argv.slice(2);
 const FPS = 30;
-const SECONDS = 33.4;
+const SECONDS = 47;
 const PORT = 9341;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(out, { recursive: true });
@@ -35,7 +35,7 @@ try {
   const run = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-  await send("Page.navigate", { url: `${site}/film?at=27.5` });
+  await send("Page.navigate", { url: `${site}/film?at=39.5` });
   for (let i = 0; i < 120 && !(await run("document.querySelectorAll('.film-screens img').length === 4 && [...document.images].every((i) => i.complete)")); i += 1) await sleep(250);
   await run("document.fonts.ready.then(() => 1)");
   const count = Math.round(SECONDS * FPS);

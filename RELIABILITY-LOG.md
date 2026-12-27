@@ -42,6 +42,29 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-27 — the launch film cut to music, with venues and an order
+- **Type:** feature
+- **Spec:** "Web app" (film); owner asked for it, no new "must never"
+- **What changed:** the film runs 47 seconds on a grid of 120 beats a minute. New scenes: Garuda and Pump.fun
+  (paper trading), three venues coming soon, and one simulated order from signal to target. The soundtrack is
+  written and synthesised in `design/launch/score.mjs`, which reads the same times as the picture. `/film` has a
+  sound button. The venues' own marks show in the app. A second local port, 8790, in `.claude/launch.json`.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a comment split by a scripted edit |
+  | oxlint | yes | 0 | it crashed on that broken file, and was fine once it was fixed |
+  | property tests (fast-check) | yes | 0 | the film's clock, over the new scenes |
+  | looking at frames | yes | 3 | wordmark over the mark, a step over the note, a headline |
+  | measuring the sound | yes | 2 | too dark by 5 to 8 dB; last bass note cut short |
+- **Shown to fail on a planted bug:** no new tests. The sound's timing is checked only by sharing constants.
+- **Rules bent or disabled:** none. The order shown is one winning trade of a file that lost overall, so the film
+  shows how an order is placed and says nothing of its profit.
+- **Not verified:** the mix by ear: it was judged by loudness (-14 LUFS), peak (-1.9 dBTP), bands and a
+  spectrogram. The sound button on a real phone. Pump.fun's and Garuda's terms for using their marks.
+- **Time:** not measured. About ten minutes lost to another project's server that had taken port 8787.
+- **Proposed spec changes:** none.
+
 ### 2026-12-26 — strategy files, universes, onboarding, agents first, and the launch film
 - **Type:** feature
 - **Spec:** "Strategy files" (MN-SF-1 to MN-SF-7) and MN-WEB-7 added, "Web app" extended; owner asked for the

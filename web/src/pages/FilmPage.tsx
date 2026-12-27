@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Pause, Play, RotateCcw } from "lucide-react";
+import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { usePageTitle } from "../components/layout/ScrollManager.js";
@@ -8,6 +8,7 @@ import { LENGTH } from "../components/film/time.js";
 
 // The launch film with a play button and a bar to scrub. `?at=12.5` holds one moment and shows
 // nothing else: that is how it is recorded (a "film:seek" event moves it).
+// It starts silent, as browsers want; with sound on, the picture follows the music.
 
 const held = (search: string): number | null => {
   const v = new URLSearchParams(search).get("at");
@@ -21,6 +22,8 @@ export function FilmPage(): ReactNode {
   const [still] = useState(() => held(window.location.search));
   const [t, setT] = useState(() => still ?? (calm() ? LENGTH : 0));
   const [on, setOn] = useState(() => still === null && !calm());
+  const [loud, setLoud] = useState(false);
+  const music = useRef<HTMLAudioElement | null>(null);
   const [scale, setScale] = useState(1);
   const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -45,7 +48,9 @@ export function FilmPage(): ReactNode {
     let frame = requestAnimationFrame(function step(now) {
       const gone = last === null ? 0 : Math.min(0.1, (now - last) / 1_000);
       last = now;
-      setT((was) => Math.min(LENGTH, was + gone));
+      const m = music.current;
+      const heard = m !== null && !m.paused && !m.ended ? m.currentTime : null;
+      setT((was) => Math.min(LENGTH, heard ?? was + gone));
       frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
@@ -54,6 +59,14 @@ export function FilmPage(): ReactNode {
   useEffect(() => {
     if (over) setOn(false);
   }, [over]);
+  /** Called from a press, which is what lets a browser play sound. */
+  const sound = (playing: boolean, from: number): void => {
+    const m = music.current;
+    if (m === null) return;
+    m.currentTime = from;
+    if (playing) void m.play().catch(() => setLoud(false));
+    else m.pause();
+  };
   if (still !== null)
     return createPortal(
       <div data-theme="dark" className="film-still">
@@ -76,17 +89,39 @@ export function FilmPage(): ReactNode {
           type="button"
           aria-label={on ? "Pause" : over ? "Play again" : "Play"}
           onClick={() => {
-            if (over) setT(0);
+            const from = over ? 0 : t;
+            setT(from);
             setOn(!on);
+            sound(!on && loud, from);
           }}
         >
           <Icon aria-hidden size={20} />
         </button>
-        <input type="range" aria-label="Where in the film" min={0} max={LENGTH} step={0.1} value={t} onChange={(e) => setT(Number(e.target.value))} />
+        <input type="range" aria-label="Where in the film" min={0} max={LENGTH} step={0.1} value={t} onChange={(e) => {
+            const to = Number(e.target.value);
+            setT(to);
+            sound(on && loud, to);
+          }} />
+        <button
+          type="button"
+          aria-pressed={loud}
+          aria-label="Sound"
+          onClick={() => {
+            // Turning it on starts the film again: the music is written to be heard from the start.
+            const from = loud ? t : 0;
+            setLoud(!loud);
+            setT(from);
+            if (!loud) setOn(true);
+            sound(!loud, from);
+          }}
+        >
+          {loud ? <Volume2 aria-hidden size={20} /> : <VolumeX aria-hidden size={20} />}
+        </button>
+        <audio ref={music} src="/film/score.m4a" preload="none" />
         <Link to="/app">Open the app</Link>
       </div>
       <p className="sr-only">
-        Tell your agent what to trade. It writes the strategy. Cognis tests 144 versions of it: in the run shown 72 made money and none beat luck, so none would trade. One strategy can watch six markets at once. It stops at your limit, before the prop firm&rsquo;s. Everything trades on paper for twelve hours first.
+        Tell your agent what to trade. It writes the strategy. Cognis tests 144 versions of it: in the run shown 72 made money and none beat luck, so none would trade. One strategy can watch six markets at once. It stops at your limit, before the prop firm&rsquo;s. Garuda and Pump.fun are open for paper trading; HyroTrader, Breakout and FTMO are coming soon. An order goes from signal to size to fill, with its stop and target set. Everything trades on paper for twelve hours first.
       </p>
     </section>
   );

@@ -29,7 +29,7 @@ This README covers setup and deployment. For specifications and verification log
 - **Agent API (HTTP + Streamable HTTP MCP):** 55 tools covering discovery, strategy validation/versioning/diffs, scenarios, runs, comparisons, explanations, pre-registered studies with holdout tapes, watches, and notifications.
 - **Auth & Limits:** GitHub OAuth, Google OAuth (PKCE + single-use tickets), and non-custodial Sign-In With Solana (SIWS), backed by hashed `cg_` API keys and per-key Durable Object rate limits.
 - **Notifications & Watches:** In-app SSE inbox, Telegram bot alerts, and HMAC-SHA256 signed webhooks.
-- **Web App (`web/`):** Public landing page, live tape catalog (`/tapes`), interactive docs (`/docs`), and the `/app` workspace (runs, run report, side-by-side compare, strategies, visual scenario builder, pools & tapes, and 1-click MCP agent setup). The launch film is at `/film`; `design/launch/` records it to an MP4.
+- **Web App (`web/`):** Public landing page, live tape catalog (`/tapes`), interactive docs (`/docs`), and the `/app` workspace (runs, run report, side-by-side compare, strategies, visual scenario builder, pools & tapes, and 1-click MCP agent setup). The launch film is at `/film`; `design/launch/` records it to an MP4 and makes its soundtrack.
 
 Optional / upgradeable components (see [docs/CHECKLIST.md](docs/CHECKLIST.md)):
 

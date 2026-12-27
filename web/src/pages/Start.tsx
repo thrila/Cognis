@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { AskAgent } from "../components/agent.js";
+import { VenueMark } from "../components/ui/VenueMark.js";
 import { PageHead } from "../components/controls.js";
 import { Starters } from "./Starters.js";
 import { Badge, Button, cx, Failure, Loading } from "../components/ui.js";
@@ -68,7 +69,10 @@ export function StartPage(props: { venue: Traded | null }): ReactNode {
             {TRADED.map((v) => (
               <button key={v} type="button" className="venue-card" onClick={() => go({ at: "how", venue: v })}>
                 <LogoStack symbols={SHOWS[v].markets} size={44} />
-                <span className="display mt-auto text-giant leading-none">{VENUE_NAME[v]}</span>
+                <span className="display mt-auto flex items-center gap-3 text-giant leading-none">
+                  <VenueMark venue={v} size={36} />
+                  {VENUE_NAME[v]}
+                </span>
                 <span className="text-lead text-text-2">{SHOWS[v].text}</span>
                 <ArrowRight aria-hidden className="venue-go" size={22} strokeWidth={1.6} />
                 {mine(v) ? <Badge tone="gain">Connected</Badge> : null}

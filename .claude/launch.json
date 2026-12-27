@@ -1,7 +1,38 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "cognis-api", "runtimeExecutable": "npx", "runtimeArgs": ["wrangler", "dev", "--port", "8787", "--test-scheduled"], "port": 8787 },
-    { "name": "cognis-web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "web:dev"], "port": 5173 }
+    {
+      "name": "cognis-api",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "wrangler",
+        "dev",
+        "--port",
+        "8787",
+        "--test-scheduled"
+      ],
+      "port": 8787
+    },
+    {
+      "name": "cognis-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "web:dev"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "cognis-api-8790",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "wrangler",
+        "dev",
+        "--port",
+        "8790",
+        "--test-scheduled"
+      ],
+      "port": 8790
+    }
   ]
 }

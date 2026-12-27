@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowRight, ExternalLink, KeyRound, RotateCw, Trash2, Wallet } from "lucide-react";
 import type { Connections, Venue, VenueAccount } from "../api/schemas.js";
 import { money } from "../components/deployment.js";
+import { VenueMark } from "../components/ui/VenueMark.js";
 import { Facts, PageHead, Problem } from "../components/controls.js";
 import { KeptRules, ProgramTable } from "../components/programs.js";
 import { hunting, Sol } from "../components/hunt.js";
@@ -185,6 +186,7 @@ function Board(props: { venues: readonly Venue[]; data: Connections; refresh: ()
             <li key={v.id}>
               <button type="button" className="board-row" aria-pressed={id === props.picked} onClick={() => props.pick(id)}>
                 <span className="board-name display flex flex-wrap items-center gap-3">
+                  <VenueMark venue={id} />
                   {v.name}
                   <LogoStack symbols={id === "pumpfun" ? ["SOL"] : ["BTC", "ETH", "SOL", "SPY", "GOLD"]} size={24} />
                 </span>

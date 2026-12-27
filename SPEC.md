@@ -712,7 +712,8 @@ bps. No money is computed from them.
   and is always offered first.
 - Move between screens with a fade the browser draws, where it can; not for reduced motion.
 - Show the launch film at `/film`: every frame depends only on its second, so it can be scrubbed and
-  recorded. Results in it are real tests of Cognis's, labelled simulated, losses included.
+  recorded. Results in it are real tests of Cognis's, labelled simulated, losses included. It starts silent;
+  its sound is Cognis's own. A venue is called live only with "paper trading" beside it.
 - Let the user set every guardrail with a slider before a run, each showing where the account
   itself would end, and tighten it during one.
 - Any wait the user can see moves: the first load, a backtest, a sweep (each test appears as its
