@@ -32,6 +32,7 @@ cooldown = 2
 
 trend = ema(close, trend_len)
 heat = rsi(close, 14)
+plot(trend, label="Trend")
 
 
 def on_bar():
@@ -40,8 +41,9 @@ def on_bar():
             go_flat()
         return
 
-    rising = close > trend and slope(trend, 12) > 0
-    if rising and heat < dip:
+    rising = signal("rising", close > trend and slope(trend, 12) > 0)
+    cheap = signal("dip", heat < dip)
+    if rising and cheap:
         stop = pct(stop_atr * atr(14))
         # The deepest dip goes first when several markets match
         go_long(stop=stop, target=stop * reward, hold=72, score=dip - heat)
@@ -72,15 +74,17 @@ ceiling = highest(high, range_len)[1]
 floor = lowest(low, range_len)[1]
 # Recent travel against usual travel, under 1 when it is calm
 calm = atr(12) / atr(100)
+plot(ceiling, label="Ceiling")
+plot(floor, label="Floor")
 
 
 def on_bar():
     stop = pct(stop_atr * atr(24))
-    if calm[1] > quiet:
+    if not signal("quiet", calm[1] <= quiet):
         return
-    if close > ceiling:
+    if signal("breaks out", close > ceiling):
         go_long(stop=stop, target=stop * reward, hold=96, score=1 / calm)
-    elif shorts and close < floor:
+    elif shorts and signal("breaks down", close < floor):
         go_short(stop=stop, target=stop * reward, hold=96, score=1 / calm)
 `,
   },
@@ -179,6 +183,8 @@ cooldown = 1
 
 fast = ema(close, fast_len)
 slow = ema(close, slow_len)
+plot(fast, label="Fast")
+plot(slow, label="Slow")
 
 
 def on_bar():
@@ -226,7 +232,7 @@ def on_bar():
 ];
 
 /** The language in one read, for agents and the editor's help. Every name in it is tested to exist. */
-export const LANGUAGE = `A strategy file is Python syntax, read by Cognis and never run as Python. No imports.
+export const LANGUAGE = `A strategy file (.cg) is Python syntax, read by Cognis and never run as Python. No imports.
 
 At the top:
   name = "..."                      required
@@ -238,18 +244,25 @@ At the top:
   x = param(14, min=2, max=50, step=1, label="RSI length")   a variable you can pass a value for
   on = param(True, label="...")     a switch
   fast = ema(close, 20)             lines can be named here too
+  plot(fast, label="Fast")          draws a line to look at; it changes no trade
 
 def on_bar():                       called for each market when its bar closes
   go_long(stop=1.5, target=3, hold=24, score=1)
   go_short(...)                     stop is required. stop and target are percent of price,
                                     hold is bars, the highest score wins between markets
+  trail=2                           the stop follows each close at 2%, never back
+  size=0.5                          0.1 to 1: a share of risk_per_trade, never more
   go_flat()                         leave the trade. The other side's order leaves it too
 Orders fill at the next open. One trade is open at a time. The last order on a bar counts.
 
 Prices: open, high, low, close, hl2, hlc3. close[1] is one bar earlier.
 Lines: sma(x, n) ema(x, n) rsi(x, n) stdev(x, n) zscore(x, n) highest(x, n) lowest(x, n)
   change(x, n) percent moved, slope(x, n) percent a bar, atr(n) in price
+  macd(x, 12, 26), upper_band(x, 20, 2) and lower_band(x, 20, 2), adx(n) 0 to 100,
+  stoch(n) and rank(x, n): where it stands against the last n bars, 0 to 100
 Tests: crossed_above(a, b) crossed_below(a, b)
+Reasons: signal("dip", heat < 30) is that test with a name. Trades then say which signals
+  were true, and inspect_playbook shows the bars they were true on.
 Maths: abs min max sqrt log + - * / // % **, and pct(amount): a price amount as percent of price
 Also: hour and weekday (UTC, Monday is 0), symbol == "SOL",
   position.open, position.side (1 long, -1 short, 0 none), position.bars, position.profit (percent)

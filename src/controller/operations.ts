@@ -10,7 +10,7 @@ import { NotifyInput } from "../service/notify.js";
 import { CreateStudyInput } from "../service/studies.js";
 import { AssetInput, BrowseInput } from "../service/assets.js";
 import { WatchInput } from "../service/watches.js";
-import { BacktestPlaybookInput, CandlesInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
+import { BacktestPlaybookInput, CandlesInput, InspectInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
 
 // Every agent operation, defined once. The HTTP API (POST /api/v1/tools/:name) and the MCP
 // server register the same table, so "the same operations over MCP and /api/v1" holds by
@@ -327,6 +327,20 @@ export const OPERATIONS: readonly Operation[] = [
     z.strictObject({ playbook: playbookRef, mode: z.enum(["paper", "sandbox"]).optional(), program: z.string().optional().describe("paper only: whose limits to trade under (default squire)"), connection: z.string().optional().describe("sandbox only: a conn_ id from get_venue_accounts"), policy: policyWire }),
     StartDeploymentInput,
     (ctx, i) => ctx.services.execution.start(ctx.caller.userId, i),
+  ),
+  op(
+    "inspect_playbook",
+    "Look at a strategy file on real bars before testing it, up to where the sealed last fifth begins: its plotted lines, the bars each named signal was true on, and where it would open a trade when flat, with the reasons. Use it to see why a file does or does not trade.",
+    z.strictObject({ ...testWire, symbol: z.string().optional().describe("a market in the file's universe (default the first)"), bars: z.number().int().optional().describe("20 to 500 (default 200)") }),
+    InspectInput,
+    (ctx, i) => ctx.services.execution.inspect(ctx.caller.userId, i),
+  ),
+  op(
+    "get_order_book",
+    "What is waiting to trade in a market right now: spread, dollars bid and asked near the middle, the imbalance between them, funding and open interest. A moment, not a history.",
+    z.strictObject({ symbol: z.string().describe('e.g. "SOL"') }),
+    z.strictObject({ symbol: z.string().regex(/^[A-Za-z0-9]{1,20}$/, "a market symbol, such as SOL") }),
+    (ctx, i) => ctx.services.assets.depth(i.symbol),
   ),
   op(
     "browse_assets",

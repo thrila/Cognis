@@ -1,9 +1,9 @@
 import { TIMEFRAMES, type Timeframe } from "../../model/venue.js";
-import { CALLS, combine, earlier, NAMES, POSITION } from "./builtins.js";
+import { CALLS, combine, earlier, LATER, NAMES, POSITION } from "./builtins.js";
 import { ScriptError, type Issue } from "./lexer.js";
 import { parse, type Arith, type At, type Compare, type Expr, type Stmt } from "./parser.js";
 import type { Tape } from "./tape.js";
-import { asker, Budget, reader, SAID, type Act, type Run, type Val } from "./values.js";
+import { asker, Budget, reader, SAID, type Act, type Line, type Run, type Val } from "./values.js";
 
 // A strategy file, SPEC.md "Strategy files": read once into plain functions, then worked out bar
 // by bar. Loops are unrolled and functions written out where they are called while it is read, so
@@ -33,6 +33,15 @@ export interface Script {
   readonly sides: readonly ("long" | "short")[];
   /** What the file does at bar `i`. */
   readonly judge: (tape: Tape, i: number, symbol: string, position: Position | null) => Act;
+  /** What the file says over bars `from` to `to`, for looking at: it decides nothing. */
+  readonly look: (tape: Tape, from: number, to: number, symbol: string) => Look;
+}
+export interface Look {
+  readonly plots: readonly { readonly label: string; readonly values: readonly (number | null)[] }[];
+  /** For each signal, the bars it was true on. */
+  readonly signals: readonly { readonly name: string; readonly on: readonly number[] }[];
+  /** The bars on which it would ask for a trade if it held none. */
+  readonly asks: readonly { readonly i: number; readonly side: "long" | "short"; readonly because: readonly string[] }[];
 }
 /** An open trade as a file sees it: bars held, and percent gained at this bar's close. */
 export interface Position {
@@ -48,6 +57,7 @@ export type ScriptResult = { readonly ok: true; readonly script: Script } | { re
 
 export const MAX_UNIVERSE = 6;
 const MAX_PARAMS = 20;
+const MAX_PLOTS = 8;
 const SYMBOL = /^[A-Z0-9]{2,20}$/;
 
 const ARITH: Readonly<Record<Arith, (a: number, b: number) => number>> = {
@@ -117,6 +127,7 @@ const runAll = (steps: readonly Step[], r: Run): boolean => {
 class Reader {
   readonly budget = new Budget();
   readonly params: Param[] = [];
+  readonly plots: { readonly label: string; readonly line: Line }[] = [];
   readonly top = new Map<string, Val>();
   private readonly functions = new Map<string, Func>();
   private readonly calling: string[] = [];
@@ -130,6 +141,7 @@ class Reader {
   strangers = (): string[] => [...this.left.keys()];
 
   taken(name: string, at: At): void {
+    if (LATER.has(name)) return;
     if (NAMES.has(name) || CALLS.has(name) || name === "position" || name === "param" || name === "range") throw new ScriptError(at, `\`${name}\` is built in: use another name`);
   }
 
@@ -144,6 +156,10 @@ class Reader {
         this.functions.set(s.name, s);
         continue;
       }
+      if (s.kind === "do" && s.value.kind === "call" && s.value.name === "plot" && !this.functions.has("plot")) {
+        this.plot(s.value, frame);
+        continue;
+      }
       if (s.kind !== "set") throw new ScriptError(s, "only settings, variables and functions go at the top level: put this inside on_bar()");
       this.taken(s.name, s);
       if (this.top.has(s.name) || this.functions.has(s.name)) throw new ScriptError(s, `\`${s.name}\` is set twice: values at the top are set once`);
@@ -152,6 +168,19 @@ class Reader {
       if (v.kind !== "const" && v.kind !== "flag" && v.kind !== "text" && v.kind !== "list" && v.kind !== "line") throw new ScriptError(s, `this is ${SAID[v.kind]}: work it out inside on_bar()`);
       this.top.set(s.name, v);
     }
+  }
+
+  private plot(e: Extract<Expr, { kind: "call" }>, frame: Frame): void {
+    const scope: Scope = { known: new Map(), sure: new Set() };
+    const [first] = e.args;
+    const label = e.named[0];
+    if (first === undefined || e.args.length > 1 || e.named.length > 1 || (label !== undefined && label.name !== "label")) throw new ScriptError(e, 'plot takes one line and a label, as in plot(trend, label="Trend")');
+    const said = label === undefined ? null : this.expr(label.value, frame, scope);
+    if (said !== null && said.kind !== "text") throw new ScriptError(e, "a label is text");
+    if (this.plots.length >= MAX_PLOTS) throw new ScriptError(e, `at most ${String(MAX_PLOTS)} plots`);
+    const line = this.budget.asLine(this.expr(first, frame, scope), first);
+    const own = said?.value.trim() ?? "";
+    this.plots.push({ label: (own === "" ? (first.kind === "name" ? first.name.replaceAll("_", " ") : `Line ${String(e.line)}`) : own).slice(0, 40), line });
   }
 
   private param(name: string, e: Extract<Expr, { kind: "call" }>): Val {
@@ -261,6 +290,8 @@ class Reader {
       case "do": {
         const v = this.expr(s.value, frame, scope);
         if (v.kind === "none" || v.kind === "text") return one(null);
+        // A signal on a line of its own only names a reason.
+        if (v.kind === "bool" && s.value.kind === "call" && s.value.name === "signal") return one((r) => (v.read(r), false));
         if (v.kind !== "act") throw new ScriptError(s, "this line works something out and then drops it: give it a name, or remove it");
         return one((r) => (v.run(r), false));
       }
@@ -545,10 +576,25 @@ function build(source: string, passed: Passed): Script {
 
   const steps = r.main();
   if (r.budget.sides.size === 0) throw new ScriptError({ line: 1, column: 1 }, "the file never opens a trade: call go_long(stop=...) or go_short(stop=...) in on_bar()");
-  const { need } = r.budget;
+  const { need, signals } = r.budget;
   const slots = new Float64Array(r.budget.slots);
   const first = body[0];
   let run: Run | null = null;
+  const named = (signs: number): string[] => signals.filter((_, k) => (signs & (1 << k)) !== 0);
+  const at = (tape: Tape, i: number, symbol: string, position: Position | null): Run => {
+    run ??= { tape, i, symbol, side: 0, held: 0, profit: 0, slots, act: NOTHING, bad: 0, signs: 0 };
+    run.tape = tape;
+    run.i = i;
+    run.symbol = symbol;
+    run.side = position === null ? 0 : position.side === "long" ? 1 : -1;
+    run.held = position?.bars ?? 0;
+    run.profit = position?.profit ?? 0;
+    run.act = NOTHING;
+    run.bad = 0;
+    run.signs = 0;
+    runAll(steps, run);
+    return run;
+  };
   return {
     name,
     about: first?.kind === "do" && first.value.kind === "text" ? first.value.value.trim().replace(/\s+/g, " ").slice(0, 400) : "",
@@ -562,18 +608,25 @@ function build(source: string, passed: Passed): Script {
     sides: [...r.budget.sides].sort(),
     judge: (tape, i, symbol, position) => {
       if (i < need) return { kind: "none", why: `Waiting for ${String(need + 1)} closed bars.` };
-      run ??= { tape, i, symbol, side: 0, held: 0, profit: 0, slots, act: NOTHING, bad: 0 };
-      run.tape = tape;
-      run.i = i;
-      run.symbol = symbol;
-      run.side = position === null ? 0 : position.side === "long" ? 1 : -1;
-      run.held = position?.bars ?? 0;
-      run.profit = position?.profit ?? 0;
-      run.act = NOTHING;
-      run.bad = 0;
-      runAll(steps, run);
+      const { act, bad, signs } = at(tape, i, symbol, position);
       // MN-SF-5: a bar with a value that does not exist gives no answer, not a guess.
-      return run.bad === 0 ? run.act : { kind: "none", why: `Line ${String(run.bad)} could not be worked out on this bar, so it was skipped.` };
+      if (bad !== 0) return { kind: "none", why: `Line ${String(bad)} could not be worked out on this bar, so it was skipped.` };
+      return act.kind === "go" && signs !== 0 ? { kind: "go", ask: { ...act.ask, because: named(signs) } } : act;
+    },
+    look: (tape, from, to, symbol) => {
+      const on = signals.map((): number[] => []);
+      const asks: { i: number; side: "long" | "short"; because: string[] }[] = [];
+      for (let i = Math.max(from, need); i <= to; i += 1) {
+        const { act, bad, signs } = at(tape, i, symbol, null);
+        if (bad !== 0) continue;
+        for (const [k, bars] of on.entries()) if ((signs & (1 << k)) !== 0) bars.push(i);
+        if (act.kind === "go") asks.push({ i, side: act.ask.side, because: named(signs) });
+      }
+      const plots = r.plots.map(({ label, line }) => {
+        const v = line.values(tape);
+        return { label, values: Array.from({ length: Math.max(0, to - from + 1) }, (_, k) => (from + k < line.need || !Number.isFinite(v[from + k]) ? null : (v[from + k] ?? null))) };
+      });
+      return { plots, signals: signals.map((name, k) => ({ name, on: on[k] ?? [] })), asks };
     },
   };
 }

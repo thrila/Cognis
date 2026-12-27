@@ -108,6 +108,9 @@ export interface Plan {
   readonly stopBps: number;
   readonly takeBps: number | null;
   readonly holdBars: number | null;
+  readonly trailBps: number | null;
+  /** Percent of the playbook's risk to take. */
+  readonly sizePct: number;
 }
 
 export interface PlaybookIssue {
@@ -260,16 +263,16 @@ const entrySignal = (p: RulesPlaybook, candles: readonly Candle[], index: number
 
 const exitSignal = (p: RulesPlaybook, candles: readonly Candle[], index: number): boolean => p.exitRules.some((r) => holds(r, candles, index));
 
-export const planOf = (p: RulesPlaybook): Plan => ({ symbol: p.symbol, side: p.side, stopBps: p.stopBps, takeBps: p.takeBps, holdBars: p.maxHoldBars });
+export const planOf = (p: RulesPlaybook): Plan => ({ symbol: p.symbol, side: p.side, stopBps: p.stopBps, takeBps: p.takeBps, holdBars: p.maxHoldBars, trailBps: null, sizePct: 100 });
 
-export type Entry = { readonly plan: Plan; readonly score: number } | { readonly plan: null; readonly why: string | null };
+export type Entry = { readonly plan: Plan; readonly score: number; readonly because: readonly string[] } | { readonly plan: null; readonly why: string | null };
 /** What to open on `symbol` once candles[index] has closed. */
 export function entryAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number): Entry {
-  if (p.kind === "rules") return entrySignal(p, candles, index) ? { plan: planOf(p), score: 0 } : { plan: null, why: null };
+  if (p.kind === "rules") return entrySignal(p, candles, index) ? { plan: planOf(p), score: 0, because: [] } : { plan: null, why: null };
   const act = p.script.judge(tapeOf(candles), index, symbol, null);
   if (act.kind !== "go") return { plan: null, why: act.kind === "none" ? act.why : null };
-  const { score, ...ask } = act.ask;
-  return { plan: { symbol, ...ask }, score };
+  const { score, because, ...ask } = act.ask;
+  return { plan: { symbol, ...ask }, score, because };
 }
 
 /** Whether the open trade should end now. Asking for the other side ends it too. */

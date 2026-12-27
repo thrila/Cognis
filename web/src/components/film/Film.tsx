@@ -204,7 +204,7 @@ function Code(props: { t: number }): ReactNode {
       <div className="film-code" style={at({ left: 800, top: 150, transform: `rotateY(${mix(-46, -19, turn).toFixed(2)}deg) rotateX(${mix(20, 7, turn).toFixed(2)}deg) translateZ(${px(mix(-260, 60, along(t, 0, 4)))})` })}>
         <p>
           <i />
-          trend_pullback.py
+          trend_pullback.cg
         </p>
         <pre>
           {LINES.map((line, i) => {

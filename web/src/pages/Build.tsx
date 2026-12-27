@@ -4,6 +4,7 @@ import type { FileInfo, FileParam } from "../api/schemas.js";
 import { Segmented, SliderField, Switch } from "../components/controls.js";
 import { CodeEditor } from "../components/editor.js";
 import { Button, IconButton, Skeleton } from "../components/ui.js";
+import { InspectPanel } from "./InspectPanel.js";
 import { UniversePicker } from "./UniversePicker.js";
 import { fileName, shown, TIMEFRAMES, valueOf, withParam, withTimeframe, withUniverse, type Draft } from "../domain/strategy-file.js";
 import type { useCheck } from "../hooks/actions.js";
@@ -20,6 +21,10 @@ export function BuildStep(props: { draft: Draft; check: ReturnType<typeof useChe
   const good = check.good;
   const bad = check.at?.valid === false ? (check.at.issues[0] ?? null) : null;
   const info = good?.file ?? null;
+  // The chart keeps the last file that could be read while the next one is being typed.
+  const last = useRef<Draft | null>(null);
+  if (check.fresh && check.at?.valid === true) last.current = draft;
+  const seen = last.current;
   const picked = useRef<HTMLInputElement | null>(null);
   const name = fileName(good?.name ?? "strategy");
   const source = (text: string): void => props.change({ ...draft, source: text });
@@ -33,7 +38,7 @@ export function BuildStep(props: { draft: Draft; check: ReturnType<typeof useChe
             <input
               ref={picked}
               type="file"
-              accept=".py,text/x-python,text/plain"
+              accept=".cg,.py,text/x-python,text/plain"
               hidden
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -41,7 +46,7 @@ export function BuildStep(props: { draft: Draft; check: ReturnType<typeof useChe
                 if (file !== undefined) void file.text().then(source);
               }}
             />
-            <IconButton icon={FolderOpen} label="Open a .py file" onClick={() => picked.current?.click()} />
+            <IconButton icon={FolderOpen} label="Open a .cg file" onClick={() => picked.current?.click()} />
             <IconButton icon={Download} label="Download this file" onClick={() => saveFile(name, new Blob([draft.source], { type: "text/x-python" }))} />
           </div>
           <CodeEditor label="Strategy file" value={draft.source} change={source} problem={bad === null ? null : { line: bad.line ?? 1, message: bad.message }} />
@@ -68,6 +73,7 @@ export function BuildStep(props: { draft: Draft; check: ReturnType<typeof useChe
           </div>
         </aside>
       </div>
+      {seen === null || good === null ? null : <InspectPanel draft={seen} universe={good.universe} />}
       {props.guards}
       <Reference />
     </div>

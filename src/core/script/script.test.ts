@@ -215,7 +215,7 @@ describe("what a file may not do", () => {
       [file("go_long(stop=20.1)"), /^6: .*from 0\.1% to 20%/],
       [file("go_short(stop=1, target=100)"), /^6: .*to 99%/],
       [file("go_long(stop=1, hold=1.5)"), /^6: .*whole number from 1 to 1000/],
-      [file("go_long(stop=1, size=5)"), /^6: .*not `size`/],
+      [file("go_long(stop=1, lots=5)"), /^6: .*not `lots`/],
       [file("go_flat(1)\ngo_long(stop=1)"), /^6: go_flat takes nothing/],
       [file("pass"), /never opens a trade/],
       [HEAD, /needs an on_bar/],
@@ -363,8 +363,8 @@ describe("what a file may not do", () => {
 
   it("asks for exactly the order that was written, rounded once to a basis point", () => {
     const ask = (body: string) => read(file(body)).judge(tapeOf(closes([100])), 0, "SOL", null);
-    expect(ask("go_short(stop=1.234, target=3.456, hold=24, score=2)")).toEqual({ kind: "go", ask: { side: "short", stopBps: 123, takeBps: 346, holdBars: 24, score: 2 } });
-    expect(ask("go_long(stop=20)")).toEqual({ kind: "go", ask: { side: "long", stopBps: 2_000, takeBps: null, holdBars: null, score: 0 } });
+    expect(ask("go_short(stop=1.234, target=3.456, hold=24, score=2)")).toEqual({ kind: "go", ask: { side: "short", stopBps: 123, takeBps: 346, holdBars: 24, trailBps: null, sizePct: 100, score: 2, because: [] } });
+    expect(ask("go_long(stop=20)")).toEqual({ kind: "go", ask: { side: "long", stopBps: 2_000, takeBps: null, holdBars: null, trailBps: null, sizePct: 100, score: 0, because: [] } });
     expect(ask("go_long(stop=0.1, target=None)")).toMatchObject({ ask: { stopBps: 10, takeBps: null } });
     expect(ask("go_short(stop=1, target=99, hold=1000)")).toMatchObject({ ask: { takeBps: 9_900, holdBars: 1_000 } });
   });
@@ -485,5 +485,103 @@ describe("what comes with it", () => {
     for (const name of [...CALLS.keys(), ...NAMES.keys()]) expect(LANGUAGE, name).toMatch(new RegExp(`\\b${name}\\b`));
     const called = [...LANGUAGE.matchAll(/\b([a-z_]+)\(/g)].map((m) => m[1] ?? "");
     for (const name of called) expect([...CALLS.keys(), "param", "range", "on_bar"], name).toContain(name);
+  });
+});
+
+describe("signals, plots and the newer lines", () => {
+  const swings = fc.array(fc.integer({ min: 5_000, max: 20_000 }), { minLength: 40, maxLength: 90 }).map((v) => v.map((c, i) => bar((v[i - 1] ?? c) / 100, Math.max(c, v[i - 1] ?? c) / 100 + 0.5, Math.min(c, v[i - 1] ?? c) / 100 - 0.5, c / 100, i)));
+
+  it("reads the hand-worked value of each new line", () => {
+    const up = [bar(10, 12, 9, 11, 0), bar(11, 14, 10, 13, 1), bar(13, 15, 12, 12, 2)];
+    // Lowest low 10, highest high 15 over two bars: (12 - 10) / 5.
+    expect(value("stoch(2)", up)).toBe(40);
+    // Highs rose 2 then 1, lows rose: every push was up.
+    expect(value("adx(2)", [bar(9, 10, 8, 9, 0), bar(10, 12, 9, 11, 1), bar(11, 14, 10, 13, 2), bar(13, 15, 12, 12, 3)])).toBe(100);
+    expect(value("stoch(3)", closes([5, 5, 5]))).toBe(50);
+    expect(value("adx(2)", closes([5, 5, 5, 5]))).toBe(0);
+    // An outside bar: down 3 beats up 1, so only the fall counts, against a rise of 1 the bar before.
+    expect(value("adx(2)", [bar(9, 10, 8, 9, 0), bar(9, 10, 8, 9, 1), bar(9, 11, 8.5, 10, 2), bar(10, 12, 5.5, 6, 3)])).toBe((100 + 50) / 2);
+    // A tie is not below.
+    expect(value("rank(close, 4)", closes([5, 5, 2, 8, 5]))).toBe(25);
+    // Two of the four before it are lower.
+    expect(value("rank(close, 4)", closes([1, 9, 2, 8, 5]))).toBe(50);
+    // Mean 3, deviation the square root of 2.
+    expect(value("upper_band(close, 5, 2)", closes([1, 2, 3, 4, 5]))).toBeCloseTo(3 + 2 * Math.SQRT2, 10);
+    expect(value("lower_band(close, 5, 1)", closes([1, 2, 3, 4, 5]))).toBeCloseTo(3 - Math.SQRT2, 10);
+    const long = closes(Array.from({ length: 80 }, (_, i) => 100 + i * (i % 3)));
+    expect(value("macd(close, 5, 12) - (ema(close, 5) - ema(close, 12))", long)).toBe(0);
+  });
+  // Invariant: with the names and plots taken out, a file asks for exactly the same on every bar (MN-SF-9).
+  it("MN-SF-9: a name or a plot changes no trade", () => {
+    const body = (named: boolean): string => {
+      const s = (name: string, test: string): string => (named ? `signal("${name}", ${test})` : `(${test})`);
+      return `up = ${s("up", "close > sma(close, 8)")}\nif position.open:\n    if not up:\n        go_flat()\n    return\nif up and ${s("strong", "stoch(6) > 60")} or ${s("odd", "rank(close, 5) < 10")}:\n    go_long(stop=1, score=close)`;
+    };
+    const [with_, without] = [read(file(body(true), "plot(sma(close, 20), label=\"Slow\")\nplot(close)\n")), read(file(body(false)))];
+    expect(with_.need).toBe(without.need);
+    fc.assert(
+      fc.property(swings, fc.boolean(), (bars, held) => {
+        const tape = tapeOf(bars);
+        for (let i = 0; i < bars.length; i += 1) {
+          const [a, b] = [with_, without].map((s) => s.judge(tape, i, "SOL", held ? { side: "long", bars: 1, profit: 0 } : null));
+          expect(a?.kind === "go" ? { ...a, ask: { ...a.ask, because: [] } } : a).toEqual(b);
+        }
+      }),
+      { numRuns: runs(60) },
+    );
+  });
+  // Invariant: what is looked at is what would be decided: the same bars, sides and reasons.
+  it("shows a file as it would act when flat", () => {
+    const s = read(file('if signal("jump", close > close[1]) and signal("high", close > sma(close, 5)):\n    go_long(stop=1)\nelif close < close[1]:\n    go_short(stop=1)', 'mid = sma(close, 5)\nplot(mid)\nplot(ema(close, 9), label="Slow one")\n'));
+    fc.assert(
+      fc.property(swings, fc.nat({ max: 30 }), (bars, from) => {
+        const tape = tapeOf(bars);
+        const seen = s.look(tape, from, bars.length - 1, "SOL");
+        const want = bars.flatMap((_, i) => {
+          const act = i < from ? null : s.judge(tape, i, "SOL", null);
+          return act?.kind === "go" ? [{ i, side: act.ask.side, because: act.ask.because }] : [];
+        });
+        expect(seen.asks).toEqual(want);
+        expect(seen.plots.map((p) => [p.label, p.values.length])).toEqual([["mid", bars.length - from], ["Slow one", bars.length - from]]);
+        // A line shows nothing before it has the bars it needs: 26 earlier ones for ema(9).
+        expect(seen.plots[1]?.values.findIndex((v) => v !== null)).toBe(Math.max(0, 26 - from));
+        expect(seen.signals.map((x) => x.name)).toEqual(["jump", "high"]);
+      }),
+      { numRuns: runs(60) },
+    );
+  });
+  it("gives every reason that was true, none left over from another bar, and skips a bar it cannot work out", () => {
+    const s = read(file('a = signal("up", close > close[1])\nb = signal("big", close > 100)\nif a or b:\n    go_long(stop=1, score=1 / (close - 7))'));
+    const tape = tapeOf(closes([1, 200, 150, 160, 50, 60, 7]));
+    const because = [1, 2, 3, 4, 5].map((i) => {
+      const act = s.judge(tape, i, "SOL", null);
+      return act.kind === "go" ? act.ask.because : [];
+    });
+    expect(because).toEqual([["up", "big"], ["big"], ["up", "big"], [], ["up"]]);
+    // On the last bar 1 / 0 has no value, though "up" fails there anyway; on 7 after 1 it would not.
+    const odd = s.look(tapeOf(closes([1, 7, 9])), 0, 2, "SOL");
+    expect(odd.asks.map((x) => x.i)).toEqual([2]);
+    expect(odd.signals[0]?.on).toEqual([2]);
+  });
+  it("says what is wrong with them", () => {
+    const top = (t: string): string => issue(file("go_long(stop=1)", t));
+    const inside = (t: string): string => issue(file(`${t}\ngo_long(stop=1)`));
+    expect([inside('signal("", close > 1)'), inside('signal(close > 1, "x")'), inside('signal("x", close)')].map((m) => m.slice(0, 40))).toEqual(["6: a signal starts with its name, 1 to 4", "6: a signal starts with its name, 1 to 4", "6: expected a yes or no here, but this i"]);
+    expect(inside("plot(close)")).toContain("plot goes at the top of the file");
+    expect(top("plot()")).toContain("plot takes one line and a label");
+    expect(top("plot(close, colour=\"red\")")).toContain("plot takes one line and a label");
+    expect(top(Array.from({ length: 9 }, () => "plot(close)").join("\n"))).toContain("at most 8 plots");
+    expect(inside(Array.from({ length: 13 }, (_, i) => `signal("s${String(i)}", close > 1)`).join("\n"))).toContain("at most 12 signals");
+    expect(inside("x = macd(close, 26, 12)")).toContain("the shorter length first");
+    expect(inside("x = upper_band(close, 20, 0)")).toContain("above 0, at most 10");
+    expect(issue(file("go_long(stop=1, size=1.01)"))).toContain("it must be from 0.1 to 1");
+    expect(issue(file("go_long(stop=1, size=0.05)"))).toContain("it must be from 0.1 to 1");
+    expect(issue(file("go_long(stop=1, trail=0.05)"))).toContain("a trail of 0.05%");
+    // Worked out on the bar, the same bounds hold and there is no trade.
+    expect(read(file("go_long(stop=1, size=close)")).judge(tapeOf(closes([100])), 0, "SOL", null)).toMatchObject({ kind: "none" });
+  });
+  it("lets a file saved before them keep its own use of their names", () => {
+    const s = read(file("signal = rank(close)\nif signal > 1:\n    go_long(stop=1, score=signal)", "macd = ema(close, 3)\ndef rank(x):\n    return x * 2\n"));
+    expect(s.judge(tapeOf(closes(Array.from({ length: 12 }, () => 100))), 11, "SOL", null)).toMatchObject({ kind: "go", ask: { score: 200 } });
   });
 });

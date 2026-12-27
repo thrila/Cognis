@@ -16,13 +16,21 @@ export interface Run {
   act: Act;
   /** Source line of a value that could not be worked out; 0 for none. */
   bad: number;
+  /** Which signals were true on this bar, a bit each. */
+  signs: number;
 }
 export interface Ask {
   readonly side: "long" | "short";
   readonly stopBps: number;
   readonly takeBps: number | null;
   readonly holdBars: number | null;
+  /** The stop follows each close at this distance, when that is nearer. */
+  readonly trailBps: number | null;
+  /** Percent of the file's risk to take, 10 to 100. */
+  readonly sizePct: number;
   readonly score: number;
+  /** The signals that were true. */
+  readonly because: readonly string[];
 }
 export type Act = { readonly kind: "none"; readonly why: string | null } | { readonly kind: "flat" } | { readonly kind: "go"; readonly ask: Ask };
 
@@ -61,6 +69,7 @@ export const SAID: Readonly<Record<Val["kind"], string>> = {
 
 /** The most bars a file may look back, and the most work its lines may ask for on each bar. */
 export const MAX_NEED = 600;
+export const MAX_SIGNALS = 12;
 const MAX_KEY = 300;
 const MAX_WORK = 5_000;
 const MAX_NODES = 20_000;
@@ -75,6 +84,16 @@ export class Budget {
   private work = 0;
   private readonly known = new Set<string>();
   readonly sides = new Set<"long" | "short">();
+  readonly signals: string[] = [];
+
+  /** The bit of a signal, by name: used twice, or in a loop, it is the same one. */
+  signal(at: At, name: string): number {
+    const kept = this.signals.indexOf(name);
+    if (kept >= 0) return 1 << kept;
+    if (this.signals.length >= MAX_SIGNALS) throw new ScriptError(at, `at most ${String(MAX_SIGNALS)} signals`);
+    this.signals.push(name);
+    return 1 << (this.signals.length - 1);
+  }
 
   /** Reads one level further in; how deep is bounded, so no file can exhaust the stack. */
   deeper<T>(at: At, read: () => T): T {

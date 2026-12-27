@@ -274,7 +274,7 @@ export const Backtest = z.object({
   regimes: z.array(z.object({ regime: z.enum(["rising", "falling", "sideways"]), trades: z.number(), wins: z.number(), pnl: z.string() })),
   result: BacktestSummary.extend({
     curve: z.array(z.object({ at: z.number(), equity: z.string() })),
-    recent_trades: z.array(z.object({ symbol: z.string(), side: z.string(), opened_at: z.number(), closed_at: z.number(), entry: z.string(), exit: z.string(), size: z.string(), pnl: z.string(), reason: z.string() })),
+    recent_trades: z.array(z.object({ symbol: z.string(), side: z.string(), opened_at: z.number(), closed_at: z.number(), entry: z.string(), exit: z.string(), size: z.string(), pnl: z.string(), reason: z.string(), because: z.array(z.string()).default([]) })),
   }),
 });
 export type Backtest = z.infer<typeof Backtest>;
@@ -538,3 +538,16 @@ export const FoundAsset = AssetHead.extend({ class: z.string(), mine: z.boolean(
 export type FoundAsset = z.infer<typeof FoundAsset>;
 export const FoundAssets = z.object({ total: z.number(), classes: z.array(z.string()).optional(), assets: z.array(FoundAsset) });
 export const MyAssets = z.object({ assets: z.array(AssetHead.extend({ added_at: z.number() })) });
+
+// A strategy file on real bars, up to where the sealed part begins.
+const BarRow = z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()]);
+export const Inspection = z.object({
+  symbol: z.string(),
+  timeframe: z.string(),
+  candles: z.array(BarRow),
+  plots: z.array(z.object({ label: z.string(), values: z.array(z.number().nullable()) })),
+  signals: z.array(z.object({ name: z.string(), times: z.array(z.number()) })),
+  asks: z.array(z.object({ time: z.number(), side: z.enum(["long", "short"]), because: z.array(z.string()) })),
+  sealed_from: z.number(),
+});
+export type Inspection = z.infer<typeof Inspection>;

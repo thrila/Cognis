@@ -6,7 +6,7 @@ Live at **[cognis.thrila.dev](https://cognis.thrila.dev)** · MCP endpoint: `htt
 
 An agent writes a strategy as validated JSON data (never executable code), replays it second-by-second on recorded CoinGecko Solana pool tapes through shadow constant-product pools under adversarial shock scenarios (rug pulls, liquidity drains, price wicks, fake volume, stale feeds), and reads a deterministic report whose SHA-256 hash can be checked by replaying it. Pre-registered studies hold test tapes back to prevent overfitting, and agents can run live forward tests or leave watches on live ticks.
 
-It runs on Cloudflare: one Worker serves the HTTP API (`/api/v1`), the Streamable HTTP MCP endpoint (`/mcp`, 59 tools), and the Vite + React web app's static files. D1 stores accounts, strategies, tapes, runs, studies, and notifications. A Durable Object per API key enforces run limits and notification rate limits, a Recorder Durable Object ingests live CoinGecko Solana pools, and a Queue + cron trigger deliver notifications.
+It runs on Cloudflare: one Worker serves the HTTP API (`/api/v1`), the Streamable HTTP MCP endpoint (`/mcp`, 61 tools), and the Vite + React web app's static files. D1 stores accounts, strategies, tapes, runs, studies, and notifications. A Durable Object per API key enforces run limits and notification rate limits, a Recorder Durable Object ingests live CoinGecko Solana pools, and a Queue + cron trigger deliver notifications.
 
 This README covers setup and deployment. For specifications and verification logs, read:
 
@@ -21,12 +21,12 @@ This README covers setup and deployment. For specifications and verification log
 - **Deterministic Replay Engine & 5 Adversarial Shocks:** Constant-product shadow AMM pools with Solana network fees, PumpSwap tiered fees, price impact, optional sandwich haircuts, and injectable shocks (`rug_pull`, `liquidity_drain`, `price_wick`, `fake_volume`, `stale_feed`).
 - **Verifiable Reports & Stress Score:** Every run emits P&L, drawdown, per-shock reaction diagnostics, a 0–100 stress score, timelines, and a reproducible SHA-256 report hash.
 - **Live Forward Tests:** Start a live run (`live: true`) against a recording tape, inspect live reports, and close it cleanly on its exact tick window.
-- **Strategy files:** one Python-style file per strategy, with `param(...)` variables, a universe of one to six markets and an `on_bar()` rule. Cognis reads the file itself and never runs it as code. The older JSON playbooks still work.
+- **Strategy files (`.cg`):** one Python-style file per strategy, with `param(...)` variables, a universe of one to six markets, named signals, plots, trailing stops and an `on_bar()` rule. The editor shows any file on real prices, bar by bar. Cognis reads the file itself and never runs it as code. The older JSON playbooks still work.
 - **Strategy validation and paper trading:** for a venue's perp markets (Garuda first), walk-forward tests with a sealed last piece, Kelly-capped sizing, guardrails set inside the program's limits, and paper runs with fees. Live evaluations start only from the web app, by the user.
 - **Venues:** one place to choose a venue, open an account through your referral link or connect one you have, and read its balance, limits and positions. Agents read them with `list_venues` and `get_venue_accounts`.
 - **Market data, leaderboard and baskets:** stored venue candles (5m, 15m, 1h, 4h) with CSV download, a public leaderboard whose rules stay private, and paper baskets with a loss floor.
 - **Charts in agent chat:** ten MCP tools answer with an interactive card in chats that support MCP Apps.
-- **Agent API (HTTP + Streamable HTTP MCP):** 59 tools covering discovery, strategy validation/versioning/diffs, scenarios, runs, comparisons, explanations, pre-registered studies with holdout tapes, watches, and notifications.
+- **Agent API (HTTP + Streamable HTTP MCP):** 61 tools covering discovery, strategy validation/versioning/diffs, scenarios, runs, comparisons, explanations, pre-registered studies with holdout tapes, watches, and notifications.
 - **Auth & Limits:** GitHub OAuth, Google OAuth (PKCE + single-use tickets), and non-custodial Sign-In With Solana (SIWS), backed by hashed `cg_` API keys and per-key Durable Object rate limits.
 - **Notifications & Watches:** In-app SSE inbox, Telegram bot alerts, and HMAC-SHA256 signed webhooks.
 - **Web App (`web/`):** Public landing page, live tape catalog (`/tapes`), interactive docs (`/docs`), and the `/app` workspace (runs, run report, side-by-side compare, strategies, visual scenario builder, pools & tapes, and 1-click MCP agent setup). The launch film is at `/film`; `design/launch/` records it to an MP4 and makes its soundtrack.

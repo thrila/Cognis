@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { TIMEFRAMES, BAR_MS, type Candle } from "../model/venue.js";
 import { VenueError, type Venue, type VenueFetch } from "./garuda.js";
-import { newPhoenix, OWN_ACCOUNT, PHOENIX_MAX_BARS, phoenixFirst, withPhoenix } from "./phoenix.js";
+import { BANDS, depthOf, newPhoenix, OWN_ACCOUNT, PHOENIX_MAX_BARS, phoenixFirst, withPhoenix } from "./phoenix.js";
 
 const H = 3_600_000;
 const reply = (body: unknown, status = 200): { fetcher: VenueFetch; asked: string[] } => {
@@ -42,11 +42,48 @@ describe("Phoenix's market data", () => {
   });
 });
 
+describe("the order book", () => {
+  const side = fc.array(fc.tuple(fc.integer({ min: 1, max: 400 }), fc.integer({ min: 0, max: 1_000 })), { minLength: 1, maxLength: 40 });
+  // Invariant: imbalance is between -1 and 1, turns its sign when the sides are swapped, and money near the middle only grows with distance.
+  it("sums what is near the middle, evenly for both sides", () => {
+    fc.assert(
+      fc.property(side, side, (b, a) => {
+        const of = (x: typeof b, sign: 1 | -1): [number, number][] => x.map(([d, size]) => [10_000 + sign * d, size]);
+        const [one, swapped] = [depthOf({ bids: of(b, -1), asks: of(a, 1) }), depthOf({ bids: of(a, -1), asks: of(b, 1) })];
+        if (one === null || swapped === null) throw new Error("a book with both sides has a middle");
+        expect(one.spreadBps).toBeGreaterThan(0);
+        for (const [k, band] of one.bands.entries()) {
+          expect(band.bps).toBe(BANDS[k]);
+          expect(band.bidUsd).toBeGreaterThanOrEqual(one.bands[k - 1]?.bidUsd ?? 0);
+          if (band.imbalance !== null) expect(Math.abs(band.imbalance)).toBeLessThanOrEqual(1);
+        }
+      }),
+    );
+    // 10 basis points out is within 0.1%; 15 is not, but is within 0.25%.
+    const far = depthOf({ bids: [[999, 1], [998.5, 1]], asks: [[1_001, 1], [1_001.5, 1]] });
+    expect(far?.bands.slice(0, 2).map((x) => [x.bidUsd, x.askUsd])).toEqual([[999, 1_001], [1_997.5, 2_002.5]]);
+    const even = depthOf({ bids: [[99.95, 10]], asks: [[100.05, 10]] });
+    expect(even?.bands[0]).toMatchObject({ bps: 10, bidUsd: 999.5, askUsd: 1000.5 });
+    expect(even?.bands[0]?.imbalance).toBeCloseTo(-0.0005, 6);
+    expect(depthOf({ bids: [[99.95, 30]], asks: [[100.05, 10]] })?.bands[0]?.imbalance).toBeCloseTo(0.4996, 3);
+  });
+  it("gives nothing for a book with one side, or one that crosses", () => {
+    expect([depthOf({ bids: [], asks: [[1, 1]] }), depthOf({ bids: [[1, 1]], asks: [] }), depthOf({ bids: [[2, 1]], asks: [[1, 1]] })]).toEqual([null, null, null]);
+  });
+  it("reads the book and the market together, and fails when either is odd", async () => {
+    const from = (book: unknown, stats: unknown): VenueFetch => (url) => Promise.resolve({ status: 200, text: () => Promise.resolve(JSON.stringify(url.includes("orderbook") ? book : stats)) });
+    const [book, stats] = [{ bids: [[60.38, 151.59]], asks: [[60.4, 100]] }, { mark_price: 60, open_interest: 10, day_volume_usd: 5, eight_hour_funding_rate: 0.01 }];
+    expect(await newPhoenix(from(book, stats)).depth("SOL")).toMatchObject({ symbol: "SOL", openInterestUsd: 600, fundingEightHourPct: 0.01 });
+    await expect(newPhoenix(from({}, stats)).depth("SOL")).rejects.toThrow(VenueError);
+    await expect(newPhoenix(from(book, {})).depth("SOL")).rejects.toThrow(VenueError);
+  });
+});
+
 describe("Garuda with Phoenix beside it", () => {
   const candle = (close: bigint): Candle => ({ time: H, open: close, high: close, low: close, close });
   const no = (why: string) => () => Promise.reject(new VenueError(503, why));
   const garuda = (candles: Venue["candles"]): Venue => ({ rules: () => Promise.resolve([{ ...OWN_ACCOUNT, id: "squire", name: "Squire" }]), markets: () => Promise.resolve([]), candles, key: no("key"), account: no("account"), order: () => Promise.resolve({ kind: "unknown", reason: "garuda" }) });
-  const phoenix = (candles: Venue["candles"]) => ({ assets: () => Promise.resolve([]), candles });
+  const phoenix = (candles: Venue["candles"]) => ({ assets: () => Promise.resolve([]), depth: () => Promise.reject(new Error("no book")), candles });
   const [g, p] = [() => Promise.resolve([candle(1n)]), () => Promise.resolve([candle(2n)])];
   it("asks Garuda first and Phoenix when it fails, the other way round to fill the store", async () => {
     const close = async (v: Pick<Venue, "candles">) => (await v.candles("SOL", "1h", 0, H))[0]?.close;

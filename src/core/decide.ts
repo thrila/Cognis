@@ -19,6 +19,9 @@ export interface OpenTrade {
   /** Open time of the bar whose close gave the signal. */
   readonly bar: number;
   readonly balanceBefore: bigint;
+  readonly trailBps: number | null;
+  /** The last bar whose close the trailing stop has followed. */
+  readonly trailedTo: number | null;
 }
 
 export interface Memory {
@@ -46,7 +49,7 @@ export type CloseReason = "stop_loss" | "take_profit" | "max_hold" | "signal" | 
 
 export type Action =
   | { readonly kind: "hold"; readonly why: string }
-  | { readonly kind: "open"; readonly symbol: string; readonly stopBps: number; readonly side: "long" | "short"; readonly size: bigint; readonly stop: bigint; readonly take: bigint | null; readonly risk: bigint; readonly why: string }
+  | { readonly kind: "open"; readonly symbol: string; readonly stopBps: number; readonly side: "long" | "short"; readonly size: bigint; readonly stop: bigint; readonly take: bigint | null; readonly risk: bigint; readonly why: string; readonly because: readonly string[] }
   | { readonly kind: "close"; readonly reason: CloseReason; readonly size: bigint; readonly why: string }
   | { readonly kind: "halt"; readonly outcome: "passed" | "breached" | "stopped"; readonly why: string };
 
@@ -132,6 +135,22 @@ function settle(i: StepInput, own: VenuePosition | null): { memory: Memory; ende
   return done === null ? { memory: onDay(i.memory, dayOf(i.now)), ended: null } : { memory: done.memory, ended: { pnl: done.pnl } };
 }
 
+/** The open trade with its stop moved up behind the bars that have closed since, never back (MN-SF-8). */
+export function trailed(t: OpenTrade, closed: readonly Candle[], index: number): OpenTrade {
+  if (t.trailBps === null) return t;
+  const long = t.side === "long";
+  const seen = t.trailedTo ?? t.bar;
+  let { stop } = t;
+  for (let k = index; k >= 0; k -= 1) {
+    const c = closed[k];
+    if (c === undefined || c.time <= seen) break;
+    const next = shift(c.close, t.trailBps, !long);
+    if (long ? next > stop : next < stop) stop = next;
+  }
+  const newest = closed[index]?.time ?? seen;
+  return newest <= seen ? t : { ...t, stop, trailedTo: newest };
+}
+
 export function decide(i: StepInput): Step {
   const { playbook, account, policy, rules } = i;
   const held = heldSymbol(playbook, i.memory);
@@ -163,21 +182,22 @@ export function decide(i: StepInput): Step {
   const barMs = BAR_MS[playbook.timeframe];
 
   if (own !== null && memory.open !== null) {
-    const t = memory.open;
     const market = i.markets.find((m) => m.symbol === own.symbol);
     if (market === undefined) return hold(`Waiting for ${own.symbol} prices.`);
     const { price } = market;
     const { index, bar } = lastOf(market);
+    const t = trailed(memory.open, market.closed, index);
+    const kept: Memory = t === memory.open ? memory : { ...memory, open: t };
     const long = own.side === "long";
     // What closing now would leave, after costs: bank the target rather than ride it.
     const value = notional(own.size, price);
     if (account.equity - feeOn(value) - bpsOf(value, SLIP_BPS) >= f.target) return close("target", `Closing now banks the ${usd(f.target)} target.`);
-    if (long ? price <= t.stop : price >= t.stop) return close("stop_loss", "Price reached the stop loss.");
+    if (long ? price <= t.stop : price >= t.stop) return close("stop_loss", t.trailedTo !== null ? "Price reached the trailing stop." : "Price reached the stop loss.");
     if (t.take !== null && (long ? price >= t.take : price <= t.take)) return close("take_profit", "Price reached the take profit.");
     const most = playbook.kind === "rules" ? playbook.maxHoldBars : t.holdBars;
     if (most !== null && bar !== undefined && bar.time - t.bar >= barMs * most) return close("max_hold", `Held for ${String(most)} bars.`);
     if (bar !== undefined && bar.time > t.bar && exitAt(playbook, own.symbol, market.closed, index, t)) return close("signal", "The strategy asked to leave.");
-    return hold("In a trade. The stop has not been reached.");
+    return step({ kind: "hold", why: "In a trade. The stop has not been reached." }, kept);
   }
 
   if (account.balance >= f.target) {
@@ -195,7 +215,7 @@ export function decide(i: StepInput): Step {
   if (memory.tradesToday >= policy.max_trades_per_day) return hold("Today's trade limit is reached.");
   const waiting: string[] = [];
   let judged = memory.judged;
-  let best: { market: MarketView; plan: Plan; score: number } | null = null;
+  let best: { market: MarketView; plan: Plan; score: number; because: readonly string[] } | null = null;
   for (const symbol of playbook.universe) {
     const market = i.markets.find((m) => m.symbol === symbol);
     const said = (why: string): void => void waiting.push(playbook.universe.length === 1 ? why : `${symbol}: ${why}`);
@@ -214,16 +234,18 @@ export function decide(i: StepInput): Step {
       const e = entryAt(playbook, symbol, market.closed, index);
       if (e.plan === null) said(e.why ?? "No entry on the last bar.");
       // The highest score; the universe's own order between equals.
-      else if (best === null || e.score > best.score) best = { market, plan: e.plan, score: e.score };
+      else if (best === null || e.score > best.score) best = { market, plan: e.plan, score: e.score, because: e.because };
     }
   }
   const seen = judged === memory.judged ? memory : { ...memory, judged };
   if (best === null) return step({ kind: "hold", why: waiting.slice(0, 3).join(" ") }, seen);
-  const { market, plan } = best;
-  const s = sizeEntry(account, { stopBps: plan.stopBps, riskBps: playbook.riskBps, leverageX100: playbook.leverageX100 }, rules, policy, market, market.price);
+  const { market, plan, because } = best;
+  // A share of the file's own risk, so it can only be smaller (MN-SF-8).
+  const riskBps = Math.max(1, Math.floor((playbook.riskBps * Math.min(100, plan.sizePct)) / 100));
+  const s = sizeEntry(account, { stopBps: plan.stopBps, riskBps, leverageX100: playbook.leverageX100 }, rules, policy, market, market.price);
   if (!s.ok) return step({ kind: "hold", why: `Entry skipped: ${s.reason}.` }, seen);
   const b = brackets(plan, market.price);
-  return step({ kind: "open", symbol: plan.symbol, side: plan.side, stopBps: plan.stopBps, size: s.size, stop: b.stop, take: b.take, risk: s.risk, why: `Entry rules matched${playbook.universe.length === 1 ? "" : ` on ${plan.symbol}`}. Risking ${usd(s.risk)}.` }, { ...seen, asked: plan });
+  return step({ kind: "open", symbol: plan.symbol, side: plan.side, stopBps: plan.stopBps, size: s.size, stop: b.stop, take: b.take, risk: s.risk, because, why: `Entry rules matched${playbook.universe.length === 1 ? "" : ` on ${plan.symbol}`}${because.length === 0 ? "" : `: ${because.join(", ")}`}. Risking ${usd(s.risk)}.` }, { ...seen, asked: plan });
 }
 
 /** Remembers an opening order that filled. */
@@ -240,7 +262,7 @@ export function opened(m: Memory, playbook: Playbook, fill: { size: bigint; entr
     lossesInRow: fresh ? m.lossesInRow : 0,
     tradesToday: fresh ? m.tradesToday + 1 : 1,
     asked: null,
-    open: { symbol: plan.symbol, holdBars: plan.holdBars, side: plan.side, size: fill.size, entry: fill.entry, stop: b.stop, take: b.take, bar, balanceBefore },
+    open: { symbol: plan.symbol, holdBars: plan.holdBars, side: plan.side, size: fill.size, entry: fill.entry, stop: b.stop, take: b.take, bar, balanceBefore, trailBps: plan.trailBps, trailedTo: null },
     days: m.days.includes(today) ? m.days : [...m.days, today],
   };
 }

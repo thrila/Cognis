@@ -65,7 +65,10 @@ hash like any other run. At most 5 live runs open per user.
 A playbook is a second kind of strategy: a file in Python syntax that trades a universe of one to six
 markets at a venue. The live venue is Garuda, a prop firm on Phoenix Perps. The file has variables you
 can pass values for, and every order needs a stop. get_playbook_schema has the language and examples.
-Send it as {source, params, universe}. Cognis reads the file; it never runs it as Python.
+Send it as {source, params, universe}. Cognis reads the file (.cg); it never runs it as Python.
+Name your reasons with signal("..."): every trade then says which were true. inspect_playbook shows a file on
+real bars before you test it. get_order_book shows how one-sided a market is right now: form an idea from it,
+or from news you read yourself, then test the idea on prices. Never trade on either untested.
 0. list_venues: where it can trade. If your user has no account, give them its sign-up link with
    the disclosure as written. get_venue_accounts reads the accounts they have connected.
 1. list_programs: the tiers, their limits and the guardrails Cognis starts with.

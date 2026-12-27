@@ -118,7 +118,7 @@ beforeEach(async () => {
     execution,
     listings: new ListingService({ listings: new ListingRepository(db), execution: executionRepo, runner: execution, payments: null, clock, random, bytes: () => new Uint8Array(32).fill(7) }),
     hunts: new HuntService({ repo: new HuntRepository(db), feed: jupiter, lists: new TokenLists(jupiter, clock), chain: null, clock, random, notify, wake: () => undefined }),
-    assets: new AssetService({ repo: new AssetRepository(db), phoenix: { assets: () => Promise.resolve([]) }, tokens: () => Promise.resolve([]), traded: () => Promise.resolve(new Set()), clock }, new AssetList({ assets: () => Promise.resolve([]) }, clock)),
+    assets: new AssetService({ repo: new AssetRepository(db), phoenix: { assets: () => Promise.resolve([]), depth: () => Promise.reject(new Error("down")) }, tokens: () => Promise.resolve([]), traded: () => Promise.resolve(new Set()), clock }, new AssetList({ assets: () => Promise.resolve([]) }, clock)),
     card: () => Promise.resolve("<!doctype html><title>card</title>"),
     home: "https://cognis.example",
   };

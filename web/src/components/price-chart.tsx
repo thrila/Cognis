@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, LineStyle, type SeriesMarker, type Time, type UTCTimestamp } from "lightweight-charts";
+import { CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, LineSeries, LineStyle, type SeriesMarker, type Time, type UTCTimestamp } from "lightweight-charts";
 import { placeMarks, priceText, type Bar, type TradeMark } from "../domain/prices.js";
 import { onThemeChange, token } from "../platform/theme.js";
 import { cx } from "./ui.js";
@@ -20,7 +20,14 @@ export interface PriceChartProps {
   readonly marks?: readonly TradeMark[];
   readonly levels?: readonly PriceLevel[];
   readonly height?: number;
+  /** Lines over the prices, one value a bar, null where there is none. */
+  readonly lines?: readonly { readonly label: string; readonly values: readonly (number | null)[] }[];
+  /** Bars to dot, by time. */
+  readonly spots?: readonly number[];
+  /** Called with the time of a bar that is clicked. */
+  readonly pick?: (time: number) => void;
 }
+const LINE = ["--series-1", "--series-2", "--warn", "--accent-text"] as const;
 
 const TONE = { accent: "--accent-text", loss: "--loss", gain: "--gain" } as const;
 
@@ -33,6 +40,9 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
   const { bars } = props;
   const marks = props.marks ?? NONE;
   const levels = props.levels ?? NONE;
+  const lines = props.lines ?? NONE;
+  const spots = props.spots ?? NONE;
+  const { pick } = props;
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [table, setTable] = useState(false);
   const [theme, setTheme] = useState(0);
@@ -62,22 +72,38 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
         return isTimestamp(time) ? [{ time, open, high, low, close }] : [];
       }),
     );
+    for (const [n, l] of lines.entries()) {
+      const drawn = chart.addSeries(LineSeries, { color: token(LINE[n % LINE.length] ?? "--text-2"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, title: l.label, priceFormat: { type: "custom", formatter: priceText, minMove: 0.00000001 } });
+      drawn.setData(
+        bars.flatMap(([ms], i) => {
+          const [time, value] = [ms / 1_000, l.values[i] ?? null];
+          return isTimestamp(time) && value !== null ? [{ time, value }] : [];
+        }),
+      );
+    }
+    if (pick !== undefined)
+      chart.subscribeClick((e) => {
+        if (typeof e.time === "number") pick(e.time * 1_000);
+      });
     const placed = placeMarks(bars, marks);
-    createSeriesMarkers(
-      series,
-      placed.flatMap(({ time, mark }): SeriesMarker<Time>[] => {
+    const dots = spots.flatMap((ms): SeriesMarker<Time>[] => {
+      const time = ms / 1_000;
+      return isTimestamp(time) ? [{ time, position: "belowBar", shape: "circle", color: token("--series-1"), size: 0.6 }] : [];
+    });
+    const arrows = placed.flatMap(({ time, mark }): SeriesMarker<Time>[] => {
         const at = time / 1_000;
         if (!isTimestamp(at)) return [];
         // An arrow points the way the order went: a long goes in up and comes out down.
         const buy = (mark.side === "long") === (mark.kind === "in");
         const color = mark.kind === "in" ? token("--accent-text") : token(mark.good === true ? "--gain" : "--loss");
         return [{ time: at, position: buy ? "belowBar" : "aboveBar", shape: buy ? "arrowUp" : "arrowDown", color, text: placed.length > 24 ? "" : mark.text }];
-      }),
-    );
+      });
+    // The chart wants its marks in order of time.
+    createSeriesMarkers(series, [...arrows, ...dots].sort((a, b) => Number(a.time) - Number(b.time)));
     for (const l of levels) series.createPriceLine({ price: l.value, color: token(TONE[l.tone]), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: l.name });
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [el, table, bars, marks, levels, theme]);
+  }, [el, table, bars, marks, levels, lines, spots, pick, theme]);
 
   const every = Math.max(1, Math.ceil(bars.length / 60));
   return (

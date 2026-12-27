@@ -1,3 +1,4 @@
+import { tapeOf } from "../core/script/tape.js";
 import { z } from "zod";
 import { headroomBps, runBacktest, type BacktestResult, type Market as Priced } from "../core/backtest.js";
 import { decodeState, encodeState, newState, type ExecState } from "../core/exec-state.js";
@@ -178,6 +179,7 @@ export const StartDeploymentInput = z.strictObject({
 });
 const Symbol = z.string().regex(/^[A-Z0-9]{1,16}$/, "a market symbol, such as SOL");
 export const CandlesInput = z.strictObject({ symbol: Symbol, timeframe: z.enum(TIMEFRAMES).default("1h"), bars: z.number().int().min(10).max(1_000).default(300), to: z.number().int().min(0).optional() });
+export const InspectInput = z.strictObject({ ...DraftOrRef, symbol: Symbol.optional(), bars: z.number().int().min(20).max(500).default(200) });
 export const SweepInput = z.strictObject({
   ...DraftOrRef,
   /** Left out: the playbook's own market and bar length. */
@@ -310,7 +312,7 @@ const resultView = (r: BacktestResult, rules: ProgramRules, detail: boolean) => 
     ...(detail
       ? {
           curve: r.curve.map((c) => ({ at: c.at, equity: usd(c.equity) })),
-          recent_trades: r.trades.slice(-50).map((t) => ({ symbol: t.symbol, side: t.side, opened_at: t.openedAt, closed_at: t.closedAt, entry: price(t.entry), exit: price(t.exit), size: size(t.size), pnl: usd(t.pnl), reason: t.reason })),
+          recent_trades: r.trades.slice(-50).map((t) => ({ symbol: t.symbol, side: t.side, opened_at: t.openedAt, closed_at: t.closedAt, entry: price(t.entry), exit: price(t.exit), size: size(t.size), pnl: usd(t.pnl), reason: t.reason, because: t.because })),
         }
       : {}),
   };
@@ -641,6 +643,39 @@ export class ExecutionService {
     if (next === d.policyJson) return fail(appError("invalid_input", "nothing there is tighter than now", { path: "policy", fix: "guardrails on a running deployment can only be tightened" }));
     const done = await this.d.repo.replacePolicy(userId, d.id, d.policyJson, next, { at: this.d.clock.now(), kind: "started", text: "You tightened the guardrails. They apply from the next step." });
     return done ? ok({ deployment: d.id, policy: PolicyInput.parse(JSON.parse(next)), note: d.mode === "paper" ? "In force from the next step. This run no longer counts towards going live: it is not the one that was validated." : "In force from the next step." }) : fail(appError("conflict", "it changed while you were editing", { fix: "read it again and retry" }));
+  }
+
+  /**
+   * A strategy file on real bars, to look at: its lines, where its signals were true and where it
+   * would ask for a trade when flat.
+   */
+  async inspect(userId: string, i: z.output<typeof InspectInput>): Promise<Result<unknown>> {
+    const picked = await this.pick(userId, i);
+    if (!picked.ok) return picked;
+    const { playbook } = picked.value;
+    if (playbook.kind !== "script") return fail(appError("invalid_input", "only a strategy file can be inspected", { fix: "get_playbook shows an older one as a file" }));
+    const symbol = i.symbol ?? playbook.symbol;
+    if (!playbook.universe.includes(symbol)) return fail(appError("invalid_input", `${symbol} is not in this file's universe`, { path: "symbol", fix: `one of ${playbook.universe.join(", ")}` }));
+    // The same bars, and the same seal, as a backtest of this universe (MN-SF-10).
+    const h = await this.history(playbook);
+    if (!h.ok) return h;
+    const all = beforeSeal(h.value).find((m) => m.symbol === symbol)?.candles ?? [];
+    if (all.length === 0) return fail(appError("conflict", `${symbol} has no bars before the sealed fifth`, { fix: "use a longer timeframe or another market" }));
+    const from = Math.max(0, all.length - i.bars);
+    const shown = playbook.script.look(tapeOf(all), from, all.length - 1, symbol);
+    const n = (v: bigint): number => Number(price(v));
+    const time = (k: number): number => all[k]?.time ?? 0;
+    return ok({
+      symbol,
+      timeframe: playbook.timeframe,
+      columns: ["time", "open", "high", "low", "close"],
+      candles: all.slice(from).map((c) => [c.time, n(c.open), n(c.high), n(c.low), n(c.close)]),
+      plots: shown.plots.map((p) => ({ label: p.label, values: p.values.map((v) => (v === null ? null : Number(v.toPrecision(8)))) })),
+      signals: shown.signals.map((s) => ({ name: s.name, times: s.on.map(time) })),
+      asks: shown.asks.map((a) => ({ time: time(a.i), side: a.side, because: a.because })),
+      sealed_from: time(all.length - 1) + BAR_MS[playbook.timeframe],
+      note: "Bars from sealed_from on are kept for the final test and are not shown. asks are where the file would open a trade if it held none; backtest_playbook and the guardrails decide what is really traded.",
+    });
   }
 
   /** Prices for a chart: numbers to draw with, never to count money with. */

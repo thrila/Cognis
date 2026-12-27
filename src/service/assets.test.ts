@@ -27,7 +27,7 @@ beforeEach(async () => {
   perps = [perp("SOL"), perp("NVDA", { name: "NVIDIA Corporation", class: "equities" }), perp("SOLV")];
   tokens = [token(BONK, { verified: true }), token(FAKE)];
   for (const u of [U, OTHER]) await db.prepare("INSERT INTO users (id, created_at) VALUES (?, 0)").bind(u).run();
-  const phoenix = { assets: () => (down ? Promise.reject(new Error("down")) : Promise.resolve(perps)) };
+  const phoenix = { depth: (symbol: string) => (down ? Promise.reject(new Error("down")) : Promise.resolve({ symbol, mid: 60.375, spreadBps: 1.6563, bands: [{ bps: 10, bidUsd: 300.4, askUsd: 100.2, imbalance: 0.49975 }, { bps: 25, bidUsd: 0, askUsd: 0, imbalance: null }], openInterestUsd: 5.5, fundingEightHourPct: 0.0096958, dayVolumeUsd: 9.6 })), assets: () => (down ? Promise.reject(new Error("down")) : Promise.resolve(perps)) };
   s = new AssetService({ repo: new AssetRepository(db), phoenix, tokens: (q) => (down ? Promise.reject(new Error("down")) : Promise.resolve(tokens.filter((t) => q === "" || t.mint === q || t.name.toLowerCase().includes(q.toLowerCase())))), traded: () => Promise.resolve(new Set(["SOL"])), clock }, new AssetList(phoenix, clock));
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
@@ -58,7 +58,7 @@ describe("assets", () => {
     expect(await s.add(U, { kind: "token", ref: "So11111111111111111111111111111111111111112" })).toMatchObject({ ok: false, error: { code: "not_found" } });
   });
   it("MN-AS-1: adds the token at that address, even when the search lists another first", async () => {
-    const lying = new AssetService({ repo: new AssetRepository(db), phoenix: { assets: () => Promise.resolve([]) }, tokens: () => Promise.resolve([token(FAKE, { name: "Fake" }), token(BONK, { name: "Real" })]), traded: () => Promise.resolve(new Set()), clock }, new AssetList({ assets: () => Promise.resolve([]) }, clock));
+    const lying = new AssetService({ repo: new AssetRepository(db), phoenix: { assets: () => Promise.resolve([]), depth: () => Promise.reject(new Error("down")) }, tokens: () => Promise.resolve([token(FAKE, { name: "Fake" }), token(BONK, { name: "Real" })]), traded: () => Promise.resolve(new Set()), clock }, new AssetList({ assets: () => Promise.resolve([]) }, clock));
     await lying.add(U, { kind: "token", ref: BONK });
     expect(await lying.mine(U)).toMatchObject({ ok: true, value: { assets: [{ ref: BONK, name: "Real" }] } });
   });
@@ -84,6 +84,10 @@ describe("assets", () => {
     expect(await s.add(U, { kind: "perp", ref: `A${String(MAX_ASSETS)}` })).toMatchObject({ ok: false, error: { code: "limit_reached" } });
     expect((await s.add(U, { kind: "perp", ref: "A0" })).ok).toBe(true);
     expect((await refs(U)).length).toBe(MAX_ASSETS);
+  });
+  it("gives a market's order book as sums, and only for a market it knows", async () => {
+    expect(await s.depth("SOL")).toMatchObject({ ok: true, value: { symbol: "SOL", spread_bps: 1.66, near: [{ within_pct: 0.1, bid_usd: 300, ask_usd: 100, imbalance: 0.5 }, { within_pct: 0.25, imbalance: null }], funding_8h_pct: 0.0097 } });
+    expect(await s.depth("NOPE")).toMatchObject({ ok: false, error: { code: "not_found", path: "symbol" } });
   });
   it("uses the last list when Phoenix is down, and says so when there is none", async () => {
     await s.browse(U, { kind: "perp", query: "" });

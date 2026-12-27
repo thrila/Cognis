@@ -24,7 +24,7 @@ const STEPS: readonly LoopStep[] = [
     number: '01',
     title: 'It writes the strategy',
     body: 'One Python-style file, with the numbers you may want to change as variables. Cognis reads it and never runs it as code.',
-    artifactTitle: 'trend_pullback.py',
+    artifactTitle: 'trend_pullback.cg',
     artifactBadge: 'create_playbook',
     code: `universe = ["BTC", "ETH", "SOL"]
 timeframe = "1h"

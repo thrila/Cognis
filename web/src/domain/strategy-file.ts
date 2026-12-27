@@ -47,8 +47,8 @@ const setting = (source: string, find: RegExp, line: string): string => (find.te
 export const withUniverse = (source: string, markets: readonly string[]): string => setting(source, /^universe[ \t]*=[ \t]*\[[^\]]*\]/m, `universe = [${markets.map((m) => `"${m}"`).join(", ")}]`);
 export const withTimeframe = (source: string, timeframe: string): string => setting(source, /^timeframe[ \t]*=[ \t]*(?:"[^"\n]*"|'[^'\n]*')/m, `timeframe = "${timeframe}"`);
 
-/** "pullback.py" from a strategy's name. */
-export const fileName = (name: string): string => `${name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "strategy"}.py`;
+/** "pullback.cg" from a strategy's name. */
+export const fileName = (name: string): string => `${name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "strategy"}.cg`;
 
 export type Tone = "comment" | "text" | "number" | "word" | "order" | "call" | "price" | "plain";
 export interface Piece {

@@ -414,3 +414,18 @@
     gap: 4px 14px;
   }
 }
+
+.inspect {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px 20px;
+  margin: 0;
+}
+.inspect dt {
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}
+.inspect dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}

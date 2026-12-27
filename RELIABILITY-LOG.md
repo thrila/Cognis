@@ -42,6 +42,35 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-27 — `.cg` strategy files: signals, plots, trailing stops, sizes, and a chart to inspect them on
+- **Type:** feature
+- **Spec:** "Strategy files" extended with MN-SF-8, 9 and 10; "Phoenix" with MN-PX-3. Asked for by the owner; the "must
+  never" lists are confirmed: **not yet**
+- **What changed:** files are `.cg` (`.py` still opens). New in the language: `signal`, `plot`, `trail=`, `size=`, `macd`,
+  `upper_band`, `lower_band`, `adx`, `stoch`, `rank`. A trade carries the signals that were true. `inspect_playbook` and a chart
+  under the editor show a file on real bars, bar by bar. `get_order_book` gives agents a market's imbalance. The strategy page
+  says when a newer version was saved elsewhere, as an agent does.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 3 | missing imports and a wrong schema name |
+  | oxlint | yes | 0 | |
+  | property tests (fast-check) | yes | 0 | trailing stop against its definition, however often it is looked at; names change no trade; what is shown is what would be decided |
+  | hand-worked examples | yes | 1 | an order exactly 0.1% away counted on one side of the book only, by rounding |
+  | reference model (fc.commands) | no | | the trailing stop's definition is its model, compared directly |
+  | Stryker | no | | planted by hand instead; still owed for these modules, with those listed in the entry below |
+  | npm audit | yes | 0 high | |
+  | looking at the app | yes | 1 | a slider in the browser's own colour |
+- **Shown to fail on a planted bug:** 26 by hand: 18 caught at first. The other 8 led to tests that now catch them all. The one that
+  mattered: a live run that sees only its newest bars has to remember how far its stop had moved.
+- **Found while designing, before it was built:** showing a file on the newest bars would have let it be tuned against the
+  sealed fifth. The picture ends where the seal begins. And the page would have called a person's own save their agent's.
+- **Rules bent or disabled:** Stryker, as above.
+- **Not verified:** a live trailing stop at a real venue. The venue keeps the first stop; Cognis closes at the nearer one only
+  while it runs. The chart on a real phone.
+- **Time:** not measured.
+- **Proposed spec changes:** none.
+
 ### 2026-12-27 — Privy, more launchpads, Phoenix, and assets to browse
 - **Type:** feature
 - **Spec:** "Sign-in with Privy" (MN-PV-1 to 5), MN-PF-8, "Phoenix" (MN-PX-1, 2) and "Assets" (MN-AS-1, 2) added; asked

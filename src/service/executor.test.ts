@@ -787,6 +787,22 @@ describe("a strategy file through the service", () => {
     expect(s.validate({ source: old.source })).toMatchObject({ valid: true, name: old.name });
   });
 
+  it("MN-SF-10: is looked at up to where the sealed part begins, and only in its own markets", async () => {
+    const s = new ExecutionService(deps());
+    const Look = z.object({ candles: z.array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()])), plots: z.array(z.object({ values: z.array(z.number().nullable()) })), signals: z.array(z.object({ name: z.string(), times: z.array(z.number()) })), asks: z.array(z.object({ time: z.number(), because: z.array(z.string()) })), sealed_from: z.number() });
+    const source = 'name = "L"\nuniverse = ["SOL", "ETH"]\ntimeframe = "1h"\nplot(sma(close, 5))\ndef on_bar():\n    if signal("up", close > close[1]):\n        go_long(stop=1)\n';
+    const look = Value(Look, await s.inspect(U, { draft: { source }, symbol: "ETH", bars: 50 }));
+    const p = await save(s, { source });
+    const proof = Value(z.object({ sealed_from: z.number() }).or(z.object({ result: z.object({ sealed_from: z.number() }) })), await s.prove(U, { playbook: p, program: "squire" }));
+    expect(look.sealed_from).toBe("result" in proof ? proof.result.sealed_from : proof.sealed_from);
+    expect(look.candles).toHaveLength(50);
+    expect(look.plots[0]?.values).toHaveLength(50);
+    expect(Math.max(...look.candles.map((c) => c[0]), ...look.asks.map((a) => a.time))).toBeLessThan(look.sealed_from);
+    expect(look.asks.length).toBeGreaterThan(0);
+    for (const a of look.asks) expect(a.because).toEqual(["up"]);
+    expect(await s.inspect(U, { draft: { source }, symbol: "BTC", bars: 50 })).toMatchObject({ ok: false, error: { path: "symbol" } });
+  });
+
   it("MN-SF-4: takes values and markets for one test, inside their bounds, without changing what is saved", async () => {
     const s = new ExecutionService(deps());
     const p = await save(s, { source: FILE });

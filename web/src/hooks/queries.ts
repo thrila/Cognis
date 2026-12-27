@@ -1,8 +1,11 @@
+import { z } from "zod";
 import { api } from "../api/client.js";
 import { scenarioLabel } from "../domain/runs.js";
 import { resource } from "./data.js";
 
 // Data hooks: each binds one endpoint to a cache key, and nothing else.
+
+const InspectKey = z.object({ draft: z.unknown(), symbol: z.string() });
 
 export const useRuns = resource((_k, signal) => api.runs(signal));
 export const useRun = resource((id, signal) => api.run(id, signal));
@@ -18,6 +21,11 @@ export const useScenarios = resource((_k, signal) => api.scenarios(signal));
 export const useAssets = resource((key, signal) => {
   const at = key.indexOf(" ");
   return api.assets(key.slice(0, at), key.slice(at + 1), signal);
+});
+/** Keyed by the file, its values and the market, as JSON. */
+export const useInspection = resource((key, signal) => {
+  const { draft, symbol } = InspectKey.parse(JSON.parse(key));
+  return api.inspect(draft, symbol, signal);
 });
 export const useMyAssets = resource((_k, signal) => api.myAssets(signal));
 
