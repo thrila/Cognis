@@ -206,6 +206,53 @@ describe("booking a closed trade", () => {
   });
 });
 
+describe("limits of a run", () => {
+  const p = strategy(fileOf("go_long(stop=1)"));
+  it("counts the day a trade opens once, and keeps the days before it", () => {
+    const asked = { ...step(p, [view("ETH", 100n)]).memory, days: [19_998, 19_999] };
+    const first = opened(asked, p, { size: 1n, entry: E8 }, T0, 1n, T0);
+    expect(first).toMatchObject({ days: [19_998, 19_999, 20_000], tradesToday: 1, day: 20_000 });
+    const second = opened({ ...first, asked: asked.asked }, p, { size: 1n, entry: E8 }, T0, 1n, T0 + HOUR);
+    expect(second).toMatchObject({ days: [19_998, 19_999, 20_000], tradesToday: 2 });
+    expect(opened({ ...second, asked: asked.asked }, p, { size: 1n, entry: E8 }, T0, 1n, T0 + DAY)).toMatchObject({ days: [19_998, 19_999, 20_000, 20_001], tradesToday: 1 });
+  });
+  it("lets a trade in on the first bar after the cool-down, and not one before", () => {
+    const wait = (waitUntil: number) => step(p, [view("ETH", 100n)], { memory: { ...NEW_MEMORY, waitUntil } }).action.kind;
+    expect([wait(T0), wait(T0 + 1)]).toEqual(["open", "hold"]);
+  });
+  it("says why it stops, waits or leaves", () => {
+    const why = (over: Partial<StepInput>, markets = [view("ETH", 100n)]): string => {
+      const { action } = step(p, markets, over);
+      return `${action.kind}: ${"why" in action ? action.why : ""}`;
+    };
+    const with_ = (over: Partial<AccountView>) => ({ account: { ...flat, ...over } });
+    expect(why(with_({ status: "passed" }))).toBe("halt: The challenge passed.");
+    expect(why(with_({ status: "breached" }))).toBe("halt: The account hit the program's drawdown limit.");
+    expect(why(with_({ dailyLocked: true }))).toBe("hold: The venue locked the account for the day.");
+    expect(why(with_({ balance: 5_600n * USD, equity: 5_600n * USD }))).toBe("halt: The profit target is banked. The program still needs 3 more trading days.");
+    expect(why({ ...with_({ balance: 5_600n * USD, equity: 5_600n * USD }), memory: { ...NEW_MEMORY, days: [1, 2] } })).toBe("halt: The profit target is banked. The program still needs 1 more trading day.");
+    expect(why({ ...with_({ balance: 5_600n * USD, equity: 5_600n * USD }), memory: { ...NEW_MEMORY, days: [1, 2, 3] } })).toBe("halt: The profit target is banked.");
+    expect(why({ memory: { ...NEW_MEMORY, day: T0 / DAY, pausedDay: T0 / DAY } })).toBe("hold: Paused until 00:00 UTC.");
+    expect(why({ memory: { ...NEW_MEMORY, day: T0 / DAY, lossesInRow: 99 } })).toBe("hold: 99 losses in a row.");
+    expect(why({ memory: { ...NEW_MEMORY, day: T0 / DAY, tradesToday: 999 } })).toBe("hold: Today's trade limit is reached.");
+  });
+  // Invariant: the worst loss shown is never kinder than the truth, and off by less than one basis point.
+  it("rounds the worst loss up, never down", () => {
+    fc.assert(
+      fc.property(fc.array(fc.integer({ min: -300, max: 300 }), { minLength: 40, maxLength: 80 }), (moves) => {
+        const r = runBacktest({ playbook: strategy(fileOf("go_long(stop=5)", '["SOL"]')), rules: RULES, policy, markets: [market("SOL", moves)] });
+        const low = r.curve.reduce((m, c) => (c.equity < m ? c.equity : m), RULES.accountSize);
+        // The curve holds each bar's close; the worst loss also counts what happened inside a bar.
+        expect(BigInt(r.worstDrawdownBps) * RULES.accountSize).toBeGreaterThanOrEqual((RULES.accountSize - low) * 10_000n);
+        if (r.trades.length === 0) expect(r.worstDrawdownBps).toBe(0);
+      }),
+      { numRuns: runs(100) },
+    );
+    const still = runBacktest({ playbook: strategy(fileOf("if close < 0:\n    go_long(stop=1)", '["SOL"]')), rules: RULES, policy, markets: [market("SOL", [0, 0, 0])] });
+    expect([still.worstDrawdownBps, still.worstDayBps, still.from, still.to, still.bars]).toEqual([0, 0, T0, T0 + 3 * HOUR, 3]);
+  });
+});
+
 describe("holding for a number of bars", () => {
   // Invariant: with no gaps, a trade that runs out of time lasts exactly the bars it was given, from
   // the fill after its signal to the fill after the last of them. The live executor also counts from the signal's bar.
