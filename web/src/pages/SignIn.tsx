@@ -1,10 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { KeyRound, Wallet, Wrench } from "lucide-react";
+import { KeyRound, Mail, Wallet, Wrench } from "lucide-react";
 import { GitHubMark, GoogleMark } from "../components/brand.js";
 import { Footer, Logo } from "../components/shell.js";
 import { Button } from "../components/ui.js";
-import { oauthStart, useOAuthReturn, usePasteKey, useDevSignIn, useWalletSignIn } from "../hooks/actions.js";
-import { useProviders, useSignedOutBecause, useWallets } from "../hooks/data.js";
+import { oauthStart, useOAuthReturn, usePasteKey, useDevSignIn, usePrivySignIn, useWalletSignIn } from "../hooks/actions.js";
+import { usePrivyOffer, useProviders, useSignedOutBecause, useWallets } from "../hooks/data.js";
+import { PRIVY_WALLET } from "../platform/privy.js";
 import { onPhone, openInPhantom } from "../platform/wallet.js";
 
 /** Development keys exist only on a local server with DEV_SIGNUP set; elsewhere the button would only fail. */
@@ -40,7 +41,9 @@ export function SignInPage(): ReactNode {
   const paste = usePasteKey();
   const dev = useDevSignIn();
   const [key, setKey] = useState("");
-  const wallets = useWallets();
+  const wallets = useWallets().filter((w) => w.name !== PRIVY_WALLET);
+  const privy = usePrivySignIn();
+  const { offered } = usePrivyOffer();
   const because = useSignedOutBecause();
   const returned = useOAuthReturn();
   const providers = useProviders("providers");
@@ -80,6 +83,19 @@ export function SignInPage(): ReactNode {
           )}
 
           <div className="space-y-2">
+            {offered ? (
+              <span className="grid">
+              <Button kind="primary" size="large" icon={Mail} busy={privy.busy} onClick={() => void privy.run()}>
+                Continue with email, Google or X
+              </Button>
+              </span>
+            ) : null}
+            {offered && privy.error === null ? <p className="text-note text-text-2">You also get a Solana wallet of your own.</p> : null}
+            {privy.error === null ? null : (
+              <p role="alert" className="text-note text-loss">
+                {privy.error.message} {privy.error.fix ?? ""}
+              </p>
+            )}
             {enabled.map((p) => (
               <ProviderLink key={p} provider={p} />
             ))}

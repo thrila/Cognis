@@ -104,8 +104,9 @@ export const api = {
   devKey: () => call("/auth/dev", IssuedKey, { method: "POST" }),
   challenge: (address: string) => call("/auth/siws/challenge", Challenge, { method: "POST", body: { address } }),
   verify: (nonce: string, signature: string) => call("/auth/siws/verify", IssuedKey, { method: "POST", body: { nonce, signature } }),
-  providers: (signal?: AbortSignal) => call("/auth/providers", z.object({ providers: z.array(z.string()) }), signal === undefined ? {} : { signal }),
+  providers: (signal?: AbortSignal) => call("/auth/providers", z.object({ providers: z.array(z.string()), privy_app_id: z.string().nullable().default(null) }), signal === undefined ? {} : { signal }),
   redeem: (ticket: string) => call("/auth/oauth/redeem", IssuedKey, { method: "POST", body: { ticket } }),
+  privy: (token: string) => call("/auth/privy", IssuedKey, { method: "POST", body: { token } }),
 
   tapes: (signal?: AbortSignal) => call("/tapes", z.array(Tape), signal === undefined ? {} : { signal }),
   pools: (signal?: AbortSignal) => call("/pools", z.array(Pool), signal === undefined ? {} : { signal }),
@@ -147,6 +148,7 @@ export const api = {
   startLiveHunt: (body: { trial: string; wallet: string; confirm: string }) => call("/hunts/live", HuntStarted, { method: "POST", body }),
   stopHunt: (hunt: string) => call("/tools/stop_token_hunt", z.unknown(), { method: "POST", body: { hunt } }),
   buildSwap: (hunt: string, ask: string) => call(`/hunts/${encodeURIComponent(hunt)}/asks/${encodeURIComponent(ask)}/build`, BuiltSwap, { method: "POST" }),
+  relaySwap: (hunt: string, ask: string, transaction: string) => call(`/hunts/${encodeURIComponent(hunt)}/asks/${encodeURIComponent(ask)}/relay`, z.object({ signature: z.string() }), { method: "POST", body: { transaction } }),
   confirmSwap: (hunt: string, ask: string, signature: string) => call(`/hunts/${encodeURIComponent(hunt)}/asks/${encodeURIComponent(ask)}/confirm`, Booked, { method: "POST", body: { signature } }),
   declineSwap: (hunt: string, ask: string) => call(`/hunts/${encodeURIComponent(hunt)}/asks/${encodeURIComponent(ask)}/decline`, z.unknown(), { method: "POST" }),
   venues: (signal?: AbortSignal) => call("/venues", z.array(Venue), signal === undefined ? {} : { signal }),

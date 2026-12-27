@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Loading } from "./components/ui.js";
 import { navigate } from "./hooks/actions.js";
-import { useApiKey, useLocation } from "./hooks/data.js";
+import { useApiKey, useLocation, usePrivyOffer } from "./hooks/data.js";
 import { DeploymentPage, DeskPage } from "./pages/Desk.js";
 import { BasketsPage } from "./pages/Baskets.js";
 import { DataPage } from "./pages/Data.js";
@@ -18,6 +18,8 @@ import { Screen, useTitle } from "./Screen.js";
 
 const Lab = lazy(() => import("./Lab.js")); // oxlint-disable-line house/no-dynamic-import -- fixed path, keeps the lab's charts out of the desk
 
+const PrivyHost = lazy(() => import("./components/privy.js")); // oxlint-disable-line house/no-dynamic-import -- fixed path, Privy is large and most visits never use it (MN-PV-4)
+
 const Kit = lazy(() => import("./pages/Kit.js")); // oxlint-disable-line house/no-dynamic-import -- fixed path, a page for whoever is changing the look
 
 // The workspace (/app): needs a key and sits in the shell. The trading screens are here; the
@@ -26,6 +28,7 @@ const Kit = lazy(() => import("./pages/Kit.js")); // oxlint-disable-line house/n
 export default function WorkspaceApp(): ReactNode {
   const { path, search } = useLocation();
   const signedIn = useApiKey() !== null;
+  const { wanted: privyApp } = usePrivyOffer();
   const wantsSignIn = path === "/app/sign-in";
 
   useEffect(() => {
@@ -38,7 +41,16 @@ export default function WorkspaceApp(): ReactNode {
     else if (path === "/app" || path === "/app/") navigate("/app/desk");
   }, [wantsSignIn, signedIn, path, search]);
 
-  return <div className="workspace">{wantsSignIn || !signedIn ? <SignIn /> : <Pages path={path} search={search} />}</div>;
+  return (
+    <div className="workspace">
+      {wantsSignIn || !signedIn ? <SignIn /> : <Pages path={path} search={search} />}
+      {privyApp === null ? null : (
+        <Suspense fallback={null}>
+          <PrivyHost appId={privyApp} />
+        </Suspense>
+      )}
+    </div>
+  );
 }
 
 function SignIn(): ReactNode {
