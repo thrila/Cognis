@@ -22,6 +22,7 @@ import type { Services } from "../service/services.js";
 import { ExecutionService, newAccountReads, newMarketData } from "../service/execution.js";
 import { Executor } from "../service/executor.js";
 import { ExecutionRepository } from "../repository/execution.js";
+import { newPhoenix, phoenixFirst, withPhoenix } from "../platform/phoenix.js";
 import { newGaruda, type VenueFetch } from "../platform/garuda.js";
 import { MarketStoreDao } from "../repository/market-store.js";
 import { MarketStore, newSpare } from "../service/market-store.js";
@@ -205,16 +206,17 @@ const anchorFor = async (keypair: string | undefined, rpcUrl: string | undefined
 };
 
 const venueFetch: VenueFetch = (url, init) => fetch(url, init);
-const garuda = newGaruda(venueFetch);
+const phoenix = newPhoenix(venueFetch);
+const garuda = withPhoenix(newGaruda(venueFetch), phoenix);
 /** Garuda's public prices and rules, kept for every request this isolate serves. */
 const marketData = newMarketData(garuda, systemClock);
 
 const accountReads = newAccountReads(systemClock);
-/** The cron takes six of Garuda's thirty requests a minute and backtests at most eight; the rest are the executor's. */
+/** Stored history comes from Phoenix, so of Garuda's thirty requests a minute most are the executor's. */
 const spare = newSpare(systemClock, 8);
 /** Charts and backtests share the newest bars, and ask for them at most ten times a minute. */
 const newest = sharedCandles(garuda, systemClock, newSpare(systemClock, 10));
-export const marketStoreFor = (env: Bindings): MarketStore => new MarketStore(new MarketStoreDao(sqlDb(env.DB)), marketData, garuda, systemClock, spare, newest);
+export const marketStoreFor = (env: Bindings): MarketStore => new MarketStore(new MarketStoreDao(sqlDb(env.DB)), marketData, phoenixFirst(garuda, phoenix), systemClock, spare, newest);
 
 const swapFetch: SwapFetch = (url, init) => fetch(url, init);
 /** Jupiter's free tier takes about five requests in ten seconds. A refusal is retried on a later step. */

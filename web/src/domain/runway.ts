@@ -31,3 +31,6 @@ export function reward(stopPct: number, takePct: number | undefined): { risk: nu
   const widest = Math.max(stopPct, takePct);
   return { risk: (stopPct / widest) * 100, gain: (takePct / widest) * 100, ratio: takePct / stopPct };
 }
+
+/** An account of one's own has no target. The server sends one far out of reach, which is never shown. */
+export const hasTarget = (start: number, target: number): boolean => target < start * 10;

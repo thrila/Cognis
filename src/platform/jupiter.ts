@@ -1,6 +1,7 @@
 import { verifyEd25519 } from "./solana.js";
 import { z } from "zod";
-import { isLaunchpad, type Token } from "../core/hunt.js";
+import type { Token } from "../core/hunt.js";
+import { isLaunchpad } from "../model/launchpads.js";
 import { base58Decode, base58Encode } from "../model/base58.js";
 
 // Jupiter's public API: what pump.fun tokens are doing, what a swap would return, and an

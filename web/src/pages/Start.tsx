@@ -20,6 +20,7 @@ const STEP: Record<Stage["at"], number> = { venue: 0, how: 1, account: 1, strate
 const SHOWS: Record<Traded, { markets: readonly string[]; text: string }> = {
   garuda: { markets: ["BTC", "ETH", "SOL", "SPY", "GOLD", "EURUSD"], text: "Crypto, stocks, metals and currencies on a prop firm's account." },
   pumpfun: { markets: ["SOL"], text: "New Solana tokens, at live quotes." },
+  phoenix: { markets: ["BTC", "ETH", "SOL", "NVDA", "SILVER", "HYPE"], text: "The Solana exchange itself. No challenge, on paper." },
 };
 
 export function StartPage(props: { venue: Traded | null }): ReactNode {
@@ -33,7 +34,7 @@ export function StartPage(props: { venue: Traded | null }): ReactNode {
     setStage(s);
   };
   const paperOnly = (v: Traded): boolean => venues.state === "ready" && venues.data.find((x) => x.id === v)?.paper_only === true;
-  const mine = (v: Traded): boolean => (v === "pumpfun" ? wallet !== null : accounts.state === "ready" && accounts.data.connections.length > 0);
+  const mine = (v: Traded): boolean => (v === "pumpfun" ? wallet !== null : v === "phoenix" ? false : accounts.state === "ready" && accounts.data.connections.length > 0);
   const step = STEP[stage.at];
   const title = stage.at === "venue" ? "Where do you want to trade?" : stage.at === "how" ? `How do you want to start on ${VENUE_NAME[stage.venue]}?` : stage.at === "account" ? `Your ${VENUE_NAME[stage.venue]} account` : "Pick something to start from";
   return (
@@ -65,7 +66,7 @@ export function StartPage(props: { venue: Traded | null }): ReactNode {
           {stage.at === "strategy" ? "You can change everything about it." : "Everything starts on paper. No money moves until you say so."}
         </PageHead>
         {stage.at === "venue" ? (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-3">
             {TRADED.map((v) => (
               <button key={v} type="button" className="venue-card" onClick={() => go({ at: "how", venue: v })}>
                 <LogoStack symbols={SHOWS[v].markets} size={44} />
@@ -97,6 +98,8 @@ export function StartPage(props: { venue: Traded | null }): ReactNode {
                   <span className="mt-1 block text-text-2">Open one, then come back here.</span>
                 </button>
               </>
+            ) : stage.venue === "phoenix" ? (
+              <p className="px-1 text-text-2">Phoenix is paper only for now.</p>
             ) : paperOnly("pumpfun") ? (
               <p className="px-1 text-text-2">Trading from your own Solana wallet is not open yet.</p>
             ) : (

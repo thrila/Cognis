@@ -1,7 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { MINT, token } from "../../test/fake-jupiter.js";
-import { ask, ASK_MS, blocked, BUY_COST, chainFill, declined, decodeHunt, encodeHunt, equityOf, FILTERS, HuntInput, lamports, LAUNCHPADS, lossLine, LAND_MS, mayGoLive, LOST_MS, MAX_GAP_MS, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, SELL_COST, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Hunt, type HuntState, type Token } from "./hunt.js";
+import { LAUNCHPADS } from "../model/launchpads.js";
+import { ask, ASK_MS, blocked, BUY_COST, chainFill, declined, decodeHunt, encodeHunt, equityOf, FILTERS, HuntInput, lamports, lossLine, LAND_MS, mayGoLive, LOST_MS, MAX_GAP_MS, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, SELL_COST, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Hunt, type HuntState, type Token } from "./hunt.js";
 
 const MIN = 60_000;
 const DAY = 86_400_000;

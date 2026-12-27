@@ -609,13 +609,38 @@ Filters compare the feed's own floating-point statistics; no money is computed f
 
 **Confirmed by owner:** not yet
 
+## Phoenix
+
+Requested by the owner on 2026-12-27: Phoenix as a perp venue, on paper. Garuda's markets are Phoenix's.
+
+**Must**
+- Offer Phoenix as a venue of its own: paper only, a $5,000 account of one's own, no challenge and no
+  profit target. Phoenix sets no loss limits, so Cognis's outer ones are 10% a day and 30% in all, and
+  the person's guardrails stay inside them as they would inside a firm's.
+- Take prices from Phoenix when Garuda gives none. Compared on 2026-12-27 over 1,596 hourly bars of SOL,
+  BTC, NVDA and EURUSD: every close was the same; one open in ten differed, by 39 basis points at most.
+- Fill the market store from Phoenix, whose limits are wider, and from Garuda when it does not answer.
+
+**Must never**
+- MN-PX-1: Nothing sends Phoenix an order, a key or anything about a person. It is read, and only read.
+- MN-PX-2: A Phoenix run is never offered live, and is never suggested as a challenge to buy.
+
+**Known limits**
+- Phoenix is closed to people in the United States, Canada and the United Kingdom, among others. Paper
+  trading uses its public prices only.
+- It does not publish its request limits, so the store asks for at most 20 pages a minute.
+
+**Out of scope:** real orders on Phoenix, its order book and funding payments (paper leaves funding out).
+
+**Confirmed by owner:** not yet
+
 ## Market store
 
 **Must**
 - Keep the last good copy of Garuda's tiers and markets, and show it with its date when Garuda
   does not answer. Starting a deployment always needs the current rules.
-- Keep closed candles for every Garuda market on 5m, 15m, 1h and 4h bars, filled a few pages a
-  minute: first up to now, then back in time until Garuda has no more.
+- Keep closed candles for every Garuda market on 5m, 15m, 1h and 4h bars, filled twenty pages a
+  minute: first up to now, then back in time until there are no more.
 - Use stored bars to lengthen backtests and validation to 3,000 bars. When Garuda does not answer,
   test on stored bars alone if there are at least 500; the result shows the dates it covers.
 - When a backtest or validation needs a market whose stored history is short, fetch up to four

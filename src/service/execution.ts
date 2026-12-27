@@ -15,7 +15,7 @@ import { appError, fail, ok, type AppError, type Result } from "../model/errors.
 import { MICRO_USD, notional, PRICE_SCALE, SIZE_SCALE } from "../model/fixed.js";
 import { idSchema, newId, versionedRef } from "../model/ids.js";
 import { BAR_MS, TIMEFRAMES, ProgramJson, programJson, type Candle, type Market, type ProgramRules, type Timeframe, type VenueAccount } from "../model/venue.js";
-import { GARUDA, PUMPFUN, VENUES } from "../model/venues.js";
+import { GARUDA, PHOENIX, PUMPFUN, VENUES } from "../model/venues.js";
 import type { Clock } from "../platform/clock.js";
 import { VenueError, type Venue, type VenueKey } from "../platform/garuda.js";
 import type { Vault } from "../platform/vault.js";
@@ -375,12 +375,12 @@ export class ExecutionService {
       id: v.id,
       name: v.name,
       status: v.status,
-      paper_only: v === GARUDA ? this.d.vault === null : v === PUMPFUN ? this.d.pumpLive !== true : false,
+      paper_only: v === GARUDA ? this.d.vault === null : v === PUMPFUN ? this.d.pumpLive !== true : v === PHOENIX,
       kind: v.kind,
       trades: v.trades,
       about: v.about,
       key_prefix: v.keyPrefix,
-      signup: v.site === null ? null : ref === null ? { url: v.site, affiliate: false, disclosure: null } : { url: ref, affiliate: true, disclosure: AFFILIATE_NOTE },
+      signup: v.site === null ? null : ref === null || v !== GARUDA ? { url: v.site, affiliate: false, disclosure: null } : { url: ref, affiliate: true, disclosure: AFFILIATE_NOTE },
     }));
   }
 
@@ -393,7 +393,7 @@ export class ExecutionService {
         as_of: at,
         current,
         venue: { id: "garuda", name: "Garuda", site: "https://garuda.markets", market: "Phoenix Perps on Solana" },
-        programs: rules.map((r) => programView(r, url)),
+        programs: rules.map((r) => programView(r, r.id === PHOENIX.id ? null : url)),
         referral: url === null ? null : { url, disclosure: AFFILIATE_NOTE },
         terms: ["Your own strategy is allowed. Third-party copy trading and latency arbitrage are not.", "Garuda's API trades evaluation accounts. It refuses funded accounts, so Cognis cannot trade one."],
       });
@@ -756,7 +756,8 @@ export class ExecutionService {
     if (!h.ok) return h;
     let programs: ProgramRules[];
     try {
-      programs = (await this.d.store.rules()).value;
+      // An account of one's own is not a challenge to be matched with.
+      programs = (await this.d.store.rules()).value.filter((r) => r.id !== PHOENIX.id);
     } catch (e) {
       return fail(unreachable(e));
     }

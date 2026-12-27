@@ -1,15 +1,17 @@
 import type { Hunt, HuntSpec } from "../api/schemas.js";
 import { shortUsd } from "./hunt.js";
 
-// The two venues a strategy can be built for, and where each one's pages are. A Pump.fun strategy
+// The venues a strategy can be built for, and where each one's pages are. A Pump.fun strategy
 // is called a token hunt in the API; people only ever see a strategy on Pump.fun.
 
-export const TRADED = ["garuda", "pumpfun"] as const;
+export const TRADED = ["garuda", "pumpfun", "phoenix"] as const;
 export type Traded = (typeof TRADED)[number];
-export const VENUE_NAME: Record<Traded, string> = { garuda: "Garuda", pumpfun: "Pump.fun" };
+export const VENUE_NAME: Record<Traded, string> = { garuda: "Garuda", pumpfun: "Pump.fun", phoenix: "Phoenix" };
 
 const param = (search: string, name: string): string | null => new URLSearchParams(search).get(name);
-export const venueIn = (search: string): Traded => (param(search, "venue") === "pumpfun" ? "pumpfun" : "garuda");
+export const venueIn = (search: string): Traded => TRADED.find((v) => v === param(search, "venue")) ?? "garuda";
+/** The account a new strategy is first tested on. */
+export const firstProgram = (v: Traded): string => (v === "phoenix" ? "phoenix" : "squire");
 export const newStrategy = (v: Traded, from?: string): string => `/app/playbooks/new?venue=${v}${from === undefined ? "" : `&from=${from}`}`;
 export const strategyPath = (id: string): string => `/app/playbooks/${id}`;
 export const onPumpfun = (id: string): boolean => id.startsWith("hunt_");

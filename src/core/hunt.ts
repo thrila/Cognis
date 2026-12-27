@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LAUNCHPADS, LIVE_LAUNCHPAD, type Launchpad } from "../model/launchpads.js";
 
 // Token hunts on pump.fun, SPEC.md "Pump.fun": filters, entry, exits and guardrails as data, and
 // what to do next, decided from what is known now. Pure. SOL is bigint lamports throughout.
@@ -28,12 +29,6 @@ const DAY_MS = 86_400_000;
 const pct = (min: number, max: number) => z.number().min(min).max(max);
 const usd = z.number().min(0).max(1e10);
 const SolAmount = z.number().min(0.01).max(1_000);
-
-/** Solana launchpads, by the feed's own names. Only pump.fun's tokens may be traded for real (MN-PF-8). */
-export const LAUNCHPADS = ["pump.fun", "letsbonk.fun", "raydium-launchlab", "met-dbc", "bags.fun", "moonshot", "jup-studio"] as const;
-export type Launchpad = (typeof LAUNCHPADS)[number];
-export const isLaunchpad = (v: unknown): v is Launchpad => LAUNCHPADS.some((l) => l === v);
-export const LIVE_LAUNCHPAD: Launchpad = "pump.fun";
 
 export const HuntInput = z
   .strictObject({

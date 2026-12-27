@@ -1,0 +1,95 @@
+import { z } from "zod";
+import { BAR_MS, GarudaCandles, type Candle, type Market, type ProgramRules, type Timeframe } from "../model/venue.js";
+import { VENUE_TIMEOUT_MS, VenueError, type Venue, type VenueFetch } from "./garuda.js";
+
+// Phoenix's public market data (https://docs.phoenix.trade/api): the exchange Garuda's prices come
+// from. Read only: nothing here can place an order. Its closing prices are Garuda's own; an
+// opening price differs now and then by a few basis points (SPEC.md "Phoenix").
+
+const BASE = "https://perp-api.phoenix.trade";
+/** Phoenix gives up to 10,000 bars at once; asking for fewer keeps a reply quick to read. */
+export const PHOENIX_MAX_BARS = 5_000;
+
+export interface Asset {
+  readonly symbol: string;
+  readonly name: string;
+  readonly class: string;
+  readonly maxLeverage: number;
+  readonly open: boolean;
+  /** Phoenix's own picture of it, or null. */
+  readonly logo: string | null;
+}
+
+const Listed = z.object({
+  symbol: z.string().regex(/^[A-Za-z0-9]{1,20}$/),
+  marketStatus: z.string(),
+  leverageTiers: z.array(z.object({ maxLeverage: z.number().min(1).max(1_000) })).min(1),
+  metadata: z.object({ name: z.string().max(120).nullish(), assetClass: z.string().max(40).nullish(), logoUri: z.string().nullish() }).nullish(),
+});
+const Bars = z.object({ bars: z.array(z.looseObject({ time: z.number() })).max(10_000) });
+const LOGO = /^https:\/\/phoenixcdn\.trade\/logos\/[\w./-]+\.(svg|png|webp)$/;
+
+export interface Phoenix {
+  assets(): Promise<Asset[]>;
+  candles(symbol: string, timeframe: Timeframe, from: number, to: number): Promise<Candle[]>;
+}
+
+export function newPhoenix(fetchFn: VenueFetch, timeoutMs = VENUE_TIMEOUT_MS): Phoenix {
+  const read = async (path: string): Promise<unknown> => {
+    const res = await fetchFn(`${BASE}${path}`, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(timeoutMs), headers: { accept: "application/json" } });
+    if (res.status !== 200) throw new VenueError(res.status, `Phoenix answered ${String(res.status)}`);
+    try {
+      const json: unknown = JSON.parse(await res.text());
+      return json;
+    } catch {
+      throw new VenueError(502, "Phoenix's reply could not be read");
+    }
+  };
+  return {
+    assets: async () => {
+      const rows = z.array(z.unknown()).safeParse(await read("/v1/view/exchange/markets"));
+      if (!rows.success) throw new VenueError(502, "Phoenix's markets were not in the expected shape");
+      // One odd market must not cost the rest.
+      return rows.data.flatMap((r) => {
+        const m = Listed.safeParse(r);
+        if (!m.success) return [];
+        const { symbol, marketStatus, leverageTiers, metadata } = m.data;
+        const logo = metadata?.logoUri ?? "";
+        return [{ symbol, name: metadata?.name ?? symbol, class: metadata?.assetClass ?? "other", maxLeverage: Math.max(...leverageTiers.map((t) => t.maxLeverage)), open: marketStatus === "active", logo: LOGO.test(logo) ? logo : null }];
+      });
+    },
+    candles: async (symbol, timeframe, from, to) => {
+      if (to - from > PHOENIX_MAX_BARS * BAR_MS[timeframe]) throw new VenueError(400, `at most ${String(PHOENIX_MAX_BARS)} bars at once`);
+      const bars = Bars.safeParse(await read(`/v1/candles_v2/${encodeURIComponent(symbol)}?timeframe=${timeframe}&from=${String(from)}&to=${String(to)}&limit=10000&includePartial=true`));
+      const candles = bars.success ? GarudaCandles.safeParse({ candles: bars.data.bars }) : null;
+      if (candles?.success !== true) throw new VenueError(502, "Phoenix's candles were not in the expected shape");
+      return candles.data;
+    },
+  };
+}
+
+/**
+ * Trading Phoenix on paper as an account of one's own. Phoenix sets no loss limits, so these are
+ * Cognis's: wide outer lines that the person's own guardrails stay inside, and no target to stop at.
+ */
+export const OWN_ACCOUNT: ProgramRules = { id: "phoenix", name: "Phoenix", accountSize: 5_000_000_000n, fee: 0n, dailyLossBps: 1_000, maxDrawdownBps: 3_000, profitTargetBps: 1_000_000, minTradingDays: 0, bestDayMaxBps: null, profitSplitBps: 10_000 };
+
+/** Garuda with Phoenix beside it: its account among the programs, and its prices when Garuda gives none. */
+export const withPhoenix = (garuda: Venue, phoenix: Phoenix): Venue => ({
+  ...garuda,
+  rules: async () => [...(await garuda.rules()), OWN_ACCOUNT],
+  markets: (): Promise<Market[]> => garuda.markets(),
+  candles: async (symbol, timeframe, from, to) => {
+    try {
+      return await garuda.candles(symbol, timeframe, from, to);
+    } catch (e) {
+      // Garuda's own words are the ones worth keeping when neither answers.
+      return phoenix.candles(symbol, timeframe, from, to).catch(() => Promise.reject(e instanceof Error ? e : new VenueError(502, "no prices")));
+    }
+  },
+});
+
+/** For filling the store: Phoenix first, whose limits are wider, then Garuda. */
+export const phoenixFirst = (garuda: Pick<Venue, "candles">, phoenix: Phoenix): Pick<Venue, "candles"> => ({
+  candles: (symbol, timeframe, from, to) => phoenix.candles(symbol, timeframe, from, to).catch(() => garuda.candles(symbol, timeframe, from, to)),
+});

@@ -9,7 +9,7 @@ import { TestResult } from "./TestResult.js";
 import { PumpRow, StrategyRow } from "./Desk.js";
 import { hunting } from "../components/hunt.js";
 import { VenueSwitch } from "../components/venue.js";
-import { newStrategy } from "../domain/venue.js";
+import { firstProgram, newStrategy, venueIn, type Traded } from "../domain/venue.js";
 import { ProofView } from "../components/proof.js";
 import { Link } from "../components/shell.js";
 import { Starters } from "./Starters.js";
@@ -91,7 +91,7 @@ export function NewPlaybookPage(props: { search: string }): ReactNode {
   if (lang.state === "loading") return <Loading label="Loading the editor" rows={8} />;
   if (lang.state === "error") return <Failure what="The editor" error={lang.error} retry={lang.retry} />;
   const first = lang.data.examples.find((e) => e.id === from) ?? lang.data.examples[0];
-  return first === undefined ? null : <Builder key={first.id} title={first.title} initial={{ source: first.source, params: {} }} saved={null} older={false} tier={null} step="build" starters={lang.data.examples.map((e) => ({ id: e.id, title: e.title, on: e === first }))} />;
+  return first === undefined ? null : <Builder key={first.id} title={first.title} initial={{ source: first.source, params: {} }} saved={null} older={false} at={venueIn(props.search)} tier={firstProgram(venueIn(props.search))} step="build" starters={lang.data.examples.map((e) => ({ id: e.id, title: e.title, on: e === first }))} />;
 }
 
 /** A saved version as a draft: markets passed to it are written into its text. */
@@ -105,7 +105,7 @@ export function PlaybookPage(props: { id: string; search: string }): ReactNode {
   if (p.state === "loading") return <Loading label="Loading the strategy" />;
   if (p.state === "error") return <Failure what="This strategy" error={p.error} retry={p.retry} />;
   const ref = `${p.data.id}@${String(p.data.version)}`;
-  return <Builder key={ref} title={p.data.name} initial={draftOf(p.data)} saved={ref} older={p.data.older} tier={p.data.validated_on} step={stepIn(props.search)} starters={[]} />;
+  return <Builder key={ref} title={p.data.name} initial={draftOf(p.data)} saved={ref} older={p.data.older} at={p.data.validated_on === "phoenix" ? "phoenix" : "garuda"} tier={p.data.validated_on} step={stepIn(props.search)} starters={[]} />;
 }
 
 interface Starter {
@@ -113,7 +113,7 @@ interface Starter {
   readonly title: string;
   readonly on: boolean;
 }
-function Builder(props: { title: string; initial: Draft; saved: string | null; older: boolean; tier: string | null; step: Step; starters: readonly Starter[] }): ReactNode {
+function Builder(props: { title: string; initial: Draft; saved: string | null; older: boolean; at: Traded; tier: string | null; step: Step; starters: readonly Starter[] }): ReactNode {
   const id = useId();
   const [draft, setDraft] = useState<Draft>(props.initial);
   const [over, setOver] = useState<readonly string[]>([]);
@@ -180,7 +180,7 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
 
   return (
     <div className="screen !gap-6">
-      {props.saved === null && saved.ref === null && step === "build" ? <VenueSwitch at="garuda" /> : null}
+      {props.saved === null && saved.ref === null && step === "build" ? <VenueSwitch at={props.at} /> : null}
       <PageHead
         title={good?.name ?? props.title}
         actions={
@@ -196,7 +196,7 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
       {props.starters.length > 0 && step === "build" && saved.ref === null ? (
         <nav aria-label="Start from" className="flex flex-wrap gap-1.5">
           {props.starters.map((s) => (
-            <Link key={s.id} to={newStrategy("garuda", s.id)} current={s.on} className="chip chip-link">
+            <Link key={s.id} to={newStrategy(props.at, s.id)} current={s.on} className="chip chip-link">
               {s.title}
             </Link>
           ))}
@@ -481,6 +481,7 @@ function LiveStep(props: { spec: unknown; ready: Readiness | null; save: ReturnT
   const [where, setWhere] = useState<string | null>(null);
   const [confirm, setConfirm] = useState("");
   const tier = ready?.validation?.program ?? null;
+  if (tier === "phoenix") return <p className="panel max-w-2xl text-text-2">Phoenix is paper only for now. To trade this for real, validate it on a Garuda account under Test.</p>;
   const mine = connections.state === "ready" ? connections.data.connections.filter((c) => c.mode === "live" && c.tier === tier) : [];
   const account = mine.find((c) => c.id === where) ?? mine[0] ?? null;
   const validated = ready?.validation?.result.passed === true;

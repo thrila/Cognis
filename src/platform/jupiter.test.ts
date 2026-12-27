@@ -57,8 +57,8 @@ describe("MN-PF-2: what a wallet is asked to sign", () => {
 describe("the feed", () => {
   const listed = { id: "Hg5Ja55T5wESq4vyFoiVCMeHXtGyVA69X2UHq8hgpump", symbol: "baton", launchpad: "pump.fun", graduatedPool: "x", usdPrice: 0.0037, mcap: 1, liquidity: 2, holderCount: 3, firstPool: { createdAt: "2026-12-26T06:55:30Z" }, stats5m: { priceChange: -1.8, buyVolume: 10, sellVolume: 20, numBuys: 1, numSells: 3 }, stats1h: { numTraders: 21, buyVolume: 5, sellVolume: 6 }, audit: { mintAuthorityDisabled: true, freezeAuthorityDisabled: true, devBalancePercentage: 0 } };
   it("keeps pump.fun tokens it can read, and drops the rest", async () => {
-    const j = newJupiter(answer(200, [listed, { ...listed, launchpad: "other" }, { id: 5 }, { ...listed, usdPrice: undefined }]), null, () => true);
-    expect(await j.list("recent")).toEqual([{ mint: listed.id, symbol: "baton", icon: null, createdAt: Date.UTC(2026, 11, 26, 6, 55, 30), graduated: true, usd: 0.0037, liquidity: 2, mcap: 1, holders: 3, traders1h: 21, volume1h: 11, volume5m: 30, change5m: -1.8, buyShare5m: 25, devPct: 0, topPct: null, safeRights: true }]);
+    const j = newJupiter(answer(200, [listed, { ...listed, launchpad: "other" }, { ...listed, launchpad: undefined }, { id: 5 }, { ...listed, usdPrice: undefined }]), null, () => true);
+    expect(await j.list("recent")).toEqual([{ mint: listed.id, launchpad: "pump.fun", symbol: "baton", icon: null, createdAt: Date.UTC(2026, 11, 26, 6, 55, 30), graduated: true, usd: 0.0037, liquidity: 2, mcap: 1, holders: 3, traders1h: 21, volume1h: 11, volume5m: 30, change5m: -1.8, buyShare5m: 25, devPct: 0, topPct: null, safeRights: true }]);
     expect(await j.tokens(["other"])).toEqual([]);
   });
   it("says when rights are not known to be given up", async () => {

@@ -1,3 +1,4 @@
+import { hasTarget } from "../domain/runway.js";
 import type { ReactNode } from "react";
 import type { Backtest, Match } from "../api/schemas.js";
 import type { TradeMark } from "../domain/prices.js";
@@ -68,7 +69,7 @@ export function BacktestView(props: { backtest: Backtest; children?: ReactNode; 
   const stopped = result.verdict === "not_yet" && Number(result.final_equity) <= Number(program.your_drawdown_floor) * 1.0005;
   const v = stopped ? { label: "Stopped at your loss limit", tone: "loss" as const } : VERDICT[result.verdict];
   const lines: ToneLine[] = [
-    { key: "target", label: "Target", value: Number(program.target), tone: "target" },
+    ...(hasTarget(Number(program.account_size), Number(program.target)) ? [{ key: "target", label: "Target", value: Number(program.target), tone: "target" as const }] : []),
     { key: "yours", label: "Your stop", value: Number(program.your_drawdown_floor), tone: "yours" },
     { key: "program", label: "Account ends", value: Number(program.program_drawdown_floor), tone: "program" },
   ];

@@ -6,7 +6,7 @@ import { Funnel, HuntBadges, HuntFacts, hunting, Trial } from "../components/hun
 import { VenueSwitch } from "../components/venue.js";
 import { Button, Failure, Loading, Stale } from "../components/ui.js";
 import { Working } from "../components/working.js";
-import { exitWords, launchpadName, LAUNCHPADS, paperOnly, PRESETS, shortUsd, START, toggled } from "../domain/hunt.js";
+import { exitWords, LAUNCHPADS, paperOnly, PRESETS, shortUsd, START, toggled } from "../domain/hunt.js";
 import { VenueMark } from "../components/ui/VenueMark.js";
 import { useDeclineSwap, usePreviewHunt, useSignSwap, useStartHunt, useStartLiveHunt, useStopHunt } from "../hooks/actions.js";
 import { usePolling, useVenueWallet, useWallets } from "../hooks/data.js";
