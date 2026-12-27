@@ -6,7 +6,8 @@ import { Funnel, HuntBadges, HuntFacts, hunting, Trial } from "../components/hun
 import { VenueSwitch } from "../components/venue.js";
 import { Button, Failure, Loading, Stale } from "../components/ui.js";
 import { Working } from "../components/working.js";
-import { exitWords, PRESETS, shortUsd, START } from "../domain/hunt.js";
+import { exitWords, launchpadName, LAUNCHPADS, paperOnly, PRESETS, shortUsd, START, toggled } from "../domain/hunt.js";
+import { VenueMark } from "../components/ui/VenueMark.js";
 import { useDeclineSwap, usePreviewHunt, useSignSwap, useStartHunt, useStartLiveHunt, useStopHunt } from "../hooks/actions.js";
 import { usePolling, useVenueWallet, useWallets } from "../hooks/data.js";
 import { useHunt } from "../hooks/queries.js";
@@ -79,6 +80,20 @@ export function NewHuntPage(props: { search: string }): ReactNode {
               <span className="mb-1 block text-note text-text-2">Name</span>
               <input className="field" required maxLength={60} value={h.name} onChange={(ev) => setH({ ...h, name: ev.target.value })} />
             </label>
+            <div>
+              <p className="mb-2 text-note text-text-2" id="lp-h">
+                Launchpads
+              </p>
+              <div role="group" aria-labelledby="lp-h" className="flex flex-wrap gap-2">
+                {LAUNCHPADS.map((l) => (
+                  <button key={l.id} type="button" className="chip" aria-pressed={f.launchpads.includes(l.id)} onClick={() => filters({ launchpads: toggled(f.launchpads, l.id) })}>
+                    {l.id === "pump.fun" ? <VenueMark venue="pumpfun" size={16} /> : null}
+                    {l.name}
+                  </button>
+                ))}
+              </div>
+              {paperOnly(f.launchpads) ? <p className="mt-2 text-note text-text-2">Paper only. Real trades are open on Pump.fun alone.</p> : null}
+            </div>
             <Segmented label="Stage" value={f.stage} options={[{ value: "any", label: "Any stage" }, { value: "curve", label: "On the curve" }, { value: "graduated", label: "Graduated" }]} change={(stage) => filters({ stage })} />
             <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
               <Stops label="Oldest" stops={AGES} value={f.max_age_min} show={minutes} change={(v) => filters({ max_age_min: v, min_age_min: Math.min(f.min_age_min, v - 5) })} />

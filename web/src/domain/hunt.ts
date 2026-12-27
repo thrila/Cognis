@@ -5,7 +5,7 @@ import type { Hunt, HuntSpec } from "../api/schemas.js";
 
 export const START: HuntSpec = {
   name: "My strategy",
-  filters: { stage: "any", min_age_min: 5, max_age_min: 1_440, min_liquidity_usd: 10_000, min_mcap_usd: 20_000, max_mcap_usd: 5_000_000, min_holders: 150, min_traders_1h: 50, min_volume_1h_usd: 10_000, max_dev_pct: 5, max_top_holders_pct: 30, safe_rights: true },
+  filters: { stage: "any", launchpads: ["pump.fun"], min_age_min: 5, max_age_min: 1_440, min_liquidity_usd: 10_000, min_mcap_usd: 20_000, max_mcap_usd: 5_000_000, min_holders: 150, min_traders_1h: 50, min_volume_1h_usd: 10_000, max_dev_pct: 5, max_top_holders_pct: 30, safe_rights: true },
   entry: { min_change_5m_pct: 5, max_change_5m_pct: 60, min_buy_share_pct: 55 },
   exit: { stop_loss_pct: 20, take_profit_pct: 50, trailing_pct: 15, max_hold_min: 60 },
   guardrails: { bankroll_sol: 5, per_trade_sol: 0.1, max_open: 3, max_trades_per_day: 40, max_losses_in_row: 5, daily_loss_sol: 0.5, total_loss_sol: 1, max_round_trip_pct: 6 },
@@ -18,7 +18,23 @@ export const PRESETS: readonly { id: string; label: string; spec: HuntSpec }[] =
   { id: "week", label: "This week", spec: { ...START, name: "This week", filters: { ...START.filters, max_age_min: 10_080, min_liquidity_usd: 15_000 }, entry: { ...START.entry, min_change_5m_pct: 3 } } },
 ];
 
+/** Where Solana tokens are launched. Real trades are open on Pump.fun only; the server holds to that. */
+export const LAUNCHPADS: readonly { id: string; name: string; live: boolean }[] = [
+  { id: "pump.fun", name: "Pump.fun", live: true },
+  { id: "letsbonk.fun", name: "LetsBonk", live: false },
+  { id: "raydium-launchlab", name: "LaunchLab", live: false },
+  { id: "met-dbc", name: "Meteora", live: false },
+  { id: "bags.fun", name: "Bags", live: false },
+  { id: "moonshot", name: "Moonshot", live: false },
+  { id: "jup-studio", name: "Jupiter Studio", live: false },
+];
+export const launchpadName = (id: string): string => LAUNCHPADS.find((l) => l.id === id)?.name ?? id;
+/** Picks or drops one; the last one stays, since a strategy needs somewhere to look. */
+export const toggled = (on: readonly string[], id: string): string[] => (on.includes(id) ? (on.length === 1 ? [...on] : on.filter((x) => x !== id)) : LAUNCHPADS.map((l) => l.id).filter((x) => x === id || on.includes(x)));
+export const paperOnly = (on: readonly string[]): boolean => on.some((id) => LAUNCHPADS.find((l) => l.id === id)?.live !== true);
+
 const FILTER_WORDS: Record<string, string> = {
+  launchpad: "Another launchpad",
   stage: "Wrong stage",
   age: "Too new or too old",
   liquidity: "Too little liquidity",

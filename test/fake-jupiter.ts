@@ -6,7 +6,7 @@ import { FeedError, NoRoute, SOL_MINT, type Moved, type TokenFeed } from "../src
 // can go silent.
 
 export const MINT = "Mint1111111111111111111111111111111111111111";
-export const token = (over: Partial<Token> = {}): Token => ({ mint: MINT, symbol: "CAT", icon: null, createdAt: 0, graduated: true, usd: 0.001, liquidity: 50_000, mcap: 100_000, holders: 500, traders1h: 200, volume1h: 60_000, volume5m: 9_000, change5m: 12, buyShare5m: 60, devPct: 1, topPct: 15, safeRights: true, ...over });
+export const token = (over: Partial<Token> = {}): Token => ({ mint: MINT, symbol: "CAT", launchpad: "pump.fun", icon: null, createdAt: 0, graduated: true, usd: 0.001, liquidity: 50_000, mcap: 100_000, holders: 500, traders1h: 200, volume1h: 60_000, volume5m: 9_000, change5m: 12, buyShare5m: 60, devPct: 1, topPct: 15, safeRights: true, ...over });
 
 export class FakeJupiter implements TokenFeed {
   tokensNow: Token[] = [];

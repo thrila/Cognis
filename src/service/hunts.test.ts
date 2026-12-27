@@ -393,6 +393,13 @@ describe("live hunts", () => {
     expect(await s.relay(U, id, a.id, await mine.sign())).toMatchObject({ ok: false, error: { message: "this request ran out" } });
     expect(chain.relayed).toEqual([]);
   });
+  it("MN-PF-8: a trial that takes another launchpad never goes live, even when it passed", async () => {
+    const s = make();
+    const trial = await begin(s, { ...HUNT, filters: { ...HUNT.filters, launchpads: ["pump.fun", "letsbonk.fun"] } });
+    await passed(s, trial);
+    expect(await s.startLive(U, { trial, wallet: WALLET, confirm: LIVE_CONFIRMATION })).toMatchObject({ ok: false, error: { code: "conflict", path: "trial" } });
+    expect(await s.get(U, trial)).toMatchObject({ ok: true, value: { live_open: false, trial: { passed: true } } });
+  });
   it("one purchase cannot answer two hunts", async () => {
     const s = make();
     const [one, two] = [await goLive(s), await goLive(s)];

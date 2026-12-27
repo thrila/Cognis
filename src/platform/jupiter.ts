@@ -1,6 +1,6 @@
 import { verifyEd25519 } from "./solana.js";
 import { z } from "zod";
-import type { Token } from "../core/hunt.js";
+import { isLaunchpad, type Token } from "../core/hunt.js";
 import { base58Decode, base58Encode } from "../model/base58.js";
 
 // Jupiter's public API: what pump.fun tokens are doing, what a swap would return, and an
@@ -37,12 +37,13 @@ const Listed = z
   })
   .transform((t): Token | null => {
     const born = Date.parse(t.firstPool?.createdAt ?? t.createdAt ?? "");
-    if (t.launchpad !== "pump.fun" || t.usdPrice === undefined || !Number.isFinite(born)) return null;
+    if (!isLaunchpad(t.launchpad) || t.usdPrice === undefined || !Number.isFinite(born)) return null;
     const buys = t.stats5m?.numBuys ?? 0;
     const sells = t.stats5m?.numSells ?? 0;
     const volume = (s: z.output<typeof Stats>): number => (s?.buyVolume ?? 0) + (s?.sellVolume ?? 0);
     return {
       mint: t.id,
+      launchpad: t.launchpad,
       symbol: t.symbol.slice(0, 20),
       icon: t.icon?.startsWith("https://") === true ? t.icon : null,
       createdAt: born,

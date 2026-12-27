@@ -354,10 +354,10 @@ export const OPERATIONS: readonly Operation[] = [
     TightenInput,
     (ctx, i) => ctx.services.execution.tighten(ctx.caller.userId, i),
   ),
-  same("preview_token_hunt", "Which pump.fun tokens a hunt's filters let through right now, and which filter turned the others away. Starts nothing. Every field has a default, so send only what you want to change.", StartHuntInput, (ctx, i) => ctx.services.hunts.preview(i.hunt)),
+  same("preview_token_hunt", "Which Solana launchpad tokens a hunt's filters let through right now, and which filter turned the others away. Starts nothing. Every field has a default, so send only what you want to change.", StartHuntInput, (ctx, i) => ctx.services.hunts.preview(i.hunt)),
   same(
     "start_token_hunt",
-    "Run a hunt on paper: Cognis buys pump.fun tokens that match, at real quotes with costs, and exits by its rules. It passes after 12 hours, 10 closed trades and a profit. Only the user can take it live, in the web app, signing each trade in their own wallet.",
+    "Run a hunt on paper: Cognis buys tokens that match, from pump.fun or the launchpads you list, at real quotes with costs, and exits by its rules. It passes after 12 hours, 10 closed trades and a profit. Only the user can take it live, in the web app, signing each trade in their own wallet.",
     StartHuntInput,
     (ctx, i) => ctx.services.hunts.start(ctx.caller.userId, i),
   ),

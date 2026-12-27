@@ -566,6 +566,8 @@ Solana wallet. They set token filters and guardrails; tokens that match are trad
   volume, what the developer and the top holders own, mint and freeze rights), an entry on its
   last five minutes, exits (stop, target, trailing stop, longest hold) and guardrails in SOL.
 - Show which tokens match now, and which filter turned the others away, before anything starts.
+- Take tokens from other Solana launchpads too (owner, 2026-12-27): LetsBonk, Raydium LaunchLab, Meteora,
+  Bags, Moonshot and Jupiter Studio, picked as a filter. A hunt that says nothing takes pump.fun only.
 - Run a hunt on paper by itself, every 20 seconds, filling at Jupiter's real quotes for that size,
   with 1% extra slippage, and network costs of 0.003 SOL to buy and 0.001 SOL to sell.
 - Pass a trial only after twelve hours of time the worker was seen running, ten closed trades and
@@ -590,6 +592,9 @@ Solana wallet. They set token filters and guardrails; tokens that match are trad
 - MN-PF-7: A purchase the user signed is never lost sight of. Its request stays bookable for three
   minutes past its 90-second deadline, keeps its room meanwhile, and a hunt does not end before then.
   The page keeps each signature until it is booked, so a reload never sends the same trade twice.
+
+- MN-PF-8: Real trades are made on pump.fun tokens only. A hunt that takes any other launchpad stays on
+  paper, however its trial went, and no swap is built for a token of another launchpad.
 
 **Known limits**
 - A live exit waits for a signature. A stop cannot act while the person is away, and the page and

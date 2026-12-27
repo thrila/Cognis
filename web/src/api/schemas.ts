@@ -459,6 +459,7 @@ export const HuntSpec = z.object({
   name: z.string(),
   filters: z.object({
     stage: z.enum(["any", "curve", "graduated"]),
+    launchpads: z.array(z.string()).default(["pump.fun"]),
     min_age_min: z.number(),
     max_age_min: z.number(),
     min_liquidity_usd: z.number(),
@@ -490,7 +491,7 @@ export const HuntPreview = z.object({
   looked_at: z.number(),
   matched: z.number(),
   turned_away: z.array(z.object({ filter: z.string(), tokens: z.number() })),
-  tokens: z.array(z.object({ mint: z.string(), symbol: z.string(), icon: z.string().nullable(), age_min: z.number(), stage: z.string(), mcap_usd: z.number(), liquidity_usd: z.number(), holders: z.number(), volume_1h_usd: z.number(), change_5m_pct: z.number() })),
+  tokens: z.array(z.object({ mint: z.string(), symbol: z.string(), launchpad: z.string().default("pump.fun"), icon: z.string().nullable(), age_min: z.number(), stage: z.string(), mcap_usd: z.number(), liquidity_usd: z.number(), holders: z.number(), volume_1h_usd: z.number(), change_5m_pct: z.number() })),
 });
 export type HuntPreview = z.infer<typeof HuntPreview>;
 export const Hunt = z.object({
