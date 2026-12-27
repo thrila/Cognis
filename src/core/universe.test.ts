@@ -3,7 +3,7 @@ import { runs } from "../../test/runs.js";
 import { describe, expect, it } from "vitest";
 import { SIZE_SCALE } from "../model/fixed.js";
 import { runBacktest, timeline, type Market } from "./backtest.js";
-import { decide, NEW_MEMORY, opened, type MarketView, type StepInput } from "./decide.js";
+import { booked, decide, NEW_MEMORY, opened, type MarketView, type Memory, type StepInput } from "./decide.js";
 import { decodeState, encodeState, newState } from "./exec-state.js";
 import { defaultPolicy, type AccountView, type ProgramRules } from "./guardrails.js";
 import { EXAMPLES } from "./library.js";
@@ -162,6 +162,47 @@ describe("a universe", () => {
       }),
       { numRuns: runs(80) },
     );
+  });
+});
+
+describe("booking a closed trade", () => {
+  const p = strategy(fileOf("go_long(stop=1)"));
+  const held = (over: Partial<Memory> = {}): Memory => ({ ...opened(step(p, [view("ETH", 100n)]).memory, p, { size: 5n, entry: 100n * E8 }, T0, 1_000n, T0), ...over });
+  // Invariant: a day is counted once however many trades close on it; only a loss adds to the losses in a row.
+  it("counts each trading day once, and only losses as losses", () => {
+    fc.assert(
+      fc.property(fc.array(fc.tuple(fc.integer({ min: 0, max: 3 }), fc.bigInt({ min: -3n, max: 3n })), { maxLength: 30 }), (closes) => {
+        let m: Memory = { ...NEW_MEMORY };
+        const days: number[] = [];
+        let [day, row] = [20_000, 0];
+        for (const [later, pnl] of closes) {
+          if (later > 0) row = 0;
+          day += later;
+          const done = booked({ ...m, open: held().open, day: m.day }, p, 1_000n + pnl, T0, day * DAY);
+          row = pnl < 0n ? row + 1 : 0;
+          if (!days.includes(day)) days.push(day);
+          expect(done?.pnl).toBe(pnl);
+          expect(done?.memory).toMatchObject({ open: null, lossesInRow: row, days });
+          m = done?.memory ?? m;
+        }
+      }),
+      { numRuns: runs(200) },
+    );
+    expect(booked(NEW_MEMORY, p, 5n, T0, T0)).toBeNull();
+  });
+  it("starts a new day's counts at zero, and keeps the same day's", () => {
+    const m = held({ tradesToday: 4, lossesInRow: 2, day: T0 / DAY });
+    expect(booked(m, p, 999n, T0, T0 + DAY - 1)?.memory).toMatchObject({ tradesToday: 4, lossesInRow: 3 });
+    expect(booked(m, p, 999n, T0, T0 + DAY)?.memory).toMatchObject({ tradesToday: 0, lossesInRow: 1, day: T0 / DAY + 1 });
+  });
+  it("says money in dollars and cents, below zero too", () => {
+    const said = (equity: bigint): string => {
+      const { action } = step(p, [view("ETH", 100n)], { account: { ...flat, balance: equity, equity } });
+      return "why" in action ? action.why : "";
+    };
+    expect(said(1_234_050_000n)).toContain("Equity $1234.05 reached");
+    expect(said(0n)).toContain("Equity $0.00 reached");
+    expect(said(-7_500_000n)).toContain("Equity -$7.50 reached");
   });
 });
 

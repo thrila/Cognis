@@ -57,7 +57,7 @@ their own entry, with **Type: escape**.
   | property tests (fast-check) | yes | 0 | the film's clock, over the new scenes |
   | looking at frames | yes | 3 | wordmark over the mark, a step over the note, a headline |
   | measuring the sound | yes | 2 | too dark by 5 to 8 dB; last bass note cut short |
-- **Shown to fail on a planted bug:** no new tests. The sound's timing is checked only by sharing constants.
+- **Shown to fail on a planted bug:** Stryker on `decide.ts` left the booking of a closed trade and the money wording unchecked; three new tests catch eight of those by hand. The sound's timing is checked only by sharing constants.
 - **Rules bent or disabled:** none. The order shown is one winning trade of a file that lost overall, so the film
   shows how an order is placed and says nothing of its profit.
 - **Not verified:** the mix by ear: it was judged by loudness (-14 LUFS), peak (-1.9 dBTP), bands and a
