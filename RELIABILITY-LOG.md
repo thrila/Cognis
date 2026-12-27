@@ -86,7 +86,7 @@ their own entry, with **Type: escape**.
   | race test (fc.scheduler) | not added | | no new check-then-act across an await |
   | crash / fault tests | existing ones ran | 0 | saved state has two new fields; reading older state is tested |
   | look rules (styles.test.ts) | yes | 1 | pixel corners in the film's CSS; now tokens |
-  | Stryker | STRYKER_CELL |
+  | Stryker | **in part** | 8 gaps | `decide.ts` 83% (395 mutants), before the tests its survivors led to. First 120 lines of `backtest.ts` 71%; most survivors cannot change a result, the rest led to tests. The other changed modules were still running at merge |
   | npm audit | yes | 0 high | one low advisory in `hono` 4.x; its fix is outside our range, left for its own change |
   | looking at the app | yes | 4 | below |
 - **Found by looking, not by a gate:** pressing Run while a file was being checked did nothing (the button was
@@ -96,7 +96,8 @@ their own entry, with **Type: escape**.
 - **Shown to fail on a planted bug:** web modules, 18 by hand: 16 caught. One survivor cannot change anything
   (every known currency code has three letters); the other, the film's easing, now has a test that catches it.
   The older-playbooks example fails when hours are counted again. Core modules: Stryker, above.
-- **Rules bent or disabled:** the language has no `fc.commands` model, because a file keeps no state between
+- **Rules bent or disabled:** merged before Stryker had finished on every changed core module (section 10), because launch is
+  today; the remaining scores go in the next entry. The language has no `fc.commands` model, because a file keeps no state between
   bars; its second implementation is the older rules engine, compared trade by trade. Screenshots were taken with
   the app's built-in browser and one headless Chrome: Blood Browser has no build for this Intel Mac. The film's
   frames also come from headless Chrome. Two shell checks ran side by side at times, against section 15.4.
