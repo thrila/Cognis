@@ -1,4 +1,5 @@
 import type { BacktestTrade } from "./backtest.js";
+import type { Param } from "./script/script.js";
 import type { Edge } from "./sizing.js";
 import { BAR_MS, type Candle, type Timeframe } from "../model/venue.js";
 
@@ -40,6 +41,46 @@ function grid(stop: number, take: number | null, side: "long" | "short", factors
   const stops = new Set(factors.map((f) => within(stop * f, 20)));
   const takes = new Set(factors.map((f) => within(base * f, side === "short" ? 99 : 100)));
   return [...stops].flatMap((s) => [...takes].map((t) => ({ stop: s, take: t })));
+}
+
+/** One variable of a strategy file, and the values of it to try. */
+export interface Axis {
+  readonly name: string;
+  readonly label: string;
+  readonly values: readonly number[];
+  /** Where the strategy's own value is among them. */
+  readonly own: number;
+}
+const MAP_SIDE = 12;
+/** Up to twelve values over the whole of a variable's range, its own one of them. Null for a switch. */
+export function axisOf(p: Param): Axis | null {
+  if (p.range === null || typeof p.value !== "number") return null;
+  const { min, max, step } = p.range;
+  const { value } = p;
+  const steps = Math.floor((max - min) / step + 1e-9);
+  const count = Math.min(MAP_SIDE, steps + 1);
+  const tidy = (v: number): number => Number(v.toPrecision(12));
+  const grid = Array.from({ length: count }, (_, i) => tidy(Math.min(max, min + step * Math.round((i * steps) / Math.max(1, count - 1)))));
+  // The nearest makes room for the strategy's own value.
+  let near = 0;
+  grid.forEach((v, i) => {
+    if (Math.abs(v - value) < Math.abs((grid[near] ?? 0) - value)) near = i;
+  });
+  const values = [...new Set(grid.map((v, i) => (i === near ? value : v)))].sort((x, y) => x - y);
+  return { name: p.name, label: p.label, values, own: values.indexOf(value) };
+}
+/** Which values each test takes. `y` is null when only one variable is swept. */
+export interface Pair {
+  readonly x: number;
+  readonly y: number | null;
+}
+const pairsOf = (xs: readonly number[], ys: readonly (number | null)[]): Pair[] => xs.flatMap((x) => ys.map((y) => ({ x, y })));
+/** A quarter of the map over two variables (MN-SW-2). */
+export const pairsPart = (x: Axis, y: Axis | null, part: number): Pair[] => pairsOf(x.values.filter((_, i) => i % MAP_PARTS === part), y?.values ?? [null]);
+/** The strategy's own values and one either side, up to nine. */
+export function pairsNear(x: Axis, y: Axis | null): Pair[] {
+  const three = (a: Axis): number[] => [a.own - 2, a.own, a.own + 2].flatMap((i) => a.values[i] ?? []);
+  return pairsOf(three(x), y === null ? [null] : three(y));
 }
 
 /** How many standard errors above zero the average trade is. */

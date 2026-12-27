@@ -1,7 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { nearest, pathOf, placeLabels, scaleFor } from "./corridor.js";
-import { readOut, ruleText, TEMPLATES } from "./playbook.js";
 
 describe("corridor geometry", () => {
   it("maps the target to the top and the floor to the bottom, and holds what is outside", () => {
@@ -37,15 +36,5 @@ describe("corridor geometry", () => {
   it("finds the point under the pointer", () => {
     const pts = [0, 10, 20].map((at) => ({ at, equity: 1 }));
     expect([nearest(pts, 0, 20, 0), nearest(pts, 0, 20, 0.45), nearest(pts, 0, 20, 1)]).toEqual([0, 1, 2]);
-  });
-});
-
-describe("playbook wording", () => {
-  it("reads a playbook back in plain English", () => {
-    const dip = TEMPLATES[0];
-    expect(dip === undefined ? "" : readOut(dip.spec)).toBe(
-      "Buy SOL when RSI(14) is below 35 and the gap to the 100-bar average is above -6%, checked at each 1h close. Close at 1.5% against you, or 3% in your favour, or 24 bars. Risk 0.5% of equity a trade, up to 3x.",
-    );
-    expect(ruleText({ metric: "price", op: ">=", value: 100 })).toBe("price is at least $100");
   });
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline } from "./schemas.js";
+import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -123,12 +123,14 @@ export const api = {
   markets: (signal?: AbortSignal) => call("/venue/markets", z.array(VenueMarket), signal === undefined ? {} : { signal }),
   playbooks: (signal?: AbortSignal) => call("/playbooks", z.array(Playbook), signal === undefined ? {} : { signal }),
   playbook: (ref: string, signal?: AbortSignal) => call(`/playbooks/${encodeURIComponent(ref)}`, Playbook, signal === undefined ? {} : { signal }),
+  language: (signal?: AbortSignal) => call("/tools/get_playbook_schema", Language, { method: "POST", body: {}, ...(signal === undefined ? {} : { signal }) }),
+  check: (playbook: unknown, signal: AbortSignal) => call("/tools/validate_playbook", Checked, { method: "POST", body: { playbook }, signal }),
   savePlaybook: (playbook: unknown, id: string | null) => call("/tools/create_playbook", z.object({ playbook: z.string() }), { method: "POST", body: id === null ? { playbook } : { playbook, id } }),
   backtest: (body: { playbook: string } | { draft: unknown }, program: string, policy: Guardrails | null) => call("/tools/backtest_playbook", Backtest, { method: "POST", body: { ...body, program, ...(policy === null ? {} : { policy }) } }),
-  mapPart: (draft: unknown, program: string, policy: Guardrails | null, part: number) =>
-    call("/tools/sweep_playbook", Sweep, { method: "POST", body: { draft, program, map_part: part, ...(policy === null ? {} : { policy }) } }),
-  sweep: (draft: unknown, program: string, policy: Guardrails | null, symbol: string, timeframe: string) =>
-    call("/tools/sweep_playbook", Sweep, { method: "POST", body: { draft, program, symbols: [symbol], timeframes: [timeframe], ...(policy === null ? {} : { policy }) } }),
+  mapPart: (draft: unknown, program: string, policy: Guardrails | null, over: readonly string[], part: number) =>
+    call("/tools/sweep_playbook", Sweep, { method: "POST", body: { draft, program, map_part: part, ...(over.length === 0 ? {} : { over }), ...(policy === null ? {} : { policy }) } }),
+  sweep: (draft: unknown, program: string, policy: Guardrails | null, over: readonly string[], symbol: string, timeframe: string) =>
+    call("/tools/sweep_playbook", Sweep, { method: "POST", body: { draft, program, symbols: [symbol], timeframes: [timeframe], ...(over.length === 0 ? {} : { over }), ...(policy === null ? {} : { policy }) } }),
   tighten: (deployment: string, policy: Partial<Guardrails>) => call("/tools/tighten_guardrails", z.object({ note: z.string() }), { method: "POST", body: { deployment, policy } }),
   match: (body: { playbook: string } | { draft: unknown }) => call("/tools/match_programs", Match, { method: "POST", body }),
   validate: (playbook: string, program: string, policy: Guardrails | null) => call("/tools/run_validation", Validation, { method: "POST", body: { playbook, program, ...(policy === null ? {} : { policy }) } }),

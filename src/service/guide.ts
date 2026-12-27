@@ -62,14 +62,17 @@ its exact tick window (live.from_tick to live.to_tick), and from then on it repl
 hash like any other run. At most 5 live runs open per user.
 
 ## Playbooks and deployments (trading a prop-firm program)
-A playbook is a second kind of strategy: rules for one market at a venue. The live venue is Garuda, a prop
-firm on Phoenix Perps. It has a timeframe, a side, entry and exit rules and a required stop loss.
+A playbook is a second kind of strategy: a file in Python syntax that trades a universe of one to six
+markets at a venue. The live venue is Garuda, a prop firm on Phoenix Perps. The file has variables you
+can pass values for, and every order needs a stop. get_playbook_schema has the language and examples.
+Send it as {source, params, universe}. Cognis reads the file; it never runs it as Python.
 0. list_venues: where it can trade. If your user has no account, give them its sign-up link with
    the disclosure as written. get_venue_accounts reads the accounts they have connected.
 1. list_programs: the tiers, their limits and the guardrails Cognis starts with.
    list_venue_markets: what can be traded.
 2. create_playbook, then match_programs: every tier's verdict and the cheapest it fits.
-   backtest_playbook gives one tier in detail. Use draft to test without saving. Both stop
+   backtest_playbook gives one tier in detail; pass params or universe to try others without a new
+   version. sweep_playbook tries many values of two variables. Use draft to test without saving. Both stop
    before the last fifth of the tape, which stays sealed.
 3. run_validation on the saved version: three rounds that size on earlier bars and test on
    later ones, then one play of the sealed piece. Judge the playbook by this, not by step 2.

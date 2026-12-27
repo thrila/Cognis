@@ -116,7 +116,12 @@ const playbookRef = z.string().describe('playbook id, optionally with a version:
 const deploymentRef = z.strictObject({ deployment: z.string().describe("dep_ id") });
 const deploymentId = z.strictObject({ deployment: idSchema("dep") });
 const policyWire = PolicyInput.optional().describe("guardrails, each inside 90% of the program's limit; leave out for the program's defaults");
-const testWire = { playbook: playbookRef.optional(), draft: z.unknown().optional().describe("a playbook object, tested without saving it") };
+const testWire = {
+  playbook: playbookRef.optional(),
+  draft: z.unknown().optional().describe("a playbook, {source, params?, universe?}, tested without saving it"),
+  params: z.record(z.string(), z.union([z.number(), z.boolean()])).optional().describe("values for the strategy file's variables, for this call only, e.g. {\"dip\": 30}"),
+  universe: z.array(z.string()).optional().describe("markets to trade instead of the file's own, for this call only"),
+};
 
 const Empty = z.strictObject({});
 
@@ -273,8 +278,8 @@ export const OPERATIONS: readonly Operation[] = [
   ),
   same("list_programs", "The challenges a venue sells, with their published limits and the guardrails Cognis starts with on each. Garuda is the only live venue so far.", Empty, (ctx) => ctx.services.execution.programs()),
   same("list_venue_markets", "Markets a playbook can trade at the live venue, with the most leverage each allows.", Empty, (ctx) => ctx.services.execution.markets()),
-  same("get_playbook_schema", "The JSON Schema and an example of a playbook: rules that trade one market.", Empty, (ctx) => Promise.resolve(ok(ctx.services.execution.schema()))),
-  same("validate_playbook", "Check a playbook without saving it.", z.strictObject({ playbook: z.unknown() }), (ctx, i) => Promise.resolve(ok(ctx.services.execution.validate(i.playbook)))),
+  same("get_playbook_schema", "How to write a playbook: a strategy file in Python syntax with variables and a universe of markets. The whole language, and six complete files to start from.", Empty, (ctx) => Promise.resolve(ok(ctx.services.execution.schema()))),
+  same("validate_playbook", "Check a playbook without saving it. Says what is wrong by line and column, or lists the file's variables and markets.", z.strictObject({ playbook: z.unknown() }), (ctx, i) => Promise.resolve(ok(ctx.services.execution.validate(i.playbook)))),
   same(
     "create_playbook",
     "Save a playbook. With the id of an existing one, saves its next version; versions never change.",
@@ -292,8 +297,8 @@ export const OPERATIONS: readonly Operation[] = [
   ),
   op(
     "sweep_playbook",
-    "Many backtests at once: one playbook over up to 4 markets, 2 bar lengths and 9 stop and target pairs, at most 36 tests a call, before the sealed fifth. Ranked by how hard each result is to explain by luck, with the bar the best of that many must clear. Simulated. A winner still needs run_validation.",
-    z.strictObject({ ...testWire, symbols: z.array(z.string()).optional().describe('e.g. ["SOL","ETH"]; the playbook\'s own if omitted'), timeframes: z.array(z.enum(["5m", "15m", "1h", "4h"])).optional(), map_part: z.number().int().optional().describe("0 to 3: instead of the nine pairs, a quarter of a map of 12 stops by 12 targets on one market"), program: z.string().optional(), policy: policyWire }),
+    "Many backtests at once: values of any two of a strategy file's variables, over its universe or up to 4 single markets and 2 bar lengths, at most 36 tests a call, before the sealed fifth. Ranked by how hard each result is to explain by luck, with the bar the best of that many must clear. Simulated. A winner still needs run_validation.",
+    z.strictObject({ ...testWire, symbols: z.array(z.string()).optional().describe('e.g. ["SOL","ETH"]: each tested by itself; the whole universe together if omitted'), timeframes: z.array(z.enum(["5m", "15m", "1h", "4h"])).optional(), map_part: z.number().int().optional().describe("0 to 3: instead of nine versions, a quarter of a map of 12 by 12"), over: z.array(z.string()).optional().describe("one or two of the file's variables to try values of; its first two numbers if omitted"), program: z.string().optional(), policy: policyWire }),
     SweepInput,
     (ctx, i) => ctx.services.execution.sweep(ctx.caller.userId, i),
   ),

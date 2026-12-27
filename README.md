@@ -21,14 +21,15 @@ This README covers setup and deployment. For specifications and verification log
 - **Deterministic Replay Engine & 5 Adversarial Shocks:** Constant-product shadow AMM pools with Solana network fees, PumpSwap tiered fees, price impact, optional sandwich haircuts, and injectable shocks (`rug_pull`, `liquidity_drain`, `price_wick`, `fake_volume`, `stale_feed`).
 - **Verifiable Reports & Stress Score:** Every run emits P&L, drawdown, per-shock reaction diagnostics, a 0–100 stress score, timelines, and a reproducible SHA-256 report hash.
 - **Live Forward Tests:** Start a live run (`live: true`) against a recording tape, inspect live reports, and close it cleanly on its exact tick window.
-- **Strategy validation and paper trading:** playbooks for a venue's perp markets (Garuda first), walk-forward tests with a sealed last piece, Kelly-capped sizing, guardrails set inside the program's limits, and paper runs with fees. Live evaluations start only from the web app, by the user.
+- **Strategy files:** one Python-style file per strategy, with `param(...)` variables, a universe of one to six markets and an `on_bar()` rule. Cognis reads the file itself and never runs it as code. The older JSON playbooks still work.
+- **Strategy validation and paper trading:** for a venue's perp markets (Garuda first), walk-forward tests with a sealed last piece, Kelly-capped sizing, guardrails set inside the program's limits, and paper runs with fees. Live evaluations start only from the web app, by the user.
 - **Venues:** one place to choose a venue, open an account through your referral link or connect one you have, and read its balance, limits and positions. Agents read them with `list_venues` and `get_venue_accounts`.
 - **Market data, leaderboard and baskets:** stored venue candles (5m, 15m, 1h, 4h) with CSV download, a public leaderboard whose rules stay private, and paper baskets with a loss floor.
 - **Charts in agent chat:** ten MCP tools answer with an interactive card in chats that support MCP Apps.
 - **Agent API (HTTP + Streamable HTTP MCP):** 55 tools covering discovery, strategy validation/versioning/diffs, scenarios, runs, comparisons, explanations, pre-registered studies with holdout tapes, watches, and notifications.
 - **Auth & Limits:** GitHub OAuth, Google OAuth (PKCE + single-use tickets), and non-custodial Sign-In With Solana (SIWS), backed by hashed `cg_` API keys and per-key Durable Object rate limits.
 - **Notifications & Watches:** In-app SSE inbox, Telegram bot alerts, and HMAC-SHA256 signed webhooks.
-- **Web App (`web/`):** Public landing page, live tape catalog (`/tapes`), interactive docs (`/docs`), and the `/app` workspace (runs, run report, side-by-side compare, strategies, visual scenario builder, pools & tapes, and 1-click MCP agent setup).
+- **Web App (`web/`):** Public landing page, live tape catalog (`/tapes`), interactive docs (`/docs`), and the `/app` workspace (runs, run report, side-by-side compare, strategies, visual scenario builder, pools & tapes, and 1-click MCP agent setup). The launch film is at `/film`; `design/launch/` records it to an MP4 and makes its soundtrack.
 
 Optional / upgradeable components (see [docs/CHECKLIST.md](docs/CHECKLIST.md)):
 
@@ -138,6 +139,8 @@ npm run replay -- --strategy examples/volume-breakout.json --synthetic 1 --scena
 Run it with no arguments to see every option.
 
 ## Deploy
+
+Launching or updating the live site? Follow [docs/LAUNCH.md](docs/LAUNCH.md).
 
 1. Create the Cloudflare resources:
 

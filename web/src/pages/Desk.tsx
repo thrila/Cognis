@@ -5,6 +5,7 @@ import { Facts, Meter, PageHead, Problem } from "../components/controls.js";
 import { DeploymentFacts, deskMarks, levelsOf, ModeBadge, money, PnlOf, running, STATUS } from "../components/deployment.js";
 import { GuardrailSliders } from "../components/guardrails.js";
 import { HuntBadges, hunting, Sol } from "../components/hunt.js";
+import { AskAgent } from "../components/agent.js";
 import { PumpTrack, StepTrack } from "../components/path.js";
 import { Runway } from "../components/runway.js";
 import { Link } from "../components/shell.js";
@@ -13,11 +14,13 @@ import { ago } from "../domain/format.js";
 import { controlsFor, same } from "../domain/guardrails.js";
 import { trialWords } from "../domain/hunt.js";
 import { nextStep, nextWords, share, timeLeft, type Standing } from "../domain/steps.js";
-import { newStrategy, pumpStanding, pumpWords, strategyPath } from "../domain/venue.js";
+import { pumpStanding, pumpWords, strategyPath } from "../domain/venue.js";
 import { useStopDeployment, useTighten } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
 import { barMs } from "../domain/prices.js";
 import { HuntStage, mainRun, RunStage } from "./HomeStage.js";
+import { LogoStack } from "../components/ui/TokenLogo.js";
+import { StartPage } from "./Start.js";
 import { PricePanel } from "./PricePanel.js";
 import { useDeployment, useDeployments, useHunts, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
 
@@ -34,7 +37,7 @@ export function DeskPage(): ReactNode {
   if (list.state === "error") return <Failure what="Your runs" error={list.error} retry={list.retry} />;
   if (hunts.state === "error") return <Failure what="Your Pump.fun strategies" error={hunts.error} retry={hunts.retry} />;
   if (books.state === "error") return <Failure what="Your strategies" error={books.error} retry={books.retry} />;
-  if (list.data.length === 0 && hunts.data.length === 0 && books.data.length === 0) return <FirstRun />;
+  if (list.data.length === 0 && hunts.data.length === 0 && books.data.length === 0) return <StartPage venue={null} />;
   const on = list.data.filter(running);
   const huntsOn = hunts.data.filter(hunting);
   const over = [...list.data.filter((d) => !running(d)).map((d) => ({ at: d.ended_at ?? d.created_at, id: d.id, node: <OverRun d={d} /> })), ...hunts.data.filter((h) => !hunting(h)).map((h) => ({ at: h.ended_at ?? h.created_at, id: h.id, node: <OverHunt h={h} /> }))].sort((a, b) => b.at - a.at);
@@ -60,6 +63,7 @@ export function DeskPage(): ReactNode {
           >
             Take a strategy to its next step.
           </PageHead>
+          <AskAgent title="Ask your agent" />
           {needs}
         </>
       ) : null}
@@ -111,47 +115,6 @@ function HomeLoading(): ReactNode {
   );
 }
 
-const ROADS = [
-  { to: newStrategy("garuda"), title: "Trade on Garuda", text: "Crypto, stocks and FX, on a prop firm's account.", steps: ["Build rules", "Backtest", "Validate", "12 h on paper", "Go live"], action: "Build a strategy" },
-  { to: newStrategy("pumpfun"), title: "Trade on Pump.fun", text: "New Solana tokens, from your own wallet.", steps: ["Set filters", "Set limits", "12 h on paper", "Sign each trade"], action: "Build a strategy" },
-] as const;
-
-/** Nothing here yet: the two things to do, and what each takes. */
-function FirstRun(): ReactNode {
-  return (
-    <div className="screen">
-      <PageHead title="What do you want to trade?">Everything starts on paper. No money moves until you say so.</PageHead>
-      <ul className="grid gap-4 md:grid-cols-2">
-        {ROADS.map((r) => (
-          <li key={r.to} className="panel grid content-start gap-5">
-            <div>
-              <h2 className="display text-big leading-7">{r.title}</h2>
-              <p className="mt-1 text-text-2">{r.text}</p>
-            </div>
-            <ol className="road">
-              {r.steps.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ol>
-            <div>
-              <Button kind="primary" size="large" href={r.to}>
-                {r.action}
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <p className="text-text-2">
-        Use Claude or another agent?{" "}
-        <Link to="/app/connect" className="text-accent-text underline underline-offset-2">
-          Connect it
-        </Link>{" "}
-        and ask it to do this.
-      </p>
-    </div>
-  );
-}
-
 function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
   const asks = props.hunts.flatMap((h) => h.asks.map((a) => ({ h, a })));
   const ready = props.hunts.filter((h) => h.trial?.passed === true && h.live_open && h.status === "active");
@@ -190,6 +153,9 @@ function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
   );
 }
 
+/** The market it holds, or all it watches. */
+const marketsOf = (d: Deployment): readonly string[] => (d.position === null && d.universe.length > 0 ? d.universe : [d.symbol]);
+
 function RunCard(props: { d: Deployment }): ReactNode {
   const { d } = props;
   return (
@@ -198,7 +164,8 @@ function RunCard(props: { d: Deployment }): ReactNode {
         <span className="block truncate text-large font-semibold">{d.name}</span>
         <span className="mt-1.5 flex flex-wrap items-center gap-2 text-text-2">
           <ModeBadge mode={d.mode} />
-          {d.symbol} · {d.program}
+          <LogoStack symbols={marketsOf(d)} size={20} />
+          {marketsOf(d).join(", ")} · {d.program}
         </span>
         <span className="mt-3 flex items-baseline gap-3">
           <span className="display text-figure leading-none">{money(d.equity)}</span>
@@ -278,10 +245,13 @@ export function StrategyRow(props: { p: Playbook; runs: readonly Deployment[] })
   const loading = p.validated_on !== null && res.state === "loading";
   return (
     <Link to={`/app/playbooks/${p.id}?step=${nextStep(at)}`} className="strategy-row">
-      <span className="min-w-0">
+      <span className="flex min-w-0 items-center gap-4">
+        <LogoStack symbols={p.universe} size={28} most={3} />
+        <span className="min-w-0">
         <span className="block truncate text-lead font-medium">{p.name}</span>
         <span className="block text-text-2">
-          Garuda · {p.spec.side === "long" ? "Buys" : "Shorts"} {p.symbol}, {p.spec.timeframe} bars
+          Garuda · {p.universe.length > 3 ? `${String(p.universe.length)} markets` : p.universe.join(", ")}, {p.timeframe} bars
+        </span>
         </span>
       </span>
       {loading ? <Skeleton className="h-8 w-[310px] max-w-full" /> : <StepTrack standing={at} />}
@@ -299,9 +269,12 @@ export function PumpRow(props: { h: Hunt }): ReactNode {
   const at = pumpStanding(h);
   return (
     <Link to={strategyPath(h.id)} className="strategy-row">
-      <span className="min-w-0">
+      <span className="flex min-w-0 items-center gap-4">
+        <LogoStack symbols={["SOL"]} size={28} />
+        <span className="min-w-0">
         <span className="block truncate text-lead font-medium">{h.name}</span>
         <span className="block text-text-2">Pump.fun · {pumpWords(h.hunt)}</span>
+        </span>
       </span>
       <PumpTrack done={at.done} next={at.next} />
       <span className="flex items-center justify-end gap-1.5 font-medium">
@@ -413,7 +386,8 @@ export function DeploymentPage(props: { id: string }): ReactNode {
         <span className="flex flex-wrap items-center gap-2">
           <ModeBadge mode={d.mode} />
           <Badge tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Badge>
-          {d.symbol} · {d.program}
+          <LogoStack symbols={marketsOf(d)} size={20} />
+          {marketsOf(d).join(", ")} · {d.program}
           {d.own ? null : " · from the leaderboard"}
         </span>
         <span role="status" className="mt-3 block text-lead text-text">
@@ -431,7 +405,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
           </h2>
           <Facts
             items={[
-              { label: d.position.side === "short" ? "Short" : "Long", value: `${d.position.size} ${d.symbol}` },
+              { label: d.position.side === "short" ? "Short" : "Long", value: `${d.position.size} ${d.position.symbol}` },
               { label: "In at", value: `$${d.position.entry}` },
               { label: "Stop", value: `$${d.position.stop}` },
               ...(d.position.take === null ? [] : [{ label: "Target", value: `$${d.position.take}` }]),

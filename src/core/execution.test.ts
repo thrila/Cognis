@@ -5,7 +5,7 @@ import { headroomBps, runBacktest } from "./backtest.js";
 import { brackets, decide, NEW_MEMORY, opened, type StepInput } from "./decide.js";
 import { defaultPolicy, feeOn, floorsOf, lossAtStop, MIN_NOTIONAL, policyIssues, sizeEntry, type AccountView, type Policy, type ProgramRules } from "./guardrails.js";
 import { openPaper, paperClose, paperEquity, paperOpen, rollDay } from "./paper.js";
-import { BAR_MS, closedCandles, EXAMPLE_PLAYBOOK, measure, parsePlaybook, type Candle, type Playbook, type PlaybookInput } from "./playbook.js";
+import { BAR_MS, closedCandles, EXAMPLE_PLAYBOOK, measure, parsePlaybook, parseRules, type Candle, type PlaybookInput, type RulesPlaybook } from "./playbook.js";
 
 const E8 = PRICE_SCALE;
 const USD = 1_000_000n;
@@ -14,8 +14,8 @@ const DAY = 86_400_000;
 const T0 = 20_000 * DAY;
 
 const RULES: ProgramRules = { id: "squire", name: "Squire", accountSize: 5_000n * USD, fee: 39n * USD, dailyLossBps: 300, maxDrawdownBps: 600, profitTargetBps: 1_000, minTradingDays: 3, bestDayMaxBps: 5_000, profitSplitBps: 8_000 };
-const playbook = (over: Partial<PlaybookInput> = {}): Playbook => {
-  const r = parsePlaybook({ ...EXAMPLE_PLAYBOOK, entry: { any: [{ metric: "price", op: ">", value: 0 }] }, ...over });
+const playbook = (over: Partial<PlaybookInput> = {}): RulesPlaybook => {
+  const r = parseRules({ ...EXAMPLE_PLAYBOOK, entry: { any: [{ metric: "price", op: ">", value: 0 }] }, ...over });
   if (!r.ok) throw new Error(JSON.stringify(r.issues));
   return r.playbook;
 };
@@ -25,10 +25,10 @@ const bars = (closes: readonly number[], start = T0): Candle[] =>
     const p = toFixed(v, E8) ?? 0n;
     return { time: start + i * HOUR, open: p, high: p, low: p, close: p };
   });
-const input = (over: Partial<StepInput> = {}): StepInput => {
-  const closed = over.closed ?? bars([100]);
-  return { playbook: playbook(), rules: RULES, policy: defaultPolicy(RULES), market: { maxLeverage: 10, tradable: true }, closed, price: closed.at(-1)?.close ?? 0n, account: flat(), memory: NEW_MEMORY, now: (closed.at(-1)?.time ?? T0) + HOUR, ...over };
-};
+/** One market, the playbook's own, unless the step says otherwise. */
+type OneMarket = Partial<Omit<StepInput, "markets">> & { closed?: readonly Candle[]; price?: bigint; market?: { maxLeverage: number; tradable: boolean } };
+const input = ({ closed = bars([100]), price = closed.at(-1)?.close ?? 0n, market = { maxLeverage: 10, tradable: true }, ...over }: OneMarket = {}): StepInput => ({ playbook: playbook(), rules: RULES, policy: defaultPolicy(RULES), markets: [{ symbol: "SOL", ...market, closed, price }], account: flat(), memory: NEW_MEMORY, now: (closed.at(-1)?.time ?? T0) + HOUR, ...over });
+const one = (candles: readonly Candle[]) => [{ symbol: "SOL", maxLeverage: 10, candles }];
 
 const policyArb: fc.Arbitrary<Policy> = fc
   .record({
@@ -136,7 +136,7 @@ describe("guardrails", () => {
     fc.assert(
       fc.property(policyArb, fc.bigInt({ min: 4_000n * USD, max: 6_000n * USD }), fc.bigInt({ min: 4_000n * USD, max: 6_000n * USD }), fc.bigInt({ min: 1n, max: 10n ** 14n }), fc.integer({ min: 10, max: 2_000 }), fc.integer({ min: 5, max: 200 }), fc.integer({ min: 1, max: 25 }), (policy, equity, startOfDay, price, stop, risk, maxLeverage) => {
         const a = flat({ equity, balance: equity, startOfDay });
-        const p: Playbook = { ...playbook(), stopBps: stop, riskBps: risk, leverageX100: 2_500 };
+        const p: RulesPlaybook = { ...playbook(), stopBps: stop, riskBps: risk, leverageX100: 2_500 };
         const s = sizeEntry(a, p, RULES, policy, { maxLeverage }, price);
         if (!s.ok) return;
         accepted += 1;
@@ -180,7 +180,7 @@ describe("guardrails", () => {
 });
 
 describe("decide", () => {
-  const own = (over: Partial<AccountView> = {}, mark = 100): Partial<StepInput> => {
+  const own = (over: Partial<AccountView> = {}, mark = 100): OneMarket => {
     const entry = 100n * E8;
     const m = toFixed(mark, E8) ?? 0n;
     const equity = 5_000n * USD + notional(10n * SIZE_SCALE, m) - notional(10n * SIZE_SCALE, entry);
@@ -190,7 +190,7 @@ describe("decide", () => {
       memory: opened(NEW_MEMORY, playbook(), { size: 10n * SIZE_SCALE, entry }, T0, 5_000n * USD, T0),
     };
   };
-  const kind = (over: Partial<StepInput>): string => {
+  const kind = (over: OneMarket): string => {
     const a = decide(input(over)).action;
     return a.kind === "close" ? `close:${a.reason}` : a.kind === "halt" ? `halt:${a.outcome}` : a.kind;
   };
@@ -333,7 +333,6 @@ describe("paper broker", () => {
 });
 
 describe("backtest", () => {
-  const market = { maxLeverage: 10 };
   const policy = defaultPolicy(RULES);
 
   // Prices that move less than the stop between bars, so no gap jumps the stop.
@@ -351,7 +350,7 @@ describe("backtest", () => {
     let traded = 0;
     fc.assert(
       fc.property(walk, policyArb, fc.constantFrom("long", "short"), (candles, pol, side) => {
-        const r = runBacktest({ playbook: playbook({ side }), rules: RULES, policy: pol, market, candles });
+        const r = runBacktest({ playbook: playbook({ side }), rules: RULES, policy: pol, markets: one(candles) });
         traded += r.trades.length;
         expect(r.verdict).not.toBe("breached");
         expect(r.worstDrawdownBps).toBeLessThan(RULES.maxDrawdownBps);
@@ -367,7 +366,7 @@ describe("backtest", () => {
   it("gives the same result for the same input, and no trade changes when later bars are added", () => {
     fc.assert(
       fc.property(walk, fc.integer({ min: 2, max: 299 }), (candles, cut) => {
-        const run = (c: readonly Candle[]) => runBacktest({ playbook: playbook(), rules: RULES, policy, market, candles: c });
+        const run = (c: readonly Candle[]) => runBacktest({ playbook: playbook(), rules: RULES, policy, markets: one(c) });
         const full = run(candles);
         expect(run(candles)).toEqual(full);
         const part = run(candles.slice(0, cut)).trades.filter((t) => t.reason !== "requested");
@@ -379,26 +378,26 @@ describe("backtest", () => {
 
   it("shows a breach when price jumps far past the stop", () => {
     const c = bars([100, 100, 40, 40]).map((b, i) => (i === 2 ? { ...b, open: 40n * E8 } : b));
-    const r = runBacktest({ playbook: playbook({ exit: { stop_loss_pct: 0.3 } }), rules: RULES, policy, market, candles: c });
+    const r = runBacktest({ playbook: playbook({ exit: { stop_loss_pct: 0.3 } }), rules: RULES, policy, markets: one(c) });
     expect(r.verdict).toBe("breached");
     expect(headroomBps(r, RULES)).toEqual({ daily: 0, drawdown: 0 });
   });
 
   it("passes only with the target, enough days and no single day over the best-day share", () => {
     const steady = bars(Array.from({ length: 24 * 40 }, (_, i) => 100 * 1.002 ** i));
-    const r = runBacktest({ playbook: playbook({ risk: { risk_per_trade_pct: 0.5, max_leverage: 3 } }), rules: RULES, policy, market, candles: steady });
+    const r = runBacktest({ playbook: playbook({ risk: { risk_per_trade_pct: 0.5, max_leverage: 3 } }), rules: RULES, policy, markets: one(steady) });
     expect(r.verdict).toBe("passed");
     expect(r.tradingDays).toBeGreaterThanOrEqual(3);
     expect(r.bestDayShareBps).toBeLessThanOrEqual(5_000);
     expect(r.wins).toBe(r.trades.length);
-    const none = runBacktest({ playbook: playbook({ entry: { all: [{ metric: "price", op: "<", value: 0 }] } }), rules: RULES, policy, market, candles: steady });
+    const none = runBacktest({ playbook: playbook({ entry: { all: [{ metric: "price", op: "<", value: 0 }] } }), rules: RULES, policy, markets: one(steady) });
     expect([none.verdict, none.netPnl, none.curve.length <= 241]).toEqual(["no_trades", 0n, true]);
   });
 
   it("fills an order at the next open, and the stop before the target inside one bar", () => {
     const c = bars([100, 100, 100]);
     const wide = c.map((b, i) => (i === 1 ? { ...b, high: 110n * E8, low: 90n * E8 } : b));
-    const r = runBacktest({ playbook: playbook(), rules: RULES, policy, market, candles: wide });
+    const r = runBacktest({ playbook: playbook(), rules: RULES, policy, markets: one(wide) });
     expect(r.trades[0]).toMatchObject({ openedAt: T0 + HOUR, reason: "stop_loss", entry: 10_005_000_000n });
     expect(r.trades[0]?.exit).toBe((brackets(playbook(), 10_005_000_000n).stop * 9_995n + 5_000n) / 10_000n);
     expect(paperEquity(openPaper(1n, 0), 5n)).toBe(1n);

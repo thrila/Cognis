@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Page } from '@/components/layout/Page';
 import { usePageTitle } from '@/components/layout/ScrollManager';
-import { KEY_PLACEHOLDER, mcpUrl, urlConfig } from '@/domain/mcp';
+import { KEY_PLACEHOLDER, mcpUrl, urlConfig } from '@/domain/agents';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';

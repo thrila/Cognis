@@ -159,18 +159,21 @@ export const IssuedKey = z.object({ key: z.string().startsWith("cg_") }).loose()
 export const Challenge = z.object({ nonce: z.string(), message: z.string(), expires_at: z.number() });
 
 // Venue execution (SPEC.md "Execution"). Money and prices are decimal strings.
-const Metric = z.enum(["price", "change_pct", "rsi", "vs_sma_pct", "vs_high_pct", "vs_low_pct"]);
-const PlaybookRule = z.object({ metric: Metric, op: z.enum([">", "<", ">=", "<="]), value: z.number(), bars: z.number().optional() });
-export const PlaybookSpec = z.object({
-  name: z.string(),
-  symbol: z.string(),
-  timeframe: z.string(),
-  side: z.enum(["long", "short"]),
-  entry: z.union([z.object({ all: z.array(PlaybookRule) }), z.object({ any: z.array(PlaybookRule) })]),
-  exit: z.object({ stop_loss_pct: z.number(), take_profit_pct: z.number().optional(), max_hold_bars: z.number().optional(), any: z.array(PlaybookRule).optional() }),
-  risk: z.object({ risk_per_trade_pct: z.number(), max_leverage: z.number(), cooldown_bars: z.number().default(1) }),
-});
-export const Playbook = z.object({ id: z.string(), version: z.number(), name: z.string(), symbol: z.string(), spec: PlaybookSpec, created_by: z.string(), created_at: z.number(), validated_on: z.string().nullable() });
+const ParamValue = z.union([z.number(), z.boolean()]);
+/** One variable of a strategy file. No bounds: a switch. */
+export const FileParam = z.object({ name: z.string(), label: z.string(), value: ParamValue, default: ParamValue, min: z.number().nullable(), max: z.number().nullable(), step: z.number().nullable() });
+export type FileParam = z.infer<typeof FileParam>;
+export const FileInfo = z.object({ about: z.string(), sides: z.array(z.enum(["long", "short"])), lookback_bars: z.number(), risk_per_trade_pct: z.number(), max_leverage: z.number(), cooldown_bars: z.number(), params: z.array(FileParam) });
+export type FileInfo = z.infer<typeof FileInfo>;
+/** What the server makes of a strategy file, or where it stopped reading. */
+export const Checked = z.union([
+  z.object({ valid: z.literal(true), name: z.string(), universe: z.array(z.string()), timeframe: z.string(), file: FileInfo.nullable() }),
+  z.object({ valid: z.literal(false), issues: z.array(z.object({ path: z.string(), message: z.string(), line: z.number().optional(), column: z.number().optional() })) }),
+]);
+export type Checked = z.infer<typeof Checked>;
+export const Language = z.object({ language: z.string(), max_universe: z.number(), examples: z.array(z.object({ id: z.string(), title: z.string(), idea: z.string(), source: z.string() })) });
+export type Language = z.infer<typeof Language>;
+export const Playbook = z.object({ id: z.string(), version: z.number(), name: z.string(), symbol: z.string(), universe: z.array(z.string()), timeframe: z.string(), source: z.string(), params: z.record(z.string(), ParamValue), older: z.boolean(), file: FileInfo.nullable(), created_by: z.string(), created_at: z.number(), validated_on: z.string().nullable() });
 export type Playbook = z.infer<typeof Playbook>;
 
 export const Guardrails = z.object({
@@ -218,6 +221,8 @@ export const Venue = z.object({
   trades: z.string(),
   about: z.string(),
   key_prefix: z.string().nullable(),
+  /** Real trades are not open here on this server. */
+  paper_only: z.boolean(),
   signup: z.object({ url: z.url({ protocol: /^https$/ }), affiliate: z.boolean(), disclosure: z.string().nullable() }).nullable(),
 });
 export type Venue = z.infer<typeof Venue>;
@@ -260,15 +265,16 @@ const BacktestSummary = z.object({
 export type BacktestSummary = z.infer<typeof BacktestSummary>;
 export const Backtest = z.object({
   playbook: z.string().nullable(),
-  symbol: z.string(),
+  universe: z.array(z.string()),
   timeframe: z.string(),
+  markets: z.array(z.object({ symbol: z.string(), from: z.number(), bars: z.number(), trades: z.number(), wins: z.number(), pnl: z.string() })),
   program: Program,
   policy: Guardrails,
   data: z.object({ from: z.number(), to: z.number(), bars: z.number(), missing: z.number() }),
   regimes: z.array(z.object({ regime: z.enum(["rising", "falling", "sideways"]), trades: z.number(), wins: z.number(), pnl: z.string() })),
   result: BacktestSummary.extend({
     curve: z.array(z.object({ at: z.number(), equity: z.string() })),
-    recent_trades: z.array(z.object({ side: z.string(), opened_at: z.number(), closed_at: z.number(), entry: z.string(), exit: z.string(), size: z.string(), pnl: z.string(), reason: z.string() })),
+    recent_trades: z.array(z.object({ symbol: z.string(), side: z.string(), opened_at: z.number(), closed_at: z.number(), entry: z.string(), exit: z.string(), size: z.string(), pnl: z.string(), reason: z.string() })),
   }),
 });
 export type Backtest = z.infer<typeof Backtest>;
@@ -283,14 +289,16 @@ export const Sweep = z.object({
   note: z.string(),
   markets: z.array(z.object({ symbol: z.string(), timeframe: z.string(), from: z.number(), to: z.number(), bars: z.number(), missing: z.number() })),
   skipped: z.array(z.object({ symbol: z.string(), timeframe: z.string(), why: z.string() })),
-  /** A part of a map: every stop and target the whole map has. */
-  map: z.object({ stops: z.array(z.number()), takes: z.array(z.number()) }).optional(),
+  /** The variables whose values the tests differ by: x, then y if there are two. */
+  axes: z.array(z.object({ name: z.string(), label: z.string() })),
+  /** A part of a map: every value the whole map has, and how many parts that is. */
+  map: z.object({ xs: z.array(z.number()), ys: z.array(z.number()), parts: z.number() }).optional(),
   tests: z.array(
     z.object({
       symbol: z.string(),
       timeframe: z.string(),
-      stop_loss_pct: z.number(),
-      take_profit_pct: z.number(),
+      x: z.number(),
+      y: z.number().nullable(),
       own: z.boolean(),
       verdict: Verdict,
       net_pnl: z.string(),
@@ -356,6 +364,7 @@ export const Deployment = z.object({
   playbook: z.string(),
   name: z.string(),
   symbol: z.string(),
+  universe: z.array(z.string()),
   timeframe: z.string().nullable(),
   own: z.boolean(),
   program: z.string(),
@@ -368,7 +377,7 @@ export const Deployment = z.object({
   start_of_day: z.string(),
   floors: z.object({ program_daily: z.string(), program_drawdown: z.string(), daily: z.string(), drawdown: z.string(), target: z.string() }),
   last: z.object({ at: z.number(), price: z.string(), why: z.string() }).nullable(),
-  position: z.object({ side: z.string(), size: z.string(), entry: z.string(), stop: z.string(), take: z.string().nullable() }).nullable(),
+  position: z.object({ symbol: z.string(), side: z.string(), size: z.string(), entry: z.string(), stop: z.string(), take: z.string().nullable() }).nullable(),
   trades_today: z.number(),
   trading_days: z.number(),
   min_trading_days: z.number(),
@@ -399,6 +408,7 @@ export const Board = z.object({
       author: z.string(),
       about: z.string(),
       symbol: z.string(),
+      universe: z.array(z.string()),
       timeframe: z.string(),
       program: z.string(),
       listed_at: z.number(),

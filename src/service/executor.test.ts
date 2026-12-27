@@ -398,6 +398,16 @@ describe("live deployments", () => {
   });
 
   // MN-VN-3, over both kinds of link.
+  // MN-VN-4, over every combination of the two switches.
+  it("MN-VN-4: says a venue is paper only exactly when no real trade can be placed there", () => {
+    for (const keys of [true, false])
+      for (const pumpLive of [true, false, undefined]) {
+        const venues = new ExecutionService({ ...deps(), vault: keys ? deps().vault : null, ...(pumpLive === undefined ? {} : { pumpLive }) }).venues();
+        const paper = (id: string) => venues.find((v) => v.id === id)?.paper_only;
+        expect([paper("garuda"), paper("pumpfun"), paper("ftmo")]).toEqual([!keys, pumpLive !== true, false]);
+      }
+  });
+
   it("say what Cognis earns beside its own link, and nothing beside a plain one", () => {
     for (const code of ["COGNIS", null]) {
       const venues = new ExecutionService(deps(db, code)).venues();
@@ -670,5 +680,169 @@ describe("market data", () => {
     await expect(m.rules()).rejects.toThrow();
     garuda.down = false;
     expect(await m.rules()).toHaveLength(3);
+  });
+});
+
+const FILE = `name = "Two markets"
+universe = ["SOL", "ETH"]
+timeframe = "1h"
+cooldown = 0
+lean = param(1, 0, 2, step=1, label="Lean")
+floor = param(0, -5, 5)
+
+
+def on_bar():
+    if position.profit < -0.5:
+        go_flat()
+        return
+    if symbol == "ETH":
+        go_short(stop=2, target=4, score=lean * 2)
+    elif close > floor:
+        go_long(stop=1.5, score=1)
+`;
+const At = z.object({ symbol: z.string(), universe: z.array(z.string()), position: z.object({ symbol: z.string(), side: z.string(), entry: z.string(), stop: z.string() }).nullable(), last: z.object({ why: z.string(), price: z.string() }).nullable(), status: z.string(), orders: z.array(z.object({ kind: z.string(), side: z.string(), status: z.string(), pnl: z.string().nullable() })) });
+
+describe("a strategy file on a universe", () => {
+  const E8 = 100_000_000n;
+  beforeEach(() => void garuda.others.set("ETH", 2_000n * E8));
+
+  it("trades the best market on paper, at that market's price, and leaves by its own rule", async () => {
+    const d = deps();
+    const [s, x] = [new ExecutionService(d), new Executor(d)];
+    const id = Value(Started, await s.start(U, { playbook: await save(s, { source: FILE }), mode: "paper", program: "squire" })).deployment;
+    const see = async () => Value(At, await s.deployment(U, id));
+    await step(x, id);
+    // Filled 5 bps under the price asked for, with the stop 2% above the fill.
+    expect(await see()).toMatchObject({ symbol: "ETH", universe: ["SOL", "ETH"], position: { symbol: "ETH", side: "short", entry: "1999.00", stop: "2038.98" }, last: { price: "1999.00" } });
+    expect(told.at(-1)?.title).toBe("Two markets: opened ETH short");
+    // SOL can move as it likes; only the held market matters.
+    garuda.price = 10n * E8;
+    garuda.mute.add("SOL");
+    await step(x, id, HOUR);
+    expect((await see()).position?.symbol).toBe("ETH");
+    garuda.others.set("ETH", 2_012n * E8);
+    await step(x, id, HOUR);
+    const v = await see();
+    expect(v.position).toBeNull();
+    expect(v.orders.map((o) => `${o.kind} ${o.side} ${o.status}`).sort((a, b) => a.localeCompare(b))).toEqual(["close short filled", "open short filled"]);
+    expect(Number(v.orders.find((o) => o.kind === "close")?.pnl)).toBeLessThan(0);
+  });
+
+  it("trades on while one market does not answer, and says so when none does", async () => {
+    const d = deps();
+    const [s, x] = [new ExecutionService(d), new Executor(d)];
+    const id = Value(Started, await s.start(U, { playbook: await save(s, { source: FILE }), mode: "paper", program: "squire" })).deployment;
+    garuda.mute.add("ETH").add("SOL");
+    for (let i = 0; i < 6; i += 1) await step(x, id, 600_000);
+    expect(told.at(-1)).toMatchObject({ severity: "urgent", title: "Two markets: cannot reach Garuda" });
+    garuda.mute.delete("SOL");
+    await step(x, id, 600_000);
+    expect(Value(At, await s.deployment(U, id)).position).toMatchObject({ symbol: "SOL", side: "long" });
+  });
+
+  it("sends the venue one order for the right market and side, and closes it with the opposite", async () => {
+    garuda.mode = "sandbox";
+    const d = deps();
+    const [s, x] = [new ExecutionService(d), new Executor(d)];
+    const connection = await connect(s);
+    const id = Value(Started, await s.start(U, { playbook: await save(s, { source: FILE }), mode: "sandbox", connection })).deployment;
+    // The answer is lost although the order filled: the account says what happened.
+    garuda.replies = ["fill_then_silent"];
+    await step(x, id);
+    await step(x, id, SETTLE_MS + 1_000);
+    expect(Value(At, await s.deployment(U, id)).position).toMatchObject({ symbol: "ETH", side: "short", stop: "2038.98" });
+    garuda.others.set("ETH", 2_050n * E8);
+    await step(x, id);
+    expect(garuda.received.map((r) => [r.order.symbol, r.order.side, r.order.reduceOnly])).toEqual([["ETH", "sell", false], ["ETH", "buy", true]]);
+    expect(Value(At, await s.deployment(U, id)).position).toBeNull();
+  });
+
+  it("is not started on a market Garuda does not have", async () => {
+    const s = new ExecutionService(deps());
+    garuda.others.clear();
+    expect(await s.start(U, { playbook: await save(s, { source: FILE }), mode: "paper" })).toMatchObject({ ok: false, error: { message: "no such market ETH at Garuda" } });
+    expect(await s.backtest(U, { draft: { source: FILE }, program: "squire" })).toMatchObject({ ok: false, error: { message: "no such market ETH at Garuda" } });
+  });
+});
+
+describe("a strategy file through the service", () => {
+  const Version = z.object({ name: z.string(), universe: z.array(z.string()), timeframe: z.string(), source: z.string(), params: z.record(z.string(), z.unknown()), older: z.boolean(), file: z.object({ params: z.array(z.object({ name: z.string(), value: z.unknown(), default: z.unknown() })) }).nullable() });
+  const Tested = z.object({ playbook: z.string().nullable(), universe: z.array(z.string()), markets: z.array(z.object({ symbol: z.string(), trades: z.number(), pnl: z.string() })), result: z.object({ trades: z.number(), net_pnl: z.string() }) });
+  const Swept = z.object({ axes: z.array(z.object({ name: z.string() })), map: z.object({ xs: z.array(z.number()), ys: z.array(z.number()), parts: z.number() }).optional(), tests: z.array(z.object({ x: z.number(), y: z.number().nullable(), own: z.boolean(), symbol: z.string() })) });
+  beforeEach(() => {
+    garuda.others.set("ETH", 2_000n * 100_000_000n);
+    garuda.rising = true;
+  });
+
+  it("is saved with its values, shown as it was written, and never changed by a later version", async () => {
+    const s = new ExecutionService(deps());
+    const p = await save(s, { source: FILE, params: { lean: 2 }, universe: ["ETH"] });
+    const again = Value(Made, await s.create(U, { source: FILE }, "test", p.id)).playbook;
+    expect(again).toBe(`${p.id}@2`);
+    const v = Value(Version, await s.get(U, p));
+    expect(v).toMatchObject({ name: "Two markets", universe: ["ETH"], timeframe: "1h", source: FILE, params: { lean: 2 }, older: false });
+    expect(v.file?.params[0]).toMatchObject({ name: "lean", value: 2, default: 1 });
+    const old = Value(Version, await s.get(U, await save(s)));
+    expect(old).toMatchObject({ older: true, universe: ["SOL"] });
+    expect(s.validate({ source: old.source })).toMatchObject({ valid: true, name: old.name });
+  });
+
+  it("MN-SF-4: takes values and markets for one test, inside their bounds, without changing what is saved", async () => {
+    const s = new ExecutionService(deps());
+    const p = await save(s, { source: FILE });
+    const own = Value(Tested, await s.backtest(U, { playbook: p, program: "squire" }));
+    expect(own).toMatchObject({ playbook: `${p.id}@1`, universe: ["SOL", "ETH"] });
+    expect(own.markets.map((m) => m.symbol)).toEqual(["SOL", "ETH"]);
+    // Shorting a market that only rises loses; ETH is the one it leans to.
+    expect(own.markets[0]?.trades).toBe(0);
+    expect(own.result.net_pnl.startsWith("-")).toBe(true);
+    const other = Value(Tested, await s.backtest(U, { playbook: p, params: { lean: 0 }, program: "squire" }));
+    expect(other.playbook).toBeNull();
+    expect(other.markets[1]?.trades).toBe(0);
+    expect(other.result.net_pnl.startsWith("-")).toBe(false);
+    const one = Value(Tested, await s.backtest(U, { playbook: p, universe: ["SOL"], program: "squire" }));
+    expect(one.universe).toEqual(["SOL"]);
+    expect(Value(Version, await s.get(U, p))).toMatchObject({ params: {}, universe: ["SOL", "ETH"] });
+    expect(await s.backtest(U, { playbook: p, params: { lean: 3 }, program: "squire" })).toMatchObject({ ok: false, error: { message: "`lean` is 3: it must be from 0 to 2", fix: "line 5, column 8 of the file" } });
+    expect(await s.backtest(U, { draft: ALWAYS, params: { lean: 1 }, program: "squire" })).toMatchObject({ ok: false, error: { path: "params" } });
+    expect(await s.backtest(U, { draft: { source: "name = 1 +" }, program: "squire" })).toMatchObject({ ok: false, error: { path: "draft.source" } });
+  });
+
+  it("is swept over its variables, all together or a market at a time", async () => {
+    const s = new ExecutionService(deps());
+    const draft = { source: FILE };
+    const near = Value(Swept, await s.sweep(U, { draft, program: "squire" }));
+    expect(near.axes.map((a) => a.name)).toEqual(["lean", "floor"]);
+    expect(near.tests.filter((t) => t.own)).toMatchObject([{ x: 1, y: 0, symbol: "SOL, ETH" }]);
+    const part = Value(Swept, await s.sweep(U, { draft, program: "squire", over: ["floor"], map_part: 3 }));
+    expect(part.map).toMatchObject({ ys: [], parts: 4 });
+    expect(part.map?.xs).toHaveLength(11);
+    expect(part.tests).toHaveLength(2);
+    const whole = Value(Swept, await s.sweep(U, { draft, program: "squire", over: ["lean", "floor"], map_part: 0 }));
+    expect(whole.map?.parts).toBe(3);
+    expect(whole.tests).toHaveLength(11);
+    const each = Value(Swept, await s.sweep(U, { draft, program: "squire", over: ["lean"], symbols: ["SOL", "ETH"] }));
+    expect(new Set(each.tests.map((t) => t.symbol))).toEqual(new Set(["SOL", "ETH"]));
+    expect(await s.sweep(U, { draft, program: "squire", over: ["lean"], map_part: 3 })).toMatchObject({ ok: false, error: { path: "map_part" } });
+    expect(await s.sweep(U, { draft, program: "squire", over: ["nope"] })).toMatchObject({ ok: false, error: { path: "over" } });
+    expect(await s.sweep(U, { draft: ALWAYS, program: "squire", over: ["x"] })).toMatchObject({ ok: false, error: { path: "over" } });
+    expect(await s.sweep(U, { draft: { source: FILE.replace(/^(lean|floor) = .*$/gm, "$1 = 1") }, program: "squire" })).toMatchObject({ ok: false, error: { message: "the file has no variables with a range to sweep" } });
+    const rules = Value(Swept, await s.sweep(U, { draft: ALWAYS, program: "squire", map_part: 0 }));
+    expect(rules.axes.map((a) => a.name)).toEqual(["stop_loss_pct", "take_profit_pct"]);
+    expect(rules.map).toMatchObject({ parts: 4 });
+  });
+
+  it("asks Garuda for as many bars as the file reads", async () => {
+    const asked: number[] = [];
+    garuda.candles = (_s, _t, from, to) => {
+      asked.push((to - from) / HOUR);
+      return Promise.resolve([]);
+    };
+    const data = newMarketData(garuda, clock);
+    await data.live("SOL", "1h");
+    await data.live("SOL", "1h", 202);
+    await data.live("SOL", "1h", 203);
+    await data.live("SOL", "1h", 601);
+    expect(asked).toEqual([400, 1_202]);
   });
 });

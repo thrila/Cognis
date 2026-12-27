@@ -9,6 +9,8 @@ import { HuntPage, NewHuntPage } from "./pages/Hunts.js";
 import { VenuesPage } from "./pages/Venues.js";
 import { LeaderboardPage } from "./pages/Leaderboard.js";
 import { NewPlaybookPage, PlaybookPage, PlaybooksPage } from "./pages/Playbooks.js";
+import { AgentsPage } from "./pages/Connect.js";
+import { StartPage } from "./pages/Start.js";
 import { SignInPage } from "./pages/SignIn.js";
 import { movedTo, onPumpfun, venueIn } from "./domain/venue.js";
 import { match } from "./platform/router.js";
@@ -78,6 +80,8 @@ function Pages(props: { path: string; search: string }): ReactNode {
     "/app/desk": ["Home", () => <DeskPage />],
     "/app/playbooks": ["Strategies", () => <PlaybooksPage />],
     "/app/venues": ["Venues", () => <VenuesPage key={search} search={search} />],
+    "/app/connect": ["Agents", () => <AgentsPage />],
+    "/app/start": ["Set up", () => <StartPage key={search} venue={search.includes("venue=") ? venueIn(search) : null} />],
     "/app/baskets": ["Baskets", () => <BasketsPage />],
     "/app/leaderboard": ["Leaderboard", () => <LeaderboardPage />],
     "/app/data": ["Market data", () => <DataPage />],

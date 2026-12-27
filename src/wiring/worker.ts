@@ -4,6 +4,7 @@ import { newHttpApp } from "../controller/http.js";
 import { idSchema } from "../model/ids.js";
 import { randomHex } from "../platform/entropy.js";
 import { sameSecret } from "../platform/hash.js";
+import { allowBy, tooMany } from "../platform/traffic.js";
 import { Bindings, deliveryFor, marketStoreFor, servicesFor, wakeExecutor } from "./services.js";
 
 // The Worker's entry points: HTTP (API, MCP, the recorder's admin route), the notification
@@ -35,12 +36,19 @@ async function adminRecorder(request: Request, env: unknown): Promise<Response> 
   return new Response(await res.text(), { status: res.status, headers: { "content-type": "application/json" } });
 }
 
+/** 429 for a caller over its limit, before anything reads the database (MN-API-5). */
+async function refusal(request: Request, env: unknown): Promise<Response | null> {
+  const parsed = Bindings.safeParse(env);
+  if (!parsed.success) return null;
+  return tooMany(request, allowBy(parsed.data.AUTH_LIMIT), allowBy(parsed.data.API_LIMIT));
+}
+
 const QueueJob = z.object({ notification_id: idSchema("ntf"), channel: z.enum(["telegram", "webhook"]) });
 
 export default {
-  fetch(request: Request, env: unknown, ctx: ExecutionContext): Response | Promise<Response> {
+  async fetch(request: Request, env: unknown, ctx: ExecutionContext): Promise<Response> {
     if (new URL(request.url).pathname === ADMIN_PATH) return adminRecorder(request, env);
-    return app.fetch(request, env, ctx);
+    return (await refusal(request, env)) ?? app.fetch(request, env, ctx);
   },
 
   // Notification deliveries. Queues deliver at least once; the fenced claim makes a second

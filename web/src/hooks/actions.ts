@@ -4,11 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client.js";
 import type { Access, ApiError, Backtest, Basket, BasketStarted, Guardrails, HuntPreview, Match, Sweep } from "../api/schemas.js";
 import { base58Encode } from "../domain/base58.js";
+import { bodyOf, type Draft } from "../domain/strategy-file.js";
 import { router } from "../platform/router.js";
 import { saveFile } from "../platform/files.js";
 import { sentTrades } from "../platform/sent.js";
 import { connectWallet, type Account } from "../platform/wallet.js";
 import { session } from "./data.js";
+import type { Checked } from "../api/schemas.js";
 
 // Things a person does that change something: start a run, sign in, make or revoke a key.
 // Each returns its busy state and the error to show next to the control that caused it.
@@ -160,6 +162,49 @@ export const useDownload = (): Action<[string, string]> =>
     }, []),
   );
 
+export interface Check {
+  /** The exact draft `at` is for. */
+  readonly key: string;
+  readonly at: Checked | null;
+  /** What the file last read as, kept while it is being typed. */
+  readonly good: (Checked & { valid: true }) | null;
+  readonly error: ApiError | null;
+}
+const SETTLE_MS = 300;
+/** Has the server read a draft, once typing pauses. */
+export function useCheck(draft: Draft): Check & { fresh: boolean } {
+  const key = JSON.stringify(bodyOf(draft));
+  const [check, setCheck] = useState<Check>({ key: "", at: null, good: null, error: null });
+  const latest = useRef(draft);
+  latest.current = draft;
+  const first = useRef(true);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const wait = setTimeout(
+      () =>
+        void (async () => {
+          const d = latest.current;
+          const r = await api.check(bodyOf(d), ctrl.signal);
+          // Values passed to a file that has changed under them: read the file by itself, so they can be fitted to it.
+          const alone = r.ok && !r.data.valid && Object.keys(d.params).length > 0 ? await api.check({ source: d.source }, ctrl.signal) : null;
+          if (ctrl.signal.aborted) return;
+          if (alone?.ok === true && alone.data.valid) {
+            const good = alone.data;
+            return setCheck({ key, at: r.ok ? r.data : null, good, error: null });
+          }
+          setCheck((c) => (r.ok ? { key, at: r.data, good: r.data.valid ? r.data : c.good, error: null } : { ...c, key, error: r.error }));
+        })(),
+      first.current ? 0 : SETTLE_MS,
+    );
+    first.current = false;
+    return () => {
+      clearTimeout(wait);
+      ctrl.abort();
+    };
+  }, [key]);
+  return { ...check, fresh: check.key === key };
+}
+
 export interface Proof {
   /** The exact spec and guardrails these results are for. */
   key: string;
@@ -199,15 +244,15 @@ export interface SweepRun {
   now: string | null;
 }
 /** Nine variants a market, one market at a time, so each shows as it finishes. */
-export function useSweep(): Action<[string, unknown, string, Guardrails | null, readonly { symbol: string; timeframe: string }[]]> & { sweep: SweepRun | null } {
+export function useSweep(): Action<[string, unknown, string, Guardrails | null, readonly string[], readonly { symbol: string; timeframe: string }[]]> & { sweep: SweepRun | null } {
   const [sweep, setSweep] = useState<SweepRun | null>(null);
   const action = useAction(
-    useCallback(async (key: string, draft: unknown, program: string, policy: Guardrails | null, markets: readonly { symbol: string; timeframe: string }[]) => {
+    useCallback(async (key: string, draft: unknown, program: string, policy: Guardrails | null, over: readonly string[], markets: readonly { symbol: string; timeframe: string }[]) => {
       const parts: Sweep[] = [];
       let failed: ApiError | null = null;
       for (const m of markets) {
         setSweep({ key, parts: [...parts], total: markets.length, now: `${m.symbol} ${m.timeframe}` });
-        const r = await api.sweep(draft, program, policy, m.symbol, m.timeframe);
+        const r = await api.sweep(draft, program, policy, over, m.symbol, m.timeframe);
         if (r.ok) parts.push(r.data);
         else failed = { ...r.error, message: `${m.symbol} ${m.timeframe}: ${r.error.message}` };
       }
@@ -218,35 +263,38 @@ export function useSweep(): Action<[string, unknown, string, Guardrails | null, 
   return { ...action, sweep };
 }
 
-const MAP_PARTS = [0, 1, 2, 3];
 export interface MapRun {
   readonly key: string;
   readonly parts: readonly Sweep[];
   readonly busy: boolean;
   readonly error: ApiError | null;
 }
-/** The 144 tests around a strategy, a quarter at a time. `draft`: null while it is not what `key` was tested with. */
-export function useMap(key: string | null, draft: object | null, program: string, policy: Guardrails | null): MapRun & { retry: () => void } {
+/** The tests around a strategy over two of its variables, a part at a time. `over`: which; empty for its first two. `draft`: null while it is not what `key` was tested with. */
+export function useMap(tested: string | null, draft: object | null, program: string, policy: Guardrails | null, over: readonly string[]): MapRun & { retry: () => void } {
   const [run, setRun] = useState<MapRun>({ key: "", parts: [], busy: false, error: null });
   const [tries, setTries] = useState(0);
-  const latest = useRef({ draft, program, policy });
-  latest.current = { draft, program, policy };
+  const key = tested === null ? null : `${tested} ${over.join(" ")}`;
+  const latest = useRef({ draft, program, policy, over });
+  latest.current = { draft, program, policy, over };
   const whole = useRef("");
   const can = draft !== null;
   useEffect(() => {
     if (key === null || !can || whole.current === key) return;
     let gone = false;
-    const { draft: d, program: p, policy: g } = latest.current;
+    const { draft: d, program: p, policy: g, over: o } = latest.current;
     void (async () => {
       const parts: Sweep[] = [];
       setRun({ key, parts: [], busy: true, error: null });
-      for (const part of MAP_PARTS) {
-        const r = await api.mapPart(d, p, g, part);
+      // The first part says how many there are.
+      let total = 1;
+      for (let part = 0; part < total; part += 1) {
+        const r = await api.mapPart(d, p, g, o, part);
         if (gone) return;
         if (!r.ok) return setRun({ key, parts: [...parts], busy: false, error: r.error });
         parts.push(r.data);
-        if (part === MAP_PARTS.length - 1) whole.current = key;
-        setRun({ key, parts: [...parts], busy: part !== MAP_PARTS.length - 1, error: null });
+        total = r.data.map?.parts ?? 1;
+        if (part >= total - 1) whole.current = key;
+        setRun({ key, parts: [...parts], busy: part < total - 1, error: null });
       }
     })();
     return () => {

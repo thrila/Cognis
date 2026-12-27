@@ -12,3 +12,5 @@ design/out/
 
 # The example file must be tracked; real env files stay ignored.
 !.env.example
+# Recorded from /film with design/launch/record.mjs; too large to keep here.
+design/launch/*.mp4

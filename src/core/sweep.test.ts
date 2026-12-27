@@ -8,7 +8,7 @@ import { byRegime, coverage, luckBar, MAP_PARTS, mapOf, mapPart, MAX_TESTS, tOf,
 
 const HOUR = 3_600_000;
 const bars = (closes: bigint[]): Candle[] => closes.map((c, i) => ({ time: i * HOUR, open: c, high: c, low: c, close: c }));
-const trade = (bar: number, pnl: bigint): BacktestTrade => ({ side: "long", openedAt: bar * HOUR, closedAt: bar * HOUR + 1, entry: 1n, exit: 1n, size: 1n, pnl, reason: "take_profit" });
+const trade = (bar: number, pnl: bigint): BacktestTrade => ({ symbol: "SOL", stopBps: 100, side: "long", openedAt: bar * HOUR, closedAt: bar * HOUR + 1, entry: 1n, exit: 1n, size: 1n, pnl, reason: "take_profit" });
 
 describe("sweeps", () => {
   it("halve, keep and double the stop and the target", () => {

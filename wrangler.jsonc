@@ -55,6 +55,12 @@
     "consumers": [{ "queue": "cognis-notify", "max_batch_size": 10, "max_retries": 20 }]
   },
 
+  // Requests one caller may make a minute (SPEC.md MN-API-5, src/platform/traffic.ts).
+  "ratelimits": [
+    { "name": "AUTH_LIMIT", "namespace_id": "4101", "simple": { "limit": 60, "period": 60 } },
+    { "name": "API_LIMIT", "namespace_id": "4102", "simple": { "limit": 600, "period": 60 } }
+  ],
+
   // The delivery sweeper: re-enqueues due and abandoned deliveries every minute.
   "triggers": { "crons": ["* * * * *"] },
 

@@ -1,6 +1,5 @@
-import { runBacktest, type BacktestInput, type BacktestResult } from "./backtest.js";
+import { runBacktest, timeline, type BacktestInput, type BacktestResult, type Market } from "./backtest.js";
 import type { Policy } from "./guardrails.js";
-import type { Candle } from "./playbook.js";
 import { edgeOf, rMultiples, sizeByEdge, type Edge, type Sizing } from "./sizing.js";
 
 // The validation loop, SPEC.md "Validation". The tape is cut in time order:
@@ -19,7 +18,12 @@ const CURVE_POINTS = 60;
 
 /** Where the sealed piece starts. Everything a person or agent sees elsewhere stops before it. */
 export const sealedFrom = (count: number): number => count - Math.floor((count * SEALED_BPS) / 10_000);
-export const beforeSeal = (candles: readonly Candle[]): readonly Candle[] => candles.slice(0, sealedFrom(candles.length));
+/** The same moment for every market, so none shows what another keeps back (MN-SF-7). */
+export function beforeSeal<M extends Pick<Market, "candles">>(markets: readonly M[]): M[] {
+  const times = timeline(markets);
+  return upTo(markets, times[sealedFrom(times.length)] ?? Infinity);
+}
+const upTo = <M extends Pick<Market, "candles">>(markets: readonly M[], time: number): M[] => markets.map((m) => ({ ...m, candles: m.candles.filter((c) => c.time < time) }));
 
 export interface Round {
   readonly trainFrom: number;
@@ -52,16 +56,17 @@ export interface Proof {
 const returnOf = (r: BacktestResult): number => Number((r.netPnl * 10_000n) / (r.finalEquity - r.netPnl));
 
 export function prove(input: BacktestInput): Proof {
-  const { playbook, policy, candles } = input;
+  const { playbook, policy, markets } = input;
+  const times = timeline(markets);
   const cap = Math.min(playbook.riskBps, policy.risk_per_trade_bps);
-  const seal = sealedFrom(candles.length);
+  const seal = sealedFrom(times.length);
   const cut = (block: number): number => Math.floor((seal * block) / BLOCKS);
-  const time = (i: number): number => candles[i]?.time ?? 0;
+  const time = (i: number): number => times[i] ?? 0;
   /** Trades bars [from, to); the bars before `from` only feed the indicators. */
   const play = (from: number, to: number, riskBps: number): { r: BacktestResult; scores: number[] } => {
     const sized: Policy = { ...policy, risk_per_trade_bps: riskBps };
-    const r = runBacktest({ ...input, policy: sized, candles: candles.slice(0, to), from });
-    return { r, scores: rMultiples(r.trades, playbook.stopBps) };
+    const r = runBacktest({ ...input, policy: sized, markets: to >= times.length ? markets : upTo(markets, time(to)), from: time(from) });
+    return { r, scores: rMultiples(r.trades) };
   };
 
   const rounds: Round[] = [];
@@ -93,7 +98,7 @@ export function prove(input: BacktestInput): Proof {
   const base = { rounds, test, sizing, sealedFrom: time(seal), to: (rounds.at(-1)?.testTo ?? 0) };
   if (failures.length > 0) return { ...base, passed: false, failures, sealed: null };
 
-  const last = play(seal, candles.length, sizing.riskBps);
+  const last = play(seal, times.length, sizing.riskBps);
   const edge = edgeOf(last.scores);
   const breached = last.r.verdict === "breached";
   if (edge.trades < MIN_SEALED_TRADES) failures.push("sealed_too_few");

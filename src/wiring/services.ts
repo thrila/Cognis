@@ -1,4 +1,4 @@
-import type { D1Database, DurableObjectNamespace, Fetcher, Queue, R2Bucket } from "@cloudflare/workers-types";
+import type { D1Database, DurableObjectNamespace, Fetcher, Queue, R2Bucket, RateLimit } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { seededRandom } from "../core/random.js";
 import type { SqlDb } from "../dao/db.js";
@@ -24,6 +24,7 @@ import { ExecutionRepository } from "../repository/execution.js";
 import { newGaruda, type VenueFetch } from "../platform/garuda.js";
 import { MarketStoreDao } from "../repository/market-store.js";
 import { MarketStore, newSpare } from "../service/market-store.js";
+import { sharedCandles } from "../service/shared-candles.js";
 import { ListingService } from "../service/listings.js";
 import { ListingRepository } from "../repository/listings.js";
 import { newPaymentReader, type RpcFetch } from "../platform/solana-pay.js";
@@ -78,6 +79,10 @@ export const Bindings = z.object({
   GOOGLE_CLIENT_SECRET: z.string().min(10).max(100).optional(),
   /** Bearer token for POST /admin/recorder (secret). Without it, the route is closed. */
   RECORDER_ADMIN_TOKEN: z.string().min(32).optional(),
+  /** Sign-in requests one address may make a minute. Without it, there is no limit. */
+  AUTH_LIMIT: z.custom<RateLimit>(has("limit"), "AUTH_LIMIT binding (rate limit) missing").optional(),
+  /** All requests one address, or one agent's key, may make a minute. */
+  API_LIMIT: z.custom<RateLimit>(has("limit"), "API_LIMIT binding (rate limit) missing").optional(),
   /** The deployment executor: one object for the whole app. */
   EXECUTOR: z.custom<DurableObjectNamespace>(has("idFromName", "get"), "EXECUTOR binding (Durable Object) missing").optional(),
   /** 32 random bytes as hex (secret): seals venue keys. Without it, only paper deployments run. */
@@ -202,20 +207,23 @@ const marketData = newMarketData(garuda, systemClock);
 const accountReads = newAccountReads(systemClock);
 /** The cron takes six of Garuda's thirty requests a minute and backtests at most eight; the rest are the executor's. */
 const spare = newSpare(systemClock, 8);
-export const marketStoreFor = (env: Bindings): MarketStore => new MarketStore(new MarketStoreDao(sqlDb(env.DB)), marketData, garuda, systemClock, spare);
+/** Charts and backtests share the newest bars, and ask for them at most ten times a minute. */
+const newest = sharedCandles(garuda, systemClock, newSpare(systemClock, 10));
+export const marketStoreFor = (env: Bindings): MarketStore => new MarketStore(new MarketStoreDao(sqlDb(env.DB)), marketData, garuda, systemClock, spare, newest);
 
 const swapFetch: SwapFetch = (url, init) => fetch(url, init);
 /** Jupiter's free tier takes about five requests in ten seconds. A refusal is retried on a later step. */
 const swapSpare = newSpare(systemClock, 5, 10_000);
 /** The token lists, kept for every request this isolate serves. */
 let hunting: { key: string | null; feed: ReturnType<typeof newJupiter>; lists: TokenLists } | null = null;
+const pumpLive = (env: Bindings): boolean => env.PUMP_LIVE === "1" && env.SOLANA_RPC_URL !== undefined;
 function huntsFor(env: Bindings, notify: Services["notify"], random: () => ReturnType<typeof seededRandom>, wake: () => void): HuntService {
   const key = env.JUPITER_API_KEY ?? null;
   if (hunting === null || hunting.key !== key) {
     const feed = newJupiter(swapFetch, key, swapSpare);
     hunting = { key, feed, lists: new TokenLists(feed, systemClock) };
   }
-  const chain = env.PUMP_LIVE === "1" && env.SOLANA_RPC_URL !== undefined ? newChainReader(env.SOLANA_RPC_URL, swapFetch) : null;
+  const chain = pumpLive(env) && env.SOLANA_RPC_URL !== undefined ? newChainReader(env.SOLANA_RPC_URL, swapFetch) : null;
   return new HuntService({ repo: new HuntRepository(sqlDb(env.DB)), feed: hunting.feed, lists: hunting.lists, chain, clock: systemClock, random, notify, wake });
 }
 
@@ -302,6 +310,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
     random,
     notify,
     refCode: env.GARUDA_REF_CODE ?? null,
+    pumpLive: pumpLive(env),
     wake: () => background(wakeExecutor(env)),
   });
   const listings = new ListingService({

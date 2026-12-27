@@ -16,6 +16,10 @@ export type Reply = "fill" | "reject" | "lose" | "fill_then_silent" | "silent";
 
 export class FakeGaruda implements Venue {
   price = 100n * 100_000_000n;
+  /** Other markets, by symbol. SOL is always there, at `price`. */
+  others = new Map<string, bigint>();
+  /** Markets that do not answer. */
+  readonly mute = new Set<string>();
   stage = "evaluation";
   mode: "sandbox" | "connected" = "connected";
   /** What happens to the next orders, first to last; then every order fills. */
@@ -36,25 +40,28 @@ export class FakeGaruda implements Venue {
     this.book = openPaper(5_000n * USD, clock.now());
   }
 
+  private of = (symbol: string): bigint => this.others.get(symbol) ?? this.price;
   private up(): Promise<void> {
     return this.down ? Promise.reject(new VenueError(503, "maintenance")) : Promise.resolve();
   }
   private view(): VenueAccount {
     this.book = rollDay(this.book, this.clock.now());
-    const v = viewPaper(this.book, TIERS[1] ?? tier("x", "x", 1n, 1n), this.price);
+    const v = viewPaper(this.book, TIERS[1] ?? tier("x", "x", 1n, 1n), this.of(this.book.position?.symbol ?? ""));
     return { ...v, positions: [...v.positions, ...this.foreign], id: "acct-1", mode: this.mode, tier: "squire", stage: this.mode === "connected" ? this.stage : null };
   }
 
   rules = async (): Promise<ProgramRules[]> => (await this.up(), TIERS);
-  markets = async (): Promise<Market[]> => (await this.up(), [SOL]);
-  candles = async (_s: string, _t: string, from: number, to: number): Promise<Candle[]> => {
+  markets = async (): Promise<Market[]> => (await this.up(), [SOL, ...[...this.others.keys()].map((symbol) => ({ ...SOL, symbol }))]);
+  candles = async (symbol: string, _t: string, from: number, to: number): Promise<Candle[]> => {
     await this.up();
+    if (this.mute.has(symbol)) throw new VenueError(502, `no ${symbol}`);
+    const price = this.others.get(symbol) ?? this.price;
     const out: Candle[] = [];
     const last = Math.floor(to / HOUR) * HOUR;
-    for (let t = Math.max(Math.ceil(from / HOUR) * HOUR, last - 60 * HOUR); t <= last; t += HOUR) out.push({ time: t, open: this.price, high: this.price, low: this.price, close: this.price });
+    for (let t = Math.max(Math.ceil(from / HOUR) * HOUR, last - 60 * HOUR); t <= last; t += HOUR) out.push({ time: t, open: price, high: price, low: price, close: price });
     if (!this.rising) return out;
     // Two steps up, one down, so trades win unevenly and the spread is not zero.
-    let p = this.price;
+    let p = price;
     return Array.from({ length: 400 }, (_, i): Candle => {
       const open = p;
       p = (p * (i % 3 === 2 ? 9_960n : 10_090n)) / 10_000n;
@@ -82,7 +89,7 @@ export class FakeGaruda implements Venue {
     if (reply === "lose") return { kind: "unknown", reason: "Garuda could not be reached" };
     if (reply === "silent") throw new Error("the worker died before sending");
     const now = this.clock.now();
-    const r = o.reduceOnly ? paperClose(this.book, this.price, now) : paperOpen(this.book, { symbol: o.symbol, side: o.side === "buy" ? "long" : "short", size: o.size }, this.price, now);
+    const r = o.reduceOnly ? paperClose(this.book, this.of(o.symbol), now) : paperOpen(this.book, { symbol: o.symbol, side: o.side === "buy" ? "long" : "short", size: o.size }, this.of(o.symbol), now);
     if (r === null) return { kind: "rejected", reason: "nothing to do" };
     this.book = r.account;
     return reply === "fill_then_silent" ? { kind: "unknown", reason: "Garuda did not answer in time" } : { kind: "accepted", account: this.view() };

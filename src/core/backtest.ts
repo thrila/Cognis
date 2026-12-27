@@ -2,13 +2,14 @@ import { bpsOf } from "../model/fixed.js";
 import { decide, NEW_MEMORY, opened, type CloseReason, type Memory } from "./decide.js";
 import { floorsOf, type Policy, type ProgramRules } from "./guardrails.js";
 import { applyLimits, bestDayShareBps, hasPassed, openPaper, paperClose, paperEquity, paperOpen, rollDay, viewPaper, type PaperAccount } from "./paper.js";
-import { BAR_MS, type Candle, MAX_LOOKBACK, type Playbook } from "./playbook.js";
+import { BAR_MS, type Candle, type Playbook } from "./playbook.js";
 
 // Backtest a playbook on a program, SPEC.md "Execution". Each bar: stops and targets against
 // its high and low, then the program's limits at its worst price, then one `decide` on its
-// close. Orders decided on a close fill at the next bar's open. No look-ahead (MN-EX-4).
+// close. Orders decided on a close fill at that market's next open. No look-ahead (MN-EX-4).
 
 export interface BacktestTrade {
+  readonly symbol: string;
   readonly side: "long" | "short";
   readonly openedAt: number;
   readonly closedAt: number;
@@ -16,6 +17,8 @@ export interface BacktestTrade {
   readonly exit: bigint;
   readonly size: bigint;
   readonly pnl: bigint;
+  /** The stop it was sized by, bps from its entry. */
+  readonly stopBps: number;
   readonly reason: CloseReason;
 }
 
@@ -38,59 +41,104 @@ export interface BacktestResult {
   readonly curve: readonly { readonly at: number; readonly equity: bigint }[];
 }
 
+/** One market's bars, oldest first. */
+export interface Market {
+  readonly symbol: string;
+  readonly maxLeverage: number;
+  readonly candles: readonly Candle[];
+}
 export interface BacktestInput {
   readonly playbook: Playbook;
   readonly rules: ProgramRules;
   readonly policy: Policy;
-  readonly market: { readonly maxLeverage: number };
-  readonly candles: readonly Candle[];
-  /** Trade from this bar on; earlier bars only feed the indicators. */
+  /** Bars for the playbook's universe. */
+  readonly markets: readonly Market[];
+  /** Trade from this time on; earlier bars only feed the indicators. */
   readonly from?: number;
+}
+
+/** Every time at which some market has a bar, in order. */
+export function timeline(markets: readonly Pick<Market, "candles">[]): readonly number[] {
+  const [first, ...rest] = markets;
+  if (first === undefined) return [];
+  if (rest.length === 0) return first.candles.map((c) => c.time);
+  return [...new Set(markets.flatMap((m) => m.candles.map((c) => c.time)))].sort((x, y) => x - y);
 }
 
 const CURVE_POINTS = 240;
 
 const bpsBelow = (from: bigint, to: bigint): number => (to >= from || from <= 0n ? 0 : Number(((from - to) * 10_000n + from - 1n) / from));
 
+interface Cursor {
+  readonly market: Market;
+  /** The next bar to come. */
+  next: number;
+}
+
 export function runBacktest(input: BacktestInput): BacktestResult {
-  const { playbook, rules, policy, candles } = input;
+  const { playbook, rules, policy, markets } = input;
   const barMs = BAR_MS[playbook.timeframe];
-  const start = input.from ?? 0;
-  const first = candles[start];
-  let account: PaperAccount = openPaper(rules.accountSize, first?.time ?? 0);
+  const all = timeline(markets);
+  const begin = input.from ?? -Infinity;
+  const times = all.length > 0 && (all[0] ?? 0) >= begin ? all : all.filter((t) => t >= begin);
+  const cursors: Cursor[] = playbook.universe.flatMap((symbol) => {
+    const market = markets.find((m) => m.symbol === symbol);
+    return market === undefined ? [] : [{ market, next: market.candles.findIndex((c) => c.time >= begin) }].filter((c) => c.next >= 0);
+  });
+  const first = times[0];
+  let account: PaperAccount = openPaper(rules.accountSize, first ?? 0);
   let memory: Memory = NEW_MEMORY;
   const trades: BacktestTrade[] = [];
   const curve: { at: number; equity: bigint }[] = [];
   let openedAt = 0;
+  let stopBps = 0;
   let pauses = 0;
   let worstDrawdownBps = 0;
   let worstDayBps = 0;
   let halted: "passed" | "breached" | "stopped" | null = null;
-  let pending: { kind: "open"; size: bigint } | { kind: "close"; reason: CloseReason } | null = null;
+  let pending: { kind: "open"; symbol: string; side: "long" | "short"; size: bigint; stopBps: number; bar: number } | { kind: "close"; symbol: string; reason: CloseReason } | null = null;
+  /** The held market's last close: what the open trade is worth while that market has no bar. */
+  let mark = 0n;
 
   const close = (price: bigint, at: number, reason: CloseReason): void => {
     const p = account.position;
     const r = paperClose(account, price, at);
     if (p === null || r === null || r.fill.pnl === null) return;
     account = r.account;
-    trades.push({ side: p.side, openedAt, closedAt: at, entry: p.entry, exit: r.fill.price, size: p.size, pnl: r.fill.pnl, reason });
+    trades.push({ symbol: p.symbol, side: p.side, openedAt, closedAt: at, entry: p.entry, exit: r.fill.price, size: p.size, pnl: r.fill.pnl, stopBps, reason });
+  };
+  const note = (price: bigint): bigint => {
+    const equity = paperEquity(account, price);
+    worstDrawdownBps = Math.max(worstDrawdownBps, bpsBelow(account.starting, equity));
+    worstDayBps = Math.max(worstDayBps, bpsBelow(account.startOfDay, equity));
+    return equity;
   };
 
-  for (let i = start; i < candles.length && halted === null; i += 1) {
-    const c = candles[i];
-    if (c === undefined) break;
-    account = rollDay(account, c.time);
+  for (const time of times) {
+    if (halted !== null) break;
+    account = rollDay(account, time);
+    // The markets with a bar at this time, and that bar.
+    const now = cursors.flatMap((k) => {
+      const c = k.market.candles[k.next];
+      if (c === undefined || c.time !== time) return [];
+      k.next += 1;
+      return [{ market: k.market, at: k.next - 1, c }];
+    });
 
-    // What the last close decided, at this open.
-    if (pending !== null) {
-      if (pending.kind === "close") close(c.open, c.time, pending.reason);
+    // What an earlier close decided, at its market's next open.
+    const due = pending === null ? undefined : now.find((n) => n.market.symbol === pending?.symbol);
+    if (pending !== null && due !== undefined) {
+      const { c } = due;
+      if (pending.kind === "close") close(c.open, time, pending.reason);
       else {
         const before = account.balance;
-        const r = paperOpen(account, { symbol: playbook.symbol, side: playbook.side, size: pending.size }, c.open, c.time);
+        const r = paperOpen(account, pending, c.open, time);
         if (r !== null) {
           account = r.account;
-          openedAt = c.time;
-          memory = opened(memory, playbook, { size: r.fill.size, entry: r.fill.price }, c.time, before, c.time);
+          openedAt = time;
+          stopBps = pending.stopBps;
+          mark = r.fill.price;
+          memory = opened(memory, playbook, { size: r.fill.size, entry: r.fill.price }, pending.bar, before, time);
         }
       }
       pending = null;
@@ -98,48 +146,46 @@ export function runBacktest(input: BacktestInput): BacktestResult {
 
     // Inside the bar: the stop first, then the target. A bar that opens past the stop fills there.
     const t = memory.open;
-    if (account.position !== null && t !== null) {
+    const own = now.find((n) => n.market.symbol === account.position?.symbol);
+    if (account.position !== null && t !== null && own !== undefined) {
+      const { c } = own;
       const long = account.position.side === "long";
       const stopped = long ? c.low <= t.stop : c.high >= t.stop;
       const took = t.take !== null && (long ? c.high >= t.take : c.low <= t.take);
       const worst = long ? c.low : c.high;
       const gapped = long ? c.open < t.stop : c.open > t.stop;
       const low = stopped ? (gapped ? c.open : t.stop) : worst;
-      const equity = paperEquity(account, low);
-      worstDrawdownBps = Math.max(worstDrawdownBps, bpsBelow(account.starting, equity));
-      worstDayBps = Math.max(worstDayBps, bpsBelow(account.startOfDay, equity));
+      note(low);
       account = applyLimits(account, rules, low);
-      if (stopped) close(low, c.time, "stop_loss");
-      else if (took && t.take !== null) close(t.take, c.time, "take_profit");
+      if (stopped) close(low, time, "stop_loss");
+      else if (took && t.take !== null) close(t.take, time, "take_profit");
+      mark = c.close;
     }
 
-    const end = c.time + barMs;
+    const end = time + barMs;
     account = rollDay(account, end - 1);
-    account = applyLimits(account, rules, c.close);
-    const equity = paperEquity(account, c.close);
-    worstDrawdownBps = Math.max(worstDrawdownBps, bpsBelow(account.starting, equity));
-    worstDayBps = Math.max(worstDayBps, bpsBelow(account.startOfDay, equity));
-    curve.push({ at: end, equity });
+    account = applyLimits(account, rules, mark);
+    curve.push({ at: end, equity: note(mark) });
+    // An order waits for its market to open again before anything else is decided.
+    if (pending !== null) continue;
 
     const step = decide({
       playbook,
       rules,
       policy,
-      market: { maxLeverage: input.market.maxLeverage, tradable: true },
-      closed: candles.slice(Math.max(0, i - MAX_LOOKBACK - 1), i + 1),
-      price: c.close,
-      account: viewPaper(account, rules, c.close),
+      markets: now.map((n) => ({ symbol: n.market.symbol, maxLeverage: n.market.maxLeverage, tradable: true, closed: n.market.candles, at: n.at, price: n.c.close })),
+      account: viewPaper(account, rules, mark),
       memory,
-      now: end - 1 < c.time ? c.time : end - 1,
+      now: end - 1,
     });
     memory = step.memory;
     if (step.paused !== null) pauses += 1;
     switch (step.action.kind) {
       case "open":
-        pending = { kind: "open", size: step.action.size };
+        pending = { kind: "open", symbol: step.action.symbol, side: step.action.side, size: step.action.size, stopBps: step.action.stopBps, bar: now.find((n) => n.market.symbol === memory.asked?.symbol)?.c.time ?? time };
         break;
       case "close":
-        pending = { kind: "close", reason: step.action.reason };
+        pending = { kind: "close", symbol: account.position?.symbol ?? "", reason: step.action.reason };
         break;
       case "halt":
         halted = step.action.outcome;
@@ -150,17 +196,17 @@ export function runBacktest(input: BacktestInput): BacktestResult {
   }
 
   // A trade still open at the end is valued at the last close and closed there.
-  const last = candles.at(-1);
-  if (account.position !== null && last !== undefined) close(last.close, last.time + barMs - 1, "requested");
+  const last = times.at(-1);
+  if (account.position !== null && last !== undefined) close(mark, last + barMs - 1, "requested");
 
   const target = rules.accountSize + bpsOf(rules.accountSize, rules.profitTargetBps);
   const verdict = account.breached ? "breached" : hasPassed(account, rules) ? "passed" : trades.length === 0 ? "no_trades" : account.balance >= target ? "target_banked" : "not_yet";
   const every = Math.max(1, Math.ceil(curve.length / CURVE_POINTS));
   return {
     verdict,
-    from: first?.time ?? 0,
-    to: last === undefined ? 0 : last.time + barMs,
-    bars: candles.length - start,
+    from: first ?? 0,
+    to: last === undefined ? 0 : last + barMs,
+    bars: times.length,
     netPnl: account.balance - account.starting,
     finalEquity: account.balance,
     trades,

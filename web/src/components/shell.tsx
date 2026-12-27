@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { Activity, Columns, Cpu, Database, Droplet, Ellipsis, GitBranch, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
+import { Activity, Bot, Columns, Database, Droplet, Ellipsis, GitBranch, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
 import { router } from "../platform/router.js";
 import { Button, cx, IconButton } from "./ui.js";
@@ -27,9 +27,10 @@ interface Place {
   readonly label: string;
   readonly icon: LucideIcon;
 }
-/** Where the work happens. Five places, and the same five on a phone but for the last. */
+/** Where the work happens. On a phone the last is behind "More". */
 export const NAV: readonly Place[] = [
   { to: "/app/desk", label: "Home", icon: House },
+  { to: "/app/connect", label: "Agents", icon: Bot },
   { to: "/app/playbooks", label: "Strategies", icon: Route },
   { to: "/app/venues", label: "Venues", icon: Landmark },
   { to: "/app/leaderboard", label: "Leaderboard", icon: Trophy },
@@ -41,7 +42,6 @@ export const MORE: readonly { group: string; items: readonly Place[] }[] = [
     items: [
       { to: "/app/baskets", label: "Baskets", icon: Umbrella },
       { to: "/app/data", label: "Market data", icon: Database },
-      { to: "/app/connect", label: "Connect agent", icon: Cpu },
     ],
   },
   {
@@ -242,7 +242,7 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <span className="hidden sm:inline-flex">
-            <Button kind="ghost" icon={Cpu} href="/app/connect">
+            <Button kind="ghost" icon={Bot} href="/app/connect">
               Connect agent
             </Button>
           </span>
