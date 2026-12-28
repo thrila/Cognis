@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices } from "./schemas.js";
+import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -161,6 +161,7 @@ export const api = {
   confirmSwap: (hunt: string, ask: string, signature: string) => call(`/hunts/${encodeURIComponent(hunt)}/asks/${encodeURIComponent(ask)}/confirm`, Booked, { method: "POST", body: { signature } }),
   declineSwap: (hunt: string, ask: string) => call(`/hunts/${encodeURIComponent(hunt)}/asks/${encodeURIComponent(ask)}/decline`, z.unknown(), { method: "POST" }),
   venues: (signal?: AbortSignal) => call("/venues", z.array(Venue), signal === undefined ? {} : { signal }),
+  promos: (signal?: AbortSignal) => call("/promos", Promos, signal === undefined ? {} : { signal }),
   venueAccount: (id: string, signal?: AbortSignal) => call(`/venue/accounts/${encodeURIComponent(id)}`, VenueAccount, signal === undefined ? {} : { signal }),
   connections: (signal?: AbortSignal) => call("/venue/connections", Connections, signal === undefined ? {} : { signal }),
   connect: (body: { label: string; key: string; account?: string }) => call("/venue/connections", z.unknown(), { method: "POST", body }),

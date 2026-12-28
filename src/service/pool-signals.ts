@@ -2,12 +2,12 @@ import { z } from "zod";
 import { crossEdges, deviationBps, fairPrice, isUsable, quoteAround, type CrossEdge, type PoolKind, type PoolQuote, type PoolVenue } from "../core/pool-edge.js";
 import { appError, fail, ok, type Result } from "../model/errors.js";
 import type { Clock } from "../platform/clock.js";
-import type { MeteoraClient } from "../platform/meteora.js";
 import { feedReason } from "../platform/pool-feed.js";
-import type { RaydiumClient } from "../platform/raydium.js";
+import { newPoolAdapterRegistry, type PoolAdapter, type PoolAdapterRegistry } from "../platform/pool-adapters.js";
 
-// Pool signals (SPEC.md "Pool signals (Meteora and Raydium)"): one call reads the pools both
-// DEXes show for a token pair and says where the price differs, after both pools' stated fees,
+// Pool signals (SPEC.md "Pool signals (Meteora and Raydium)" and "Pool adapter library"): one
+// call reads the pools every ready adapter shows for a token pair and says where the price
+// differs, after the pools' stated fees,
 // and what a symmetric market-making quote around the fair price looks like. Signals only:
 // nothing here places, signs or sizes a trade.
 
@@ -68,7 +68,7 @@ export interface PoolEdgeResult {
   readonly fair_price: number | null;
   readonly mm_quote: { readonly half_spread_bps: number; readonly bid: number; readonly ask: number } | null;
   readonly edges: readonly ShownEdge[];
-  /** A venue that did not answer, and why. The other one is still used. */
+  /** A venue that did not answer, and why. The other venues are still used. */
   readonly unavailable: readonly { readonly venue: PoolVenue; readonly reason: string }[];
   readonly note: string;
 }
@@ -77,8 +77,8 @@ export const POOL_EDGE_NOTE =
   "Signals only: these are each pool's last stated price and base fee. Slippage, price impact, dynamic fees and network costs are not counted, and nothing is traded or signed.";
 
 export interface PoolSignalDeps {
-  readonly meteora: MeteoraClient;
-  readonly raydium: RaydiumClient;
+  /** Every pool adapter, ready and planned. Only ready adapters are ever asked. */
+  readonly adapters: readonly PoolAdapter[];
   readonly clock: Clock;
 }
 
@@ -92,13 +92,16 @@ const shown = (e: CrossEdge): ShownEdge => ({
 });
 
 export class PoolSignalService {
-  constructor(private readonly d: PoolSignalDeps) {}
+  private readonly adapters: PoolAdapterRegistry;
+
+  constructor(private readonly d: PoolSignalDeps) {
+    this.adapters = newPoolAdapterRegistry(d.adapters);
+  }
 
   async edge(input: z.output<typeof PoolEdgeInput>): Promise<Result<PoolEdgeResult>> {
-    const asked: readonly { venue: PoolVenue; pools: Promise<PoolQuote[]> }[] = [
-      { venue: "meteora", pools: this.d.meteora.pools(input.base, input.quote, POOLS_ASKED) },
-      { venue: "raydium", pools: this.d.raydium.pools(input.base, input.quote, POOLS_ASKED) },
-    ];
+    const asked: readonly { venue: PoolVenue; pools: Promise<PoolQuote[]> }[] = this.adapters.ready().flatMap((a) =>
+      a.pools === undefined ? [] : [{ venue: a.id, pools: a.pools(input.base, input.quote, POOLS_ASKED) }],
+    );
     // One venue being down or slow must not hide the other; its reason is reported instead.
     const settled = await Promise.allSettled(asked.map((a) => a.pools));
     const unavailable: { venue: PoolVenue; reason: string }[] = [];
@@ -123,8 +126,9 @@ export class PoolSignalService {
       .slice(0, MAX_POOLS_SHOWN);
     if (pools.length === 0) {
       const why = unavailable.length === 0 ? "" : ` (${unavailable.map((u) => `${u.venue}: ${u.reason}`).join("; ")})`;
+      const sources = this.adapters.ready().map((a) => a.label).join(" or ");
       return fail(
-        appError("not_found", `no Meteora DLMM or Raydium pool holds both mints with at least $${String(input.min_liquidity_usd)} of liquidity and $${String(input.min_volume_24h_usd)} of 24h volume${why}`, {
+        appError("not_found", `no ${sources} pool holds both mints with at least $${String(input.min_liquidity_usd)} of liquidity and $${String(input.min_volume_24h_usd)} of 24h volume${why}`, {
           fix: "check both are Solana mint addresses and that a pool exists, or lower min_liquidity_usd or min_volume_24h_usd",
         }),
       );

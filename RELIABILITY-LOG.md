@@ -42,6 +42,34 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-28 — venue adapter registry, incoming venues, pool adapter library, promo callouts, stacking fixes
+- **Type:** feature
+- **Spec:** SPEC.md "Venue adapters (catalogue and execution modules)", "Promo callouts", "Pool adapter library"; owner confirmed: **not yet** (all three sections are marked not confirmed).
+- **What changed:**
+  - `src/model/venues.ts` is now the single venue catalogue: id, name, status (`live`, `soon`, `incoming`), kind, chain, trades, about, capabilities, integration (`ready`/`planned`), gate, site, key prefix, referral flag, plus `isPaperOnly(v, gates)` derived from the integration and gate (no venue-id branches). Added incoming venues: Epicentral (options), Hyperliquid, Drift, Jupiter Perps, Orca and Kamino (LP markets); Base/BNB kept as soon.
+  - `src/platform/venue-adapters.ts` registers one adapter per venue (Garuda key-backed, Phoenix read-only, Pump.fun metadata) and plans the rest with metadata only. The registry refuses duplicate ids, ready-order adapters without an `order` method, order methods on non-order venues, and planned adapters carrying any method.
+  - `ExecutionService.venues()` reads the registry/catalogue and returns chain, capabilities and integration alongside the existing fields; the referral link is chosen by the venue's `referral` flag rather than `v.id === "garuda"`.
+  - `src/platform/pool-adapters.ts` defines the `PoolAdapter` contract and registry; Meteora DLMM and Raydium v3 are ready, Orca and Kamino are planned and never queried. `PoolSignalService` iterates ready adapters; no venue names in the loop. `PoolQuote.venue` is now an open string and `core/pool-edge.ts` dedupes pools with a `Map` instead of a two-venue table. The not-found message uses the ready adapters' own labels.
+  - Promo callouts: `src/model/promos.ts`, `src/service/promos.ts`, public `GET /api/v1/promos` (no-store). Prepared Garuda Christmas callout is off unless `PROMO_GARUDA_XMAS=1` and the clock is inside its window (prepared 2026-12-01T00:00Z to 2027-01-01T00:00Z; optional `PROMO_GARUDA_XMAS_START`/`_END` UTC ISO overrides). Copy names no unconfirmed discount or deadline; malformed/inverted windows stay closed.
+  - Web: Venue schema updated (status `incoming`, chain, capabilities, integration), generic `VenueMark` monogram for venues without an art mark, Venues page lists live venues in the board and the rest under "Next venues" with "In development"/"Coming soon", landing list names the incoming venues, and `pages/PromoCallouts.tsx` shows active callouts on the Venues page and landing Venues section (nothing on loading/error/empty).
+  - Stacking/UI: `.site-main` and `.site-footer` are isolated stacking contexts, `.workspace` is isolated, footer stays z 0 behind main z 10 below the sticky header z 40; promo banner is in normal flow (no modal/pop-up); `.board-next` spacing and monogram/promo styles added; landing Venues text updated.
+  - Docs: `docs/AGENT-GUIDE.md` (OpenClaw/Hermes persistent-agent setup, loops, approval gates), `docs/GTM.md` (proposal only; competitor facts flagged for verification), `docs/STRATEGY-PRIMITIVES.md` (quant-paper roadmap; nothing implemented yet); README and `get_guide` updated. No new dependencies.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (ts7) | yes | 1 early | missing `GARUDA` import in `execution.ts` after switching referrer check; added `referral` flag to the catalogue |
+  | oxlint (type-aware) | yes | 10 warnings | `unbound-method` on method property assertions in the new adapter tests and one unused test helper; switched to `typeof` checks and removed the helper; clean |
+  | zod parse at boundary | yes | n | Venue/Promo web schemas, `PromoView`, env `PromoDate` and `Bindings` |
+  | property tests (fast-check) | yes | 1 real bug | promo window property found an Invalid Date clock reading (`new Date(NaN)`) treated as inside the window because NaN comparisons are false; `activePromos` now returns nothing for a non-finite `now`, with added unit cases. Other properties: venue paper-only, adapter registry planned-method, pool adapter planned/ready |
+  | service/API tests | yes | 2 expected-shape failures | `executor.test.ts` MN-VN-4 now expects planned/soon venues to be paper only; signup expectation now expects the plain Epicentral site link |
+  | Stryker | yes | n | scratch copy, `tsconfig.stryker-none.json`: `core/pool-edge.ts` 98.43% (186 killed, 2 timeout, 3 equivalent survivors), `platform/pool-adapters.ts` 86.36% (76 killed, 12 survived, mostly label/status/kinds string literals), total 94.62%, above break 80 |
+  | npm audit (omit dev, high) | yes | n | 0 high/critical; 1 low in hono remains (same as before; fix needs a bump outside the pinned range) |
+- **Shown to fail on a planted bug:** (1) `isPaperOnly` changed so planned adapters return `false` → `src/model/venues.test.ts` failed (property, 1 test); (2) promo window end changed from `now >= endsAt` to `now > endsAt` → `src/service/promos.test.ts` failed (boundary test, 1 test); both files restored; (3) fast-check's Invalid Date counterexample failed the property before the `Number.isFinite(now)` guard, and `src/service/promos.test.ts` then passed 5 repeated runs. Stryker killed 76 mutants in `pool-adapters.ts` and 186 in `pool-edge.ts`.
+- **Rules bent or disabled:** none. Scope note: the full user request (vaults, profiles/portfolios, analytics/event monitoring, richer charts, quant primitive implementation) is larger than this slice; it is tracked as the sequential build and not claimed done here. Competitor notes in GTM header mark unverified claims.
+- **Not verified:** deployed Cloudflare build/performance (wrangler is not authenticated here; migrations 0015–0017 not applied), real browser visual check of the Venues/landing stacking (no browser run; `npm run web:build` passed), live promo activation (off by default; no confirmed Garuda terms), OpenClaw/Hermes config field names (runtimes change; guide says check current docs). The full suite's first post-change run was 781 passed / 1 failed (the promo NaN-clock failure above); after the fix the clean full rerun passed 101 files / 783 tests, and `src/service/promos.test.ts` passed 5/5 on repeated runs. `npm run web:check` passed 25 files / 109 tests and `npm run web:build` succeeded.
+- **Time:** not recorded precisely; Stryker run took about 10 minutes under host load.
+- **Proposed spec changes:** none beyond the three new SPEC sections.
+
 ### 2026-12-28 — pool signals for Meteora and Raydium, performance check, business-model proposal
 - **Type:** feature
 - **Spec:** new "Pool signals (Meteora and Raydium)" (MN-PS-1 to 5); the "must never" list is confirmed by the

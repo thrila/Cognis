@@ -8,6 +8,7 @@ import { TwoWorlds } from '@/components/landing/TwoWorlds';
 import { Venues } from '@/components/landing/Venues';
 import { usePageTitle } from '@/components/layout/ScrollManager';
 import { LivePrograms } from '@/pages/ProgramsPage';
+import { PromoCallouts } from '@/pages/PromoCallouts';
 
 export function LandingPage() {
   usePageTitle('Trade the one that holds up');
@@ -17,7 +18,7 @@ export function LandingPage() {
       <HowItWorks />
       <Twelve />
       <Gauntlet />
-      <Venues />
+      <Venues promo={<PromoCallouts />} />
       <Firms />
       <section id="limits" className="py-20 sm:py-28" aria-labelledby="limits-title">
         <div className="container-page">

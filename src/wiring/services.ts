@@ -24,7 +24,10 @@ import { StrategyLogRepository } from "../repository/strategy-log.js";
 import { newMarketService } from "../service/market.js";
 import { PoolSignalService } from "../service/pool-signals.js";
 import { newMeteora } from "../platform/meteora.js";
+import { poolAdaptersFor } from "../platform/pool-adapters.js";
 import { newRaydium } from "../platform/raydium.js";
+import { garudaXmasPromo } from "../model/promos.js";
+import { PromoService, PromoDate } from "../service/promos.js";
 import type { PoolFetch } from "../platform/pool-feed.js";
 import { newRunService, type RunSlots, type TapeBlobs } from "../service/runs.js";
 import type { Services } from "../service/services.js";
@@ -32,6 +35,7 @@ import { ExecutionService, newAccountReads, newMarketData } from "../service/exe
 import { Executor } from "../service/executor.js";
 import { ExecutionRepository } from "../repository/execution.js";
 import { newPhoenix, phoenixFirst, withPhoenix } from "../platform/phoenix.js";
+import { venueRegistryFor } from "../platform/venue-adapters.js";
 import { newGaruda, type VenueFetch } from "../platform/garuda.js";
 import { MarketStoreDao } from "../repository/market-store.js";
 import { MarketStore, newSpare } from "../service/market-store.js";
@@ -112,6 +116,11 @@ export const Bindings = z.object({
   JUPITER_API_KEY: z.string().min(10).max(200).optional(),
   /** Cognis's own Garuda referral code. Without it there is no referral link and no sign-up step. */
   GARUDA_REF_CODE: z.string().regex(/^[A-Z0-9]{4,16}$/, "GARUDA_REF_CODE is 4 to 16 capitals and digits").optional(),
+  /** "1" turns on the prepared Garuda Christmas promo callout (off by default; owner confirms copy and dates). */
+  PROMO_GARUDA_XMAS: z.string().optional(),
+  /** Optional UTC ISO overrides for the callout's window; unset uses the prepared window. */
+  PROMO_GARUDA_XMAS_START: PromoDate.optional(),
+  PROMO_GARUDA_XMAS_END: PromoDate.optional(),
 });
 export type Bindings = z.infer<typeof Bindings>;
 
@@ -328,6 +337,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const watches = newWatchService({ watches: watchRepo, notify, clock, random });
   const executionRepo = new ExecutionRepository(db);
   const execution = new ExecutionService({
+    venueAdapters: venueRegistryFor(garuda, phoenix),
     repo: executionRepo,
     venue: garuda,
     data: marketData,
@@ -353,8 +363,13 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const store = marketStoreFor(env);
   const assets = new AssetService({ repo: new AssetRepository(db), phoenix, tokens: newTokenSearch(swapFetch, env.JUPITER_API_KEY ?? null, searchSpare), traded: async () => new Set((await store.markets()).value.map((m) => m.symbol)), clock }, assetList);
   const poolFetch: PoolFetch = (url, init) => fetch(url, init);
-  const poolSignals = new PoolSignalService({ meteora: newMeteora(poolFetch), raydium: newRaydium(poolFetch), clock });
-  return { scenarios: new ScenarioService(execution, catalog), logs: new StrategyLogService(new StrategyLogRepository(db), clock), poolSignals, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts: huntsFor(env, notify, random, () => background(wakeExecutor(env))), card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
+  const poolSignals = new PoolSignalService({ adapters: poolAdaptersFor(newMeteora(poolFetch), newRaydium(poolFetch)), clock });
+  const promos = new PromoService({
+    clock,
+    entries: [garudaXmasPromo()],
+    configs: [{ id: "garuda-xmas-2026", enabled: env.PROMO_GARUDA_XMAS === "1", startsAt: env.PROMO_GARUDA_XMAS_START ?? null, endsAt: env.PROMO_GARUDA_XMAS_END ?? null }],
+  });
+  return { scenarios: new ScenarioService(execution, catalog), logs: new StrategyLogService(new StrategyLogRepository(db), clock), poolSignals, promos, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts: huntsFor(env, notify, random, () => background(wakeExecutor(env))), card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the

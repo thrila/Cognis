@@ -18,10 +18,11 @@ import { appError, fail, ok, type AppError, type Result } from "../model/errors.
 import { MICRO_USD, notional, PRICE_SCALE, SIZE_SCALE } from "../model/fixed.js";
 import { idSchema, newId, versionedRef } from "../model/ids.js";
 import { BAR_MS, TIMEFRAMES, ProgramJson, programJson, type Candle, type Market, type ProgramRules, type Timeframe, type VenueAccount } from "../model/venue.js";
-import { GARUDA, PHOENIX, PUMPFUN, VENUES } from "../model/venues.js";
+import { GARUDA, isPaperOnly, PHOENIX, VENUES, type VenueInfo } from "../model/venues.js";
 import type { Clock } from "../platform/clock.js";
 import { VenueError, type Venue, type VenueKey } from "../platform/garuda.js";
 import type { Vault } from "../platform/vault.js";
+import type { VenueAdapterRegistry } from "../platform/venue-adapters.js";
 import type { ConnectionRow, DeploymentRow, ExecutionRepository, Mode, NewDeployment, OrderRow, PlaybookRow, ProofRow } from "../repository/execution.js";
 import type { NotifyService } from "./notify.js";
 import type { MarketStore } from "./market-store.js";
@@ -270,6 +271,8 @@ export interface ExecutionDeps {
   pumpLive?: boolean;
   /** Wakes the executor; a lost wake is picked up by the minute cron. */
   wake: () => void;
+  /** The registered venue adapters; without it the catalogue itself is listed. */
+  venueAdapters?: VenueAdapterRegistry;
 }
 
 export const notFound = (what: string, fix: string): AppError => appError("not_found", `no such ${what}`, { fix });
@@ -385,16 +388,21 @@ export class ExecutionService {
    */
   venues() {
     const ref = this.refUrl();
-    return VENUES.map((v) => ({
+    const gates = { garudaKey: this.d.vault !== null, pumpfunLive: this.d.pumpLive === true };
+    const list: readonly VenueInfo[] = this.d.venueAdapters?.list().map((a) => a.info) ?? VENUES;
+    return list.map((v) => ({
       id: v.id,
       name: v.name,
       status: v.status,
-      paper_only: v === GARUDA ? this.d.vault === null : v === PUMPFUN ? this.d.pumpLive !== true : v === PHOENIX,
       kind: v.kind,
+      chain: v.chain,
+      capabilities: v.capabilities,
+      integration: v.integration,
+      paper_only: isPaperOnly(v, gates),
       trades: v.trades,
       about: v.about,
       key_prefix: v.keyPrefix,
-      signup: v.site === null ? null : ref === null || v !== GARUDA ? { url: v.site, affiliate: false, disclosure: null } : { url: ref, affiliate: true, disclosure: AFFILIATE_NOTE },
+      signup: v.site === null ? null : v.referral && ref !== null ? { url: ref, affiliate: true, disclosure: AFFILIATE_NOTE } : { url: v.site, affiliate: false, disclosure: null },
     }));
   }
 

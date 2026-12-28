@@ -406,7 +406,7 @@ describe("live deployments", () => {
       for (const pumpLive of [true, false, undefined]) {
         const venues = new ExecutionService({ ...deps(), vault: keys ? deps().vault : null, ...(pumpLive === undefined ? {} : { pumpLive }) }).venues();
         const paper = (id: string) => venues.find((v) => v.id === id)?.paper_only;
-        expect([paper("garuda"), paper("pumpfun"), paper("ftmo")]).toEqual([!keys, pumpLive !== true, false]);
+        expect([paper("garuda"), paper("pumpfun"), paper("ftmo")]).toEqual([!keys, pumpLive !== true, true]);
       }
   });
 
@@ -415,8 +415,9 @@ describe("live deployments", () => {
       const venues = new ExecutionService(deps(db, code)).venues();
       expect(venues.filter((v) => v.status === "live").map((v) => v.id)).toEqual(["garuda", "pumpfun", "phoenix"]);
       for (const v of venues) {
-        if (v.id !== "garuda") expect(v.signup).toBeNull();
-        else expect(v.signup).toEqual(code === null ? { url: "https://garuda.markets", affiliate: false, disclosure: null } : { url: "https://garuda.markets/?ref=COGNIS", affiliate: true, disclosure: AFFILIATE_NOTE });
+        if (v.id === "garuda") expect(v.signup).toEqual(code === null ? { url: "https://garuda.markets", affiliate: false, disclosure: null } : { url: "https://garuda.markets/?ref=COGNIS", affiliate: true, disclosure: AFFILIATE_NOTE });
+        else if (v.id === "epicentral") expect(v.signup).toEqual({ url: "https://epicentral.markets", affiliate: false, disclosure: null });
+        else expect(v.signup).toBeNull();
       }
     }
   });

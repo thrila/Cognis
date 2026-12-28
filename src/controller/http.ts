@@ -139,6 +139,13 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   // Where people can trade and how to open an account there.
   api.get("/venues", async (c) => reply(c, { ok: true, value: (await servicesFor(c.env, backgroundOf(c))).execution.venues() }));
 
+  // Promo callouts that are on right now. Empty unless the server flag is on and the clock is
+  // inside the callout's window (MN-PC-1).
+  api.get("/promos", async (c) => {
+    c.header("cache-control", "no-store");
+    return reply(c, { ok: true, value: (await servicesFor(c.env, backgroundOf(c))).promos.list() });
+  });
+
   // The leaderboard: results only, readable without an account (MN-LB-1).
   api.get("/leaderboard", async (c) => {
     const board = await (await servicesFor(c.env, backgroundOf(c))).listings.board();

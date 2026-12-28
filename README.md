@@ -12,6 +12,9 @@ This README covers setup and deployment. For specifications and verification log
 
 - [SPEC.md](SPEC.md): behaviour and the "Must never" invariants.
 - [docs/CHECKLIST.md](docs/CHECKLIST.md): build checklist and verification status.
+- [docs/AGENT-GUIDE.md](docs/AGENT-GUIDE.md): running Cognis under a persistent agent runtime (OpenClaw, Hermes).
+- [docs/GTM.md](docs/GTM.md): go-to-market proposal, positioning and channel plan (proposals only).
+- [docs/STRATEGY-PRIMITIVES.md](docs/STRATEGY-PRIMITIVES.md): quant-literature primitives and roadmap.
 - [AGENTS.md](AGENTS.md): engineering rules for anyone changing the code.
 - [RELIABILITY-LOG.md](RELIABILITY-LOG.md): what each change was checked with.
 
@@ -39,6 +42,7 @@ Optional / upgradeable components (see [docs/CHECKLIST.md](docs/CHECKLIST.md)):
 - Setting a custom `DEVNET_RPC_URL` enables production Solana Devnet memo anchoring from Cloudflare Workers.
 - Setting `VENUE_KEY_SECRET` (a secret: 32 random bytes as hex) allows connecting Garuda keys. Changing it makes stored keys unreadable.
 - Setting `GARUDA_REF_CODE` puts your referral code on every Garuda sign-up link.
+- Setting `PROMO_GARUDA_XMAS=1` turns on the prepared Garuda Christmas promo callout (off by default until the owner confirms copy and dates; override the window with `PROMO_GARUDA_XMAS_START` and `PROMO_GARUDA_XMAS_END`).
 - `SELL_STRATEGIES=1` with `SOLANA_RPC_URL` (a Solana mainnet endpoint) turns on paid access to leaderboard strategies. Without them, authors let people in by hand.
 - `PRIVY_APP_ID` (public, in `wrangler.jsonc`) turns on sign-in with email, Google or X and gives each person a Solana wallet. Privy's dashboard must allow the site's address.
 - Enabling an R2 bucket archives finished tapes outside D1.

@@ -122,8 +122,11 @@ Garuda allows your own strategy; it does not allow third-party copy trading.
 Example playbook:
 ${JSON.stringify(EXAMPLE_PLAYBOOK, null, 2)}
 
-## Live pool signals (Meteora and Raydium)
-get_pool_edge({ base, quote }) reads Meteora DLMM and Raydium pools for two mints and returns
+## Venues
+list_venues returns every venue in the catalogue with its status (live, soon or incoming), integration (ready or planned), capabilities, chain, and paper_only. paper_only true means no real order can be placed there on this server: planned adapters (Epicentral options, Hyperliquid, Drift, Jupiter Perps, Orca, Kamino) are listed for reference only. A venue with integration planned is never reported as live.
+
+## Live pool signals (Meteora DLMM and Raydium v3)
+get_pool_edge({ base, quote }) reads the ready pool adapters (currently Meteora DLMM and Raydium v3) for two mints and returns
 each pool's price (quote per base), stated fee, liquidity, a liquidity-weighted fair price,
 a symmetric market-making quote around it (half_spread_bps), and the best cross-pool spreads
 after both pools' stated fees. Pools below min_liquidity_usd (default 10000) or

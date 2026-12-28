@@ -320,7 +320,7 @@ export const OPERATIONS: readonly Operation[] = [
   op("get_findings", "Published findings by id.", z.strictObject({ findings: z.string().describe("fnd_ id") }), z.strictObject({ findings: idSchema("fnd") }), (ctx, i) =>
     ctx.services.studies.getFindings(ctx.caller.userId, i.findings),
   ),
-  same("list_venues", "Where a playbook can trade: each venue, whether it is live or coming, and the link to open an account there. Give the user the link and its disclosure as written; Cognis may earn a commission.", Empty, (ctx) => Promise.resolve(ok(ctx.services.execution.venues()))),
+  same("list_venues", "Where a playbook can trade: each venue in the catalogue with status (live, soon, incoming), integration (ready, planned), capabilities, chain, paper_only, and the link to open an account there. Give the user the link and its disclosure as written; Cognis may earn a commission.", Empty, (ctx) => Promise.resolve(ok(ctx.services.execution.venues()))),
   same(
     "get_venue_accounts",
     "The user's connected venue accounts as the venue reports them now: balance, equity, today's start, open positions, the program's floors and the tighter ones Cognis keeps. Read only. An account that cannot be read says why. Keys are never shown; only the user can connect one, in the web app under Venues.",
