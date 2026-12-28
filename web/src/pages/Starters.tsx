@@ -1,15 +1,14 @@
 import type { ReactNode } from "react";
-import { PRESETS } from "../domain/hunt.js";
-import { newStrategy, pumpWords, type Traded } from "../domain/venue.js";
+import { newStrategy, type Traded } from "../domain/venue.js";
 import { useLanguage } from "../hooks/queries.js";
 import { Link } from "../components/shell.js";
 import { SetupSketch } from "../components/sketch.js";
 import { Failure, Skeleton } from "../components/ui.js";
 import { LogoStack } from "../components/ui/TokenLogo.js";
 
-/** Strategies to start from at one venue. Garuda's are whole files, Pump.fun's are filters. */
+/** Strategies to start from at one venue. All are strategy files. */
 export function Starters(props: { at: Traded }): ReactNode {
-  return props.at === "pumpfun" ? <Filters /> : <Files at={props.at} />;
+  return props.at === "pumpfun" ? <Tokens /> : <Files at={props.at} />;
 }
 
 function Files(props: { at: Traded }): ReactNode {
@@ -41,15 +40,18 @@ function Files(props: { at: Traded }): ReactNode {
 /** The markets a starter names, to draw their logos. */
 const marketsIn = (source: string): string[] => [...(/^universe = \[([^\]]*)\]/m.exec(source)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? "");
 
-function Filters(): ReactNode {
+function Tokens(): ReactNode {
+  const lang = useLanguage("all");
+  if (lang.state === "error") return <Failure what="The starters" error={lang.error} retry={lang.retry} />;
+  if (lang.state === "loading") return <Skeleton className="h-40 w-full" />;
   return (
     <ul className="grid gap-3 sm:grid-cols-3">
-      {PRESETS.map((p) => (
+      {lang.data.tokens.examples.map((p) => (
         <li key={p.id}>
           <Link to={newStrategy("pumpfun", p.id)} className="setup">
             <LogoStack symbols={["SOL"]} size={32} />
-            <span className="mt-4 block text-large font-semibold">{p.label}</span>
-            <span className="mt-0.5 block text-text-2">{pumpWords(p.spec)}</span>
+            <span className="mt-4 block text-large font-semibold">{p.title}</span>
+            <span className="mt-0.5 block text-text-2">{p.idea}</span>
           </Link>
         </li>
       ))}

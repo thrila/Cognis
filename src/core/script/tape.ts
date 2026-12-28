@@ -114,6 +114,34 @@ export const slope = (v: Values, i: number, n: number): number => {
   }
   return (up / across / m) * 100;
 };
+/** Where the close stands between the lowest low and highest high of n bars, 0 to 100. A flat stretch is 50. */
+export const stoch = (t: Tape, i: number, n: number): number => {
+  const [top, bottom] = [highest(t.high, i, n), lowest(t.low, i, n)];
+  return top === bottom ? 50 : ((at(t.close, i) - bottom) / (top - bottom)) * 100;
+};
+/** Directional movement over n bars, plain sums: 100 when every push went one way, 0 when they cancel. */
+export const dx = (t: Tape, i: number, n: number): number => {
+  let plus = 0;
+  let minus = 0;
+  for (let k = i - n + 1; k <= i; k += 1) {
+    const [up, down] = [at(t.high, k) - at(t.high, k - 1), at(t.low, k - 1) - at(t.low, k)];
+    if (up > down && up > 0) plus += up;
+    else if (down > up && down > 0) minus += down;
+  }
+  // Both are shares of the same true range, which cancels out.
+  return plus + minus === 0 ? 0 : (100 * Math.abs(plus - minus)) / (plus + minus);
+};
+/** The share of the n values before this one that are below it, 0 to 100. */
+export const rank = (v: Values, i: number, n: number): number => {
+  const now = at(v, i);
+  let below = 0;
+  for (let k = i - n; k < i; k += 1) {
+    const x = at(v, k);
+    if (!Number.isFinite(x)) return NaN;
+    if (x < now) below += 1;
+  }
+  return Number.isFinite(now) ? (below / n) * 100 : NaN;
+};
 /** How many standard deviations the value is from its average; a flat stretch is 0. */
 export const zscore = (v: Values, i: number, n: number): number => {
   const sd = stdev(v, i, n);

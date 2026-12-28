@@ -20,6 +20,8 @@ export interface BacktestTrade {
   /** The stop it was sized by, bps from its entry. */
   readonly stopBps: number;
   readonly reason: CloseReason;
+  /** The signals that were true when it was asked for. */
+  readonly because: readonly string[];
 }
 
 export interface BacktestResult {
@@ -92,11 +94,12 @@ export function runBacktest(input: BacktestInput): BacktestResult {
   const curve: { at: number; equity: bigint }[] = [];
   let openedAt = 0;
   let stopBps = 0;
+  let because: readonly string[] = [];
   let pauses = 0;
   let worstDrawdownBps = 0;
   let worstDayBps = 0;
   let halted: "passed" | "breached" | "stopped" | null = null;
-  let pending: { kind: "open"; symbol: string; side: "long" | "short"; size: bigint; stopBps: number; bar: number } | { kind: "close"; symbol: string; reason: CloseReason } | null = null;
+  let pending: { kind: "open"; symbol: string; side: "long" | "short"; size: bigint; stopBps: number; bar: number; because: readonly string[] } | { kind: "close"; symbol: string; reason: CloseReason } | null = null;
   /** The held market's last close: what the open trade is worth while that market has no bar. */
   let mark = 0n;
 
@@ -105,7 +108,7 @@ export function runBacktest(input: BacktestInput): BacktestResult {
     const r = paperClose(account, price, at);
     if (p === null || r === null || r.fill.pnl === null) return;
     account = r.account;
-    trades.push({ symbol: p.symbol, side: p.side, openedAt, closedAt: at, entry: p.entry, exit: r.fill.price, size: p.size, pnl: r.fill.pnl, stopBps, reason });
+    trades.push({ symbol: p.symbol, side: p.side, openedAt, closedAt: at, entry: p.entry, exit: r.fill.price, size: p.size, pnl: r.fill.pnl, stopBps, reason, because });
   };
   const note = (price: bigint): bigint => {
     const equity = paperEquity(account, price);
@@ -137,6 +140,7 @@ export function runBacktest(input: BacktestInput): BacktestResult {
           account = r.account;
           openedAt = time;
           stopBps = pending.stopBps;
+          because = pending.because;
           mark = r.fill.price;
           memory = opened(memory, playbook, { size: r.fill.size, entry: r.fill.price }, pending.bar, before, time);
         }
@@ -182,7 +186,7 @@ export function runBacktest(input: BacktestInput): BacktestResult {
     if (step.paused !== null) pauses += 1;
     switch (step.action.kind) {
       case "open":
-        pending = { kind: "open", symbol: step.action.symbol, side: step.action.side, size: step.action.size, stopBps: step.action.stopBps, bar: now.find((n) => n.market.symbol === memory.asked?.symbol)?.c.time ?? time };
+        pending = { kind: "open", symbol: step.action.symbol, side: step.action.side, size: step.action.size, stopBps: step.action.stopBps, because: step.action.because, bar: now.find((n) => n.market.symbol === memory.asked?.symbol)?.c.time ?? time };
         break;
       case "close":
         pending = { kind: "close", symbol: account.position?.symbol ?? "", reason: step.action.reason };

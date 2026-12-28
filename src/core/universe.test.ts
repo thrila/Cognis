@@ -3,7 +3,7 @@ import { runs } from "../../test/runs.js";
 import { describe, expect, it } from "vitest";
 import { SIZE_SCALE } from "../model/fixed.js";
 import { runBacktest, timeline, type Market } from "./backtest.js";
-import { booked, decide, NEW_MEMORY, opened, type MarketView, type Memory, type StepInput } from "./decide.js";
+import { booked, decide, NEW_MEMORY, opened, trailed, type MarketView, type Memory, type OpenTrade, type StepInput } from "./decide.js";
 import { decodeState, encodeState, newState } from "./exec-state.js";
 import { defaultPolicy, type AccountView, type ProgramRules } from "./guardrails.js";
 import { EXAMPLES } from "./library.js";
@@ -62,7 +62,7 @@ describe("a universe", () => {
     const s = step(byPrice, [view("SOL", 10n), view("ETH", 30n), view("BTC", 20n)]);
     expect(s.action).toMatchObject({ kind: "open", symbol: "ETH", stopBps: 100 });
     expect(s.action.why).toContain("matched on ETH");
-    expect(s.memory.asked).toEqual({ symbol: "ETH", side: "long", stopBps: 100, takeBps: null, holdBars: null });
+    expect(s.memory.asked).toEqual({ symbol: "ETH", side: "long", stopBps: 100, takeBps: null, holdBars: null, trailBps: null, sizePct: 100 });
     const even = strategy(fileOf("go_short(stop=2, target=3, hold=5)"));
     // Whatever order the prices arrive in.
     expect(step(even, [view("BTC", 1n), view("ETH", 1n), view("SOL", 1n)]).action).toMatchObject({ symbol: "SOL", side: "short", stop: 102_000_000n, take: 97_000_000n });
@@ -109,7 +109,7 @@ describe("a universe", () => {
 
   it("leaves when the file asks for the other side", () => {
     const p = strategy(fileOf("if close > 100:\n    go_short(stop=1)\nelse:\n    go_long(stop=1)"));
-    const memory = { ...NEW_MEMORY, open: { symbol: "SOL", holdBars: null, side: "long", size: 1n, entry: 100n * E8, stop: 1n, take: null, bar: T0 - HOUR, balanceBefore: 0n } } as const;
+    const memory = { ...NEW_MEMORY, open: { symbol: "SOL", holdBars: null, side: "long", size: 1n, entry: 100n * E8, stop: 1n, take: null, bar: T0 - HOUR, balanceBefore: 0n, trailBps: null, trailedTo: null } } as const;
     const of = (price: bigint) => step(p, [view("SOL", price)], { memory, account: { ...flat, positions: [{ symbol: "SOL", side: "long", size: 1n, entry: 100n * E8, mark: price * E8 }] } }).action.kind;
     expect([of(101n), of(100n)]).toEqual(["close", "hold"]);
   });
@@ -253,6 +253,79 @@ describe("limits of a run", () => {
   });
 });
 
+describe("a trailing stop", () => {
+  const open = (side: "long" | "short", trailBps: number | null): OpenTrade => ({ symbol: "SOL", holdBars: null, side, size: 1n, entry: 100n * E8, stop: side === "long" ? 95n * E8 : 105n * E8, take: null, bar: T0, balanceBefore: 0n, trailBps, trailedTo: null });
+  const priced = fc.array(fc.bigInt({ min: 50n * E8, max: 200n * E8 }), { minLength: 1, maxLength: 60 });
+  // Invariant: it is the nearest of where it began and every close since at its distance. How often
+  // it was looked at, and so whether a run was live or a test, makes no difference.
+  it("MN-SF-8: follows every close, never moves back, and does not care when it is looked at", () => {
+    fc.assert(
+      fc.property(fc.constantFrom("long", "short"), fc.integer({ min: 10, max: 2_000 }), priced, fc.array(fc.nat({ max: 59 }), { maxLength: 20 }), (side, bps, prices, looks) => {
+        const bars = prices.map((p, i) => at(p, T0 + i * HOUR));
+        const last = bars.length - 1;
+        const once = trailed(open(side, bps), bars, last);
+        let often = open(side, bps);
+        for (const i of [...new Set(looks)].sort((a, b) => a - b).filter((k) => k < last)) {
+          const next = trailed(often, bars, i);
+          expect(side === "long" ? next.stop >= often.stop : next.stop <= often.stop).toBe(true);
+          often = next;
+        }
+        expect(trailed(often, bars, last).stop).toBe(once.stop);
+        // The bar whose close gave the signal is not one of them.
+        const all = prices.slice(1).map((p) => (side === "long" ? p - (p * BigInt(bps)) / 10_000n : p + (p * BigInt(bps)) / 10_000n));
+        const want = all.reduce((m, s) => (side === "long" ? (s > m ? s : m) : s < m ? s : m), open(side, bps).stop);
+        const off = once.stop - want;
+        expect(off <= 1n && off >= -1n).toBe(true);
+        expect(trailed(open(side, null), bars, last)).toEqual(open(side, null));
+      }),
+    );
+  });
+  it("MN-SF-8: keeps the stop it reached when only the newest bar is still in view, as in a live run", () => {
+    const p = strategy(fileOf("if not position.open:\n    go_long(stop=5, trail=2)", '["SOL"]'));
+    const held = (memory: Memory, closed: Candle[], price: bigint) => step(p, [view("SOL", 1n, { closed, price })], { memory, now: (closed.at(-1)?.time ?? 0) + HOUR, account: { ...flat, positions: [{ symbol: "SOL", side: "long", size: 1n, entry: 100n * E8, mark: price }] } });
+    const start: Memory = { ...NEW_MEMORY, day: T0 / DAY, open: open("long", 200) };
+    const high = held(start, [at(100n * E8, T0), at(110n * E8, T0 + HOUR)], 110n * E8);
+    expect(high.action).toMatchObject({ kind: "hold" });
+    expect(high.memory.open).toMatchObject({ stop: 10_780_000_000n, trailedTo: T0 + HOUR });
+    // 107 is above where the stop began and above 2% from this bar's close, but under the one it reached.
+    expect(held(high.memory, [at(107n * E8, T0 + 2 * HOUR)], 107n * E8).action).toMatchObject({ kind: "close", reason: "stop_loss", why: "Price reached the trailing stop." });
+    expect(held(start, [at(107n * E8, T0 + 2 * HOUR)], 107n * E8).action.kind).toBe("hold");
+  });
+  it("closes a winner on the way back, in a backtest and step by step", () => {
+    const run = (extra: string) => runBacktest({ playbook: strategy(fileOf(`if position.open:\n    return\nif close[1] < 100.5 and close >= 100.5:\n    go_long(stop=5${extra})`, '["SOL"]')), rules: RULES, policy, markets: [market("SOL", [0, 0, 60, 100, 100, 100, 100, 100, -150, -150, -150, -150, 0, 0])] }).trades;
+    const [plain, following] = [run("")[0], run(", trail=2")[0]];
+    expect(following?.reason).toBe("stop_loss");
+    expect((following?.pnl ?? 0n) > 0n && (following?.closedAt ?? 0) < (plain?.closedAt ?? 0)).toBe(true);
+    expect(following?.stopBps).toBe(500);
+  });
+});
+
+describe("size and reasons", () => {
+  // Invariant: a share of the risk never costs more at the stop than the whole of it, nor than the file allows.
+  it("MN-SF-8: size only ever takes less", () => {
+    const risk = (size: string): bigint => {
+      const { action } = step(strategy(fileOf(`go_long(stop=1${size})`)), [view("ETH", 100n)]);
+      return action.kind === "open" ? action.risk : 0n;
+    };
+    const full = risk("");
+    expect(full <= (5_000n * USD * 50n) / 10_000n).toBe(true);
+    for (let z = 10; z <= 100; z += 1) {
+      const part = risk(`, size=${String(z / 100)}`);
+      expect(part <= full && part <= (full * BigInt(z)) / 100n + 1n).toBe(true);
+    }
+    expect(risk(", size=0.5") * 100n > full * 45n).toBe(true);
+  });
+  it("carries the reasons from the file to the order and the trade", () => {
+    const p = strategy(fileOf('a = signal("cheap", close < 1000)\nsignal("never", close < 0)\nif a:\n    go_long(stop=1, hold=2)'));
+    const { action } = step(p, [view("ETH", 100n)]);
+    expect(action).toMatchObject({ kind: "open", because: ["cheap"] });
+    expect("why" in action ? action.why : "").toContain("Entry rules matched on ETH: cheap. Risking");
+    const r = runBacktest({ playbook: p, rules: RULES, policy, markets: [market("SOL", [0, 0, 0, 0, 0, 0])] });
+    expect(r.trades.length).toBeGreaterThan(0);
+    for (const t of r.trades) expect(t.because).toEqual(["cheap"]);
+  });
+});
+
 describe("holding for a number of bars", () => {
   // Invariant: with no gaps, a trade that runs out of time lasts exactly the bars it was given, from
   // the fill after its signal to the fill after the last of them. The live executor also counts from the signal's bar.
@@ -366,12 +439,12 @@ describe("older playbooks", () => {
 
 describe("saved state", () => {
   it("survives being written and read, and reads what was saved before universes", () => {
-    const p = strategy(fileOf("go_long(stop=1, target=2, hold=3)"));
+    const p = strategy(fileOf("go_long(stop=1, target=2, hold=3, trail=0.5, size=0.4)"));
     const memory = opened(step(p, [view("ETH", 100n)]).memory, p, { size: 5n, entry: E8 }, T0, 7n, T0);
     const asked = step(p, [view("ETH", 100n)]).memory;
     for (const m of [memory, asked]) expect(decodeState(encodeState({ ...newState(null), memory: m })).memory).toEqual(m);
     const old = { memory: { day: 1, tradesToday: 2, lossesInRow: 0, open: { side: "long", size: "5", entry: "6", stop: "4", take: null, bar: 9, balanceBefore: "7" }, judgedBar: 77, waitUntil: 0, pausedDay: null, days: [1] }, paper: null, seen: null, failures: 0, rejections: 0, lastPoint: 0 };
-    expect(decodeState(JSON.stringify(old)).memory).toEqual({ day: 1, tradesToday: 2, lossesInRow: 0, open: { symbol: null, holdBars: null, side: "long", size: 5n, entry: 6n, stop: 4n, take: null, bar: 9, balanceBefore: 7n }, judged: { "*": 77 }, asked: null, waitUntil: 0, pausedDay: null, days: [1] });
+    expect(decodeState(JSON.stringify(old)).memory).toEqual({ day: 1, tradesToday: 2, lossesInRow: 0, open: { symbol: null, holdBars: null, side: "long", size: 5n, entry: 6n, stop: 4n, take: null, bar: 9, balanceBefore: 7n, trailBps: null, trailedTo: null }, judged: { "*": 77 }, asked: null, waitUntil: 0, pausedDay: null, days: [1] });
   });
 });
 

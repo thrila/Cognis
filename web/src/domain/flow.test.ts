@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Guardrails, Sweep } from "../api/schemas.js";
 import { controlsFor, fit, same } from "./guardrails.js";
-import { age, filterWords, PRESETS, shortUsd, trialWords } from "./hunt.js";
+import { age, filterWords, shortUsd, trialWords } from "./hunt.js";
 import { doneSteps, isStep, nextStep, nextWords, share, STEPS, timeLeft } from "./steps.js";
 import { join, luckBar } from "./sweep.js";
 
@@ -86,6 +86,5 @@ describe("hunt words", () => {
     expect([trialWords(t), trialWords({ ...t, needs: ["profit"] }), trialWords({ ...t, needs: [], passed: true })]).toEqual(["Needs more time, more trades and a profit", "Needs a profit", "Trial passed"]);
     expect([shortUsd(999), shortUsd(12_340), shortUsd(250_000), shortUsd(5e6), shortUsd(2e9)]).toEqual(["$999", "$12.3K", "$250K", "$5M", "$2B"]);
     expect([age(4), age(90), age(4_320), filterWords("dev"), filterWords("new_one")]).toEqual(["4 m", "2 h", "3 d", "Maker holds too much", "new_one"]);
-    expect(PRESETS.every((p) => p.spec.guardrails.per_trade_sol < p.spec.guardrails.daily_loss_sol)).toBe(true);
   });
 });

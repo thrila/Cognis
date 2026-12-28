@@ -400,6 +400,46 @@ describe("live hunts", () => {
     expect(await s.startLive(U, { trial, wallet: WALLET, confirm: LIVE_CONFIRMATION })).toMatchObject({ ok: false, error: { code: "conflict", path: "trial" } });
     expect(await s.get(U, trial)).toMatchObject({ ok: true, value: { live_open: false, trial: { passed: true } } });
   });
+  const FILE = 'name = "File"\nvenue = "pumpfun"\nstop = param(20, min=3, max=90)\ndef on_token():\n    if position.open:\n        if buy_share < 40:\n            go_flat()\n        return\n    if signal("held widely", holders > 100):\n        buy(stop=stop, target=900)\n';
+  it("a strategy file runs on paper, says why it bought, and sells when it asks to", async () => {
+    const s = make();
+    const id = value(z.object({ hunt: z.string() }), await s.start(U, { source: FILE, params: { stop: 30 } })).hunt;
+    await step(s);
+    const Held = z.object({ held: z.array(z.object({ because: z.array(z.string()) })), file: z.object({ source: z.string(), params: z.record(z.string(), z.number()), older: z.boolean() }) });
+    expect(value(Held, await s.get(U, id))).toEqual({ held: [{ because: ["held widely"] }], file: { source: FILE, params: { stop: 30 }, older: false } });
+    // Down 25%: past the file's 20, inside the 30 that was passed.
+    priceTo(0.00075);
+    await step(s);
+    expect((await look(s, id)).held).toHaveLength(1);
+    feed.tokensNow = feed.tokensNow.map((t) => ({ ...t, buyShare5m: 39 }));
+    await step(s);
+    expect(await look(s, id)).toMatchObject({ held: [], trades: [{ exit: "signal" }] });
+  });
+  it("MN-PF-3: goes live as the same file, and a signed purchase keeps the file's own stop", async () => {
+    const s = make();
+    const trial = value(z.object({ hunt: z.string() }), await s.start(U, { source: FILE, params: { stop: 60 } })).hunt;
+    await passed(s, trial);
+    const id = value(z.object({ hunt: z.string() }), await s.startLive(U, { trial, wallet: WALLET, confirm: LIVE_CONFIRMATION })).hunt;
+    expect((await row(id)).specJson).toBe((await row(trial)).specJson);
+    await step(s);
+    const a = await firstAsk(s, id);
+    chain.seen.set("8".repeat(88), { failed: false, at: clock.now(), lamports: -101_000_000n, tokens: 9_000n });
+    expect(await s.confirm(U, id, a.id, "8".repeat(88))).toMatchObject({ ok: true, value: { booked: true } });
+    // Half gone: past every default stop, inside this file's.
+    priceTo(0.0005);
+    await step(s);
+    expect((await look(s, id)).asks).toEqual([]);
+    priceTo(0.00039);
+    await step(s);
+    expect((await firstAsk(s, id)).kind).toBe("sell");
+  });
+  it("refuses a file that cannot be read, naming the line, and a file sent with filters", async () => {
+    const s = make();
+    expect(await s.start(U, { source: FILE.replace("holders", "holder") })).toMatchObject({ ok: false, error: { code: "invalid_input", path: "source", message: "line 9: `holder` is not set anywhere" } });
+    expect(await s.start(U, { source: FILE, hunt: HUNT })).toMatchObject({ ok: false, error: { path: "hunt" } });
+    expect(await s.previewInput({ hunt: { ...HUNT, name: "" } })).toMatchObject({ ok: false, error: { path: "hunt.name" } });
+    expect(await s.previewInput({ source: FILE })).toMatchObject({ ok: true, value: { matched: 1, signals: [{ name: "held widely", tokens: 1 }], tokens: [{ because: ["held widely"] }] } });
+  });
   it("one purchase cannot answer two hunts", async () => {
     const s = make();
     const [one, two] = [await goLive(s), await goLive(s)];

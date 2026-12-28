@@ -29,7 +29,44 @@ const Listed = z.object({
 const Bars = z.object({ bars: z.array(z.looseObject({ time: z.number() })).max(10_000) });
 const LOGO = /^https:\/\/phoenixcdn\.trade\/logos\/[\w./-]+\.(svg|png|webp)$/;
 
+/** What is waiting to trade near the middle, in dollars, and how one-sided it is. */
+export interface Depth {
+  readonly symbol: string;
+  readonly mid: number;
+  readonly spreadBps: number;
+  /** Within so many basis points of the middle: -1 is all sellers, 1 all buyers, null when nothing is there. */
+  readonly bands: readonly { readonly bps: number; readonly bidUsd: number; readonly askUsd: number; readonly imbalance: number | null }[];
+  readonly openInterestUsd: number;
+  readonly fundingEightHourPct: number;
+  readonly dayVolumeUsd: number;
+}
+export const BANDS = [10, 25, 50, 100] as const;
+const Side = z.array(z.tuple([z.number().positive(), z.number().min(0)]).rest(z.unknown())).max(5_000);
+const Book = z.object({ bids: Side, asks: Side });
+const Stats = z.object({ mark_price: z.number().positive(), open_interest: z.number().min(0), day_volume_usd: z.number().min(0), eight_hour_funding_rate: z.number() });
+
+/** Division rounds a price that is exactly on the edge to either side; this counts both. */
+const EDGE = 1e-6;
+
+/** Sums a book by distance from its middle. Null when one side is empty or the two cross. */
+export function depthOf(book: z.output<typeof Book>): Pick<Depth, "mid" | "spreadBps" | "bands"> | null {
+  const bid = book.bids.reduce((m, [p]) => Math.max(m, p), 0);
+  const ask = book.asks.reduce((m, [p]) => Math.min(m, p), Infinity);
+  if (bid === 0 || ask === Infinity || bid >= ask) return null;
+  const mid = (bid + ask) / 2;
+  const within = (side: z.output<typeof Side>, bps: number): number => side.reduce((sum, [p, size]) => (Math.abs(p / mid - 1) * 10_000 <= bps + EDGE ? sum + p * size : sum), 0);
+  return {
+    mid,
+    spreadBps: ((ask - bid) / mid) * 10_000,
+    bands: BANDS.map((bps) => {
+      const [bidUsd, askUsd] = [within(book.bids, bps), within(book.asks, bps)];
+      return { bps, bidUsd, askUsd, imbalance: bidUsd + askUsd === 0 ? null : (bidUsd - askUsd) / (bidUsd + askUsd) };
+    }),
+  };
+}
+
 export interface Phoenix {
+  depth(symbol: string): Promise<Depth>;
   assets(): Promise<Asset[]>;
   candles(symbol: string, timeframe: Timeframe, from: number, to: number): Promise<Candle[]>;
 }
@@ -57,6 +94,15 @@ export function newPhoenix(fetchFn: VenueFetch, timeoutMs = VENUE_TIMEOUT_MS): P
         const logo = metadata?.logoUri ?? "";
         return [{ symbol, name: metadata?.name ?? symbol, class: metadata?.assetClass ?? "other", maxLeverage: Math.max(...leverageTiers.map((t) => t.maxLeverage)), open: marketStatus === "active", logo: LOGO.test(logo) ? logo : null }];
       });
+    },
+    depth: async (symbol) => {
+      const at = encodeURIComponent(symbol);
+      const [b, s] = await Promise.all([read(`/v1/view/orderbook/${at}`), read(`/v1/market/${at}/stats/latest`)]);
+      const [book, stats] = [Book.safeParse(b), Stats.safeParse(s)];
+      const near = book.success ? depthOf(book.data) : null;
+      if (near === null || !stats.success) throw new VenueError(502, "Phoenix's order book was empty or not in the expected shape");
+      const { mark_price, open_interest, day_volume_usd, eight_hour_funding_rate } = stats.data;
+      return { symbol, ...near, openInterestUsd: open_interest * mark_price, fundingEightHourPct: eight_hour_funding_rate, dayVolumeUsd: day_volume_usd };
     },
     candles: async (symbol, timeframe, from, to) => {
       if (to - from > PHOENIX_MAX_BARS * BAR_MS[timeframe]) throw new VenueError(400, `at most ${String(PHOENIX_MAX_BARS)} bars at once`);

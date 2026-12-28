@@ -18,7 +18,7 @@ export const AssetInput = z.discriminatedUnion("kind", [z.strictObject({ kind: z
 
 export interface AssetDeps {
   readonly repo: AssetRepository;
-  readonly phoenix: Pick<Phoenix, "assets">;
+  readonly phoenix: Pick<Phoenix, "assets" | "depth">;
   readonly tokens: TokenSearch;
   /** The symbols a strategy file can trade now. */
   readonly traded: () => Promise<ReadonlySet<string>>;
@@ -92,6 +92,28 @@ export class AssetService {
     if (row === null) return fail(appError("not_found", `no ${i.kind === "perp" ? "market" : "token"} ${i.ref}`, { path: "ref", fix: "browse_assets finds one by name" }));
     if (!(await this.d.repo.add(userId, row, MAX_ASSETS))) return fail(appError("limit_reached", `at most ${String(MAX_ASSETS)} assets`, { fix: "remove one first" }));
     return ok({ added: row.symbol, kind: row.kind, ref: row.ref });
+  }
+
+  /** The order book of one market now, as sums (MN-PX-3). */
+  async depth(symbol: string): Promise<Result<unknown>> {
+    try {
+      if (!(await this.list.get()).some((a) => a.symbol === symbol)) return fail(appError("not_found", `no market ${symbol}`, { path: "symbol", fix: "browse_assets finds one by name" }));
+      const d = await this.d.phoenix.depth(symbol);
+      const usd = (v: number): number => Math.round(v);
+      return ok({
+        symbol,
+        at: this.d.clock.now(),
+        mid: d.mid,
+        spread_bps: Number(d.spreadBps.toFixed(2)),
+        near: d.bands.map((b) => ({ within_pct: b.bps / 100, bid_usd: usd(b.bidUsd), ask_usd: usd(b.askUsd), imbalance: b.imbalance === null ? null : Number(b.imbalance.toFixed(3)) })),
+        open_interest_usd: usd(d.openInterestUsd),
+        funding_8h_pct: Number(d.fundingEightHourPct.toFixed(5)),
+        volume_24h_usd: usd(d.dayVolumeUsd),
+        note: "One moment on Phoenix. Imbalance runs from -1, all sellers, to 1, all buyers. Orders can be pulled in an instant, and there is no history of this to test on: use it to form an idea, then test the idea on prices.",
+      });
+    } catch (e) {
+      return down(e);
+    }
   }
 
   async remove(userId: string, i: z.output<typeof AssetInput>): Promise<Result<unknown>> {

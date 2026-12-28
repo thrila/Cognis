@@ -1,7 +1,7 @@
 import { ScriptError } from "./lexer.js";
 import type { At } from "./parser.js";
 import * as T from "./tape.js";
-import { type Ask, type Budget, reader, type Line, type Run, type Val } from "./values.js";
+import { type Ask, asker, type Budget, reader, type Line, type Run, type Val } from "./values.js";
 
 // Everything a strategy file can use without writing it itself (MN-SF-1: nothing else exists).
 
@@ -35,7 +35,7 @@ export const POSITION: ReadonlyMap<string, Val> = new Map<string, Val>([
   ["profit", { kind: "num", read: (r) => r.profit }],
 ]);
 
-const only = (g: Given, name: string, count: string, ok: boolean): void => {
+export const only = (g: Given, name: string, count: string, ok: boolean): void => {
   if (!ok) throw new ScriptError(g.at, `${name} takes ${count}`);
   const extra = [...g.named.keys()][0];
   if (extra !== undefined) throw new ScriptError(g.at, `${name} takes no \`${extra}=\``);
@@ -57,7 +57,11 @@ const STUDIES: ReadonlyMap<string, Study> = new Map<string, Study>([
   ["lowest", { least: 1, need: (n) => n - 1, at: T.lowest }],
   ["change", { least: 1, need: (n) => n, at: T.change }],
   ["slope", { least: 2, need: (n) => n - 1, at: T.slope }],
+  ["rank", { least: 2, need: (n) => n, at: T.rank }],
 ]);
+
+/** Added after files were first saved: a file that already uses one of these names keeps its own. */
+export const LATER: ReadonlySet<string> = new Set(["rank", "stoch", "adx", "macd", "upper_band", "lower_band", "signal", "plot"]);
 const EACH: ReadonlyMap<string, { readonly args: 1 | 2; readonly of: (a: number, b: number) => number }> = new Map([
   ["abs", { args: 1, of: (a: number) => Math.abs(a) }],
   ["sqrt", { args: 1, of: (a: number) => Math.sqrt(a) }],
@@ -105,17 +109,19 @@ export function earlier(b: Budget, at: At, base: Val, back: Val): Line {
 export const STOP = { least: 0.1, most: 20 };
 const TARGET = { least: 0.1, most: 100 };
 const MAX_HOLD = 1_000;
-const ORDER_NAMES = ["stop", "target", "hold", "score"];
+const TRAIL = { least: 0.1, most: 20 };
+const SIZE = { least: 0.1, most: 1 };
+const ORDER_NAMES = ["stop", "target", "hold", "score", "trail", "size"];
 
 function order(b: Budget, g: Given, side: "long" | "short"): Val {
   const name = `go_${side}`;
   if (g.args.length > 0) throw new ScriptError(g.at, `name what you give ${name}, as in ${name}(stop=1.5, target=3)`);
-  for (const key of g.named.keys()) if (!ORDER_NAMES.includes(key)) throw new ScriptError(g.at, `${name} takes stop, target, hold and score, not \`${key}\``);
+  for (const key of g.named.keys()) if (!ORDER_NAMES.includes(key)) throw new ScriptError(g.at, `${name} takes stop, target, trail, hold, size and score, not \`${key}\``);
   const get = (key: string): Extract<Val, { kind: "const" | "num" }> | null => {
     const v = g.named.get(key);
     return v === undefined || v.kind === "none" ? null : b.number(v, g.at);
   };
-  const [stop, target, hold, score] = [get("stop"), get("target"), get("hold"), get("score")];
+  const [stop, target, hold, score, trail, size] = [get("stop"), get("target"), get("hold"), get("score"), get("trail"), get("size")];
   if (stop === null) throw new ScriptError(g.at, `${name} needs a stop, in percent: ${name}(stop=1.5). Your position size is worked out from it`);
   const line = `Line ${String(g.at.line)}`;
   const percent = (v: number, what: string, lim: { least: number; most: number }): string | null => {
@@ -123,26 +129,30 @@ function order(b: Budget, g: Given, side: "long" | "short"): Val {
     return bps >= lim.least * 100 && bps <= lim.most * 100 ? null : `${line} asked for a ${what} of ${v.toFixed(2)}%: it must be from ${String(lim.least)}% to ${String(lim.most)}%.`;
   };
   const most = side === "short" ? { ...TARGET, most: 99 } : TARGET;
-  const wrong = (s: number, t: number | null, h: number | null): string | null =>
-    percent(s, "stop", STOP) ?? (t === null ? null : percent(t, "target", most)) ?? (h === null || (Number.isInteger(h) && h >= 1 && h <= MAX_HOLD) ? null : `${line} asked to hold for ${String(h)} bars: it must be a whole number from 1 to ${String(MAX_HOLD)}.`);
+  const wrong = (s: number, t: number | null, h: number | null, f: number | null, z: number): string | null =>
+    percent(s, "stop", STOP) ??
+    (f === null ? null : percent(f, "trail", TRAIL)) ??
+    // Written the way round that also refuses a value that is not a number.
+    (z >= SIZE.least && z <= SIZE.most ? null : `${line} asked for a size of ${String(z)}: it must be from ${String(SIZE.least)} to ${String(SIZE.most)}, a share of risk_per_trade.`) ?? (t === null ? null : percent(t, "target", most)) ?? (h === null || (Number.isInteger(h) && h >= 1 && h <= MAX_HOLD) ? null : `${line} asked to hold for ${String(h)} bars: it must be a whole number from 1 to ${String(MAX_HOLD)}.`);
   // What is known already is checked already.
   const known = (v: ReturnType<typeof get>, or: number): number => (v?.kind === "const" ? v.value : or);
-  const early = wrong(known(stop, 1), target === null ? null : known(target, 1), hold === null ? null : known(hold, 1));
+  const early = wrong(known(stop, 1), target === null ? null : known(target, 1), hold === null ? null : known(hold, 1), trail === null ? null : known(trail, 1), size === null ? 1 : known(size, 1));
   if (early !== null) throw new ScriptError(g.at, early.slice(line.length + 1));
   b.sides.add(side);
-  const read = { stop: reader(stop), target: target === null ? null : reader(target), hold: hold === null ? null : reader(hold), score: score === null ? null : reader(score) };
+  const read = { stop: reader(stop), target: target === null ? null : reader(target), hold: hold === null ? null : reader(hold), score: score === null ? null : reader(score), trail: trail === null ? null : reader(trail), size: size === null ? null : reader(size) };
   return {
     kind: "act",
     run: (r: Run) => {
       const [s, t, h, w] = [read.stop(r), read.target === null ? null : read.target(r), read.hold === null ? null : read.hold(r), read.score === null ? 0 : read.score(r)];
-      const why = wrong(s, t, h);
-      const ask: Ask = { side, stopBps: Math.round(s * 100), takeBps: t === null ? null : Math.round(t * 100), holdBars: h, score: w };
+      const [f, z] = [read.trail === null ? null : read.trail(r), read.size === null ? 1 : read.size(r)];
+      const why = wrong(s, t, h, f, z);
+      const ask: Ask = { side, stopBps: Math.round(s * 100), takeBps: t === null ? null : Math.round(t * 100), holdBars: h, trailBps: f === null ? null : Math.round(f * 100), sizePct: Math.round(z * 100), score: w, because: [] };
       r.act = why === null ? { kind: "go", ask } : { kind: "none", why };
     },
   };
 }
 
-type Call = (b: Budget, g: Given) => Val;
+export type Call = (b: Budget, g: Given) => Val;
 const cross =
   (name: string, of: (a: number, b: number) => boolean): Call =>
   (b, g) => {
@@ -152,6 +162,22 @@ const cross =
     const now = reader(b.number(gap, g.at));
     const before = reader(b.number(earlier(b, g.at, gap, { kind: "const", value: 1 }), g.at));
     return { kind: "bool", read: (r) => of(before(r), now(r)) };
+  };
+
+/** The average of n values, plus or minus some of their standard deviations. */
+const band =
+  (name: string, sign: 1 | -1): Call =>
+  (b, g) => {
+    only(g, name, `a line, a length and how many deviations, as in ${name}(close, 20, 2)`, g.args.length === 3);
+    const line = b.asLine(g.args[0] ?? { kind: "none" }, g.at);
+    const n = whole(g, g.args[1], 2);
+    const wide = g.args[2];
+    if (wide?.kind !== "const" || !(wide.value > 0 && wide.value <= 10)) throw new ScriptError(g.at, "the deviations are a number above 0, at most 10, known before the file runs");
+    const k = wide.value;
+    return b.line(g.at, `${name}(${line.key},${String(n)},${String(k)})`, line.need + n - 1, n * 3, (t) => {
+      const v = line.values(t);
+      return (i) => T.mean(v, i, n) + sign * k * T.stdev(v, i, n);
+    });
   };
 
 export const CALLS: ReadonlyMap<string, Call> = new Map<string, Call>([
@@ -180,6 +206,65 @@ export const CALLS: ReadonlyMap<string, Call> = new Map<string, Call>([
       only(g, "atr", "a length, as in atr(14)", g.args.length === 1);
       const n = whole(g, g.args[0], 1);
       return b.line(g.at, `atr(${String(n)})`, n, n * 2, (t) => (i) => T.atr(t, i, n));
+    },
+  ],
+  [
+    "stoch",
+    (b, g) => {
+      only(g, "stoch", "a length, as in stoch(14)", g.args.length === 1);
+      const n = whole(g, g.args[0], 2);
+      return b.line(g.at, `stoch(${String(n)})`, n - 1, n * 2, (t) => (i) => T.stoch(t, i, n));
+    },
+  ],
+  [
+    "adx",
+    (b, g) => {
+      only(g, "adx", "a length, as in adx(14)", g.args.length === 1);
+      const n = whole(g, g.args[0], 2);
+      const pushes = b.line(g.at, `dx(${String(n)})`, n, n * 2, (t) => (i) => T.dx(t, i, n));
+      return b.line(g.at, `adx(${String(n)})`, n * 2 - 1, n, (t) => {
+        const v = pushes.values(t);
+        return (i) => T.mean(v, i, n);
+      });
+    },
+  ],
+  [
+    "macd",
+    (b, g) => {
+      only(g, "macd", "a line and two lengths, as in macd(close, 12, 26)", g.args.length === 3);
+      const [fast, slow] = [whole(g, g.args[1], 1), whole(g, g.args[2], 2)];
+      if (fast >= slow) throw new ScriptError(g.at, "macd takes the shorter length first, as in macd(close, 12, 26)");
+      const ema = CALLS.get("ema");
+      const of = (n: number): Val => ema?.(b, { at: g.at, args: [g.args[0] ?? { kind: "none" }, { kind: "const", value: n }], named: new Map() }) ?? { kind: "none" };
+      return combine(b, g.at, "sub", of(fast), of(slow), (x, y) => x - y);
+    },
+  ],
+  ["upper_band", band("upper_band", 1)],
+  ["lower_band", band("lower_band", -1)],
+  // Names a reason. What it gives back is what it was given, so it changes no trade (MN-SF-9).
+  [
+    "signal",
+    (b, g) => {
+      only(g, "signal", 'a name and a yes or no, as in signal("dip", rsi(close, 14) < 30)', g.args.length === 2);
+      const [name, test] = g.args;
+      const said = name?.kind === "text" ? name.value.trim() : "";
+      if (said === "" || said.length > 40) throw new ScriptError(g.at, 'a signal starts with its name, 1 to 40 letters: signal("dip", ...)');
+      const ask = asker(b.bool(test ?? { kind: "none" }, g.at));
+      const bit = b.signal(g.at, said);
+      return {
+        kind: "bool",
+        read: (r) => {
+          const yes = ask(r);
+          if (yes) r.signs |= bit;
+          return yes;
+        },
+      };
+    },
+  ],
+  [
+    "plot",
+    (_b, g) => {
+      throw new ScriptError(g.at, 'plot goes at the top of the file, on a line of its own: plot(trend, label="Trend")');
     },
   ],
   // An amount of price as a percent of the price now: what stops and targets are given in.

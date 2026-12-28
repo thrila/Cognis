@@ -10,7 +10,7 @@ import { NotifyInput } from "../service/notify.js";
 import { CreateStudyInput } from "../service/studies.js";
 import { AssetInput, BrowseInput } from "../service/assets.js";
 import { WatchInput } from "../service/watches.js";
-import { BacktestPlaybookInput, CandlesInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
+import { BacktestPlaybookInput, CandlesInput, InspectInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
 
 // Every agent operation, defined once. The HTTP API (POST /api/v1/tools/:name) and the MCP
 // server register the same table, so "the same operations over MCP and /api/v1" holds by
@@ -129,6 +129,7 @@ const Empty = z.strictObject({});
 const withResult = async <T>(p: Promise<T>): Promise<Result<T>> => ok(await p);
 
 const AssetWire = z.strictObject({ kind: z.enum(["perp", "token"]), ref: z.string().describe("ref from browse_assets: a market symbol, or a token address") });
+const huntFile = z.strictObject({ source: z.string().optional().describe('a strategy file with venue = "pumpfun": get_playbook_schema has the language under tokens'), params: z.record(z.string(), z.union([z.number(), z.boolean()])).optional().describe("values for the file's variables"), hunt: z.unknown().optional().describe("the older form, filters as data; still accepted") });
 const huntRef = z.strictObject({ hunt: z.string().describe("hunt_ id from list_token_hunts") });
 const huntId = z.strictObject({ hunt: idSchema("hunt") });
 const productWire = z.strictObject({
@@ -329,6 +330,20 @@ export const OPERATIONS: readonly Operation[] = [
     (ctx, i) => ctx.services.execution.start(ctx.caller.userId, i),
   ),
   op(
+    "inspect_playbook",
+    "Look at a strategy file on real bars before testing it, up to where the sealed last fifth begins: its plotted lines, the bars each named signal was true on, and where it would open a trade when flat, with the reasons. Use it to see why a file does or does not trade.",
+    z.strictObject({ ...testWire, symbol: z.string().optional().describe("a market in the file's universe (default the first)"), bars: z.number().int().optional().describe("20 to 500 (default 200)") }),
+    InspectInput,
+    (ctx, i) => ctx.services.execution.inspect(ctx.caller.userId, i),
+  ),
+  op(
+    "get_order_book",
+    "What is waiting to trade in a market right now: spread, dollars bid and asked near the middle, the imbalance between them, funding and open interest. A moment, not a history.",
+    z.strictObject({ symbol: z.string().describe('e.g. "SOL"') }),
+    z.strictObject({ symbol: z.string().regex(/^[A-Za-z0-9]{1,20}$/, "a market symbol, such as SOL") }),
+    (ctx, i) => ctx.services.assets.depth(i.symbol),
+  ),
+  op(
     "browse_assets",
     "Find something to trade or watch: Phoenix perp markets (crypto, stocks, FX, commodities) or any Solana token by name, symbol or address. in_strategies says whether a strategy file can trade it.",
     z.strictObject({ kind: z.enum(["perp", "token"]).optional().describe("default perp"), query: z.string().optional().describe("part of a name or symbol, or a token address; leave out for everything (perps) or the most traded (tokens)"), class: z.string().optional().describe("perps only: one of the classes in the reply") }),
@@ -366,10 +381,11 @@ export const OPERATIONS: readonly Operation[] = [
     TightenInput,
     (ctx, i) => ctx.services.execution.tighten(ctx.caller.userId, i),
   ),
-  same("preview_token_hunt", "Which Solana launchpad tokens a hunt's filters let through right now, and which filter turned the others away. Starts nothing. Every field has a default, so send only what you want to change.", StartHuntInput, (ctx, i) => ctx.services.hunts.preview(i.hunt)),
-  same(
+  op("preview_token_hunt", "Which new Solana tokens a strategy file would buy right now, and how many tokens each of its signals is true for: the smallest is what holds it back. Starts nothing.", huntFile, StartHuntInput, (ctx, i) => ctx.services.hunts.previewInput(i)),
+  op(
     "start_token_hunt",
-    "Run a hunt on paper: Cognis buys tokens that match, from pump.fun or the launchpads you list, at real quotes with costs, and exits by its rules. It passes after 12 hours, 10 closed trades and a profit. Only the user can take it live, in the web app, signing each trade in their own wallet.",
+    "Run a strategy file for new tokens on paper: Cognis buys what it picks, at real quotes with costs, and sells by its exits. It passes after 12 hours, 10 closed trades and a profit. Only the user can take it live, in the web app, signing each trade in their own wallet.",
+    huntFile,
     StartHuntInput,
     (ctx, i) => ctx.services.hunts.start(ctx.caller.userId, i),
   ),

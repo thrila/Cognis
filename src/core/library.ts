@@ -32,6 +32,7 @@ cooldown = 2
 
 trend = ema(close, trend_len)
 heat = rsi(close, 14)
+plot(trend, label="Trend")
 
 
 def on_bar():
@@ -40,8 +41,9 @@ def on_bar():
             go_flat()
         return
 
-    rising = close > trend and slope(trend, 12) > 0
-    if rising and heat < dip:
+    rising = signal("rising", close > trend and slope(trend, 12) > 0)
+    cheap = signal("dip", heat < dip)
+    if rising and cheap:
         stop = pct(stop_atr * atr(14))
         # The deepest dip goes first when several markets match
         go_long(stop=stop, target=stop * reward, hold=72, score=dip - heat)
@@ -72,15 +74,17 @@ ceiling = highest(high, range_len)[1]
 floor = lowest(low, range_len)[1]
 # Recent travel against usual travel, under 1 when it is calm
 calm = atr(12) / atr(100)
+plot(ceiling, label="Ceiling")
+plot(floor, label="Floor")
 
 
 def on_bar():
     stop = pct(stop_atr * atr(24))
-    if calm[1] > quiet:
+    if not signal("quiet", calm[1] <= quiet):
         return
-    if close > ceiling:
+    if signal("breaks out", close > ceiling):
         go_long(stop=stop, target=stop * reward, hold=96, score=1 / calm)
-    elif shorts and close < floor:
+    elif shorts and signal("breaks down", close < floor):
         go_short(stop=stop, target=stop * reward, hold=96, score=1 / calm)
 `,
   },
@@ -179,6 +183,8 @@ cooldown = 1
 
 fast = ema(close, fast_len)
 slow = ema(close, slow_len)
+plot(fast, label="Fast")
+plot(slow, label="Slow")
 
 
 def on_bar():
@@ -226,7 +232,7 @@ def on_bar():
 ];
 
 /** The language in one read, for agents and the editor's help. Every name in it is tested to exist. */
-export const LANGUAGE = `A strategy file is Python syntax, read by Cognis and never run as Python. No imports.
+export const LANGUAGE = `A strategy file (.cg) is Python syntax, read by Cognis and never run as Python. No imports.
 
 At the top:
   name = "..."                      required
@@ -238,18 +244,25 @@ At the top:
   x = param(14, min=2, max=50, step=1, label="RSI length")   a variable you can pass a value for
   on = param(True, label="...")     a switch
   fast = ema(close, 20)             lines can be named here too
+  plot(fast, label="Fast")          draws a line to look at; it changes no trade
 
 def on_bar():                       called for each market when its bar closes
   go_long(stop=1.5, target=3, hold=24, score=1)
   go_short(...)                     stop is required. stop and target are percent of price,
                                     hold is bars, the highest score wins between markets
+  trail=2                           the stop follows each close at 2%, never back
+  size=0.5                          0.1 to 1: a share of risk_per_trade, never more
   go_flat()                         leave the trade. The other side's order leaves it too
 Orders fill at the next open. One trade is open at a time. The last order on a bar counts.
 
 Prices: open, high, low, close, hl2, hlc3. close[1] is one bar earlier.
 Lines: sma(x, n) ema(x, n) rsi(x, n) stdev(x, n) zscore(x, n) highest(x, n) lowest(x, n)
   change(x, n) percent moved, slope(x, n) percent a bar, atr(n) in price
+  macd(x, 12, 26), upper_band(x, 20, 2) and lower_band(x, 20, 2), adx(n) 0 to 100,
+  stoch(n) and rank(x, n): where it stands against the last n bars, 0 to 100
 Tests: crossed_above(a, b) crossed_below(a, b)
+Reasons: signal("dip", heat < 30) is that test with a name. Trades then say which signals
+  were true, and inspect_playbook shows the bars they were true on.
 Maths: abs min max sqrt log + - * / // % **, and pct(amount): a price amount as percent of price
 Also: hour and weekday (UTC, Monday is 0), symbol == "SOL",
   position.open, position.side (1 long, -1 short, 0 none), position.bars, position.profit (percent)
@@ -257,3 +270,143 @@ Python you can use: if / elif / else, and / or / not, a if b else c, 30 < x < 70
   for i in range(5), helper functions with def, and x += 1.
 Lengths and range() need numbers known before the file runs: plain numbers or param variables.
 Nothing is kept between bars: work it out from past bars.`;
+
+/** Starting points for new tokens. The same language, judged token by token. */
+export const TOKEN_EXAMPLES: readonly Example[] = [
+  {
+    id: "new",
+    title: "New launches",
+    idea: "Buys tokens minutes old once enough people hold and trade them.",
+    source: `"""Buys a new token once it has holders, liquidity and more buyers than sellers."""
+
+name = "New launches"
+venue = "pumpfun"
+launchpads = ["pump.fun"]
+
+# Variables: change them here, or pass new values. Ages are in minutes, amounts in dollars
+oldest = param(1440, min=10, max=43200, step=10, label="Oldest, minutes")
+least_liquidity = param(10000, min=0, max=250000, step=1000, label="Liquidity, at least")
+least_holders = param(150, min=0, max=2500, step=25, label="Holders, at least")
+least_move = param(5, min=-20, max=50, label="Up in 5 minutes, at least %")
+stop = param(20, min=3, max=90, label="Stop, %")
+target = param(50, min=5, max=500, step=5, label="Target, %")
+trail = param(15, min=3, max=90, label="Falls from its high, %")
+
+# Money, in SOL
+bankroll = 5
+per_trade = 0.1
+daily_loss = 0.5
+total_loss = 1
+max_open = 3
+
+
+def on_token():
+    young = signal("young", 5 <= age <= oldest)
+    real = signal("real market", liquidity >= least_liquidity and holders >= least_holders and traders_1h >= 50)
+    # A maker who holds a lot, or can print more, can end it at any moment
+    clean = signal("clean", safe and dev_share <= 5 and top_share <= 30)
+    moving = signal("moving", least_move <= change_5m <= 60 and buy_share >= 55)
+    if young and real and clean and moving:
+        buy(stop=stop, target=target, trail=trail, hold=60, score=volume_5m)
+`,
+  },
+  {
+    id: "graduated",
+    title: "Just graduated",
+    idea: "Waits until a token has left its launchpad's curve for a real pool.",
+    source: `"""Buys tokens that have left the bonding curve, and leaves when the buyers do."""
+
+name = "Just graduated"
+venue = "pumpfun"
+launchpads = ["pump.fun"]
+
+oldest = param(1440, min=10, max=43200, step=10, label="Oldest, minutes")
+least_liquidity = param(25000, min=0, max=250000, step=1000, label="Liquidity, at least")
+least_holders = param(300, min=0, max=2500, step=25, label="Holders, at least")
+turnover = param(5, min=1, max=50, label="Traded in 5 minutes, % of liquidity")
+stop = param(18, min=3, max=90, label="Stop, %")
+target = param(60, min=5, max=500, step=5, label="Target, %")
+
+bankroll = 5
+per_trade = 0.1
+daily_loss = 0.5
+total_loss = 1
+max_open = 3
+
+
+def on_token():
+    if position.open:
+        # The reason for the trade is gone
+        if position.minutes > 5 and buy_share < 40:
+            go_flat()
+        return
+    out = signal("graduated", graduated and age <= oldest)
+    real = signal("real market", liquidity >= least_liquidity and holders >= least_holders and market_cap >= 60000)
+    clean = signal("clean", safe and dev_share <= 5 and top_share <= 30)
+    busy = signal("busy", pct(volume_5m, liquidity) >= turnover and buy_share >= 55)
+    if out and real and clean and busy and change_5m > 0:
+        buy(stop=stop, target=target, trail=15, hold=60, score=pct(volume_5m, liquidity))
+`,
+  },
+  {
+    id: "week",
+    title: "This week",
+    idea: "Takes smaller moves in tokens that have lasted a few days.",
+    source: `"""Buys tokens that have lasted days when they start to move, with half the size on thin ones."""
+
+name = "This week"
+venue = "pumpfun"
+launchpads = ["pump.fun"]
+
+oldest = param(10080, min=60, max=43200, step=60, label="Oldest, minutes")
+least_liquidity = param(15000, min=0, max=250000, step=1000, label="Liquidity, at least")
+least_move = param(3, min=-20, max=50, label="Up in 5 minutes, at least %")
+stop = param(15, min=3, max=90, label="Stop, %")
+target = param(35, min=5, max=500, step=5, label="Target, %")
+
+bankroll = 5
+per_trade = 0.1
+daily_loss = 0.5
+total_loss = 1
+max_open = 3
+
+
+def on_token():
+    lasted = signal("lasted", 720 <= age <= oldest)
+    real = signal("real market", liquidity >= least_liquidity and holders >= 150 and volume_1h >= 10000)
+    clean = signal("clean", safe and dev_share <= 5 and top_share <= 30)
+    moving = signal("moving", change_5m >= least_move and buy_share >= 55)
+    if lasted and real and clean and moving:
+        deep = liquidity >= 50000
+        buy(stop=stop, target=target, trail=12, hold=240, size=1 if deep else 0.5, score=volume_5m)
+`,
+  },
+];
+
+/** What changes for tokens. Everything not named here is as in LANGUAGE. */
+export const TOKEN_LANGUAGE = `A file for new Solana tokens is the same language with another vocabulary. It is judged
+on what is known about a token now, not on bars, so it cannot be backtested: it proves itself on paper.
+
+At the top:
+  name = "..."                      required
+  venue = "pumpfun"                 required: this is what makes it a token file
+  launchpads = ["pump.fun"]         also letsbonk.fun, raydium-launchlab, met-dbc, bags.fun, moonshot,
+                                    jup-studio. Real trades are open on pump.fun alone
+  bankroll = 5, per_trade = 0.1     in SOL
+  daily_loss = 0.5, total_loss = 1  in SOL: it stops for the day, and for good
+  max_open = 3                      1 to 5 tokens at once
+  max_trades_per_day, max_losses_in_row, max_round_trip (percent lost by buying and selling back)
+  x = param(...)                    variables, as in any file
+
+def on_token():                     called for every token seen, and for each one held
+  buy(stop=20, target=50, trail=15, hold=60, size=1, score=volume_5m)
+                                    stop is required, 3 to 90 percent. target and trail are percent, hold is
+                                    minutes, size is a share of per_trade, the highest score is bought first
+  go_flat()                         sell the token held
+
+Facts: age (minutes), price, liquidity, market_cap, volume_1h and volume_5m (dollars), holders, traders_1h,
+  change_5m (percent), buy_share, dev_share, top_share (0 to 100), safe, graduated (yes or no)
+  A token is skipped when the feed does not say something the file asks.
+Maths: abs min max sqrt log, and pct(a, b): a as percent of b
+Reasons: signal("clean", safe and dev_share < 5). preview_token_hunt counts the tokens each is true for
+Also: position.open, position.profit and position.peak (percent), position.minutes`;

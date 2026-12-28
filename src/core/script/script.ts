@@ -1,9 +1,9 @@
 import { TIMEFRAMES, type Timeframe } from "../../model/venue.js";
-import { CALLS, combine, earlier, NAMES, POSITION } from "./builtins.js";
+import { CALLS, combine, earlier, LATER, NAMES, POSITION, type Call } from "./builtins.js";
 import { ScriptError, type Issue } from "./lexer.js";
 import { parse, type Arith, type At, type Compare, type Expr, type Stmt } from "./parser.js";
-import type { Tape } from "./tape.js";
-import { asker, Budget, reader, SAID, type Act, type Run, type Val } from "./values.js";
+import { Tape } from "./tape.js";
+import { asker, Budget, reader, SAID, type Act, type Line, type Run, type Val } from "./values.js";
 
 // A strategy file, SPEC.md "Strategy files": read once into plain functions, then worked out bar
 // by bar. Loops are unrolled and functions written out where they are called while it is read, so
@@ -33,6 +33,15 @@ export interface Script {
   readonly sides: readonly ("long" | "short")[];
   /** What the file does at bar `i`. */
   readonly judge: (tape: Tape, i: number, symbol: string, position: Position | null) => Act;
+  /** What the file says over bars `from` to `to`, for looking at: it decides nothing. */
+  readonly look: (tape: Tape, from: number, to: number, symbol: string) => Look;
+}
+export interface Look {
+  readonly plots: readonly { readonly label: string; readonly values: readonly (number | null)[] }[];
+  /** For each signal, the bars it was true on. */
+  readonly signals: readonly { readonly name: string; readonly on: readonly number[] }[];
+  /** The bars on which it would ask for a trade if it held none. */
+  readonly asks: readonly { readonly i: number; readonly side: "long" | "short"; readonly because: readonly string[] }[];
 }
 /** An open trade as a file sees it: bars held, and percent gained at this bar's close. */
 export interface Position {
@@ -48,6 +57,7 @@ export type ScriptResult = { readonly ok: true; readonly script: Script } | { re
 
 export const MAX_UNIVERSE = 6;
 const MAX_PARAMS = 20;
+const MAX_PLOTS = 8;
 const SYMBOL = /^[A-Z0-9]{2,20}$/;
 
 const ARITH: Readonly<Record<Arith, (a: number, b: number) => number>> = {
@@ -70,7 +80,7 @@ const COMPARES: Readonly<Record<Compare, (a: number, b: number) => boolean>> = {
 };
 
 /** Runs one statement; true when it returned. */
-type Step = (r: Run) => boolean;
+export type Step = (r: Run) => boolean;
 interface Block {
   readonly steps: readonly Step[];
   /** Every way through it returns. */
@@ -114,15 +124,31 @@ const runAll = (steps: readonly Step[], r: Run): boolean => {
   return false;
 };
 
-class Reader {
+/** The words one kind of file has. The grammar, the limits and everything else are shared. */
+export interface Dialect {
+  readonly names: ReadonlyMap<string, Val>;
+  readonly calls: ReadonlyMap<string, Call>;
+  readonly position: ReadonlyMap<string, Val>;
+  /** The function it is judged by, and when. */
+  readonly main: string;
+  readonly when: string;
+  readonly given: string;
+}
+const BARS: Dialect = { names: NAMES, calls: CALLS, position: POSITION, main: "on_bar", when: "when each bar closes", given: "prices such as `close` are already there" };
+
+export class Reader {
   readonly budget = new Budget();
   readonly params: Param[] = [];
+  readonly plots: { readonly label: string; readonly line: Line }[] = [];
   readonly top = new Map<string, Val>();
   private readonly functions = new Map<string, Func>();
   private readonly calling: string[] = [];
   private readonly left: Map<string, unknown>;
 
-  constructor(passed: Readonly<Record<string, unknown>>) {
+  constructor(
+    passed: Readonly<Record<string, unknown>>,
+    private readonly d: Dialect,
+  ) {
     this.left = new Map(Object.entries(passed));
   }
 
@@ -130,7 +156,8 @@ class Reader {
   strangers = (): string[] => [...this.left.keys()];
 
   taken(name: string, at: At): void {
-    if (NAMES.has(name) || CALLS.has(name) || name === "position" || name === "param" || name === "range") throw new ScriptError(at, `\`${name}\` is built in: use another name`);
+    if (LATER.has(name)) return;
+    if (this.d.names.has(name) || this.d.calls.has(name) || name === "position" || name === "param" || name === "range") throw new ScriptError(at, `\`${name}\` is built in: use another name`);
   }
 
   /** The settings, variables and functions above and around on_bar(). */
@@ -144,14 +171,31 @@ class Reader {
         this.functions.set(s.name, s);
         continue;
       }
-      if (s.kind !== "set") throw new ScriptError(s, "only settings, variables and functions go at the top level: put this inside on_bar()");
+      if (s.kind === "do" && s.value.kind === "call" && s.value.name === "plot" && this.d.calls.has("plot") && !this.functions.has("plot")) {
+        this.plot(s.value, frame);
+        continue;
+      }
+      if (s.kind !== "set") throw new ScriptError(s, `only settings, variables and functions go at the top level: put this inside ${this.d.main}()`);
       this.taken(s.name, s);
       if (this.top.has(s.name) || this.functions.has(s.name)) throw new ScriptError(s, `\`${s.name}\` is set twice: values at the top are set once`);
       if (s.op !== null) throw new ScriptError(s, "values at the top are set once, with `=`");
       const v = s.value.kind === "call" && s.value.name === "param" ? this.param(s.name, s.value) : this.expr(s.value, frame, { known: new Map(), sure: new Set() });
-      if (v.kind !== "const" && v.kind !== "flag" && v.kind !== "text" && v.kind !== "list" && v.kind !== "line") throw new ScriptError(s, `this is ${SAID[v.kind]}: work it out inside on_bar()`);
+      if (v.kind !== "const" && v.kind !== "flag" && v.kind !== "text" && v.kind !== "list" && v.kind !== "line") throw new ScriptError(s, `this is ${SAID[v.kind]}: work it out inside ${this.d.main}()`);
       this.top.set(s.name, v);
     }
+  }
+
+  private plot(e: Extract<Expr, { kind: "call" }>, frame: Frame): void {
+    const scope: Scope = { known: new Map(), sure: new Set() };
+    const [first] = e.args;
+    const label = e.named[0];
+    if (first === undefined || e.args.length > 1 || e.named.length > 1 || (label !== undefined && label.name !== "label")) throw new ScriptError(e, 'plot takes one line and a label, as in plot(trend, label="Trend")');
+    const said = label === undefined ? null : this.expr(label.value, frame, scope);
+    if (said !== null && said.kind !== "text") throw new ScriptError(e, "a label is text");
+    if (this.plots.length >= MAX_PLOTS) throw new ScriptError(e, `at most ${String(MAX_PLOTS)} plots`);
+    const line = this.budget.asLine(this.expr(first, frame, scope), first);
+    const own = said?.value.trim() ?? "";
+    this.plots.push({ label: (own === "" ? (first.kind === "name" ? first.name.replaceAll("_", " ") : `Line ${String(e.line)}`) : own).slice(0, 40), line });
   }
 
   private param(name: string, e: Extract<Expr, { kind: "call" }>): Val {
@@ -204,11 +248,11 @@ class Reader {
 
   /** on_bar() as steps. */
   main(): readonly Step[] {
-    const f = this.functions.get("on_bar");
-    if (f === undefined) throw new ScriptError({ line: 1, column: 1 }, "the file needs an on_bar() function: it says what to do when each bar closes");
-    if (f.args.length > 0) throw new ScriptError(f, "on_bar takes no arguments: prices such as `close` are already there");
+    const f = this.functions.get(this.d.main);
+    if (f === undefined) throw new ScriptError({ line: 1, column: 1 }, `the file needs an ${this.d.main}() function: it says what to do ${this.d.when}`);
+    if (f.args.length > 0) throw new ScriptError(f, `${this.d.main} takes no arguments: ${this.d.given}`);
     const frame: Frame = { sets: countSets(f.body), slots: new Map(), loops: new Set(), returns: null, gives: false };
-    this.calling.push("on_bar");
+    this.calling.push(this.d.main);
     return this.block(f.body, frame, { known: new Map(), sure: new Set() }, false).steps;
   }
 
@@ -261,6 +305,8 @@ class Reader {
       case "do": {
         const v = this.expr(s.value, frame, scope);
         if (v.kind === "none" || v.kind === "text") return one(null);
+        // A signal on a line of its own only names a reason.
+        if (v.kind === "bool" && s.value.kind === "call" && s.value.name === "signal") return one((r) => (v.read(r), false));
         if (v.kind !== "act") throw new ScriptError(s, "this line works something out and then drops it: give it a name, or remove it");
         return one((r) => (v.run(r), false));
       }
@@ -271,7 +317,7 @@ class Reader {
           if (frame.gives) throw new ScriptError(s, "this function gives a value elsewhere: give one here too");
           return { steps: [() => true], ends: true };
         }
-        if (!frame.gives) throw new ScriptError(s, "on_bar gives nothing back: use a plain `return`");
+        if (!frame.gives) throw new ScriptError(s, `${this.d.main} gives nothing back: use a plain return`);
         const v = this.expr(s.value, frame, scope);
         const bool = v.kind === "flag" || v.kind === "bool";
         if (frame.returns !== null && frame.returns.bool !== bool) throw new ScriptError(s, "this function gives a number in one place and a yes or no in another");
@@ -369,10 +415,10 @@ class Reader {
       }
     }
     if (frame.sets.has(name)) throw new ScriptError(at, `\`${name}\` may have no value here: set it first, on every path`);
-    const outer = this.top.get(name) ?? NAMES.get(name);
+    const outer = this.top.get(name) ?? this.d.names.get(name);
     if (outer !== undefined) return outer;
-    if (this.functions.has(name) || CALLS.has(name)) throw new ScriptError(at, `\`${name}\` is a function: call it, as in ${name}(...)`);
-    throw new ScriptError(at, name === "position" ? "use position.open, position.side, position.bars or position.profit" : `\`${name}\` is not set anywhere`);
+    if (this.functions.has(name) || this.d.calls.has(name)) throw new ScriptError(at, `\`${name}\` is a function: call it, as in ${name}(...)`);
+    throw new ScriptError(at, name === "position" ? `use ${[...this.d.position.keys()].map((k) => `position.${k}`).join(", ")}` : `\`${name}\` is not set anywhere`);
   }
 
   private expr = (e: Expr, frame: Frame, scope: Scope): Val => this.budget.deeper(e, () => this.read(e, frame, scope));
@@ -393,8 +439,8 @@ class Reader {
       case "name":
         return this.lookup(e.name, e, frame, scope);
       case "field": {
-        const v = e.base === "position" ? POSITION.get(e.name) : undefined;
-        if (v === undefined) throw new ScriptError(e, e.base === "position" ? "a position has open, side, bars and profit" : `\`${e.base}.${e.name}\` is not used in a strategy file`);
+        const v = e.base === "position" ? this.d.position.get(e.name) : undefined;
+        if (v === undefined) throw new ScriptError(e, e.base === "position" ? `a position has ${[...this.d.position.keys()].join(", ")}` : `\`${e.base}.${e.name}\` is not used in a strategy file`);
         return v;
       }
       case "unary": {
@@ -460,8 +506,8 @@ class Reader {
     const f = this.functions.get(e.name);
     if (f === undefined) {
       if (e.name === "param") throw new ScriptError(e, "param(...) is used at the top of the file, on a line of its own: `length = param(14, min=2, max=50)`");
-      const built = CALLS.get(e.name);
-      if (built === undefined) throw new ScriptError(e, `there is no \`${e.name}\` here. Built in: ${[...CALLS.keys()].join(", ")}`);
+      const built = this.d.calls.get(e.name);
+      if (built === undefined) throw new ScriptError(e, `there is no \`${e.name}\` here. Built in: ${[...this.d.calls.keys()].join(", ")}`);
       return built(this.budget, { at: e, args, named });
     }
     if (this.calling.includes(e.name)) throw new ScriptError(e, `\`${e.name}\` calls itself, which could go on for ever`);
@@ -507,12 +553,35 @@ class Reader {
 }
 const givesValue = (body: readonly Stmt[]): boolean => body.some((s) => (s.kind === "return" ? s.value !== null : s.kind === "if" ? givesValue(s.yes) || givesValue(s.no) : s.kind === "for" ? givesValue(s.body) : false));
 
-const NOTHING: Act = { kind: "none", why: null };
+export const NOTHING: Act = { kind: "none", why: null };
+const NO_FACTS = new Float64Array(0);
+export const NO_TAPE = new Tape([]);
+export const runSteps = (steps: readonly Step[], r: Run): void => void runAll(steps, r);
 
-function build(source: string, passed: Passed): Script {
+/** A file read down to its settings: everything above and around its main function. */
+export interface Top {
+  readonly r: Reader;
+  readonly about: string;
+  readonly lineOf: (name: string) => At;
+  readonly text: (name: string, example: string) => string;
+  readonly number: (name: string, or: number, min: number, max: number, places: number) => number;
+}
+/** The venue a file names, before it is known what kind it is. Null when it names none, or cannot be read. */
+export function venueOf(source: string): string | null {
+  try {
+    const v = parse(source).find((s) => s.kind === "set" && s.name === "venue");
+    return v?.kind === "set" && v.value.kind === "text" ? v.value.value.trim() : null;
+  } catch (e) {
+    if (e instanceof ScriptError) return /^venue[ \t]*=[ \t]*["']([^"'\n]*)["']/m.exec(source)?.[1]?.trim() ?? null;
+    throw e;
+  }
+}
+export const TOKEN_VENUE = "pumpfun";
+
+export function topOf(source: string, params: Readonly<Record<string, unknown>>, dialect: Dialect): Top {
   const body = parse(source);
   const lineOf = (name: string): At => body.find((s) => s.kind === "set" && s.name === name) ?? { line: 1, column: 1 };
-  const r = new Reader(passed.params ?? {});
+  const r = new Reader(params, dialect);
   r.file(body);
   const stranger = r.strangers()[0];
   if (stranger !== undefined) throw new ScriptError({ line: 1, column: 1 }, `the file has no variable called \`${stranger.slice(0, 40)}\``);
@@ -530,13 +599,20 @@ function build(source: string, passed: Passed): Script {
     if (v.kind !== "const" || v.value < min || v.value > max || Math.abs(v.value * 10 ** places - Math.round(v.value * 10 ** places)) > 1e-6) throw new ScriptError(lineOf(name), `\`${name}\` is a ${places === 0 ? "whole " : ""}number from ${String(min)} to ${String(max)}${places === 0 ? "" : ", with at most 2 decimals"}`);
     return v.value;
   };
+  const first = body[0];
+  return { r, lineOf, text, number, about: first?.kind === "do" && first.value.kind === "text" ? first.value.value.trim().replace(/\s+/g, " ").slice(0, 400) : "" };
+}
+
+function build(source: string, passed: Passed): Script {
+  if (venueOf(source) === TOKEN_VENUE) throw new ScriptError({ line: 1, column: 1 }, "this file trades new tokens, which have no price history to test on: run it on paper with start_token_hunt instead");
+  const { r, lineOf, text, number, about } = topOf(source, passed.params ?? {}, BARS);
   const name = text("name", 'name = "Dip buyer"');
   if (name.length > 80) throw new ScriptError(lineOf("name"), "the name is too long: at most 80 characters");
   const said = text("timeframe", 'timeframe = "1h"');
   const timeframe = TIMEFRAMES.find((t) => t === said);
   if (timeframe === undefined) throw new ScriptError(lineOf("timeframe"), `timeframe is one of ${TIMEFRAMES.join(", ")}`);
   const own = r.top.get("universe");
-  const listed = own?.kind === "list" ? own.items.map((v) => (v.kind === "text" ? v.value : "")) : own?.kind === "text" ? [own.value] : missing("universe", 'universe = ["SOL", "ETH"]');
+  const listed = own?.kind === "list" ? own.items.map((v) => (v.kind === "text" ? v.value : "")) : [text("universe", 'universe = ["SOL", "ETH"]')];
   const universe = [...new Set(passed.universe ?? listed)];
   if (universe.length === 0 || universe.length > MAX_UNIVERSE || !universe.every((s) => SYMBOL.test(s))) throw new ScriptError(lineOf("universe"), `the universe is 1 to ${String(MAX_UNIVERSE)} market symbols in capitals, such as "SOL" or "EURUSD"`);
   const riskPct = number("risk_per_trade", 0.5, 0.05, 2, 2);
@@ -545,13 +621,27 @@ function build(source: string, passed: Passed): Script {
 
   const steps = r.main();
   if (r.budget.sides.size === 0) throw new ScriptError({ line: 1, column: 1 }, "the file never opens a trade: call go_long(stop=...) or go_short(stop=...) in on_bar()");
-  const { need } = r.budget;
+  const { need, signals } = r.budget;
   const slots = new Float64Array(r.budget.slots);
-  const first = body[0];
   let run: Run | null = null;
+  const named = (signs: number): string[] => signals.filter((_, k) => (signs & (1 << k)) !== 0);
+  const at = (tape: Tape, i: number, symbol: string, position: Position | null): Run => {
+    run ??= { tape, i, symbol, side: 0, held: 0, profit: 0, slots, act: NOTHING, bad: 0, signs: 0, facts: NO_FACTS, peak: 0 };
+    run.tape = tape;
+    run.i = i;
+    run.symbol = symbol;
+    run.side = position === null ? 0 : position.side === "long" ? 1 : -1;
+    run.held = position?.bars ?? 0;
+    run.profit = position?.profit ?? 0;
+    run.act = NOTHING;
+    run.bad = 0;
+    run.signs = 0;
+    runAll(steps, run);
+    return run;
+  };
   return {
     name,
-    about: first?.kind === "do" && first.value.kind === "text" ? first.value.value.trim().replace(/\s+/g, " ").slice(0, 400) : "",
+    about,
     universe,
     timeframe,
     riskPct,
@@ -562,18 +652,25 @@ function build(source: string, passed: Passed): Script {
     sides: [...r.budget.sides].sort(),
     judge: (tape, i, symbol, position) => {
       if (i < need) return { kind: "none", why: `Waiting for ${String(need + 1)} closed bars.` };
-      run ??= { tape, i, symbol, side: 0, held: 0, profit: 0, slots, act: NOTHING, bad: 0 };
-      run.tape = tape;
-      run.i = i;
-      run.symbol = symbol;
-      run.side = position === null ? 0 : position.side === "long" ? 1 : -1;
-      run.held = position?.bars ?? 0;
-      run.profit = position?.profit ?? 0;
-      run.act = NOTHING;
-      run.bad = 0;
-      runAll(steps, run);
+      const { act, bad, signs } = at(tape, i, symbol, position);
       // MN-SF-5: a bar with a value that does not exist gives no answer, not a guess.
-      return run.bad === 0 ? run.act : { kind: "none", why: `Line ${String(run.bad)} could not be worked out on this bar, so it was skipped.` };
+      if (bad !== 0) return { kind: "none", why: `Line ${String(bad)} could not be worked out on this bar, so it was skipped.` };
+      return act.kind === "go" && signs !== 0 ? { kind: "go", ask: { ...act.ask, because: named(signs) } } : act;
+    },
+    look: (tape, from, to, symbol) => {
+      const on = signals.map((): number[] => []);
+      const asks: { i: number; side: "long" | "short"; because: string[] }[] = [];
+      for (let i = Math.max(from, need); i <= to; i += 1) {
+        const { act, bad, signs } = at(tape, i, symbol, null);
+        if (bad !== 0) continue;
+        for (const [k, bars] of on.entries()) if ((signs & (1 << k)) !== 0) bars.push(i);
+        if (act.kind === "go") asks.push({ i, side: act.ask.side, because: named(signs) });
+      }
+      const plots = r.plots.map(({ label, line }) => {
+        const v = line.values(tape);
+        return { label, values: Array.from({ length: Math.max(0, to - from + 1) }, (_, k) => (from + k < line.need || !Number.isFinite(v[from + k]) ? null : (v[from + k] ?? null))) };
+      });
+      return { plots, signals: signals.map((name, k) => ({ name, on: on[k] ?? [] })), asks };
     },
   };
 }

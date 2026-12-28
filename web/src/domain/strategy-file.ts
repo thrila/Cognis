@@ -45,10 +45,11 @@ export function withParam(d: Draft, p: FileParam, v: Value): Draft {
 
 const setting = (source: string, find: RegExp, line: string): string => (find.test(source) ? source.replace(find, () => line) : `${line}\n${source}`);
 export const withUniverse = (source: string, markets: readonly string[]): string => setting(source, /^universe[ \t]*=[ \t]*\[[^\]]*\]/m, `universe = [${markets.map((m) => `"${m}"`).join(", ")}]`);
+export const withLaunchpads = (source: string, pads: readonly string[]): string => setting(source, /^launchpads[ \t]*=[ \t]*\[[^\]]*\]/m, `launchpads = [${pads.map((p) => `"${p}"`).join(", ")}]`);
 export const withTimeframe = (source: string, timeframe: string): string => setting(source, /^timeframe[ \t]*=[ \t]*(?:"[^"\n]*"|'[^'\n]*')/m, `timeframe = "${timeframe}"`);
 
-/** "pullback.py" from a strategy's name. */
-export const fileName = (name: string): string => `${name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "strategy"}.py`;
+/** "pullback.cg" from a strategy's name. */
+export const fileName = (name: string): string => `${name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "strategy"}.cg`;
 
 export type Tone = "comment" | "text" | "number" | "word" | "order" | "call" | "price" | "plain";
 export interface Piece {
@@ -56,7 +57,7 @@ export interface Piece {
   readonly text: string;
 }
 const WORDS = new Set(["def", "if", "elif", "else", "for", "in", "range", "return", "and", "or", "not", "True", "False", "None", "pass", "break", "continue"]);
-const PRICES = new Set(["open", "high", "low", "close", "hl2", "hlc3", "hour", "weekday", "symbol", "position"]);
+const PRICES = new Set(["open", "high", "low", "close", "hl2", "hlc3", "hour", "weekday", "symbol", "position", "age", "price", "liquidity", "market_cap", "holders", "traders_1h", "volume_1h", "volume_5m", "change_5m", "buy_share", "dev_share", "top_share", "safe", "graduated"]);
 const PIECE = /("""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(#[^\n]*)|((?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?)|([A-Za-z_]\w*)/g;
 
 /** The text in pieces to colour. Joined, they are exactly the text. */
@@ -69,7 +70,7 @@ export function coloured(source: string): Piece[] {
     at = m.index + text.length;
     const [, quoted, comment, number] = m;
     const after = source[at] === "(";
-    const tone: Tone = quoted !== undefined ? "text" : comment !== undefined ? "comment" : number !== undefined ? "number" : WORDS.has(text) ? "word" : text.startsWith("go_") ? "order" : PRICES.has(text) ? "price" : after ? "call" : "plain";
+    const tone: Tone = quoted !== undefined ? "text" : comment !== undefined ? "comment" : number !== undefined ? "number" : WORDS.has(text) ? "word" : text.startsWith("go_") || (text === "buy" && after) ? "order" : PRICES.has(text) ? "price" : after ? "call" : "plain";
     out.push({ tone, text });
   }
   if (at < source.length) out.push({ tone: "plain", text: source.slice(at) });

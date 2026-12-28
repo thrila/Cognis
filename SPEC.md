@@ -394,6 +394,13 @@ assets and token logos. A strategy file is what a playbook is now; the older JSO
 - Trade a universe of one to six markets with one open trade at a time. When several markets signal on
   the same bar, the highest `score` is taken, then the file's own order.
 - Test 144 versions around a strategy over any two of its variables.
+- Keep files under Cognis's own type, `.cg` (owner, 2026-12-27). The text inside is unchanged, and `.py` still opens.
+- Let a file name its reasons with `signal("dip", ...)`. A trade says which were true when it was asked for, in a
+  backtest, on paper and live. `plot(line)` at the top draws a line to look at; it changes no trade.
+- Let an order trail its stop: `trail=2` moves the stop to 2% from each closed bar's close, when that is nearer.
+  Let it take less than the file's risk: `size=0.5` is half of `risk_per_trade`.
+- Show any file on real bars before it is saved: its lines, where each signal was true, where it would have asked
+  for a trade when flat, and every value at a bar that is clicked. Agents get the same from `inspect_playbook`.
 - Show an older playbook as a file that asks for the same trades.
 
 **Numbers.** Signals are ratios, so they are computed in double precision with only + - * / and
@@ -411,9 +418,15 @@ trade is asked for. Money, sizes and prices stay integers, as in "Execution".
 - MN-SF-5: A trade is never asked for without a stop from 0.1% to 20%. A bar where a value cannot be
   worked out, such as a division by zero, gives no trade.
 - MN-SF-6: A strategy never holds two markets at once, and never opens one outside its universe.
+- MN-SF-8: An order never risks more than the file's `risk_per_trade`, whatever `size` says, and a trailing stop never
+  moves away from price.
+- MN-SF-9: A signal's name and a plot change nothing: the same file without them asks for the same trades.
+- MN-SF-10: Looking at a file never shows what it does on sealed bars: the picture ends where the seal begins.
 - MN-SF-7: The seal is one moment for the whole universe: no test reads any market's bar after it.
 
 **Out of scope**
+- Moving the stop order held at the venue: a trailing stop is Cognis's own, checked while it runs. The stop placed with
+  the order stays where it was, further out.
 - Running any Python library, keeping state between bars, order books, volume (Garuda sends none),
   reading one market while trading another, more than one open trade.
 
@@ -565,6 +578,12 @@ Solana wallet. They set token filters and guardrails; tokens that match are trad
 - Take a hunt as data: filters on a token (stage, age, liquidity, market cap, holders, traders,
   volume, what the developer and the top holders own, mint and freeze rights), an entry on its
   last five minutes, exits (stop, target, trailing stop, longest hold) and guardrails in SOL.
+- Write a strategy here as a `.cg` file too (owner, 2026-12-27: "all strategies should use this spec even for memecoins").
+  It is the same language: variables, helper functions, `signal`, and orders with a stop, target, trail, hold, size and
+  score. It says `venue = "pumpfun"` and is judged by `on_token()` on what is known about a token now, since a token
+  minutes old has no bars. It has no backtest, and says so: it proves itself on paper.
+- Show an older setup of filters as the file that buys the same tokens and leaves them the same way. Both still run.
+- Show how many tokens each signal is true for now, so a file that buys nothing says what holds it back.
 - Show which tokens match now, and which filter turned the others away, before anything starts.
 - Take tokens from other Solana launchpads too (owner, 2026-12-27): LetsBonk, Raydium LaunchLab, Meteora,
   Bags, Moonshot and Jupiter Studio, picked as a filter. A hunt that says nothing takes pump.fun only.
@@ -593,6 +612,9 @@ Solana wallet. They set token filters and guardrails; tokens that match are trad
   minutes past its 90-second deadline, keeps its room meanwhile, and a hunt does not end before then.
   The page keeps each signature until it is booked, so a reload never sends the same trade twice.
 
+- MN-PF-9: A file never buys with more than `per_trade`, and never without a stop. The money limits bound a file exactly
+  as they bound filters: no file, however written, passes the total or the day's limit by one more loss.
+- MN-PF-10: A file is asked about leaving only after its own stop, target, trail and time: nothing it says holds on past them.
 - MN-PF-8: Real trades are made on pump.fun tokens only. A hunt that takes any other launchpad stays on
   paper, however its trial went, and no swap is built for a token of another launchpad.
 
@@ -604,7 +626,7 @@ Solana wallet. They set token filters and guardrails; tokens that match are trad
 
 **Out of scope:** bundles, sniping in the first block, copying other wallets, keys held by Cognis.
 
-**Representation:** SOL is `bigint` lamports. A token's mark is whole bps of its entry price.
+**Representation:** SOL is `bigint` lamports. A file reads the feed's figures as they are; it computes no money from them. A token's mark is whole bps of its entry price.
 Filters compare the feed's own floating-point statistics; no money is computed from them.
 
 **Confirmed by owner:** not yet
@@ -619,9 +641,13 @@ Requested by the owner on 2026-12-27: Phoenix as a perp venue, on paper. Garuda'
   the person's guardrails stay inside them as they would inside a firm's.
 - Take prices from Phoenix when Garuda gives none. Compared on 2026-12-27 over 1,596 hourly bars of SOL,
   BTC, NVDA and EURUSD: every close was the same; one open in ten differed, by 39 basis points at most.
+- Give agents a market's order book as sums they can reason with: the spread, dollars bid and asked within 0.1%, 0.25%,
+  0.5% and 1% of the middle, the imbalance between them, funding and open interest.
 - Fill the market store from Phoenix, whose limits are wider, and from Garuda when it does not answer.
 
 **Must never**
+- MN-PX-3: The order book is a reading of one moment for a person or an agent. No backtest uses it, since there is no
+  history of it, and no strategy file reads it.
 - MN-PX-1: Nothing sends Phoenix an order, a key or anything about a person. It is read, and only read.
 - MN-PX-2: A Phoenix run is never offered live, and is never suggested as a challenge to buy.
 

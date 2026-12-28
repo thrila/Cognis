@@ -57,7 +57,7 @@ describe("a strategy file in the editor", () => {
     expect(newLine("a", 1)).toBe("\n");
   });
   it("names the file and a place on the map", () => {
-    expect([fileName("Trend pullback"), fileName("  $$ "), fileName("A/B: 2")]).toEqual(["trend_pullback.py", "strategy.py", "a_b_2.py"]);
+    expect([fileName("Trend pullback"), fileName("  $$ "), fileName("A/B: 2")]).toEqual(["trend_pullback.cg", "strategy.cg", "a_b_2.cg"]);
     const axes = [{ name: "s", label: "Stop, in ATRs" }, { name: "t", label: "Target" }];
     expect(atPlace(axes, { x: 2.5000000000000004, y: 3 })).toBe("Stop, in ATRs: 2.5 · Target: 3");
     expect(atPlace(axes.slice(0, 1), { x: 2, y: null })).toBe("Stop, in ATRs: 2");

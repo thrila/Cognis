@@ -165,13 +165,16 @@ export const FileParam = z.object({ name: z.string(), label: z.string(), value: 
 export type FileParam = z.infer<typeof FileParam>;
 export const FileInfo = z.object({ about: z.string(), sides: z.array(z.enum(["long", "short"])), lookback_bars: z.number(), risk_per_trade_pct: z.number(), max_leverage: z.number(), cooldown_bars: z.number(), params: z.array(FileParam) });
 export type FileInfo = z.infer<typeof FileInfo>;
+/** A file for new tokens: its variables, its reasons and its money limits. */
+export const TokenInfo = z.object({ about: z.string(), launchpads: z.array(z.string()), signals: z.array(z.string()), params: z.array(FileParam), money: z.object({ bankroll_sol: z.number(), per_trade_sol: z.number(), daily_loss_sol: z.number(), total_loss_sol: z.number(), max_open: z.number() }) });
+export type TokenInfo = z.infer<typeof TokenInfo>;
 /** What the server makes of a strategy file, or where it stopped reading. */
 export const Checked = z.union([
-  z.object({ valid: z.literal(true), name: z.string(), universe: z.array(z.string()), timeframe: z.string(), file: FileInfo.nullable() }),
+  z.object({ valid: z.literal(true), name: z.string(), universe: z.array(z.string()), timeframe: z.string(), file: FileInfo.nullable(), token: TokenInfo.nullable().default(null) }),
   z.object({ valid: z.literal(false), issues: z.array(z.object({ path: z.string(), message: z.string(), line: z.number().optional(), column: z.number().optional() })) }),
 ]);
 export type Checked = z.infer<typeof Checked>;
-export const Language = z.object({ language: z.string(), max_universe: z.number(), examples: z.array(z.object({ id: z.string(), title: z.string(), idea: z.string(), source: z.string() })) });
+export const Language = z.object({ language: z.string(), max_universe: z.number(), examples: z.array(z.object({ id: z.string(), title: z.string(), idea: z.string(), source: z.string() })), tokens: z.object({ language: z.string(), examples: z.array(z.object({ id: z.string(), title: z.string(), idea: z.string(), source: z.string() })) }) });
 export type Language = z.infer<typeof Language>;
 export const Playbook = z.object({ id: z.string(), version: z.number(), name: z.string(), symbol: z.string(), universe: z.array(z.string()), timeframe: z.string(), source: z.string(), params: z.record(z.string(), ParamValue), older: z.boolean(), file: FileInfo.nullable(), created_by: z.string(), created_at: z.number(), validated_on: z.string().nullable() });
 export type Playbook = z.infer<typeof Playbook>;
@@ -274,7 +277,7 @@ export const Backtest = z.object({
   regimes: z.array(z.object({ regime: z.enum(["rising", "falling", "sideways"]), trades: z.number(), wins: z.number(), pnl: z.string() })),
   result: BacktestSummary.extend({
     curve: z.array(z.object({ at: z.number(), equity: z.string() })),
-    recent_trades: z.array(z.object({ symbol: z.string(), side: z.string(), opened_at: z.number(), closed_at: z.number(), entry: z.string(), exit: z.string(), size: z.string(), pnl: z.string(), reason: z.string() })),
+    recent_trades: z.array(z.object({ symbol: z.string(), side: z.string(), opened_at: z.number(), closed_at: z.number(), entry: z.string(), exit: z.string(), size: z.string(), pnl: z.string(), reason: z.string(), because: z.array(z.string()).default([]) })),
   }),
 });
 export type Backtest = z.infer<typeof Backtest>;
@@ -491,7 +494,9 @@ export const HuntPreview = z.object({
   looked_at: z.number(),
   matched: z.number(),
   turned_away: z.array(z.object({ filter: z.string(), tokens: z.number() })),
-  tokens: z.array(z.object({ mint: z.string(), symbol: z.string(), launchpad: z.string().default("pump.fun"), icon: z.string().nullable(), age_min: z.number(), stage: z.string(), mcap_usd: z.number(), liquidity_usd: z.number(), holders: z.number(), volume_1h_usd: z.number(), change_5m_pct: z.number() })),
+  /** How many tokens each of the file's signals is true for. */
+  signals: z.array(z.object({ name: z.string(), tokens: z.number() })).default([]),
+  tokens: z.array(z.object({ mint: z.string(), symbol: z.string(), launchpad: z.string().default("pump.fun"), icon: z.string().nullable(), age_min: z.number(), stage: z.string(), mcap_usd: z.number(), liquidity_usd: z.number(), holders: z.number(), volume_1h_usd: z.number(), change_5m_pct: z.number(), because: z.array(z.string()).default([]) })),
 });
 export type HuntPreview = z.infer<typeof HuntPreview>;
 export const Hunt = z.object({
@@ -501,6 +506,7 @@ export const Hunt = z.object({
   status: z.enum(["active", "stopping", "stopped"]),
   reason: z.string().nullable(),
   hunt: HuntSpec,
+  file: z.object({ source: z.string(), params: z.record(z.string(), ParamValue), older: z.boolean(), about: z.string() }),
   wallet: z.string().nullable(),
   created_at: z.number(),
   ended_at: z.number().nullable(),
@@ -516,7 +522,7 @@ export const Hunt = z.object({
   trades_today: z.number(),
   closed: z.number(),
   wins: z.number(),
-  held: z.array(z.object({ mint: z.string(), symbol: z.string(), cost_sol: z.string(), change_pct: z.number().nullable(), opened_at: z.number(), priced: z.boolean() })),
+  held: z.array(z.object({ mint: z.string(), symbol: z.string(), cost_sol: z.string(), change_pct: z.number().nullable(), opened_at: z.number(), priced: z.boolean(), because: z.array(z.string()).default([]) })),
   asks: z.array(z.object({ id: z.string(), kind: z.enum(["buy", "sell"]), mint: z.string(), symbol: z.string(), amount_sol: z.string().nullable(), exit: z.string().nullable(), at: z.number(), expires_at: z.number().nullable() })),
   trial: z.object({ ran_ms: z.number(), needs_ms: z.number(), trades: z.number(), needs_trades: z.number(), needs: z.array(z.string()), passed: z.boolean() }).nullable(),
   live_open: z.boolean(),
@@ -538,3 +544,16 @@ export const FoundAsset = AssetHead.extend({ class: z.string(), mine: z.boolean(
 export type FoundAsset = z.infer<typeof FoundAsset>;
 export const FoundAssets = z.object({ total: z.number(), classes: z.array(z.string()).optional(), assets: z.array(FoundAsset) });
 export const MyAssets = z.object({ assets: z.array(AssetHead.extend({ added_at: z.number() })) });
+
+// A strategy file on real bars, up to where the sealed part begins.
+const BarRow = z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()]);
+export const Inspection = z.object({
+  symbol: z.string(),
+  timeframe: z.string(),
+  candles: z.array(BarRow),
+  plots: z.array(z.object({ label: z.string(), values: z.array(z.number().nullable()) })),
+  signals: z.array(z.object({ name: z.string(), times: z.array(z.number()) })),
+  asks: z.array(z.object({ time: z.number(), side: z.enum(["long", "short"]), because: z.array(z.string()) })),
+  sealed_from: z.number(),
+});
+export type Inspection = z.infer<typeof Inspection>;

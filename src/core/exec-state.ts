@@ -8,12 +8,12 @@ import type { PaperAccount } from "./paper.js";
 const Big = z.string().regex(/^-?\d{1,40}$/).transform(BigInt);
 const Side = z.enum(["long", "short"]);
 
-const PlanJson = z.object({ symbol: z.string(), side: Side, stopBps: z.number().int(), takeBps: z.number().int().nullable(), holdBars: z.number().int().nullable() });
+const PlanJson = z.object({ symbol: z.string(), side: Side, stopBps: z.number().int(), takeBps: z.number().int().nullable(), holdBars: z.number().int().nullable(), trailBps: z.number().int().nullable().default(null), sizePct: z.number().int().min(1).max(100).default(100) });
 const MemoryJson = z.object({
   day: z.number().int(),
   tradesToday: z.number().int().min(0),
   lossesInRow: z.number().int().min(0),
-  open: z.object({ symbol: z.string().nullable().default(null), holdBars: z.number().int().nullable().default(null), side: Side, size: Big, entry: Big, stop: Big, take: Big.nullable(), bar: z.number().int(), balanceBefore: Big }).nullable(),
+  open: z.object({ symbol: z.string().nullable().default(null), holdBars: z.number().int().nullable().default(null), side: Side, size: Big, entry: Big, stop: Big, take: Big.nullable(), bar: z.number().int(), balanceBefore: Big, trailBps: z.number().int().nullable().default(null), trailedTo: z.number().int().nullable().default(null) }).nullable(),
   judged: z.record(z.string(), z.number().int()).default({}),
   /** In a state saved before strategies had a universe: the last bar judged in its only market. */
   judgedBar: z.number().int().optional(),

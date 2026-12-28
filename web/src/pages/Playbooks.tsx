@@ -9,7 +9,7 @@ import { TestResult } from "./TestResult.js";
 import { PumpRow, StrategyRow } from "./Desk.js";
 import { hunting } from "../components/hunt.js";
 import { VenueSwitch } from "../components/venue.js";
-import { firstProgram, newStrategy, venueIn, type Traded } from "../domain/venue.js";
+import { firstProgram, newStrategy, strategyPath, venueIn, type Traded } from "../domain/venue.js";
 import { ProofView } from "../components/proof.js";
 import { Link } from "../components/shell.js";
 import { Starters } from "./Starters.js";
@@ -22,7 +22,7 @@ import { controlsFor, fit, same } from "../domain/guardrails.js";
 import { bodyOf, fitParams, TIMEFRAMES, withPlace, withTimeframe, withUniverse, type Draft } from "../domain/strategy-file.js";
 import { hoursOf, isStep, share, STEPS, timeLeft, type Step } from "../domain/steps.js";
 import type { Test } from "../domain/sweep.js";
-import { proofKey, replaceUrl, useCheck, useLaunch, useMap, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
+import { navigate, proofKey, replaceUrl, useCheck, useLaunch, useMap, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
 import { useConnections, useDeployments, useHunts, useLanguage, useMarkets, usePlaybook, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
 
@@ -107,7 +107,23 @@ export function PlaybookPage(props: { id: string; search: string }): ReactNode {
   if (p.state === "loading") return <Loading label="Loading the strategy" />;
   if (p.state === "error") return <Failure what="This strategy" error={p.error} retry={p.retry} />;
   const ref = `${p.data.id}@${String(p.data.version)}`;
-  return <Builder key={ref} title={p.data.name} initial={draftOf(p.data)} saved={ref} older={p.data.older} at={p.data.validated_on === "phoenix" ? "phoenix" : "garuda"} tier={p.data.validated_on} step={stepIn(props.search)} starters={[]} />;
+  return <Builder key={ref} title={p.data.name} initial={draftOf(p.data)} saved={ref} older={p.data.older} at={p.data.validated_on === "phoenix" ? "phoenix" : "garuda"} tier={p.data.validated_on} step={stepIn(props.search)} starters={[]} reload={p.refresh} />;
+}
+
+/** Says when a newer version was saved, as an agent working on it does. What is being edited here is left alone. */
+function Newer(props: { id: string; version: number; open: () => void }): ReactNode {
+  const list = usePlaybooks("all");
+  usePolling(list, true, 10_000);
+  const row = list.state === "ready" ? list.data.find((x) => x.id === props.id) : undefined;
+  if (row === undefined || row.version <= props.version) return null;
+  return (
+    <p role="status" className="panel flex flex-wrap items-center gap-3">
+        <span className="mr-auto">Version {row.version} was just saved, by your agent or in another tab.</span>
+        <Button kind="secondary" onClick={props.open}>
+          Open version {row.version}
+        </Button>
+    </p>
+  );
 }
 
 interface Starter {
@@ -115,7 +131,7 @@ interface Starter {
   readonly title: string;
   readonly on: boolean;
 }
-function Builder(props: { title: string; initial: Draft; saved: string | null; older: boolean; at: Traded; tier: string | null; step: Step; starters: readonly Starter[] }): ReactNode {
+function Builder(props: { title: string; initial: Draft; saved: string | null; older: boolean; at: Traded; tier: string | null; step: Step; starters: readonly Starter[]; reload?: () => void }): ReactNode {
   const id = useId();
   const [draft, setDraft] = useState<Draft>(props.initial);
   const [over, setOver] = useState<readonly string[]>([]);
@@ -180,8 +196,11 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
   const done = STEPS.filter((s) => (s === "build" && ref !== null) || (s === "test" && (profitable || passed)) || (s === "validate" && passed) || (s === "paper" && ready?.paper?.passed === true));
   const broken = check.at?.valid === false;
 
+  // The version this page last loaded or saved itself: anything above it came from somewhere else.
+  const own = /^(play_[a-z0-9]+)@(\d+)$/.exec(saved.ref ?? "");
   return (
     <div className="screen !gap-6">
+      {own === null ? null : <Newer id={own[1] ?? ""} version={Number(own[2])} open={props.reload ?? (() => navigate(strategyPath(own[1] ?? "")))} />}
       {props.saved === null && saved.ref === null && step === "build" ? <VenueSwitch at={props.at} /> : null}
       <PageHead
         title={good?.name ?? props.title}

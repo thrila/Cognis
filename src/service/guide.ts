@@ -65,7 +65,10 @@ hash like any other run. At most 5 live runs open per user.
 A playbook is a second kind of strategy: a file in Python syntax that trades a universe of one to six
 markets at a venue. The live venue is Garuda, a prop firm on Phoenix Perps. The file has variables you
 can pass values for, and every order needs a stop. get_playbook_schema has the language and examples.
-Send it as {source, params, universe}. Cognis reads the file; it never runs it as Python.
+Send it as {source, params, universe}. Cognis reads the file (.cg); it never runs it as Python.
+Name your reasons with signal("..."): every trade then says which were true. inspect_playbook shows a file on
+real bars before you test it. get_order_book shows how one-sided a market is right now: form an idea from it,
+or from news you read yourself, then test the idea on prices. Never trade on either untested.
 0. list_venues: where it can trade. If your user has no account, give them its sign-up link with
    the disclosure as written. get_venue_accounts reads the accounts they have connected.
 1. list_programs: the tiers, their limits and the guardrails Cognis starts with.
@@ -95,9 +98,10 @@ Send it as {source, params, universe}. Cognis reads the file; it never runs it a
 The paper run in step 4 needs at least twelve hours.
 
 ## Strategies on the Pump.fun venue ("token hunts" in the tools)
-Pump.fun is a venue like Garuda. A strategy there buys pump.fun tokens that pass the user's filters. preview_token_hunt shows what matches
-now; start with {"hunt": {"name": "First hunt", "filters": {}, "entry": {}, "exit": {},
-"guardrails": {}}} and change what you need. start_token_hunt runs it on paper for its trial.
+Pump.fun is a venue like Garuda, and its strategies are files in the same language, with venue = "pumpfun" and
+on_token() instead of on_bar(). get_playbook_schema has the words and three examples under tokens.
+validate_playbook reads a file; preview_token_hunt shows what it would buy now and which signal holds it back;
+start_token_hunt runs it on paper for its trial. New tokens have no history, so there is nothing to backtest.
 Most such tokens go to zero: every buy is sized as if it will. Only the user can go live.
 
 ## Playbook rules
