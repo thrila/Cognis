@@ -9,6 +9,7 @@ import { ScenariosPage } from "./pages/Scenarios.js";
 import { BasketsPage } from "./pages/Baskets.js";
 import { HuntPage, NewHuntPage } from "./pages/Hunts.js";
 import { VenuesPage } from "./pages/Venues.js";
+import { PortfolioPage } from "./pages/Portfolio.js";
 import { LeaderboardPage } from "./pages/Leaderboard.js";
 import { NewPlaybookPage, PlaybookPage, PlaybooksPage } from "./pages/Playbooks.js";
 import { AgentsPage } from "./pages/Connect.js";
@@ -105,6 +106,7 @@ function Pages(props: { path: string; search: string }): ReactNode {
     "/app/start": ["Set up", () => <StartPage key={search} venue={search.includes("venue=") ? venueIn(search) : null} />],
     "/app/baskets": ["Baskets", () => <BasketsPage />],
     "/app/leaderboard": ["Leaderboard", () => <LeaderboardPage />],
+    "/app/portfolio": ["Portfolio", () => <PortfolioPage />],
     "/app/markets": ["Markets", () => <MarketsPage key={search} search={search} />],
     "/app/scenarios": ["Scenarios", () => <ScenariosPage search={search} building={false} />],
     "/app/scenarios/new": ["New scenario", () => <ScenariosPage search={search} building />],

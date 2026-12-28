@@ -910,6 +910,65 @@ Requested by the owner on 2026-12-27: people browse assets and add their own.
 
 **Confirmed by owner:** not yet
 
+## Profiles and portfolio
+
+**Must**
+- Every account has one private profile: display name, time zone, risk posture and default
+  program. Reading it (`get_profile`, `GET /api/v1/profile`) returns what was saved, or these
+  defaults when nothing was saved yet: empty display name, `UTC`, `balanced`, `squire`, with
+  `updated_at: null`. Saving it (`update_profile`, `PUT /api/v1/profile`) changes only the
+  fields sent, records `updated_at` from the injected Clock, and works the first time too.
+- Profile fields: `display_name` is trimmed, at most 60 characters, with no control characters;
+  `timezone` is `UTC` or an IANA zone name the runtime lists in `Intl.supportedValuesOf("timeZone")`;
+  `risk_posture` is `conservative`, `balanced` or `aggressive`; `default_program` is a lowercase
+  program id matching `^[a-z0-9][a-z0-9_-]{1,31}$`.
+- `get_portfolio` and `GET /api/v1/portfolio` return one read of the caller's own stored records:
+  deployments totalled in micro-USDC by mode (`paper`, `sandbox`, `live`), with count, running
+  count, starting, equity and P&L per mode, status counts, and one line per deployment; token
+  hunts totalled in lamports by mode (`paper`, `live`) the same way; watchlist counts by kind;
+  and venue-connection counts by mode. A portfolio with no records has zero totals, not an error.
+- Running means status `active` or `stopping`, for deployments and hunts alike.
+
+**Must never**
+- MN-PR-1: A profile is private to its owner. No route, tool or portfolio response returns
+  another user's profile, and an update applies only to the caller's own row.
+- MN-PR-2: A profile never accepts or stores credentials, wallet keys, seed phrases, API keys
+  or unknown fields. Input is a strict object with only the four fields above; the table has
+  no secret column.
+- MN-PR-3: A profile never places or signs a trade and never changes a running deployment's or
+  hunt's guardrails or the risk a strategy is run with. `risk_posture` and `default_program`
+  are descriptive defaults for the user and their agent only.
+- MN-PO-1: A portfolio read changes nothing and calls no venue, RPC, wallet or price feed; it
+  is computed from the caller's own stored rows only.
+- MN-PO-2: A portfolio never converts between currencies or adds USD and SOL figures together.
+  Deployments are totalled in micro-USDC and hunts in lamports, each split by mode.
+- MN-PO-3: A portfolio never returns another user's deployments, hunts, watchlist assets or
+  venue connections; every query is scoped to the caller's user id.
+- MN-PO-4: A connection's sealed key, hint, account id or label never appears in a portfolio,
+  only counts by mode.
+
+**Out of scope**
+- Public profiles, avatars or uploads, handles, social links, emails and follower features.
+- Deposits, withdrawals, balances edited by hand, or marking open positions to market; a
+  deployment or hunt is worth what its run last recorded.
+- Automatic guardrail, playbook or program changes chosen from the risk posture.
+- Any combined net-worth figure across USD and SOL, or converting SOL to USD.
+
+**Representation decisions**
+- Deployment sums are bigint micro-USDC over each deployment's recorded starting and equity
+  (the same values its view shows), formatted as decimal strings by the existing `usd()`
+  helper; hunt sums are bigint lamports over each hunt's recorded bankroll and equity, formatted
+  by `sol()`. P&L is equity minus starting, in the same unit. P&L is per mode, never across modes.
+- The deployment figure is the last seen equity from the run's saved state, or its starting
+  amount when it has no seen state yet; starting falls back from seen state to the paper
+  account to the program's account size, as the deployment view does.
+- Timezone validation checks the runtime's IANA list; abbreviations such as `EST` and fixed
+  offsets are refused. `updated_at` is UTC milliseconds from the injected Clock, or null when
+  the defaults were never saved.
+- `GET /api/v1/profile` and `GET /api/v1/portfolio` respond with `cache-control: no-store`.
+
+**Confirmed by owner:** not yet
+
 ## Leaderboard
 
 **Must**

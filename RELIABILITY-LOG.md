@@ -42,6 +42,35 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-28 — private profiles and a read-only portfolio
+- **Type:** feature
+- **Spec:** SPEC.md "Profiles and portfolio" (MN-PR-1..3, MN-PO-1..4); owner confirmed: **not yet**.
+- **What changed:**
+  - New migration `migrations/0018_profiles.sql`: one `profiles` row per user (display name, timezone, risk posture, default program, timestamps); no secret column and a CHECK on risk posture.
+  - `src/model/profile.ts`: strict zod schemas for the four fields (trimmed display name ≤60 with no C0/C1/DEL controls, `UTC` or an IANA zone from `Intl.supportedValuesOf("timeZone")`, risk posture enum, lowercase program id); patch merge keeps untouched fields; defaults `""`, `UTC`, `balanced`, `squire`, `updated_at: null`.
+  - `src/dao/profiles.ts`, `src/repository/profiles.ts`, `src/service/profile.ts`: profile read/write scoped by user id; first read returns defaults without inserting; save upserts with `created_at` kept and `updated_at` from the injected Clock.
+  - `src/core/portfolio.ts`: pure bigint totals over recorded starting/equity: deployments split by mode (`paper`, `sandbox`, `live`) and status counts; hunts split by mode (`paper`, `live`); `active` and `stopping` count as running; `pnl` is equity minus starting in the same unit; no cross-mode or USD/SOL total.
+  - `src/service/portfolio.ts`: read-only aggregation over the caller's own deployments, hunts, watchlist assets and venue connections; formats USDC via `usd()` and SOL via `sol()`; connections expose counts only, no key/hint/account/label; a store failure returns an `internal` Result, never throws. `get()`, `deploymentFigures()` and `huntFigures()` make no venue, RPC or feed calls.
+  - Routes `GET /api/v1/profile`, `PUT /api/v1/profile` and `GET /api/v1/portfolio` (all `cache-control: no-store`, authenticated) and MCP/HTTP tools `get_profile`, `update_profile`, `get_portfolio`; wired in `src/service/services.ts` and `src/wiring/services.ts`; `get_guide`, README (tools count 79) and `docs/AGENT-GUIDE.md` updated.
+  - Web: `web/src/pages/Portfolio.tsx` at `/app/portfolio` with a nav entry: portfolio sections in USDC and SOL kept apart, per-mode cards, status counts, item lists, watchlist/connection counts, and a private profile form (name, zone select, risk segmented control, default program select) using existing token classes; loading/error/empty/stale states; `web/src/api/schemas.ts` adds `Profile`/`Portfolio` and the API test parses replies with those web schemas.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (ts7) | yes | 3 | `ProfilePatch` not re-exported from `service/profile.ts`; two invalid unary-minus exponent expressions in tests (`-10n ** 18n`); `Detail` test type lacks `starting` |
+  | oxlint (type-aware) | yes | 3 | `no-control-regex` on the display-name check (replaced regex with code-point scan); unused `withResult` shim expression cleaned up; unused test helper `get` removed |
+  | zod parse at boundary | yes | 0 | strict patch schema refuses unknown fields, secret-shaped keys, empty patches, bad zones/risk/program/name; HTTP route and DB rows parsed with schemas |
+  | property tests (fast-check) | yes | 1 | first status-tally property wrongly mixed known statuses into its "ignored" generator (test bug, fixed generator); core portfolio totals, order independence, shift invariance, mode isolation, profile name/timezone/control properties all pass |
+  | reference model (fc.commands) | no | — | not stateful beyond single-row upsert per user; existing repository tests cover row persistence |
+  | race test (fc.scheduler) | no | — | profile upsert is one statement scoped to `user_id`; no check-then-act shared state added |
+  | crash / fault tests | no | — | one atomic `INSERT ... ON CONFLICT DO UPDATE`; no multi-write sequence added |
+  | Stryker | yes | 2 then 0 | `src/core/portfolio.ts`: first run 97.10% (2 survivors: unused `EMPTY_DEPLOYMENT_TOTALS`/`EMPTY_HUNT_TOTALS` exports); removed those dead exports, rerun **100.00%** (67 killed, 0 survived, break 80) |
+  | npm audit --omit=dev --audit-level=high | yes | 0 high | passes; 1 pre-existing low advisory in hono <4.13.26 remains |
+- **Shown to fail on a planted bug:** 11 hand mutations all made their tests red and were restored: core `isRunning` dropping `stopping`; core pnl sign flipped; model zones dropping `UTC`; model C1 controls allowed; `strictObject` → `object`; profile service partial save resetting other fields; portfolio service counting all connections as live; portfolio service pnl direction flipped; `huntFigures` reporting starting as equity; `figuresOf` ignoring seen equity; and removing `cache-control: no-store` from `GET /profile`. The last mutation was accidentally left in `http.ts` after the hand-mutation script and was caught by the next full `npm run check` (that test went red), then restored.
+- **Rules bent or disabled:** none.
+- **Not verified:** `0018_profiles.sql` has not been applied to the live D1 database; the Worker has not been deployed; time zone validation was exercised against Node 22's `Intl.supportedValuesOf("timeZone")` (418 zones plus literal `UTC`) but not yet on the deployed workerd runtime; the portfolio UI was checked by typecheck, lint, tests and production build only, not by a browser screenshot or a signed-in click-through.
+- **Time:** about 55 minutes including one full-suite rerun after a planted mutation was left un-restored in a controller file (about 4 minutes lost).
+- **Proposed spec changes:** none to AGENTS.md. For the owner: confirm whether `risk_posture` should later be allowed to seed suggested defaults (currently descriptive only) and whether the time zone list should be pinned server-side instead of runtime-listed.
+
 ### 2026-12-28 — venue adapter registry, incoming venues, pool adapter library, promo callouts, stacking fixes
 - **Type:** feature
 - **Spec:** SPEC.md "Venue adapters (catalogue and execution modules)", "Promo callouts", "Pool adapter library"; owner confirmed: **not yet** (all three sections are marked not confirmed).

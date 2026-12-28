@@ -11,7 +11,7 @@ import { fixedClock } from "../platform/clock.js";
 import { newVault, type Vault } from "../platform/vault.js";
 import { ExecutionRepository } from "../repository/execution.js";
 import { TIMEFRAMES } from "../model/venue.js";
-import { AFFILIATE_NOTE, ExecutionService, forwardMs, LIVE_CONFIRMATION, newAccountReads, newMarketData, READ_MS } from "./execution.js";
+import { AFFILIATE_NOTE, ExecutionService, forwardMs, LIVE_CONFIRMATION, newAccountReads, newMarketData, READ_MS, usd } from "./execution.js";
 import { MarketStoreDao } from "../repository/market-store.js";
 import { MarketStore } from "./market-store.js";
 import { StrategyLogService } from "./strategy-log.js";
@@ -153,6 +153,28 @@ describe("paper deployments", () => {
     const v = await look(s, id);
     expect([v.status, v.position, v.orders.length]).toEqual(["stopped", null, 2]);
     expect(await x.running()).toBe(false);
+  });
+
+  it("deploymentFigures reports each run's recorded starting and equity in micro-USDC, only for its owner", async () => {
+    const d = deps();
+    const s = new ExecutionService(d);
+    const x = new Executor(d);
+    const p = await save(s);
+    const id = Value(Started, await s.start(U, { playbook: p, mode: "paper", program: "squire" })).deployment;
+    // Before the first tick: no seen state yet, so starting and equity are the program's account size.
+    expect(await s.deploymentFigures(U)).toEqual([{ id, name: "SOL dip buyer", mode: "paper", status: "active", symbol: "SOL", starting: 5_000_000_000n, equity: 5_000_000_000n }]);
+    expect(await s.deploymentFigures("usr_bbbbbbbbbb")).toEqual([]);
+    await step(x, id);
+    const [view] = await s.deployments(U);
+    const [f] = await s.deploymentFigures(U);
+    expect(f?.starting).toBe(5_000_000_000n);
+    // The portfolio total is the same recorded equity the deployment view formats.
+    expect(f?.equity).not.toBe(5_000_000_000n);
+    expect(usd(f?.starting ?? 0n)).toBe(view?.starting);
+    expect(usd(f?.equity ?? 0n)).toBe(view?.equity);
+    expect(f?.symbol).toBe("SOL");
+    // Reading it changes nothing and asks the venue for nothing.
+    expect(garuda.received).toEqual([]);
   });
 
   it("are capped at five a user", async () => {

@@ -60,6 +60,8 @@ export const useBoard = resource((_k, signal) => api.board(signal));
 export const useMine = resource((_k, signal) => api.mine(signal));
 export const useVenues = resource((_k, signal) => api.venues(signal));
 export const usePromos = resource((_k, signal) => api.promos(signal));
+export const useProfile = resource((_k, signal) => api.profile(signal));
+export const usePortfolio = resource((_k, signal) => api.portfolio(signal));
 export const useVenueAccount = resource((id, signal) => api.venueAccount(id, signal));
 export const useConnections = resource((_k, signal) => api.connections(signal));
 

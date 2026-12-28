@@ -28,6 +28,9 @@ import { poolAdaptersFor } from "../platform/pool-adapters.js";
 import { newRaydium } from "../platform/raydium.js";
 import { garudaXmasPromo } from "../model/promos.js";
 import { PromoService, PromoDate } from "../service/promos.js";
+import { ProfileService } from "../service/profile.js";
+import { PortfolioService } from "../service/portfolio.js";
+import { ProfileRepository } from "../repository/profiles.js";
 import type { PoolFetch } from "../platform/pool-feed.js";
 import { newRunService, type RunSlots, type TapeBlobs } from "../service/runs.js";
 import type { Services } from "../service/services.js";
@@ -361,7 +364,8 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
     bytes: () => crypto.getRandomValues(new Uint8Array(32)),
   });
   const store = marketStoreFor(env);
-  const assets = new AssetService({ repo: new AssetRepository(db), phoenix, tokens: newTokenSearch(swapFetch, env.JUPITER_API_KEY ?? null, searchSpare), traded: async () => new Set((await store.markets()).value.map((m) => m.symbol)), clock }, assetList);
+  const assetRepo = new AssetRepository(db);
+  const assets = new AssetService({ repo: assetRepo, phoenix, tokens: newTokenSearch(swapFetch, env.JUPITER_API_KEY ?? null, searchSpare), traded: async () => new Set((await store.markets()).value.map((m) => m.symbol)), clock }, assetList);
   const poolFetch: PoolFetch = (url, init) => fetch(url, init);
   const poolSignals = new PoolSignalService({ adapters: poolAdaptersFor(newMeteora(poolFetch), newRaydium(poolFetch)), clock });
   const promos = new PromoService({
@@ -369,7 +373,10 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
     entries: [garudaXmasPromo()],
     configs: [{ id: "garuda-xmas-2026", enabled: env.PROMO_GARUDA_XMAS === "1", startsAt: env.PROMO_GARUDA_XMAS_START ?? null, endsAt: env.PROMO_GARUDA_XMAS_END ?? null }],
   });
-  return { scenarios: new ScenarioService(execution, catalog), logs: new StrategyLogService(new StrategyLogRepository(db), clock), poolSignals, promos, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts: huntsFor(env, notify, random, () => background(wakeExecutor(env))), card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
+  const hunts = huntsFor(env, notify, random, () => background(wakeExecutor(env)));
+  const profile = new ProfileService({ repo: new ProfileRepository(db), clock });
+  const portfolio = new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, clock });
+  return { scenarios: new ScenarioService(execution, catalog), logs: new StrategyLogService(new StrategyLogRepository(db), clock), poolSignals, promos, profile, portfolio, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the
