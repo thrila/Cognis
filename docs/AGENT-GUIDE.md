@@ -8,12 +8,16 @@ here asks you to paste a key into a prompt.
 ## What a persistent agent can do
 
 Cognis exposes the same operations over Streamable HTTP MCP (`/mcp`) and over HTTP
-(`POST /api/v1/tools/<name>`): 76 tools, authenticated by a Cognis API key in the
+(`POST /api/v1/tools/<name>`): 79 tools, authenticated by a Cognis API key in the
 `Authorization: Bearer <key>` header. They cover:
 
 - **Discovery:** `get_guide`, `list_venues`, `list_venue_markets`, `list_programs`,
   `get_pool_edge`, `browse_assets`, `get_candles`, `get_order_book`, `list_pools`,
   `list_tapes`, `get_leaderboard`.
+- **Profile and portfolio:** `get_profile`, `update_profile`, `get_portfolio`. The profile is
+  private preferences only (no keys or secrets, and it changes no guardrails). The portfolio
+  totals the user's own stored deployments in USDC and token hunts in SOL, split by mode,
+  with status, watchlist and connection counts; it calls no venue and converts nothing.
 - **Strategy work:** `get_playbook_schema`, `validate_playbook`, `create_playbook`,
   `list_playbooks`, `get_playbook`, `backtest_playbook`, `sweep_playbook`,
   `match_programs`, `get_readiness`, `start_deployment`, `tighten_guardrails`,

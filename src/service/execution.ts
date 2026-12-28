@@ -4,6 +4,7 @@ import { parseTokenFile } from "../core/token-file.js";
 import { z } from "zod";
 import { headroomBps, runBacktest, type BacktestResult, type Market as Priced } from "../core/backtest.js";
 import { decodeState, encodeState, newState, type ExecState } from "../core/exec-state.js";
+import type { DeploymentFigure } from "../core/portfolio.js";
 import { defaultPolicy, feeOn, floorsOf, PolicyInput, policyIssues, tighter, type Policy } from "../core/guardrails.js";
 import { openPaper } from "../core/paper.js";
 import { closedCandles, EXAMPLE_PLAYBOOK, FileInput, isFile, MAX_LOOKBACK, parseFile, parsePlaybook, playbookJsonSchema, type Playbook, type PlaybookIssue } from "../core/playbook.js";
@@ -62,6 +63,12 @@ const policyJson = (p: Policy): string => JSON.stringify(PolicyInput.parse({ ...
 
 export const programOf = (d: DeploymentRow): ProgramRules => ProgramJson.parse(JSON.parse(d.programJson));
 export const policyOf = (d: DeploymentRow): Policy => PolicyInput.parse(JSON.parse(d.policyJson));
+/** Starting and last seen equity: the one place the deployment view and the portfolio read them. */
+function figuresOf(d: DeploymentRow, state: ExecState): { rules: ProgramRules; starting: bigint; equity: bigint } {
+  const rules = programOf(d);
+  const starting = state.seen?.starting ?? state.paper?.starting ?? rules.accountSize;
+  return { rules, starting, equity: state.seen?.equity ?? starting };
+}
 /** Where in a file an issue is, for the fix line. */
 const whereIn = (i: PlaybookIssue | undefined): string | undefined => (i?.line === undefined ? undefined : `line ${String(i.line)}, column ${String(i.column ?? 1)} of the file`);
 export function playbookOf(row: PlaybookRow): Playbook {
@@ -1094,9 +1101,8 @@ export class ExecutionService {
   }
 
   private deploymentView(d: DeploymentRow, playbook: PlaybookRow | null, state: ExecState) {
-    const rules = programOf(d);
     const s = state.seen;
-    const starting = s?.starting ?? state.paper?.starting ?? rules.accountSize;
+    const { rules, starting, equity } = figuresOf(d, state);
     const startOfDay = s?.startOfDay ?? starting;
     const policy = policyOf(d);
     const f = floorsOf({ starting, startOfDay }, rules, policy);
@@ -1120,7 +1126,7 @@ export class ExecutionService {
       created_at: d.createdAt,
       ended_at: d.endedAt,
       starting: usd(starting),
-      equity: usd(s?.equity ?? starting),
+      equity: usd(equity),
       balance: usd(s?.balance ?? starting),
       start_of_day: usd(startOfDay),
       floors: { program_daily: usd(f.programDaily), program_drawdown: usd(f.programDrawdown), daily: usd(f.daily), drawdown: usd(f.drawdown), target: usd(f.target) },
@@ -1135,6 +1141,19 @@ export class ExecutionService {
   async deployments(userId: string) {
     const rows = await this.d.repo.deployments(userId, 50);
     return Promise.all(rows.map(async (d) => this.deploymentView(d, await this.d.repo.playbooks.runnable(userId, d.playbookId, d.playbookVersion, d.mode), decodeState(d.stateJson))));
+  }
+
+  /** Each deployment's recorded starting and equity in micro-USDC, for the portfolio. No venue call. */
+  async deploymentFigures(userId: string): Promise<DeploymentFigure[]> {
+    const rows = await this.d.repo.deployments(userId, 50);
+    return Promise.all(
+      rows.map(async (d): Promise<DeploymentFigure> => {
+        const playbook = await this.d.repo.playbooks.runnable(userId, d.playbookId, d.playbookVersion, d.mode);
+        const state = decodeState(d.stateJson);
+        const { starting, equity } = figuresOf(d, state);
+        return { id: d.id, name: playbook?.name ?? d.playbookId, mode: d.mode, status: d.status, symbol: state.memory.open?.symbol ?? playbook?.symbol ?? "", starting, equity };
+      }),
+    );
   }
 
   async deployment(userId: string, id: string): Promise<Result<unknown>> {

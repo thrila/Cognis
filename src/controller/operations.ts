@@ -12,6 +12,8 @@ import { AssetInput, BrowseInput } from "../service/assets.js";
 import { CompareInput, RunScenarioInput } from "../service/scenarios.js";
 import { ReadLogInput, WriteLogInput } from "../service/strategy-log.js";
 import { PoolEdgeInput, PoolEdgeWire } from "../service/pool-signals.js";
+import { ProfilePatch } from "../model/profile.js";
+import { ProfileWire } from "../service/profile.js";
 import { WatchInput } from "../service/watches.js";
 import { BacktestPlaybookInput, CandlesInput, InspectInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
 
@@ -441,6 +443,20 @@ export const OPERATIONS: readonly Operation[] = [
   op("get_token_hunt", "One token hunt with its closed trades and equity points.", huntRef, huntId, (ctx, i) => ctx.services.hunts.get(ctx.caller.userId, i.hunt)),
   op("stop_token_hunt", "Stop a token hunt: nothing new is bought, and what it holds is sold (live: the user signs each sale).", huntRef, huntId, (ctx, i) => ctx.services.hunts.stop(ctx.caller.userId, i.hunt)),
   op("stop_deployment", "Stop a deployment of any mode: no new trades from now, and the trade it opened is closed.", deploymentRef, deploymentId, (ctx, i) => ctx.services.execution.stop(ctx.caller.userId, i.deployment)),
+  same("get_profile", "Your private workspace profile: display name, time zone, risk posture and default program. Defaults (with updated_at null) until first saved.", Empty, (ctx) => withResult(ctx.services.profile.get(ctx.caller.userId))),
+  op(
+    "update_profile",
+    "Change your private profile: send only the fields to change. Stores no keys or secrets, and changes no running strategy's guardrails.",
+    ProfileWire,
+    ProfilePatch,
+    (ctx, i) => ctx.services.profile.update(ctx.caller.userId, i),
+  ),
+  same(
+    "get_portfolio",
+    "One read of your own paper, sandbox and live records: deployments totalled in USDC by mode and status, token hunts totalled in SOL by mode, watchlist and connection counts. No venue calls, no currency conversion, changes nothing.",
+    Empty,
+    (ctx) => ctx.services.portfolio.get(ctx.caller.userId),
+  ),
 ];
 
 export const operation = (name: string): Operation | undefined => OPERATIONS.find((o) => o.name === name);

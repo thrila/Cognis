@@ -4,7 +4,7 @@ import { FakeJupiter, token } from "../../test/fake-jupiter.js";
 import { HuntRepository } from "../repository/hunts.js";
 import { HuntService, TokenLists } from "../service/hunts.js";
 import fc from "fast-check";
-import { Run as WebRun } from "../../web/src/api/schemas.js";
+import { Portfolio as WebPortfolio, Profile as WebProfile, Run as WebRun } from "../../web/src/api/schemas.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { tapeArb } from "../../test/fixtures.js";
@@ -27,6 +27,9 @@ import { ScenarioService } from "../service/scenarios.js";
 import { StrategyLogService } from "../service/strategy-log.js";
 import { PoolSignalService } from "../service/pool-signals.js";
 import { PromoService } from "../service/promos.js";
+import { ProfileService } from "../service/profile.js";
+import { PortfolioService } from "../service/portfolio.js";
+import { ProfileRepository } from "../repository/profiles.js";
 import { StrategyLogRepository } from "../repository/strategy-log.js";
 import { newMarketService } from "../service/market.js";
 import { newRunService } from "../service/runs.js";
@@ -115,6 +118,8 @@ beforeEach(async () => {
   const data = newMarketData(garuda, clock);
   const executionRepo = new ExecutionRepository(db);
   const execution = new ExecutionService({ repo: executionRepo, venue: garuda, data, store: new MarketStore(new MarketStoreDao(db), data, garuda, clock), vault: await newVault("cd".repeat(32)), clock, random, notify, refCode: "COGNIS", reads: newAccountReads(clock), wake: () => undefined });
+  const assetRepo = new AssetRepository(db);
+  const hunts = new HuntService({ repo: new HuntRepository(db), feed: jupiter, lists: new TokenLists(jupiter, clock), chain: null, clock, random, notify, wake: () => undefined });
   services = {
     ...base,
     studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random, notify: null }),
@@ -125,9 +130,11 @@ beforeEach(async () => {
     logs: new StrategyLogService(new StrategyLogRepository(db), clock),
     poolSignals: new PoolSignalService({ adapters: [], clock }),
     promos: new PromoService({ clock, entries: [], configs: [] }),
+    profile: new ProfileService({ repo: new ProfileRepository(db), clock }),
+    portfolio: new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, clock }),
     listings: new ListingService({ listings: new ListingRepository(db), execution: executionRepo, runner: execution, payments: null, clock, random, bytes: () => new Uint8Array(32).fill(7) }),
-    hunts: new HuntService({ repo: new HuntRepository(db), feed: jupiter, lists: new TokenLists(jupiter, clock), chain: null, clock, random, notify, wake: () => undefined }),
-    assets: new AssetService({ repo: new AssetRepository(db), phoenix: { assets: () => Promise.resolve([]), depth: () => Promise.reject(new Error("down")) }, tokens: () => Promise.resolve([]), traded: () => Promise.resolve(new Set()), clock }, new AssetList({ assets: () => Promise.resolve([]) }, clock)),
+    hunts,
+    assets: new AssetService({ repo: assetRepo, phoenix: { assets: () => Promise.resolve([]), depth: () => Promise.reject(new Error("down")) }, tokens: () => Promise.resolve([]), traded: () => Promise.resolve(new Set()), clock }, new AssetList({ assets: () => Promise.resolve([]) }, clock)),
     card: () => Promise.resolve("<!doctype html><title>card</title>"),
     home: "https://cognis.example",
   };
@@ -159,7 +166,7 @@ const Quota = z.object({ quota: z.strictObject({ runs_left_today: z.number().int
 describe("HTTP API", () => {
   // MN-API-1: every data route refuses a request without a valid key and reads nothing.
   it("refuses data routes without a valid key", async () => {
-    const routes = ["/api/v1/tapes", "/api/v1/pools", "/api/v1/strategies", "/api/v1/runs", "/api/v1/runs/run_aaaaaaaaaa", "/api/v1/scenarios"];
+    const routes = ["/api/v1/tapes", "/api/v1/pools", "/api/v1/strategies", "/api/v1/runs", "/api/v1/runs/run_aaaaaaaaaa", "/api/v1/scenarios", "/api/v1/profile", "/api/v1/portfolio"];
     for (const r of routes) {
       expect((await call(r)).status, r).toBe(401);
       expect((await call(r, { key: "cg_" + "0".repeat(48) })).status, r).toBe(401);
@@ -238,6 +245,82 @@ describe("watches over HTTP", () => {
     expect((await call("/api/v1/tools/delete_watch", { method: "POST", key, body: { watch: id.id } })).status).toBe(200);
     const bad = await call("/api/v1/tools/create_watch", { method: "POST", key, body: { ...body, conditions: { all: [{ metric: "volume_1h_change_pct", op: ">", value: 100, ticks: 0 }] } } });
     expect([bad.status, ErrorPath.parse(bad.json).error.path]).toEqual([400, "conditions.all[0].ticks"]);
+  });
+});
+
+describe("profile and portfolio over HTTP and MCP", () => {
+  // The API replies are parsed with the web app's own schemas, so a server field rename cannot
+  // silently break the portfolio screen.
+  const Profile = WebProfile;
+  const Portfolio = WebPortfolio;
+
+  it("reads defaults, saves only sent fields and never another user's profile (MN-PR-1, MN-PR-2)", async () => {
+    const { key } = await services.auth.createUser(null, "profile");
+    const other = await services.auth.createUser(null, "other");
+    const first = await call("/api/v1/profile", { key });
+    expect(first.status).toBe(200);
+    expect(Profile.parse(Data(z.unknown()).parse(first.json).data)).toEqual({ display_name: "", timezone: "UTC", risk_posture: "balanced", default_program: "squire", updated_at: null });
+    expect((await app.request("/api/v1/profile", { headers: { authorization: `Bearer ${key}` } })).headers.get("cache-control")).toBe("no-store");
+
+    const saved = await call("/api/v1/profile", { method: "PUT", key, body: { display_name: "  Ada  ", timezone: "Europe/London" } });
+    expect(saved.status).toBe(200);
+    expect(Profile.parse(Data(z.unknown()).parse(saved.json).data)).toEqual({ display_name: "Ada", timezone: "Europe/London", risk_posture: "balanced", default_program: "squire", updated_at: clock.now() });
+    const partial = await call("/api/v1/profile", { method: "PUT", key, body: { risk_posture: "aggressive" } });
+    expect(Profile.parse(Data(z.unknown()).parse(partial.json).data)).toMatchObject({ display_name: "Ada", timezone: "Europe/London", risk_posture: "aggressive", default_program: "squire" });
+    expect(Profile.parse(Data(z.unknown()).parse((await call("/api/v1/profile", { key })).json).data)).toMatchObject({ display_name: "Ada", risk_posture: "aggressive" });
+    // The other account still sees the defaults, and its own save does not touch the first.
+    expect(Profile.parse(Data(z.unknown()).parse((await call("/api/v1/profile", { key: other.key })).json).data)).toMatchObject({ display_name: "", risk_posture: "balanced", updated_at: null });
+    await call("/api/v1/profile", { method: "PUT", key: other.key, body: { display_name: "Mallory" } });
+    expect(Profile.parse(Data(z.unknown()).parse((await call("/api/v1/profile", { key })).json).data).display_name).toBe("Ada");
+
+    for (const bad of [{ api_key: "cg_" + "0".repeat(48) }, { seed_phrase: "x" }, { display_name: "Ada", extra: 1 }, { timezone: "EST" }, { display_name: "a\nb" }, { risk_posture: "reckless" }, {}, { display_name: 7 }]) {
+      const r = await call("/api/v1/profile", { method: "PUT", key, body: bad });
+      expect(r.status, JSON.stringify(bad)).toBe(400);
+    }
+    expect(Profile.parse(Data(z.unknown()).parse((await call("/api/v1/profile", { key })).json).data)).toMatchObject({ display_name: "Ada", timezone: "Europe/London", risk_posture: "aggressive", default_program: "squire" });
+  });
+
+  it("works as MCP tools too", async () => {
+    const { key } = await services.auth.createUser(null, "tools");
+    const profile = await call("/api/v1/tools/get_profile", { method: "POST", key, body: {} });
+    expect(profile.status).toBe(200);
+    expect(Profile.parse(Data(z.unknown()).parse(profile.json).data)).toMatchObject({ timezone: "UTC", updated_at: null });
+    const updated = await call("/api/v1/tools/update_profile", { method: "POST", key, body: { default_program: "knight-2", timezone: "Asia/Tokyo" } });
+    expect(updated.status).toBe(200);
+    expect(Profile.parse(Data(z.unknown()).parse(updated.json).data)).toMatchObject({ default_program: "knight-2", timezone: "Asia/Tokyo", updated_at: clock.now() });
+    expect((await call("/api/v1/tools/update_profile", { method: "POST", key, body: { secret: "x" } })).status).toBe(400);
+    const portfolio = await call("/api/v1/tools/get_portfolio", { method: "POST", key, body: {} });
+    expect(portfolio.status).toBe(200);
+    expect(Portfolio.parse(Data(z.unknown()).parse(portfolio.json).data).deployments.count).toBe(0);
+  });
+
+  it("reads an empty portfolio as zero and shows the caller's own paper deployment after it starts (MN-PO-1..3)", async () => {
+    const { key } = await services.auth.createUser(null, "portfolio");
+    const other = await services.auth.createUser(null, "other");
+    const empty = await call("/api/v1/portfolio", { key });
+    expect(empty.status).toBe(200);
+    const v0 = Portfolio.parse(Data(z.unknown()).parse(empty.json).data);
+    expect(v0.deployments.count).toBe(0);
+    expect(v0.deployments.by_mode.paper).toEqual({ count: 0, running: 0, starting_usd: "0.00", equity_usd: "0.00", pnl_usd: "0.00" });
+    expect(v0.hunts.by_mode.paper).toMatchObject({ count: 0, starting_sol: "0.00", equity_sol: "0.00", pnl_sol: "0.00" });
+    expect(v0.watchlist).toEqual({ total: 0, perps: 0, tokens: 0 });
+    expect(v0.connections).toEqual({ total: 0, sandbox: 0, live: 0 });
+    expect((await app.request("/api/v1/portfolio", { headers: { authorization: `Bearer ${key}` } })).headers.get("cache-control")).toBe("no-store");
+
+    const made = await call("/api/v1/tools/create_playbook", { method: "POST", key, body: { playbook: EXAMPLE_PLAYBOOK } });
+    const playbook = Data(z.object({ playbook: z.string() })).parse(made.json).data.playbook;
+    const started = await call("/api/v1/tools/start_deployment", { method: "POST", key, body: { playbook, program: "knight" } });
+    const deployment = Data(z.object({ deployment: z.string() })).parse(started.json).data.deployment;
+    const v1 = Portfolio.parse(Data(z.unknown()).parse((await call("/api/v1/portfolio", { key })).json).data);
+    expect(v1.deployments.count).toBe(1);
+    expect(v1.deployments.running).toBe(1);
+    expect(v1.deployments.by_mode.paper.count).toBe(1);
+    expect(v1.deployments.by_mode.paper.equity_usd).toBe(v1.deployments.by_mode.paper.starting_usd);
+    expect(v1.deployments.by_mode.live.count).toBe(0);
+    expect(v1.deployments.items).toEqual([expect.objectContaining({ id: deployment, mode: "paper", status: "active" })]);
+    const vOther = Portfolio.parse(Data(z.unknown()).parse((await call("/api/v1/portfolio", { key: other.key })).json).data);
+    expect(vOther.deployments.count).toBe(0);
+    expect(vOther.deployments.items).toEqual([]);
   });
 });
 

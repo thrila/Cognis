@@ -2,6 +2,7 @@ import { step as logged, tidy } from "../core/step-log.js";
 import type { LogStep } from "../model/steps.js";
 import { z } from "zod";
 import { ask, ASK_MS, chainFill, declined, decodeHunt, encodeHunt, entryFor, equityOf, factsOf, FILTERS, HuntInput, LAMPORTS, lossLine, mayGoLive, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Closed, type Filter, type Hunt, type HuntState, type Token } from "../core/hunt.js";
+import type { HuntFigure } from "../core/portfolio.js";
 import { MAX_SOURCE } from "../core/script/lexer.js";
 import { parseTokenFile, toTokenSource } from "../core/token-file.js";
 import type { Random } from "../core/random.js";
@@ -209,6 +210,15 @@ export class HuntService {
   }
 
   list = async (userId: string) => (await this.d.repo.list(userId)).map((r) => this.view(r));
+
+  /** Each hunt's recorded bankroll and equity in lamports, for the portfolio. No feed or chain call. */
+  async huntFigures(userId: string): Promise<HuntFigure[]> {
+    return (await this.d.repo.list(userId)).map((r): HuntFigure => {
+      const h = specOf(r);
+      const start = BigInt(Math.round(h.guardrails.bankroll_sol * 1e9));
+      return { id: r.id, name: r.name, mode: r.mode, status: r.status, starting: start, equity: equityOf(decodeHunt(r.stateJson)) };
+    });
+  }
 
   async get(userId: string, id: string): Promise<Result<unknown>> {
     const r = await this.d.repo.get(userId, id);

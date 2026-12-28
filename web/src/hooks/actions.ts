@@ -2,7 +2,7 @@ import { strategyPath } from "../domain/venue.js";
 import { venueWallet } from "../platform/venue-wallet.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client.js";
-import type { Access, ApiError, Backtest, Basket, BasketStarted, Comparison, Guardrails, HuntPreview, Match, ScenarioRun, Sweep } from "../api/schemas.js";
+import type { Access, ApiError, Backtest, Basket, BasketStarted, Comparison, Guardrails, HuntPreview, Match, ProfilePatch, ScenarioRun, Sweep } from "../api/schemas.js";
 import { base58Encode } from "../domain/base58.js";
 import { bodyOf, type Draft } from "../domain/strategy-file.js";
 import { router } from "../platform/router.js";
@@ -82,6 +82,7 @@ export const useStopDeployment = (then: () => void): Action<[string]> => useSimp
 export const useConnectVenue = (then: () => void): Action<[{ label: string; key: string; account?: string }]> => useSimple(api.connect, then);
 export const useDisconnectVenue = (then: () => void): Action<[string]> => useSimple(api.disconnect, then);
 export const useStateSignup = (then: () => void): Action<[]> => useSimple(api.stateSignup, then);
+export const useSaveProfile = (then: () => void): Action<[ProfilePatch]> => useSimple(api.saveProfile, then);
 
 // The leaderboard.
 export const useList = (then: () => void): Action<[unknown]> => useSimple(api.list, then);

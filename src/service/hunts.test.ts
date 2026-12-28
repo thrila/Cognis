@@ -57,6 +57,21 @@ const priceTo = (usd: number, mint = MINT): void => {
 };
 
 describe("paper hunts", () => {
+  it("huntFigures reports each hunt's bankroll and equity in lamports, only for its owner, without asking the feed", async () => {
+    const s = make();
+    const id = await begin(s);
+    expect(await s.huntFigures(U)).toEqual([{ id, name: "h", mode: "paper", status: "active", starting: 5_000_000_000n, equity: 5_000_000_000n }]);
+    expect(await s.huntFigures(OTHER)).toEqual([]);
+    await step(s);
+    const v = await look(s, id);
+    const spy = vi.spyOn(feed, "tokens");
+    const [f] = await s.huntFigures(U);
+    expect(f?.starting).toBe(5_000_000_000n);
+    expect(sol(f?.equity ?? 0n)).toBe(v.equity_sol);
+    expect(f?.equity).toBeLessThan(5_000_000_000n);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
   it("buy a match at the quote, sell it at the target, and keep the books", async () => {
     const s = make();
     const id = await begin(s);

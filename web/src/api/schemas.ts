@@ -613,3 +613,40 @@ export const OrderBook = z.object({ symbol: z.string(), at: z.number(), mid: z.n
 export type OrderBook = z.infer<typeof OrderBook>;
 export const TapePrices = z.object({ pool: z.string(), tape: z.string(), tick_seconds: z.number(), points: z.array(z.tuple([z.number(), z.number(), z.number()])) });
 export type TapePrices = z.infer<typeof TapePrices>;
+
+// Profile and portfolio (SPEC.md "Profiles and portfolio"). Money stays as decimal strings in
+// its own currency; USD and SOL are never added together.
+export const RiskPosture = z.enum(["conservative", "balanced", "aggressive"]);
+export type RiskPosture = z.infer<typeof RiskPosture>;
+export const Profile = z.object({
+  display_name: z.string(),
+  timezone: z.string(),
+  risk_posture: RiskPosture,
+  default_program: z.string(),
+  updated_at: z.number().nullable(),
+});
+export type Profile = z.infer<typeof Profile>;
+export type ProfilePatch = Partial<Pick<Profile, "display_name" | "timezone" | "risk_posture" | "default_program">>;
+const UsdBucket = z.object({ count: z.number(), running: z.number(), starting_usd: z.string(), equity_usd: z.string(), pnl_usd: z.string() });
+const SolBucket = z.object({ count: z.number(), running: z.number(), starting_sol: z.string(), equity_sol: z.string(), pnl_sol: z.string() });
+export const Portfolio = z.object({
+  at: z.number(),
+  deployments: z.object({
+    count: z.number(),
+    running: z.number(),
+    by_mode: z.object({ paper: UsdBucket, sandbox: UsdBucket, live: UsdBucket }),
+    by_status: z.object({ active: z.number(), stopping: z.number(), stopped: z.number(), passed: z.number(), breached: z.number() }),
+    items: z.array(z.object({ id: z.string(), name: z.string(), mode: z.string(), status: z.string(), symbol: z.string(), starting_usd: z.string(), equity_usd: z.string(), pnl_usd: z.string() })),
+  }),
+  hunts: z.object({
+    count: z.number(),
+    running: z.number(),
+    by_mode: z.object({ paper: SolBucket, live: SolBucket }),
+    by_status: z.object({ active: z.number(), stopping: z.number(), stopped: z.number() }),
+    items: z.array(z.object({ id: z.string(), name: z.string(), mode: z.string(), status: z.string(), starting_sol: z.string(), equity_sol: z.string(), pnl_sol: z.string() })),
+  }),
+  watchlist: z.object({ total: z.number(), perps: z.number(), tokens: z.number() }),
+  connections: z.object({ total: z.number(), sandbox: z.number(), live: z.number() }),
+  note: z.string(),
+});
+export type Portfolio = z.infer<typeof Portfolio>;

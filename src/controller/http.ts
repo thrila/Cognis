@@ -213,6 +213,20 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   });
   api.delete("/keys/:id", async (c) => send(c, await c.get("services").auth.revokeKey(c.get("caller").userId, c.req.param("id"))));
 
+  // Profile and portfolio (SPEC.md "Profiles and portfolio"): private reads and one private edit.
+  api.get("/profile", (c) => {
+    c.header("cache-control", "no-store");
+    return run(c, "get_profile", {});
+  });
+  api.put("/profile", async (c) => {
+    c.header("cache-control", "no-store");
+    return run(c, "update_profile", await body(c));
+  });
+  api.get("/portfolio", (c) => {
+    c.header("cache-control", "no-store");
+    return run(c, "get_portfolio", {});
+  });
+
   // Venue execution. Connections, the sign-up step and live starts are here and not in the tool
   // table, so no MCP tool reaches them (MN-EX-7).
   api.get("/venue/markets", (c) => run(c, "list_venue_markets", {}));
