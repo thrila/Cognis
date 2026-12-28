@@ -11,6 +11,7 @@ import { CreateStudyInput } from "../service/studies.js";
 import { AssetInput, BrowseInput } from "../service/assets.js";
 import { CompareInput, RunScenarioInput } from "../service/scenarios.js";
 import { ReadLogInput, WriteLogInput } from "../service/strategy-log.js";
+import { PoolEdgeInput, PoolEdgeWire } from "../service/pool-signals.js";
 import { WatchInput } from "../service/watches.js";
 import { BacktestPlaybookInput, CandlesInput, InspectInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
 
@@ -152,6 +153,13 @@ export const OPERATIONS: readonly Operation[] = [
   same("list_tapes", "Recorded market tapes you can replay.", Empty, (ctx) => withResult(ctx.services.market.listTapes())),
   same("list_pools", "Pools on the newest tape with their token symbols, DEX, latest price, liquidity and volume. A symbol or DEX is null when the tape stored none.", Empty, (ctx) => withResult(ctx.services.market.listPools())),
   same("get_market", "The latest bar for one pool.", z.strictObject({ pool: z.string() }), (ctx, i) => ctx.services.market.market(i.pool)),
+  op(
+    "get_pool_edge",
+    "Live Meteora DLMM and Raydium pools for a token pair: prices, fees, liquidity, the best cross-pool spread after both pools' stated fees, and a market-making quote around the fair price. A signal only: it never places or signs a trade.",
+    PoolEdgeWire,
+    PoolEdgeInput,
+    (ctx, i) => ctx.services.poolSignals.edge(i),
+  ),
   same(
     "validate_strategy",
     "Check a strategy without saving it. Returns every issue with its JSON path, a code and a fix, plus a valid example.",
