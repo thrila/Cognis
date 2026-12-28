@@ -7,6 +7,7 @@ import type { ListingService } from "./listings.js";
 import type { MarketService } from "./market.js";
 import type { NotifyService } from "./notify.js";
 import type { OAuthService } from "./oauth.js";
+import type { PoolSignalService } from "./pool-signals.js";
 import type { RunService } from "./runs.js";
 import type { ScenarioService } from "./scenarios.js";
 import type { StrategyLogService } from "./strategy-log.js";
@@ -29,6 +30,7 @@ export interface Services {
   assets: AssetService;
   scenarios: ScenarioService;
   logs: StrategyLogService;
+  poolSignals: PoolSignalService;
   /** The page agent chats draw tool results with, or null when it was not built. */
   card: () => Promise<string | null>;
   /** Where this server's own pages live, for links out of a chat. */

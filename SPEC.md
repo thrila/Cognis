@@ -766,6 +766,68 @@ Requested by the owner on 2026-12-27: people browse assets and add their own.
 
 **Confirmed by owner:** not yet
 
+## Pool signals (Meteora and Raydium)
+
+**Must**
+- `get_pool_edge` takes two different Solana mints, `base` and `quote`, and reads live pool
+  state from Meteora's DLMM Data API (both token orders, `token_x`/`token_y` as given) and
+  Raydium's v3 pool API (both token orders). It needs no wallet, key or signature.
+- Each pool is shown as quote per base, with its kind (`dlmm`, `clmm`, `amm`, `cpmm`), fee in
+  whole basis points, liquidity (TVL) in USD, 24h volume in USD and, for DLMM, bin step.
+- Leave out blacklisted Meteora pools, pool kinds it does not know, and any reading with a
+  price that is not a finite positive number, a fee outside 0..10,000 bps, or a negative
+  liquidity or volume. Leave out pools below `min_liquidity_usd` (default 10,000; range
+  0..1e12) or below `min_volume_24h_usd` (default 1,000; range 0..1e12). Volume 0 includes
+  every pool, including stale ones with no recent trades whose last price may be far from
+  the market.
+- Each venue's pool read times out after 15 seconds; a timeout is reported in `unavailable`
+  like any other venue failure.
+- Show at most 12 pools, deepest first; ties by venue then pool address.
+- `fair_price` is the liquidity-weighted mean price of the shown pools, or their equal-weighted
+  mean when their total liquidity is zero.
+- Each shown pool carries `deviation_bps`: its price against `fair_price`, rounded to whole
+  basis points.
+- `mm_quote` is a symmetric two-sided quote around `fair_price`: bid = fair × (1 − h), ask =
+  fair × (1 + h), where h = `half_spread_bps` / 10,000 and `half_spread_bps` is 1..2,000
+  (default 25).
+- `edges` are the best crosses between two different pools (across venues or within one), at
+  most 5, sorted by net edge, then gross edge, then buy venue and pool, then sell venue
+  and pool. `gross_bps` =
+  round((sell price / buy price − 1) × 10,000); `fee_bps` = both pools' stated fees added;
+  `net_bps` = gross − fee; `profitable` is net > 0.
+- If one venue errors or times out, the other venue's pools are still used and the failed
+  venue is listed in `unavailable` with a short reason that carries no URL. If no usable pool
+  remains, the call fails with `not_found` and a fix.
+- The answer says it is a signal only, and that slippage, price impact, dynamic fees and
+  network costs are not counted.
+
+**Must never**
+- MN-PS-1: It never places, signs, sizes or settles a trade, and holds no key or wallet.
+- MN-PS-2: A pool or edge is never reported from a reading with a non-finite, negative or
+  out-of-range number, or from a pool that does not hold both mints.
+- MN-PS-3: `fair_price` and `mm_quote` are never outside the range of the input prices (fair
+  is a mean; bid ≤ fair ≤ ask), and `mm_quote` is null exactly when `fair_price` is null.
+- MN-PS-4: `net_bps` is always `gross_bps − fee_bps`, and `profitable` holds exactly when
+  `net_bps > 0`.
+- MN-PS-5: One venue failing never turns into an error while the other has a usable pool, and
+  a failure reason never contains a URL or key.
+
+**Out of scope**
+- Executing market making, arbitrage or any order on Meteora, Raydium or elsewhere.
+- Exact executable quotes: price impact, slippage, dynamic fees, priority fees, tips and
+  latency are not modelled here. Constant-product simulation stays with tapes and shadow pools.
+- Recording pool ticks or adding Meteora/Raydium pools to the tape recorder.
+
+**Representation decisions**
+- Pool prices, liquidity, volume and fair price are IEEE doubles as the venues state them
+  (display signal only, never money). Fees, deviations and edges are integers in whole basis
+  points, rounded to nearest; fair price is rounded only when shown. Basis-point values are
+  capped at ±Number.MAX_SAFE_INTEGER so a reported integer stays exact, and `mm_quote` is
+  capped at `Number.MAX_VALUE` on the ask and zero on the bid.
+- `at` is UTC milliseconds from the injected Clock.
+
+**Confirmed by owner:** not yet
+
 ## Leaderboard
 
 **Must**

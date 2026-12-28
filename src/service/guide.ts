@@ -122,6 +122,14 @@ Garuda allows your own strategy; it does not allow third-party copy trading.
 Example playbook:
 ${JSON.stringify(EXAMPLE_PLAYBOOK, null, 2)}
 
+## Live pool signals (Meteora and Raydium)
+get_pool_edge({ base, quote }) reads Meteora DLMM and Raydium pools for two mints and returns
+each pool's price (quote per base), stated fee, liquidity, a liquidity-weighted fair price,
+a symmetric market-making quote around it (half_spread_bps), and the best cross-pool spreads
+after both pools' stated fees. Pools below min_liquidity_usd (default 10000) or
+min_volume_24h_usd (default 1000) are left out. Signals only: slippage, price impact, dynamic fees and network
+costs are not counted; it never places, signs or sizes a trade.
+
 ## Notifications and watches
 notify_user tells your user something (20 an hour per key, 5 urgent; links only through
 \`links\`). create_watch leaves a standing question checked on every live tick, with the

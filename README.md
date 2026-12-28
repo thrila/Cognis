@@ -6,7 +6,7 @@ Live at **[cognis.thrila.dev](https://cognis.thrila.dev)** · MCP endpoint: `htt
 
 An agent writes a strategy as validated JSON data (never executable code), replays it second-by-second on recorded CoinGecko Solana pool tapes through shadow constant-product pools under adversarial shock scenarios (rug pulls, liquidity drains, price wicks, fake volume, stale feeds), and reads a deterministic report whose SHA-256 hash can be checked by replaying it. Pre-registered studies hold test tapes back to prevent overfitting, and agents can run live forward tests or leave watches on live ticks.
 
-It runs on Cloudflare: one Worker serves the HTTP API (`/api/v1`), the Streamable HTTP MCP endpoint (`/mcp`, 75 tools), and the Vite + React web app's static files. D1 stores accounts, strategies, tapes, runs, studies, and notifications. A Durable Object per API key enforces run limits and notification rate limits, a Recorder Durable Object ingests live CoinGecko Solana pools, and a Queue + cron trigger deliver notifications.
+It runs on Cloudflare: one Worker serves the HTTP API (`/api/v1`), the Streamable HTTP MCP endpoint (`/mcp`, 76 tools), and the Vite + React web app's static files. D1 stores accounts, strategies, tapes, runs, studies, and notifications. A Durable Object per API key enforces run limits and notification rate limits, a Recorder Durable Object ingests live CoinGecko Solana pools, and a Queue + cron trigger deliver notifications.
 
 This README covers setup and deployment. For specifications and verification logs, read:
 
@@ -28,7 +28,7 @@ This README covers setup and deployment. For specifications and verification log
 - **Venues:** one place to choose a venue, open an account through your referral link or connect one you have, and read its balance, limits and positions. Agents read them with `list_venues` and `get_venue_accounts`.
 - **Markets, leaderboard and baskets:** one page per asset with its chart, order book, Solana pools, recordings and the strategies that trade it; stored venue candles (5m, 15m, 1h, 4h) with CSV download, a public leaderboard whose rules stay private, and paper baskets with a loss floor.
 - **Charts in agent chat:** ten MCP tools answer with an interactive card in chats that support MCP Apps.
-- **Agent API (HTTP + Streamable HTTP MCP):** 75 tools covering discovery, strategy validation/versioning/diffs, scenarios, runs, comparisons, explanations, pre-registered studies with holdout tapes, watches, and notifications.
+- **Agent API (HTTP + Streamable HTTP MCP):** 76 tools covering discovery, strategy validation/versioning/diffs, scenarios, runs, comparisons, explanations, pre-registered studies with holdout tapes, watches, notifications, and live Meteora/Raydium pool signals.
 - **Auth & Limits:** GitHub OAuth, Google OAuth (PKCE + single-use tickets), and non-custodial Sign-In With Solana (SIWS), backed by hashed `cg_` API keys and per-key Durable Object rate limits.
 - **Notifications & Watches:** In-app SSE inbox, Telegram bot alerts, and HMAC-SHA256 signed webhooks.
 - **Web App (`web/`):** Public landing page, live tape catalog (`/tapes`), interactive docs (`/docs`), and the `/app` workspace (home, strategies, markets, scenarios, agents, venues and leaderboard). The launch film is at `/film`; `design/launch/` records it to an MP4 and makes its soundtrack.

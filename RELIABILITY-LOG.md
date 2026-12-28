@@ -42,6 +42,52 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-28 — pool signals for Meteora and Raydium, performance check, business-model proposal
+- **Type:** feature
+- **Spec:** new "Pool signals (Meteora and Raydium)" (MN-PS-1 to 5); the "must never" list is confirmed by the
+  owner: **not yet**
+- **What changed:** one new read-only tool, `get_pool_edge` (76 tools in all), reads Meteora DLMM and Raydium v3
+  pools for two mints and shows each pool's kind, price, stated fee, liquidity, 24h volume and DLMM bin step, a
+  liquidity-weighted fair price, each pool's deviation, a symmetric market-making quote and the best cross-pool
+  edges after stated fees. Pools below `min_liquidity_usd` (10,000) or `min_volume_24h_usd` (1,000) are left out.
+  Each venue read times out after 15 s; one venue failing still returns the other. It never signs, sizes or places
+  anything and uses no key or wallet. Also added `docs/PERFORMANCE.md` (network measurements from Lagos and what
+  they imply), `docs/POOL-STRATEGIES.md` (design note: what the signal gives now versus DLMM market making and
+  cross-pool arbitrage), `docs/BUSINESS-MODEL.md` (tier proposals only, awaiting owner decisions) and
+  `scripts/net-probe.mjs`.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | clean on the final state |
+  | oxlint | yes | 1 | unused `OTHER` constant in `pool-signals.test.ts`; recovered by using it |
+  | zod parse at boundary | yes | 0 | strict object for `PoolEdgeInput`; venue responses parsed by zod before use |
+  | property tests (fast-check) | yes | 0 | pool-edge invariants MN-PS-2 to MN-PS-5 over random pool sets, floors, volume floors and spreads; feed reasons clipped to 120 chars and never carrying a URL |
+  | reference model (fc.commands) | not applicable | | pure arithmetic over snapshots, no state machine |
+  | race test (fc.scheduler) | yes | 0 | concurrent `edge` calls give the same answer (existing test in `pool-signals.test.ts`) |
+  | crash / fault tests | not applicable | | no persistence in this slice |
+  | Stryker | yes | yes | `src/core/pool-edge.ts` 98.4% (183 killed, 3 survived, 0 no coverage); the 3 survivors are equivalent `>`→`>=`/`<`→`<=` mutants in min/max/deepest tracking where assigning on equality cannot change the result |
+  | npm audit | yes | 0 high | 1 low in `hono` (outside the range; not failing `--audit-level=high`) |
+  | whole suite | yes | 0 | 97 files, 767 tests |
+  | live call against real feeds | yes | 1 | see below |
+- **Found by a live call:** Meteora returns pools with no recent trades whose last price is stale (one showed 109.5
+  against a market near 58.7, producing a false 8,400–8,700 bps "edge"), so `min_volume_24h_usd` (default 1,000)
+  was added; and a 25-pool Raydium page took 7.9 s on the loaded machine against the old 8 s timeout, so both
+  feeds now time out at 15 s and 12 pools per orientation (not 25) are requested. A later call for SOL/USDC took
+  4.1 s, returned 11 pools across both venues with `unavailable` empty, fair price 58.7066 and 18 bps best net edge.
+- **Shown to fail on planted bug:** the first Stryker run scored 84.8% and showed real gaps (tie-break ordering
+  untested, zero-volume pool handling, net 0 called profitable, cap branches uncovered); tests were added until
+  98.4%, each mutant killed by a named test. Hand review also moved the `bpsOf` cap to `Math.min` after seeing
+  the old branch was partly redundant.
+- **Rules bent or disabled:** the SPEC.md "Pool signals" section was written after the feature code already
+  existed, against the spec-first rule; noted here.
+- **Not verified:** a real trading client or wallet path (none exists); actual fill/slippage of any quoted edge;
+  fee/deposit economics (the numbers in `docs/BUSINESS-MODEL.md` are proposals, not owner decisions); the
+  business model and strategy execution are not built; `get_pool_edge` has no cache so each call waits for the
+  slower venue.
+- **Time:** not measured; three Stryker runs of about 6 minutes each on 2 threads.
+- **Proposed spec changes:** owner to confirm the "Pool signals" must-never list; decide whether to build the
+  recorder and paper strategies in `docs/POOL-STRATEGIES.md`; decide paid-tier shape before billing is specified.
+
 ### 2026-12-28 — strategy logs, market scenarios, one Markets area, and a seven-place menu
 - **Type:** feature
 - **Spec:** new "Strategy logs" (MN-LG-1 to 5) and "Market scenarios (what if)" (MN-MS-1 to 5); asked for by the owner, the
