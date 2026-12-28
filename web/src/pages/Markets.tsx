@@ -1,30 +1,35 @@
 import { useDeferredValue, useState, type ReactNode } from "react";
 import { Check, Plus, Search } from "lucide-react";
 import { change, className, shortMint, size, tokenPrice } from "../domain/browse.js";
-import { newStrategy } from "../domain/venue.js";
+import { marketPath, newStrategy } from "../domain/venue.js";
 import { useAsset } from "../hooks/actions.js";
-import { useAssets, useMyAssets } from "../hooks/queries.js";
+import { useAssets, useMyAssets, usePools, useTapes } from "../hooks/queries.js";
 import type { FoundAsset } from "../api/schemas.js";
 import { PageHead, Problem, Segmented } from "../components/controls.js";
 import { Link } from "../components/shell.js";
-import { Button, Failure, Loading } from "../components/ui.js";
+import { Failure, Loading } from "../components/ui.js";
+import { PoolRows, TapeRows } from "../components/pools.js";
+import { pairLabel } from "../domain/tapes.js";
+import { PoolChart } from "./PoolChart.js";
 import { TokenLogo } from "../components/ui/TokenLogo.js";
 
-// Everything that can be traded or watched, and the person's own list of it.
+// Everything that can be traded or watched. Each opens onto its own page: prices, order book,
+// pools and recordings together.
 
-type View = "perp" | "token" | "mine";
+type View = "perp" | "token" | "mine" | "pools";
 const VIEWS = [
   { value: "perp", label: "Perps" },
   { value: "token", label: "Solana tokens" },
+  { value: "pools", label: "Pools" },
   { value: "mine", label: "My assets" },
 ] as const;
 
-export function AssetsPage(): ReactNode {
-  const [view, setView] = useState<View>("perp");
+export function MarketsPage(props: { search: string }): ReactNode {
+  const [view, setView] = useState<View>(() => VIEWS.find((v) => v.value === new URLSearchParams(props.search).get("show"))?.value ?? "perp");
   const [typed, setTyped] = useState("");
   const [kind, setKind] = useState<string | null>(null);
   const query = useDeferredValue(typed.trim());
-  const found = useAssets(view === "mine" ? null : `${view} ${query}`);
+  const found = useAssets(view === "mine" || view === "pools" ? null : `${view} ${query}`);
   const mine = useMyAssets("all");
   const act = useAsset(() => {
     if (found.state === "ready") found.refresh();
@@ -37,9 +42,7 @@ export function AssetsPage(): ReactNode {
   const shown = view === "perp" && kind !== null ? all.filter((a) => a.class === kind) : all;
   return (
     <div className="screen">
-      <PageHead title="Assets" actions={<Button kind="ghost" href="/app/data">Price history</Button>}>
-        Find a market or a token, and add it to your list.
-      </PageHead>
+      <PageHead title="Markets">Prices, order books, pools and recordings, for anything you can trade.</PageHead>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented<View> label="Show" value={view} options={VIEWS} change={setView} />
         <label className="relative min-w-0 flex-1 sm:max-w-md">
@@ -57,6 +60,10 @@ export function AssetsPage(): ReactNode {
           ))}
         </div>
       )}
+      {view === "pools" ? (
+        <Pools query={query} />
+      ) : (
+        <>
       <Problem error={act.error} />
       {res.state === "loading" ? <Loading label="Loading assets" rows={8} /> : null}
       {res.state === "error" ? <Failure what="The assets" error={res.error} retry={res.retry} /> : null}
@@ -68,6 +75,8 @@ export function AssetsPage(): ReactNode {
           ))}
         </ul>
       ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -80,7 +89,9 @@ function Row(props: { a: FoundAsset; busy: boolean; set: (on: boolean) => void }
       <TokenLogo symbol={a.symbol} logoUrl={a.logo} size={40} />
       <span className="min-w-0">
         <span className="flex items-center gap-2 font-semibold">
-          <span className="truncate">{a.symbol}</span>
+          <Link to={marketPath(a)} className="truncate hover:underline">
+            {a.symbol}
+          </Link>
           {a.kind === "token" && !a.verified ? <span className="text-small font-normal text-warn">Not verified</span> : null}
         </span>
         <span className="block truncate text-note text-text-2">
@@ -114,5 +125,29 @@ function Row(props: { a: FoundAsset; busy: boolean; set: (on: boolean) => void }
         </button>
       </span>
     </li>
+  );
+}
+
+/** Solana pools Cognis recorded second by second, and the tapes they are on. */
+function Pools(props: { query: string }): ReactNode {
+  const pools = usePools("all");
+  const tapes = useTapes("all");
+  const all = tapes.state === "ready" ? tapes.data : [];
+  const want = props.query.toLowerCase();
+  if (pools.state === "loading") return <Loading label="Loading pools" rows={8} />;
+  if (pools.state === "error") return <Failure what="The pools" error={pools.error} retry={pools.retry} />;
+  const shown = pools.data.filter((p) => `${pairLabel(p) ?? ""} ${p.pool}`.toLowerCase().includes(want));
+  return (
+    <>
+      {shown.length === 0 ? <p className="panel text-text-2">{pools.data.length === 0 ? "No pools recorded yet." : "Nothing by that name."}</p> : <PoolRows pools={shown} tapes={all} chart={(p) => <PoolChart pool={p} tapes={all} />} />}
+      {all.length === 0 ? null : (
+        <section aria-labelledby="tape-h">
+          <h2 id="tape-h" className="section-h">
+            Recordings
+          </h2>
+          <TapeRows tapes={all} now={Date.now()} />
+        </section>
+      )}
+    </>
   );
 }

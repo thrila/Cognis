@@ -109,7 +109,7 @@ describe("a universe", () => {
 
   it("leaves when the file asks for the other side", () => {
     const p = strategy(fileOf("if close > 100:\n    go_short(stop=1)\nelse:\n    go_long(stop=1)"));
-    const memory = { ...NEW_MEMORY, open: { symbol: "SOL", holdBars: null, side: "long", size: 1n, entry: 100n * E8, stop: 1n, take: null, bar: T0 - HOUR, balanceBefore: 0n, trailBps: null, trailedTo: null } } as const;
+    const memory = { ...NEW_MEMORY, open: { symbol: "SOL", holdBars: null, side: "long", size: 1n, entry: 100n * E8, stop: 1n, take: null, bar: T0 - HOUR, balanceBefore: 0n, trailBps: null, trailedTo: null, because: [], notedTo: null } } as const;
     const of = (price: bigint) => step(p, [view("SOL", price)], { memory, account: { ...flat, positions: [{ symbol: "SOL", side: "long", size: 1n, entry: 100n * E8, mark: price * E8 }] } }).action.kind;
     expect([of(101n), of(100n)]).toEqual(["close", "hold"]);
   });
@@ -254,7 +254,7 @@ describe("limits of a run", () => {
 });
 
 describe("a trailing stop", () => {
-  const open = (side: "long" | "short", trailBps: number | null): OpenTrade => ({ symbol: "SOL", holdBars: null, side, size: 1n, entry: 100n * E8, stop: side === "long" ? 95n * E8 : 105n * E8, take: null, bar: T0, balanceBefore: 0n, trailBps, trailedTo: null });
+  const open = (side: "long" | "short", trailBps: number | null): OpenTrade => ({ symbol: "SOL", holdBars: null, side, size: 1n, entry: 100n * E8, stop: side === "long" ? 95n * E8 : 105n * E8, take: null, bar: T0, balanceBefore: 0n, trailBps, trailedTo: null, because: [], notedTo: null });
   const priced = fc.array(fc.bigInt({ min: 50n * E8, max: 200n * E8 }), { minLength: 1, maxLength: 60 });
   // Invariant: it is the nearest of where it began and every close since at its distance. How often
   // it was looked at, and so whether a run was live or a test, makes no difference.
@@ -444,7 +444,7 @@ describe("saved state", () => {
     const asked = step(p, [view("ETH", 100n)]).memory;
     for (const m of [memory, asked]) expect(decodeState(encodeState({ ...newState(null), memory: m })).memory).toEqual(m);
     const old = { memory: { day: 1, tradesToday: 2, lossesInRow: 0, open: { side: "long", size: "5", entry: "6", stop: "4", take: null, bar: 9, balanceBefore: "7" }, judgedBar: 77, waitUntil: 0, pausedDay: null, days: [1] }, paper: null, seen: null, failures: 0, rejections: 0, lastPoint: 0 };
-    expect(decodeState(JSON.stringify(old)).memory).toEqual({ day: 1, tradesToday: 2, lossesInRow: 0, open: { symbol: null, holdBars: null, side: "long", size: 5n, entry: 6n, stop: 4n, take: null, bar: 9, balanceBefore: 7n, trailBps: null, trailedTo: null }, judged: { "*": 77 }, asked: null, waitUntil: 0, pausedDay: null, days: [1] });
+    expect(decodeState(JSON.stringify(old)).memory).toEqual({ day: 1, tradesToday: 2, lossesInRow: 0, open: { symbol: null, holdBars: null, side: "long", size: 5n, entry: 6n, stop: 4n, take: null, bar: 9, balanceBefore: 7n, trailBps: null, trailedTo: null, because: [], notedTo: null }, judged: { "*": 77 }, asked: null, askedFor: [], lit: {}, waitUntil: 0, pausedDay: null, days: [1] });
   });
 });
 

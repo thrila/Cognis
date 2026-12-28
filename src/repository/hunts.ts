@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { SqlDb, SqlStatement } from "../dao/db.js";
 import type { Closed } from "../core/hunt.js";
+import { COGNIS, type LogStep } from "../model/steps.js";
+import { StrategyLogDao } from "../dao/strategy-log.js";
 
 // Hunts in D1. Every change is one batch guarded by the revision it was decided on: the state,
 // the trade it closed and the point on the curve all apply, or none do (MN-PF-5).
@@ -19,11 +21,15 @@ export interface HuntWrite {
   closed?: Closed | null;
   point?: { at: number; equity: bigint } | null;
   end?: string;
+  log?: { readonly at: number; readonly steps: readonly LogStep[] };
   signature?: { signature: string; askId: string };
 }
 
 export class HuntRepository {
-  constructor(private readonly db: SqlDb) {}
+  private readonly log: StrategyLogDao;
+  constructor(private readonly db: SqlDb) {
+    this.log = new StrategyLogDao(db);
+  }
 
   /** False when the user already has `max` running. One statement, so two starts cannot both pass. */
   async start(h: NewHunt, max: number): Promise<boolean> {
@@ -61,6 +67,7 @@ export class HuntRepository {
     if (c !== null) batch.push(this.db.prepare(`INSERT INTO hunt_trades (hunt_id, rev, mint, symbol, cost, proceeds, opened_at, closed_at, exit) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${mine}`).bind(h.id, at, c.mint, c.symbol, c.cost.toString(), c.proceeds.toString(), c.openedAt, c.closedAt, c.exit, h.id, h.rev));
     const p = w.point ?? null;
     if (p !== null) batch.push(this.db.prepare(`INSERT OR IGNORE INTO hunt_points (hunt_id, at, equity) SELECT ?, ?, ? WHERE ${mine}`).bind(h.id, p.at, p.equity.toString(), h.id, h.rev));
+    if (w.log !== undefined && w.log.steps.length > 0) batch.push(this.log.insert(h.id, w.log.at, COGNIS, w.log.steps, { sql: mine, values: [h.id, h.rev] }), this.log.prune(h.id));
     batch.push(
       w.end === undefined
         ? this.db.prepare("UPDATE hunts SET state_json = ?, next_at = ?, rev = ? WHERE id = ? AND rev = ? AND status <> 'stopped'").bind(w.stateJson, w.nextAt, at, h.id, h.rev)

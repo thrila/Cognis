@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { Activity, Bot, Coins, Columns, Database, Droplet, Ellipsis, GitBranch, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, Umbrella, Zap } from "lucide-react";
+import { Bot, CandlestickChart, Ellipsis, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, Zap } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
 import { router } from "../platform/router.js";
 import { Button, cx, IconButton } from "./ui.js";
@@ -27,35 +27,17 @@ interface Place {
   readonly label: string;
   readonly icon: LucideIcon;
 }
-/** Where the work happens. On a phone the last is behind "More". */
+/** Everywhere there is to go, in the order it is used. On a phone the last three are behind "More". */
 export const NAV: readonly Place[] = [
   { to: "/app/desk", label: "Home", icon: House },
-  { to: "/app/connect", label: "Agents", icon: Bot },
   { to: "/app/playbooks", label: "Strategies", icon: Route },
+  { to: "/app/markets", label: "Markets", icon: CandlestickChart },
+  { to: "/app/scenarios", label: "Scenarios", icon: Zap },
+  { to: "/app/connect", label: "Agents", icon: Bot },
   { to: "/app/venues", label: "Venues", icon: Landmark },
   { to: "/app/leaderboard", label: "Leaderboard", icon: Trophy },
 ];
-/** Used now and then: behind "More", so the four stay easy to find. */
-export const MORE: readonly { group: string; items: readonly Place[] }[] = [
-  {
-    group: "Tools",
-    items: [
-      { to: "/app/assets", label: "Assets", icon: Coins },
-      { to: "/app/baskets", label: "Baskets", icon: Umbrella },
-      { to: "/app/data", label: "Market data", icon: Database },
-    ],
-  },
-  {
-    group: "Stress lab",
-    items: [
-      { to: "/app/runs", label: "Runs", icon: Activity },
-      { to: "/app/strategies", label: "Lab strategies", icon: GitBranch },
-      { to: "/app/scenarios", label: "Scenarios", icon: Zap },
-      { to: "/app/pools", label: "Pools & tapes", icon: Droplet },
-      { to: "/app/compare", label: "Compare", icon: Columns },
-    ],
-  },
-];
+const ON_PHONE = 4;
 const here = (path: string, to: string): boolean => path === to || path.startsWith(`${to}/`);
 
 function NavLink(props: { place: Place; path: string }): ReactNode {
@@ -70,24 +52,8 @@ function NavLink(props: { place: Place; path: string }): ReactNode {
   );
 }
 
-function MoreList(props: { path: string }): ReactNode {
-  return MORE.map((g) => (
-    <div key={g.group}>
-      <p className="px-2.5 pb-1 pt-3 text-small text-text-2">{g.group}</p>
-      <ul aria-label={g.group} className="grid gap-0.5">
-        {g.items.map((n) => (
-          <li key={n.to}>
-            <NavLink place={n} path={props.path} />
-          </li>
-        ))}
-      </ul>
-    </div>
-  ));
-}
-
 /** The desktop's side of the navigation: a narrow rail, so the work has the width. */
 function SideNav(props: { path: string }): ReactNode {
-  const inMore = MORE.some((g) => g.items.some((n) => here(props.path, n.to)));
   return (
     <nav aria-label="Workspace" className="rail">
       <div className="rail-in">
@@ -100,10 +66,6 @@ function SideNav(props: { path: string }): ReactNode {
             </Link>
           );
         })}
-        <button type="button" popoverTarget="more-menu" aria-current={inMore ? "page" : undefined}>
-          <Ellipsis aria-hidden size={20} strokeWidth={1.6} />
-          More
-        </button>
         <Link to="/app/playbooks/new" className="rail-new" label="New strategy">
           <Plus aria-hidden size={20} strokeWidth={1.8} />
           New
@@ -114,11 +76,11 @@ function SideNav(props: { path: string }): ReactNode {
 }
 
 function TabBar(props: { path: string }): ReactNode {
-  const inMore = ![...NAV.slice(0, 4)].some((n) => here(props.path, n.to));
+  const inMore = NAV.slice(ON_PHONE).some((n) => here(props.path, n.to));
   return (
     <>
       <nav aria-label="Workspace" className="tabbar">
-        {NAV.slice(0, 4).map((n) => {
+        {NAV.slice(0, ON_PHONE).map((n) => {
           const Icon = n.icon;
           return (
             <Link key={n.to} to={n.to} current={here(props.path, n.to)}>
@@ -134,13 +96,12 @@ function TabBar(props: { path: string }): ReactNode {
       </nav>
       <div id="more-menu" popover="auto" key={props.path} className="more-menu">
         <ul>
-          {NAV.slice(4).map((n) => (
+          {NAV.slice(ON_PHONE).map((n) => (
             <li key={n.to}>
               <NavLink place={n} path={props.path} />
             </li>
           ))}
         </ul>
-        <MoreList path={props.path} />
       </div>
     </>
   );

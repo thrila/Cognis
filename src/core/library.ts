@@ -263,6 +263,7 @@ Lines: sma(x, n) ema(x, n) rsi(x, n) stdev(x, n) zscore(x, n) highest(x, n) lowe
 Tests: crossed_above(a, b) crossed_below(a, b)
 Reasons: signal("dip", heat < 30) is that test with a name. Trades then say which signals
   were true, and inspect_playbook shows the bars they were true on.
+Log: note("heat", heat) writes a line in the strategy's log on each bar it is reached. It trades nothing.
 Maths: abs min max sqrt log + - * / // % **, and pct(amount): a price amount as percent of price
 Also: hour and weekday (UTC, Monday is 0), symbol == "SOL",
   position.open, position.side (1 long, -1 short, 0 none), position.bars, position.profit (percent)
@@ -409,4 +410,5 @@ Facts: age (minutes), price, liquidity, market_cap, volume_1h and volume_5m (dol
   A token is skipped when the feed does not say something the file asks.
 Maths: abs min max sqrt log, and pct(a, b): a as percent of b
 Reasons: signal("clean", safe and dev_share < 5). preview_token_hunt counts the tokens each is true for
+Log: note("fresh", age) writes a line in the log. It trades nothing.
 Also: position.open, position.profit and position.peak (percent), position.minutes`;

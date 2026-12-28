@@ -1,4 +1,6 @@
 import fc from "fast-check";
+import { StrategyLogService } from "./strategy-log.js";
+import { StrategyLogRepository } from "../repository/strategy-log.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { FakeChain, FakeJupiter, MINT, signing, token } from "../../test/fake-jupiter.js";
@@ -414,6 +416,11 @@ describe("live hunts", () => {
     feed.tokensNow = feed.tokensNow.map((t) => ({ ...t, buyShare5m: 39 }));
     await step(s);
     expect(await look(s, id)).toMatchObject({ held: [], trades: [{ exit: "signal" }] });
+    const log = await new StrategyLogService(new StrategyLogRepository(db), clock).read(U, { run: id, limit: 50 });
+    if (!log.ok) throw new Error("log");
+    expect(log.value.steps.map((k) => `${k.kind}: ${k.name}`).reverse()).toEqual(["signal: held widely", "decision: buy", "fill: opened", "fill: closed"]);
+    expect(new Set(log.value.steps.map((k) => k.thread)).size).toBe(1);
+    expect(log.value.signals).toMatchObject([{ name: "held widely", seen: 1, trades: 1, wins: 0 }]);
   });
   it("MN-PF-3: goes live as the same file, and a signed purchase keeps the file's own stop", async () => {
     const s = make();

@@ -2,7 +2,7 @@ import { strategyPath } from "../domain/venue.js";
 import { venueWallet } from "../platform/venue-wallet.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client.js";
-import type { Access, ApiError, Backtest, Basket, BasketStarted, Guardrails, HuntPreview, Match, Sweep } from "../api/schemas.js";
+import type { Access, ApiError, Backtest, Basket, BasketStarted, Comparison, Guardrails, HuntPreview, Match, ScenarioRun, Sweep } from "../api/schemas.js";
 import { base58Encode } from "../domain/base58.js";
 import { bodyOf, type Draft } from "../domain/strategy-file.js";
 import { router } from "../platform/router.js";
@@ -507,13 +507,52 @@ export const useLaunch = (save: Save): Action<[unknown, Launch]> =>
     ),
   );
 
-/** Save a drawn scenario, then show it in the Scenarios list. */
+/** Play a strategy through a scenario, and keep the reply. */
+export function useRunScenario(): Action<[{ playbook: string } | { draft: unknown }, unknown]> & { result: ScenarioRun | null } {
+  const [result, setResult] = useState<ScenarioRun | null>(null);
+  const action = useAction(
+    useCallback(async (which: { playbook: string } | { draft: unknown }, scenario: unknown) => {
+      const r = await api.runScenario(which, scenario);
+      if (!r.ok) return r.error;
+      setResult(r.data);
+      return null;
+    }, []),
+  );
+  return { ...action, result };
+}
+export function useComparison(): Action<[readonly string[], readonly string[]]> & { result: Comparison | null } {
+  const [result, setResult] = useState<Comparison | null>(null);
+  const action = useAction(
+    useCallback(async (playbooks: readonly string[], scenarios: readonly string[]) => {
+      const r = await api.comparePlaybooks(playbooks, scenarios);
+      if (!r.ok) return r.error;
+      setResult(r.data);
+      return null;
+    }, []),
+  );
+  return { ...action, result };
+}
+/** Save a market scenario; `then` gets its new reference. */
+export const useKeepScenario = (then: (ref: string) => void): Action<[unknown]> =>
+  useAction(
+    useCallback(
+      async (scenario: unknown) => {
+        const r = await api.createScenario(scenario);
+        if (!r.ok) return r.error;
+        then(`${r.data.id}@${String(r.data.version)}`);
+        return null;
+      },
+      [then],
+    ),
+  );
+
+/** Save shocks drawn for a recorded pool, then show them in their list. */
 export const useSaveScenario = (): Action<[unknown]> =>
   useAction(
     useCallback(async (scenario: unknown) => {
       const r = await api.createScenario(scenario);
       if (!r.ok) return r.error;
-      router.go(`/app/scenarios?saved=${encodeURIComponent(`${r.data.id}@${String(r.data.version)}`)}`);
+      router.go(`/app/scenarios/pools?saved=${encodeURIComponent(`${r.data.id}@${String(r.data.version)}`)}`);
       return null;
     }, []),
   );

@@ -1,3 +1,4 @@
+import { LogPanel } from "./LogPanel.js";
 import { useEffect, useState, type ReactNode } from "react";
 import { OctagonX, PenLine, Play, Search } from "lucide-react";
 import type { Hunt, HuntDetail } from "../api/schemas.js";
@@ -162,6 +163,7 @@ export function HuntPage(props: { id: string }): ReactNode {
         </section>
       )}
       <HuntFacts h={h} />
+      <LogPanel run={h.id} live={on} unit="SOL" />
       <Setup h={h} />
     </div>
   );

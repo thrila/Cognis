@@ -155,7 +155,7 @@
   }
 }
 
-.asset-row {
+.asset {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -438,4 +438,334 @@
   padding: 16px 18px;
   font-size: var(--fs-note);
   line-height: 22px;
+}
+
+/* The key above a chart, and the tip that follows the pointer over it. */
+.chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}
+.chart-key li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.chart-key i {
+  flex: none;
+}
+.chart-key .line {
+  width: 16px;
+  height: 2px;
+}
+.chart-key .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.chart-key .zone {
+  width: 14px;
+  height: 12px;
+  border: 1px solid var(--warn);
+  background: var(--zone);
+}
+.chart-tip {
+  position: absolute;
+  top: 8px;
+  z-index: 5;
+  min-width: 176px;
+  max-width: 250px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-tile);
+  padding: 10px 14px;
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: var(--shadow);
+  font-size: var(--fs-note);
+  pointer-events: none;
+}
+.chart-tip strong {
+  font-weight: 600;
+}
+.chart-tip dl {
+  margin: 6px 0 0;
+}
+.chart-tip dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  line-height: 1.55;
+}
+.chart-tip dt {
+  color: var(--text-2);
+}
+.chart-tip dd {
+  margin: 0;
+}
+.chart-tip p {
+  margin: 6px 0 0;
+  border-top: 1px solid var(--edge);
+  padding-top: 6px;
+}
+
+/* A strategy's log: each trade a line that opens onto its steps. */
+.signal-tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.signal-tally li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.log,
+.log-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.log > li {
+  border-top: 1px solid var(--border);
+}
+.log > li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.log summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 10px 4px;
+  cursor: pointer;
+  list-style: none;
+}
+.log summary::-webkit-details-marker {
+  display: none;
+}
+.log summary:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.log-steps {
+  position: relative;
+  margin: 2px 0 18px 15px;
+  border-left: 1px solid var(--border);
+}
+.log-steps li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  padding: 9px 4px 9px 22px;
+}
+.log-steps li::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 15px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--control-border);
+}
+.log-steps li[data-kind="signal"]::before {
+  background: var(--series-1);
+}
+.log-steps li[data-kind="decision"]::before {
+  background: var(--accent-line);
+}
+.log-steps li[data-kind="fill"]::before {
+  background: var(--text);
+}
+.log-steps li[data-kind="limit"]::before {
+  background: var(--warn);
+}
+.log-steps li[data-by="agent"]::before {
+  background: var(--agent-claude);
+}
+.log-kind {
+  font-size: var(--fs-note);
+  line-height: 1.6;
+  color: var(--text-2);
+}
+@media (max-width: 620px) {
+  .log-steps li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .log-kind {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Scenarios. */
+.scenario-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 380px) auto;
+  align-items: end;
+  justify-content: start;
+  gap: 16px;
+}
+@media (max-width: 620px) {
+  .scenario-pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scenario-grid li {
+  position: relative;
+}
+.scenario-card {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 176px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  padding: 18px;
+  background: var(--surface);
+  text-align: left;
+  transition: border-color var(--dur-fast);
+}
+.scenario-card:hover {
+  border-color: var(--control-border);
+}
+.scenario-card[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.scenario-new {
+  border-style: dashed;
+  background: transparent;
+}
+.scenario-edit {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-button);
+  padding: 0 11px;
+  background: var(--glass);
+  font-size: var(--fs-note);
+}
+.event-tab {
+  flex: 1;
+  min-height: 38px;
+  border-radius: var(--r-item);
+  padding: 0 12px;
+  text-align: left;
+  color: var(--text-2);
+}
+.event-tab[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.verdict {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  padding: 20px 24px;
+  background: var(--surface);
+}
+.verdict[data-held="yes"] svg {
+  color: var(--gain);
+}
+.verdict[data-held="no"] {
+  border-color: color-mix(in srgb, var(--loss) 45%, var(--border));
+}
+.verdict[data-held="no"] svg {
+  color: var(--loss);
+}
+.grid-compare {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+}
+.grid-compare :is(th, td) {
+  border-bottom: 1px solid var(--border);
+  padding: 14px 16px;
+  text-align: left;
+  vertical-align: top;
+}
+.grid-compare thead th {
+  font-size: var(--fs-note);
+  font-weight: 500;
+  color: var(--text-2);
+}
+.grid-compare tbody th {
+  font-weight: 600;
+}
+.grid-compare td[data-held="no"] {
+  background: color-mix(in srgb, var(--loss) 9%, transparent);
+}
+
+/* An order book as two sides growing away from the price. */
+.depth {
+  width: 100%;
+  border-collapse: collapse;
+}
+.depth th {
+  padding: 6px 14px;
+  font-size: var(--fs-note);
+  font-weight: 400;
+  color: var(--text-2);
+}
+.depth thead th:first-child {
+  text-align: right;
+}
+.depth thead th:last-child {
+  text-align: left;
+}
+.depth td {
+  position: relative;
+  width: 44%;
+  height: 34px;
+  padding: 0 12px;
+}
+.depth td:first-child {
+  text-align: right;
+}
+.depth td span {
+  position: relative;
+}
+.depth td i {
+  position: absolute;
+  inset: 3px 0;
+  border-radius: var(--r-mark);
+}
+.depth i[data-side="bid"] {
+  background: color-mix(in srgb, var(--gain) 24%, transparent);
+  transform-origin: right;
+}
+.depth i[data-side="ask"] {
+  background: color-mix(in srgb, var(--loss) 24%, transparent);
+  transform-origin: left;
+}
+.pool-row {
+  width: 100%;
+  border-bottom: 0;
+  text-align: left;
+}
+.pool-row:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }

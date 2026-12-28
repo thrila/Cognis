@@ -432,6 +432,61 @@ trade is asked for. Money, sizes and prices stay integers, as in "Execution".
 
 **Confirmed by owner:** not yet
 
+## Strategy logs
+
+**Must**
+- Keep every step a running strategy takes, in one schema: a signal turning on or off, what was
+  decided and why, an order sent, a fill, a stop being moved, a limit being reached, a note.
+- Give the steps of one trade one thread, from the signal that led to it to its close.
+- Let a file write its own steps with `note("text", value)`, and an agent write steps to a running
+  strategy (what it read, what it expects) with `log_step`.
+- Give the same steps for a test over history, so a file can be debugged before it runs.
+- Count for each signal how often it turned on, how many trades it led to, and how those ended.
+
+**Must never** (invariants)
+- MN-LG-1: A log changes no trade: with or without `note(...)`, and with or without the log being
+  kept, the same bars give the same orders.
+- MN-LG-2: An agent's step never passes for Cognis's own: it names who wrote it, and only Cognis
+  writes orders, fills and limits.
+- MN-LG-3: A step of Cognis's is written with the state it describes, or not at all.
+- MN-LG-4: A log never grows without end: at most 2,000 steps are kept for a run, the oldest go first.
+- MN-LG-5: Nobody reads or writes the log of a run that is not theirs, nor the file's own words
+  (signals and notes) of someone else's strategy they only follow.
+
+**Out of scope**
+- Steps for each token a memecoin file looks at and passes over: only what it buys and sells.
+
+**Confirmed by owner:** asked for on 2026-12-28; the "must never" list: not yet
+
+## Market scenarios (what if)
+
+**Must**
+- Replay a strategy file on real bars with a made-up event in them, beside the same bars without it:
+  a price move, a gap, a wick, wilder or calmer swings, higher trading costs, a thin order book, or
+  prices that stop arriving.
+- Let an agent create one from what it has: an event list, the bands `get_order_book` returned, or
+  price bars of its own, which carry on from the real ones.
+- Start an event at a bar, at a share of the way through, or some bars after the first
+  trade that lasts long enough to meet it opens.
+- Ship ready-made ones. Compare up to 4 strategies over up to 4 scenarios.
+
+**Must never** (invariants)
+- MN-MS-1: Before its first event, a scenario's bars, trades and equity are those of the calm run.
+- MN-MS-2: A scenario never reads or shows a sealed bar.
+- MN-MS-3: Every bar it makes is possible: above zero, its high the highest and its low the lowest.
+- MN-MS-4: Costs and a thin book only ever make a fill worse.
+- MN-MS-5: A scenario's result never counts as proof: it is not saved as a test and unlocks nothing.
+
+**Out of scope**
+- Scenarios for new tokens, which have no history to replay.
+
+**Representation decisions**
+- Price levels are multiplied in parts per million and rounded to the price's own smallest unit.
+- A thin book fills each slice at the far edge of its band, and what is left over at twice the
+  widest band.
+
+**Confirmed by owner:** asked for on 2026-12-28; the "must never" list: not yet
+
 ## Execution (playbooks, guardrails, deployments)
 
 Requested by the owner on 2026-12-24: strategies that trade a venue on paper or live, inside

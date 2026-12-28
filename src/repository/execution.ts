@@ -1,5 +1,7 @@
 import type { SqlDb, SqlStatement } from "../dao/db.js";
-import { ExecutionDao, type ConnectionRow, type DeploymentRow, type EventRow, type NewDeployment, type OrderRow, type PointRow } from "../dao/execution.js";
+import { ExecutionDao, FENCE, type ConnectionRow, type DeploymentRow, type EventRow, type NewDeployment, type OrderRow, type PointRow } from "../dao/execution.js";
+import { COGNIS, type LogStep } from "../model/steps.js";
+import { StrategyLogDao } from "../dao/strategy-log.js";
 import { newPlaybookDao, type PlaybookDao } from "../dao/playbooks.js";
 
 export type { ConnectionRow, DeploymentRow, DeploymentStatus, EventRow, Mode, NewDeployment, OrderRow, PointRow } from "../dao/execution.js";
@@ -7,6 +9,9 @@ export type { PlaybookRow, ProofRow } from "../dao/playbooks.js";
 
 // Venue execution's units of work. A worker's step is one D1 batch: the order, the events, the
 // state and the release all apply, or none do (MN-EX-3).
+
+/** The most one step of a worker writes to the log. */
+const MAX_STEP_LOG = 60;
 
 export interface OrderEnd {
   id: string;
@@ -22,6 +27,8 @@ export interface StepWrite {
   order?: OrderRow;
   settle?: OrderEnd;
   events?: readonly EventRow[];
+  /** Steps for the strategy's log (MN-LG-3). */
+  log?: readonly LogStep[];
   point?: PointRow | null;
   end?: { status: "stopped" | "passed" | "breached"; reason: string };
   /** Give the lease back, to be claimable from this time. */
@@ -32,10 +39,12 @@ export interface StepWrite {
 
 export class ExecutionRepository {
   private readonly dao: ExecutionDao;
+  private readonly log: StrategyLogDao;
   readonly playbooks: PlaybookDao;
 
   constructor(private readonly db: SqlDb) {
     this.dao = new ExecutionDao(db);
+    this.log = new StrategyLogDao(db);
     this.playbooks = newPlaybookDao(db);
   }
 
@@ -78,6 +87,7 @@ export class ExecutionRepository {
     if (w.order !== undefined) batch.push(this.dao.insertOrder(w.order, token));
     if (w.settle !== undefined) batch.push(this.dao.settleOrder(w.settle.id, id, token, { ...w.settle, at: now }));
     for (const e of w.events ?? []) batch.push(this.dao.insertEvent(id, e, token));
+    if (w.log !== undefined && w.log.length > 0) batch.push(this.log.insert(id, now, COGNIS, w.log.slice(0, MAX_STEP_LOG), { sql: FENCE, values: [id, token] }), this.log.prune(id));
     if (w.point !== undefined && w.point !== null) batch.push(this.dao.insertPoint(id, w.point, token));
     if (w.end !== undefined) batch.push(this.dao.end(id, token, w.end.status, w.end.reason, now));
     // Last: the statements above are fenced by the token this one gives up.

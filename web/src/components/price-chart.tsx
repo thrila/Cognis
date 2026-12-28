@@ -1,6 +1,6 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
-import { CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, LineSeries, LineStyle, type SeriesMarker, type Time, type UTCTimestamp } from "lightweight-charts";
-import { placeMarks, priceText, type Bar, type TradeMark } from "../domain/prices.js";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, HistogramSeries, LineSeries, LineStyle, type SeriesMarker, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts";
+import { axisTime, barTime, pctText, placeMarks, priceText, tipAt, type Bar, type TradeMark } from "../domain/prices.js";
 import { onThemeChange, token } from "../platform/theme.js";
 import { cx } from "./ui.js";
 
@@ -22,8 +22,16 @@ export interface PriceChartProps {
   readonly height?: number;
   /** Lines over the prices, one value a bar, null where there is none. */
   readonly lines?: readonly { readonly label: string; readonly values: readonly (number | null)[] }[];
-  /** Bars to dot, by time. */
+  /** Bars to dot, by time, and what the dots mean. */
   readonly spots?: readonly number[];
+  readonly spotName?: string;
+  /** Spans to shade, such as the events of a scenario. */
+  readonly zones?: readonly { readonly from: number; readonly to: number; readonly text: string }[];
+  /** "line" draws the close alone, for equity and recorded pools. */
+  readonly look?: "candles" | "line";
+  readonly format?: (v: number) => string;
+  /** One line on what to look for. */
+  readonly about?: string;
   /** Called with the time of a bar that is clicked. */
   readonly pick?: (time: number) => void;
 }
@@ -42,12 +50,19 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
   const levels = props.levels ?? NONE;
   const lines = props.lines ?? NONE;
   const spots = props.spots ?? NONE;
-  const { pick } = props;
+  const zones = props.zones ?? NONE;
+  const { pick, spotName } = props;
+  const line = props.look === "line";
+  const format = props.format ?? priceText;
+  const [over, setOver] = useState<{ at: number; x: number; right: boolean } | null>(null);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [table, setTable] = useState(false);
   const [theme, setTheme] = useState(0);
   const id = useId();
   useEffect(() => onThemeChange(() => setTheme((n) => n + 1)), []);
+
+  const byTime = useMemo(() => new Map(bars.map((b, i) => [b[0], i])), [bars]);
+  const deals = useMemo(() => placeMarks(bars, marks), [bars, marks]);
 
   useEffect(() => {
     if (el === null || table) return;
@@ -57,7 +72,8 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: token("--text-2"), fontSize: 11, fontFamily: getComputedStyle(document.body).fontFamily },
       grid: { vertLines: { visible: false }, horzLines: { color: border } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.14, bottom: 0.12 } },
-      timeScale: { borderColor: border, timeVisible: true, secondsVisible: false, rightOffset: 3 },
+      timeScale: { borderColor: border, timeVisible: true, secondsVisible: false, rightOffset: 3, tickMarkFormatter: (t: Time, kind: TickMarkType) => (typeof t === "number" ? axisTime(t * 1_000, kind <= TickMarkType.DayOfMonth) : null) },
+      localization: { timeFormatter: (t: Time) => (typeof t === "number" ? barTime(t * 1_000) : "") },
       crosshair: { mode: CrosshairMode.Normal },
       // The page scrolls past the chart: the wheel moves the page, a drag moves the chart.
       handleScroll: { mouseWheel: false, vertTouchDrag: false, horzTouchDrag: true, pressedMouseMove: true },
@@ -65,15 +81,33 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
     });
     const up = token("--gain");
     const down = token("--loss");
-    const series = chart.addSeries(CandlestickSeries, { upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false, priceFormat: { type: "custom", formatter: priceText, minMove: 0.00000001 } });
+    const priceFormat = { type: "custom", formatter: format, minMove: 0.00000001 } as const;
+    if (zones.length > 0) {
+      const shade = chart.addSeries(HistogramSeries, { priceScaleId: "zones", lastValueVisible: false, priceLineVisible: false, color: token("--zone"), autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) });
+      chart.priceScale("zones").applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
+      shade.setData(
+        bars.flatMap(([ms]) => {
+          const time = ms / 1_000;
+          return isTimestamp(time) && zones.some((z) => ms >= z.from && ms < z.to) ? [{ time, value: 1 }] : [];
+        }),
+      );
+    }
+    const series = line
+      ? chart.addSeries(LineSeries, { color: token("--accent-line"), lineWidth: 2, priceLineVisible: false, priceFormat })
+      : chart.addSeries(CandlestickSeries, { upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false, priceFormat });
     series.setData(
       bars.flatMap(([ms, open, high, low, close]) => {
         const time = ms / 1_000;
-        return isTimestamp(time) ? [{ time, open, high, low, close }] : [];
+        return isTimestamp(time) ? [line ? { time, value: close } : { time, open, high, low, close }] : [];
       }),
     );
+    const width = el.clientWidth;
+    chart.subscribeCrosshairMove((e) => {
+      const at = typeof e.time === "number" && e.point !== undefined ? byTime.get(e.time * 1_000) : undefined;
+      setOver(at === undefined || e.point === undefined ? null : { at, x: e.point.x, right: e.point.x > width / 2 });
+    });
     for (const [n, l] of lines.entries()) {
-      const drawn = chart.addSeries(LineSeries, { color: token(LINE[n % LINE.length] ?? "--text-2"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, title: l.label, priceFormat: { type: "custom", formatter: priceText, minMove: 0.00000001 } });
+      const drawn = chart.addSeries(LineSeries, { color: token(LINE[n % LINE.length] ?? "--text-2"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat });
       drawn.setData(
         bars.flatMap(([ms], i) => {
           const [time, value] = [ms / 1_000, l.values[i] ?? null];
@@ -85,7 +119,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
       chart.subscribeClick((e) => {
         if (typeof e.time === "number") pick(e.time * 1_000);
       });
-    const placed = placeMarks(bars, marks);
+    const placed = deals;
     const dots = spots.flatMap((ms): SeriesMarker<Time>[] => {
       const time = ms / 1_000;
       return isTimestamp(time) ? [{ time, position: "belowBar", shape: "circle", color: token("--series-1"), size: 0.6 }] : [];
@@ -103,15 +137,24 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
     for (const l of levels) series.createPriceLine({ price: l.value, color: token(TONE[l.tone]), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: l.name });
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [el, table, bars, marks, levels, lines, spots, pick, theme]);
+  }, [el, table, bars, marks, levels, lines, spots, pick, theme, zones, line, format, byTime]);
 
   const every = Math.max(1, Math.ceil(bars.length / 60));
+  const [first, last] = [bars[0], bars.at(-1)];
+  const moved = first === undefined || last === undefined || first[1] === 0 ? null : (last[4] / first[1] - 1) * 100;
+  const tip = over === null ? null : tipAt(bars, over.at, { lines, deals, spots, zones, line, format, ...(spotName === undefined ? {} : { spotName }) });
+  const sides = new Set(marks.map((m) => m.kind));
   return (
     <figure aria-labelledby={`${id}-t`} aria-describedby={`${id}-s`}>
       <div className="flex items-baseline justify-between gap-3">
-        <h3 id={`${id}-t`} className="text-lead font-semibold">
-          {props.title}
-        </h3>
+        <div className="min-w-0">
+          <h3 id={`${id}-t`} className="text-lead font-semibold">
+            {props.title}
+            {last === undefined ? null : <span className="ml-3 font-normal num">{format(last[4])}</span>}
+            {moved === null ? null : <span className={cx("ml-2 text-note font-normal num", moved >= 0 ? "text-gain" : "text-loss")}>{pctText(moved)}</span>}
+          </h3>
+          {props.about === undefined ? null : <p className="text-note text-text-2">{props.about}</p>}
+        </div>
         <button type="button" className="rounded-full px-2 py-1 text-small text-text-2 hover:bg-text/8 hover:text-text" aria-expanded={table} onClick={() => setTable((v) => !v)}>
           {table ? "Show chart" : "Show numbers"}
         </button>
@@ -119,7 +162,61 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
       <p id={`${id}-s`} className="sr-only">
         {props.summary}
       </p>
-      <div hidden={table} ref={setEl} style={{ height: props.height ?? 320 }} className="mt-2" aria-hidden="true" />
+      {table || lines.length + marks.length + spots.length + zones.length === 0 ? null : (
+        <ul className="chart-key" aria-label="What the marks mean">
+          {lines.map((l, n) => (
+            <li key={l.label}>
+              <i aria-hidden className="line" style={{ background: `var(${LINE[n % LINE.length] ?? "--text-2"})` }} />
+              {l.label}
+            </li>
+          ))}
+          {spots.length === 0 ? null : (
+            <li>
+              <i aria-hidden className="dot" style={{ background: "var(--series-1)" }} />
+              {spotName ?? "Signal"}
+            </li>
+          )}
+          {sides.has("in") ? (
+            <li>
+              <i aria-hidden className="dot" style={{ background: "var(--accent-text)" }} />
+              Trade opened
+            </li>
+          ) : null}
+          {sides.has("out") ? (
+            <li>
+              <i aria-hidden className="dot" style={{ background: "var(--gain)" }} />
+              Closed up
+              <i aria-hidden className="dot ml-2" style={{ background: "var(--loss)" }} />
+              down
+            </li>
+          ) : null}
+          {zones.length === 0 ? null : (
+            <li>
+              <i aria-hidden className="zone" />
+              {[...new Set(zones.map((z) => z.text))].join(", ")}
+            </li>
+          )}
+        </ul>
+      )}
+      <div hidden={table} className="relative mt-2" aria-hidden="true">
+        <div ref={setEl} style={{ height: props.height ?? 320 }} />
+        {tip === null || over === null ? null : (
+          <div className="chart-tip num" style={over.right ? { left: 8 } : { right: 72 }}>
+            <strong>{tip.time}</strong>
+            <dl>
+              {tip.rows.map(([k, v, good]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd className={good === undefined ? undefined : good ? "text-gain" : "text-loss"}>{v}</dd>
+                </div>
+              ))}
+            </dl>
+            {tip.notes.map((n) => (
+              <p key={n}>{n}</p>
+            ))}
+          </div>
+        )}
+      </div>
       {table ? (
         <div className="mt-2 overflow-auto" style={{ height: props.height ?? 320 }}>
           <table className="w-full text-right text-small">
@@ -140,7 +237,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
                     <td className="py-1 text-left">{new Date(b[0]).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
                     {b.slice(1).map((v, i) => (
                       <td key={i} className="py-1">
-                        {priceText(v)}
+                        {format(v)}
                       </td>
                     ))}
                   </tr>

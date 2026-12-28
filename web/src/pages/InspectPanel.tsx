@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { bodyOf, type Draft } from "../domain/strategy-file.js";
 import { askWords, indexOf, quietWords, seenAt } from "../domain/inspect.js";
-import { priceText } from "../domain/prices.js";
+import { barTime, priceText } from "../domain/prices.js";
 import { useInspection } from "../hooks/queries.js";
 import { Segmented, SliderField } from "../components/controls.js";
 import { PriceChart } from "../components/price-chart-lazy.js";
@@ -10,8 +10,7 @@ import { Failure, Skeleton } from "../components/ui.js";
 // The file on a chart, under the text it came from: its lines, the bars its signals were true on
 // and where it would trade. Clicking a bar shows what the file saw there.
 
-const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const WHEN = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
 /** `draft` is the last version of the file that could be read. */
 export function InspectPanel(props: { draft: Draft; universe: readonly string[] }): ReactNode {
@@ -51,13 +50,13 @@ export function InspectPanel(props: { draft: Draft; universe: readonly string[] 
             bars={x.candles}
             marks={marks}
             lines={x.plots}
-            {...(signal === null ? {} : { spots: signal.times })}
+            {...(signal === null ? {} : { spots: signal.times, spotName: signal.name })}
             pick={setTime}
             height={360}
             source={`Ends ${DAY.format(x.sealed_from)}. Newer bars stay sealed for the final test. Click a bar to see what the file saw.`}
             summary={`${symbol} over ${String(x.candles.length)} bars. The file would ask for a trade on ${String(x.asks.length)} of them.`}
           />
-          <SliderField label="Bar" min={0} max={x.candles.length - 1} step={1} value={picked < 0 ? x.candles.length - 1 : picked} show={() => `${WHEN.format(at.time)} UTC`} change={(i) => setTime(x.candles[i]?.[0] ?? null)} />
+          <SliderField label="Bar" min={0} max={x.candles.length - 1} step={1} value={picked < 0 ? x.candles.length - 1 : picked} show={() => barTime(at.time)} change={(i) => setTime(x.candles[i]?.[0] ?? null)} />
           <dl className="inspect" aria-live="polite">
             <div>
               <dt>Close</dt>

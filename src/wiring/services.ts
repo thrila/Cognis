@@ -18,6 +18,9 @@ import { newOAuthService } from "../service/oauth.js";
 import { newPrivyTokens, type PrivyTokens } from "../platform/privy.js";
 import { githubProvider, googleProvider, type Fetch } from "../platform/oauth.js";
 import { newCatalogService } from "../service/catalog.js";
+import { ScenarioService } from "../service/scenarios.js";
+import { StrategyLogService } from "../service/strategy-log.js";
+import { StrategyLogRepository } from "../repository/strategy-log.js";
 import { newMarketService } from "../service/market.js";
 import { newRunService, type RunSlots, type TapeBlobs } from "../service/runs.js";
 import type { Services } from "../service/services.js";
@@ -345,7 +348,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   });
   const store = marketStoreFor(env);
   const assets = new AssetService({ repo: new AssetRepository(db), phoenix, tokens: newTokenSearch(swapFetch, env.JUPITER_API_KEY ?? null, searchSpare), traded: async () => new Set((await store.markets()).value.map((m) => m.symbol)), clock }, assetList);
-  return { assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts: huntsFor(env, notify, random, () => background(wakeExecutor(env))), card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
+  return { scenarios: new ScenarioService(execution, catalog), logs: new StrategyLogService(new StrategyLogRepository(db), clock), assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts: huntsFor(env, notify, random, () => background(wakeExecutor(env))), card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the

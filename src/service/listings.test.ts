@@ -1,3 +1,5 @@
+import { StrategyLogRepository } from "../repository/strategy-log.js";
+import { StrategyLogService } from "./strategy-log.js";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -57,8 +59,8 @@ const value = <T extends z.ZodType>(schema: T, r: { ok: boolean; value?: unknown
   return schema.parse(r.value);
 };
 const Status = z.object({ status: z.string(), pay: z.object({ link: z.string() }).nullable() });
-const made = async (validate = true): Promise<string> => {
-  const { playbook } = value(z.object({ playbook: z.string() }), await execution.create(AUTHOR, RULES, "test", null));
+const made = async (validate = true, spec: unknown = RULES): Promise<string> => {
+  const { playbook } = value(z.object({ playbook: z.string() }), await execution.create(AUTHOR, spec, "test", null));
   if (validate) {
     garuda.rising = true;
     const ref = { id: playbook.split("@")[0] ?? "", version: 1 };
@@ -67,8 +69,8 @@ const made = async (validate = true): Promise<string> => {
   }
   return playbook;
 };
-const put = async (over: { price_usdc?: number; pay_to?: string } = {}): Promise<{ id: string; playbook: string }> => {
-  const playbook = await made();
+const put = async (over: { price_usdc?: number; pay_to?: string } = {}, spec: unknown = RULES): Promise<{ id: string; playbook: string }> => {
+  const playbook = await made(true, spec);
   return { playbook, id: value(z.object({ listing: z.string() }), await listings.list(AUTHOR, ListInput.parse({ playbook, title: "Steady climb", author: "ridge", ...over }))).listing };
 };
 
@@ -107,6 +109,26 @@ describe("the board", () => {
 });
 
 describe("access", () => {
+  it("MN-LG-5: a follower's log shows the trades, and neither the names of the signals nor the notes", async () => {
+    const source = `name = "Mine"
+timeframe = "1h"
+universe = ["SOL"]
+def on_bar():
+    note("private note", close)
+    if signal("private signal", close > 0.0123) and not position.open:
+        go_long(stop=1.5, target=3)
+`;
+    const { id } = await put({}, { source });
+    value(Status, await listings.ask(BUYER, id, ""));
+    await listings.answer(AUTHOR, id, { user: BUYER, allow: true });
+    const run = value(z.object({ deployment: z.string() }), await listings.follow(BUYER, id));
+    clock.advance(60_000);
+    await executor.tick(run.deployment);
+    const log = await new StrategyLogService(new StrategyLogRepository(db), clock).read(BUYER, { run: run.deployment, limit: 100 });
+    if (!log.ok) throw new Error("log");
+    expect(log.value.steps.map((s) => s.kind)).toEqual(["fill", "decision"]);
+    expect(JSON.stringify([log.value, await execution.deployment(BUYER, run.deployment)])).not.toContain("private");
+  });
   it("MN-LB-2: runs on paper only, shows trades and not rules, and only once let in", async () => {
     const { id, playbook } = await put();
     const ref = { id: playbook.split("@")[0] ?? "", version: 1 };

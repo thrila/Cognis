@@ -1,3 +1,4 @@
+import { isMarketScenario, parseMarketScenario, type MarketScenario } from "../core/market-scenario.js";
 import { diffJson, type Change } from "../core/diff.js";
 import type { Random } from "../core/random.js";
 import { parseScenario, PRESETS, type Shock } from "../core/scenario.js";
@@ -44,7 +45,9 @@ export interface CatalogService {
   diffStrategies(userId: string, from: Ref, to: Ref): Promise<Result<{ from: string; to: string; changes: Change[] }>>;
   createScenario(userId: string, input: unknown, id: string | null): Promise<Result<{ id: string; version: number }>>;
   getScenario(userId: string, ref: Ref): Promise<Result<SavedScenario>>;
-  listScenarios(userId: string): Promise<{ id: string; version: number; name: string }[]>;
+  /** One for strategy files (SPEC.md "Market scenarios"). */
+  getMarketScenario(userId: string, ref: Ref): Promise<Result<MarketScenario>>;
+  listScenarios(userId: string): Promise<{ id: string; version: number; name: string; kind: "market" | "pool"; spec: unknown }[]>;
   presets(): readonly string[];
 }
 
@@ -110,10 +113,12 @@ class Catalog implements CatalogService {
   }
 
   async createScenario(userId: string, input: unknown, id: string | null): Promise<Result<{ id: string; version: number }>> {
-    const r = parseScenario(input);
+    const market = isMarketScenario(input) ? parseMarketScenario(input) : null;
+    if (market?.ok === false) return fail(appError("invalid_input", market.issues[0]?.message ?? "invalid scenario", { path: `scenario.${market.issues[0]?.path ?? ""}`, fix: "get_scenario_schema shows every event with examples" }));
+    const r = market === null ? parseScenario(input) : { ok: true as const, name: market.scenario.name };
     if (!r.ok) {
       const first = r.issues[0];
-      return fail(appError("invalid_input", first?.message ?? "invalid scenario", { path: first?.path ?? "", fix: "see get_guide for the shock types and their fields" }));
+      return fail(appError("invalid_input", first?.message ?? "invalid scenario", { path: first?.path ?? "", fix: "get_scenario_schema shows both kinds: events for strategy files, shocks for recorded pools" }));
     }
     const sid = id ?? newId("scn", this.random());
     try {
@@ -128,13 +133,26 @@ class Catalog implements CatalogService {
     const row = await this.scenarios.get(userId, ref.id, ref.version);
     if (row === null) return fail(appError("not_found", `no scenario ${ref.id}${ref.version === null ? "" : `@${ref.version}`}`));
     const spec = parseJson(row.shocksJson);
+    if (isMarketScenario(spec)) return fail(appError("invalid_input", `${row.id} is for strategy files, not recorded pools`, { fix: "play it with run_scenario" }));
     const r = parseScenario(spec);
     if (!r.ok) return fail(appError("internal", `stored scenario ${row.id}@${row.version} no longer parses`));
     return ok({ id: row.id, version: row.version, name: row.name, spec, shocks: r.shocks });
   }
 
   async listScenarios(userId: string) {
-    return (await this.scenarios.listLatest(userId)).map((s) => ({ id: s.id, version: s.version, name: s.name }));
+    return (await this.scenarios.listLatest(userId)).map((s) => {
+      const spec = parseJson(s.shocksJson);
+      return { id: s.id, version: s.version, name: s.name, kind: isMarketScenario(spec) ? ("market" as const) : ("pool" as const), spec };
+    });
+  }
+
+  async getMarketScenario(userId: string, ref: Ref): Promise<Result<MarketScenario>> {
+    const row = await this.scenarios.get(userId, ref.id, ref.version);
+    if (row === null) return fail(appError("not_found", `no scenario ${ref.id}${ref.version === null ? "" : `@${String(ref.version)}`}`, { fix: "list_scenarios shows yours" }));
+    const spec = parseJson(row.shocksJson);
+    if (!isMarketScenario(spec)) return fail(appError("invalid_input", `${row.id} is for recorded pools, not strategy files`, { fix: "play it with start_run" }));
+    const r = parseMarketScenario(spec);
+    return r.ok ? ok(r.scenario) : fail(appError("internal", `stored scenario ${row.id} no longer parses`));
   }
 
   presets(): readonly string[] {

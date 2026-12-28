@@ -3,6 +3,8 @@ import { decide, NEW_MEMORY, opened, type CloseReason, type Memory } from "./dec
 import { floorsOf, type Policy, type ProgramRules } from "./guardrails.js";
 import { applyLimits, bestDayShareBps, hasPassed, openPaper, paperClose, paperEquity, paperOpen, rollDay, viewPaper, type PaperAccount } from "./paper.js";
 import { BAR_MS, type Candle, type Playbook } from "./playbook.js";
+import { step as logged, threadOf } from "./step-log.js";
+import type { LogStep } from "../model/steps.js";
 
 // Backtest a playbook on a program, SPEC.md "Execution". Each bar: stops and targets against
 // its high and low, then the program's limits at its worst price, then one `decide` on its
@@ -57,6 +59,14 @@ export interface BacktestInput {
   readonly markets: readonly Market[];
   /** Trade from this time on; earlier bars only feed the indicators. */
   readonly from?: number;
+  /** Keeps every step (SPEC.md "Strategy logs"). It changes nothing that happens. */
+  readonly log?: (at: number, step: LogStep) => void;
+  /** What a scenario makes of a price an order fills at (SPEC.md "Market scenarios"). */
+  readonly fill?: (o: { readonly symbol: string; readonly time: number; readonly buy: boolean; readonly size: bigint; readonly price: bigint }) => bigint;
+  /** A market whose prices do not reach the strategy on this bar. */
+  readonly silent?: (symbol: string, time: number) => boolean;
+  /** How many points of the equity curve to keep. */
+  readonly points?: number;
 }
 
 /** Every time at which some market has a bar, in order. */
@@ -93,6 +103,8 @@ export function runBacktest(input: BacktestInput): BacktestResult {
   const trades: BacktestTrade[] = [];
   const curve: { at: number; equity: bigint }[] = [];
   let openedAt = 0;
+  /** The bar whose close asked for the open trade. */
+  let signalBar = 0;
   let stopBps = 0;
   let because: readonly string[] = [];
   let pauses = 0;
@@ -103,12 +115,21 @@ export function runBacktest(input: BacktestInput): BacktestResult {
   /** The held market's last close: what the open trade is worth while that market has no bar. */
   let mark = 0n;
 
-  const close = (price: bigint, at: number, reason: CloseReason): void => {
+  const filled = input.fill ?? ((o) => o.price);
+  const { log } = input;
+  /** Whether the log already says why the trade is closing: a stop or a target is reached inside a bar, with nothing decided. */
+  const close = (asked: bigint, at: number, reason: CloseReason, told = true): void => {
     const p = account.position;
+    const price = p === null ? asked : filled({ symbol: p.symbol, time: at, buy: p.side === "short", size: p.size, price: asked });
     const r = paperClose(account, price, at);
     if (p === null || r === null || r.fill.pnl === null) return;
     account = r.account;
     trades.push({ symbol: p.symbol, side: p.side, openedAt, closedAt: at, entry: p.entry, exit: r.fill.price, size: p.size, pnl: r.fill.pnl, stopBps, reason, because });
+    if (log !== undefined) {
+      const about = { symbol: p.symbol, bar: at, thread: threadOf(p.symbol, signalBar), signals: because };
+      if (!told) log(at, logged("decision", "close", reason === "stop_loss" ? "Price reached the stop." : "Price reached the target.", about));
+      log(at, logged("fill", "closed", `Closed the ${p.side} (${reason.replaceAll("_", " ")}).`, { ...about, values: { price: Number(r.fill.price) / 1e8, pnl: Number(r.fill.pnl) / 1e6 } }));
+    }
   };
   const note = (price: bigint): bigint => {
     const equity = paperEquity(account, price);
@@ -135,14 +156,16 @@ export function runBacktest(input: BacktestInput): BacktestResult {
       if (pending.kind === "close") close(c.open, time, pending.reason);
       else {
         const before = account.balance;
-        const r = paperOpen(account, pending, c.open, time);
+        const r = paperOpen(account, pending, filled({ symbol: pending.symbol, time, buy: pending.side === "long", size: pending.size, price: c.open }), time);
         if (r !== null) {
           account = r.account;
           openedAt = time;
           stopBps = pending.stopBps;
           because = pending.because;
+          signalBar = pending.bar;
           mark = r.fill.price;
           memory = opened(memory, playbook, { size: r.fill.size, entry: r.fill.price }, pending.bar, before, time);
+          log?.(time, logged("fill", "opened", `Opened a ${pending.side} on ${pending.symbol}.`, { symbol: pending.symbol, bar: time, thread: threadOf(pending.symbol, pending.bar), signals: because, values: { price: Number(r.fill.price) / 1e8, size: Number(r.fill.size) / 1e6 } }));
         }
       }
       pending = null;
@@ -161,8 +184,8 @@ export function runBacktest(input: BacktestInput): BacktestResult {
       const low = stopped ? (gapped ? c.open : t.stop) : worst;
       note(low);
       account = applyLimits(account, rules, low);
-      if (stopped) close(low, time, "stop_loss");
-      else if (took && t.take !== null) close(t.take, time, "take_profit");
+      if (stopped) close(low, time, "stop_loss", false);
+      else if (took && t.take !== null) close(t.take, time, "take_profit", false);
       mark = c.close;
     }
 
@@ -177,12 +200,15 @@ export function runBacktest(input: BacktestInput): BacktestResult {
       playbook,
       rules,
       policy,
-      markets: now.map((n) => ({ symbol: n.market.symbol, maxLeverage: n.market.maxLeverage, tradable: true, closed: n.market.candles, at: n.at, price: n.c.close })),
+      markets: (input.silent === undefined ? now : now.filter((n) => input.silent?.(n.market.symbol, time) !== true)).map((n) => ({ symbol: n.market.symbol, maxLeverage: n.market.maxLeverage, tradable: true, closed: n.market.candles, at: n.at, price: n.c.close })),
       account: viewPaper(account, rules, mark),
       memory,
       now: end - 1,
+      log: log !== undefined,
     });
     memory = step.memory;
+    // Its closes are logged above, where they happen; here they are only noticed.
+    if (log !== undefined) for (const s of step.log) if (s.kind !== "fill") log(end, s);
     if (step.paused !== null) pauses += 1;
     switch (step.action.kind) {
       case "open":
@@ -205,7 +231,7 @@ export function runBacktest(input: BacktestInput): BacktestResult {
 
   const target = rules.accountSize + bpsOf(rules.accountSize, rules.profitTargetBps);
   const verdict = account.breached ? "breached" : hasPassed(account, rules) ? "passed" : trades.length === 0 ? "no_trades" : account.balance >= target ? "target_banked" : "not_yet";
-  const every = Math.max(1, Math.ceil(curve.length / CURVE_POINTS));
+  const every = Math.max(1, Math.ceil(curve.length / (input.points ?? CURVE_POINTS)));
   return {
     verdict,
     from: first ?? 0,

@@ -242,6 +242,15 @@ const fileView = (p: Playbook) =>
       };
 const headView = (p: Playbook) => ({ name: p.name, universe: p.universe, timeframe: p.timeframe, file: fileView(p) });
 
+export interface Bench {
+  readonly playbook: Playbook;
+  /** The saved version, or null for a draft. */
+  readonly ref: string | null;
+  readonly rules: ProgramRules;
+  readonly policy: Policy;
+  readonly markets: readonly Priced[];
+}
+
 export interface ExecutionDeps {
   repo: ExecutionRepository;
   venue: Venue;
@@ -263,7 +272,7 @@ export interface ExecutionDeps {
   wake: () => void;
 }
 
-const notFound = (what: string, fix: string): AppError => appError("not_found", `no such ${what}`, { fix });
+export const notFound = (what: string, fix: string): AppError => appError("not_found", `no such ${what}`, { fix });
 const unreachable = (e: unknown): AppError => {
   if (!(e instanceof VenueError)) console.error(`garuda: ${e instanceof Error ? `${e.name}: ${e.message}` : "failed"}`);
   return appError("internal", e instanceof VenueError ? `Garuda: ${e.message}` : "Garuda could not be reached", { fix: "try again in a minute" });
@@ -295,7 +304,7 @@ export const programView = (r: ProgramRules, refUrl: string | null) => {
   };
 };
 
-const resultView = (r: BacktestResult, rules: ProgramRules, detail: boolean) => {
+export const resultView = (r: BacktestResult, rules: ProgramRules, detail: boolean) => {
   const room = headroomBps(r, rules);
   return {
     verdict: r.verdict,
@@ -507,7 +516,8 @@ export class ExecutionService {
     return issue === undefined ? ok(p) : fail(appError("invalid_input", `policy.${issue.path}: ${issue.message}`, { path: `policy.${issue.path}`, fix: "leave policy out to use the program's default guardrails" }));
   }
 
-  async backtest(userId: string, i: z.output<typeof BacktestPlaybookInput>): Promise<Result<unknown>> {
+  /** Everything a test of a file needs: the file, the rules it is tested under and its bars before the seal. */
+  async bench(userId: string, i: z.output<typeof BacktestPlaybookInput>): Promise<Result<Bench>> {
     const picked = await this.pick(userId, i);
     if (!picked.ok) return picked;
     const { playbook, row } = picked.value;
@@ -521,9 +531,14 @@ export class ExecutionService {
     const policy = this.policy(i.policy, rules);
     if (!policy.ok) return policy;
     const h = await this.history(playbook);
-    if (!h.ok) return h;
-    const seen = beforeSeal(h.value);
-    const r = runBacktest({ playbook, rules, policy: policy.value, markets: seen });
+    return h.ok ? ok({ playbook, ref: row === null ? null : `${row.id}@${String(row.version)}`, rules, policy: policy.value, markets: beforeSeal(h.value) }) : h;
+  }
+
+  async backtest(userId: string, i: z.output<typeof BacktestPlaybookInput>): Promise<Result<unknown>> {
+    const b = await this.bench(userId, i);
+    if (!b.ok) return b;
+    const { playbook, rules, policy, markets: seen, ref } = b.value;
+    const r = runBacktest({ playbook, rules, policy, markets: seen });
     const scores = rMultiples(r.trades);
     const { timeframe } = playbook;
     const each = seen.map((m) => {
@@ -536,7 +551,7 @@ export class ExecutionService {
       const mine = each.flatMap((e) => e.regimes.filter((g) => g.regime === regime));
       return { regime, trades: mine.reduce((n, g) => n + g.trades, 0), wins: mine.reduce((n, g) => n + g.wins, 0), pnl: usd(mine.reduce((sum, g) => sum + g.pnl, 0n)) };
     });
-    return ok({ label: "Simulated", playbook: row === null ? null : `${row.id}@${String(row.version)}`, symbol: busiest, universe: playbook.universe, timeframe, program: programView(rules, this.refUrl()), policy: policy.value, result: resultView(r, rules, true), markets: each.map((e) => e.view), data: coverage(seen[0]?.candles ?? [], timeframe), regimes, edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.value.risk_per_trade_bps))) });
+    return ok({ label: "Simulated", playbook: ref, symbol: busiest, universe: playbook.universe, timeframe, program: programView(rules, this.refUrl()), policy, result: resultView(r, rules, true), markets: each.map((e) => e.view), data: coverage(seen[0]?.candles ?? [], timeframe), regimes, edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.risk_per_trade_bps))) });
   }
 
   /**

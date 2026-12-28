@@ -46,7 +46,7 @@ export const deskMarks = (orders: DeploymentDetail["orders"]): TradeMark[] =>
     const side = o.side === "short" ? "short" : "long";
     if (o.kind === "open") return [{ at: o.created_at, kind: "in", side, text: side === "long" ? "Buy" : "Short" }];
     const good = !(o.pnl ?? "0").startsWith("-");
-    return [{ at: o.created_at, kind: "out", side, text: o.pnl === null ? "Out" : `${good ? "+" : "-"}${money(o.pnl)}`, good }];
+    return [{ at: o.created_at, kind: "out", side, text: o.pnl === null ? "Out" : `${good ? "+" : ""}${money(o.pnl)}`, good }];
   });
 export const levelsOf = (p: DeploymentDetail["position"]): PriceLevel[] =>
   p === null ? [] : [{ name: "In", value: Number(p.entry), tone: "accent" }, { name: "Stop", value: Number(p.stop), tone: "loss" }, ...(p.take === null ? [] : [{ name: "Take", value: Number(p.take), tone: "gain" } as const])];

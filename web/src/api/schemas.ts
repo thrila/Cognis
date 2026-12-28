@@ -151,7 +151,8 @@ export type StrategySummary = z.infer<typeof StrategySummary>;
 export const Scenarios = z.object({
   presets: z.array(z.string()),
   holdout: z.string(),
-  saved: z.array(z.object({ id: z.string(), version: z.number(), name: z.string() }).loose()),
+  saved: z.array(z.object({ id: z.string(), version: z.number(), name: z.string(), kind: z.enum(["market", "pool"]).default("pool"), about: z.string().default(""), events: z.array(z.string()).default([]), spec: z.unknown() })),
+  market: z.array(z.object({ id: z.string(), name: z.string(), about: z.string(), events: z.array(z.string()), spec: z.unknown() })).default([]),
 });
 export type Scenarios = z.infer<typeof Scenarios>;
 
@@ -557,3 +558,39 @@ export const Inspection = z.object({
   sealed_from: z.number(),
 });
 export type Inspection = z.infer<typeof Inspection>;
+
+// Strategy logs and what-if scenarios (SPEC.md "Strategy logs", "Market scenarios").
+export const LogStep = z.object({ kind: z.enum(["signal", "decision", "order", "fill", "track", "limit", "note"]), name: z.string(), text: z.string(), symbol: z.string().nullable(), bar: z.number().nullable(), thread: z.string().nullable(), signals: z.array(z.string()), values: z.record(z.string(), z.number()), at: z.number(), id: z.number().optional(), by: z.string().optional() });
+export type LogStep = z.infer<typeof LogStep>;
+export const SignalTally = z.object({ name: z.string(), seen: z.number(), trades: z.number(), wins: z.number(), pnl: z.number() });
+export type SignalTally = z.infer<typeof SignalTally>;
+export const StrategyLog = z.object({ run: z.string(), steps: z.array(LogStep), signals: z.array(SignalTally), more: z.number().nullable() });
+export type StrategyLog = z.infer<typeof StrategyLog>;
+
+const Candle = z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()]);
+export const ScenarioRun = z.object({
+  scenario: z.object({ id: z.string().nullable(), name: z.string(), about: z.string() }),
+  playbook: z.string().nullable(),
+  name: z.string(),
+  timeframe: z.string(),
+  program: z.string(),
+  held_up: z.boolean(),
+  why: z.string(),
+  calm: z.object({ net_pnl: z.string(), trades: z.number(), worst_drawdown_bps: z.number() }),
+  result: z.object({ net_pnl: z.string(), trades: z.number(), worst_drawdown_bps: z.number(), recent_trades: Backtest.shape.result.shape.recent_trades }),
+  equity: z.array(z.object({ at: z.number(), equity: z.string(), calm: z.string() })),
+  events: z.array(z.object({ type: z.string(), text: z.string(), at: z.number().nullable(), until: z.number().nullable(), in_trade: z.string().nullable(), cost_usd: z.string().nullable() })),
+  chart: z.object({ symbol: z.string(), candles: z.array(Candle), calm: z.array(z.number()) }),
+  steps: z.array(LogStep),
+  signals: z.array(SignalTally),
+});
+export type ScenarioRun = z.infer<typeof ScenarioRun>;
+export const Comparison = z.object({
+  scenarios: z.array(z.object({ id: z.string().nullable(), name: z.string(), about: z.string() })),
+  rows: z.array(z.object({ playbook: z.string().nullable(), name: z.string(), cells: z.array(z.object({ scenario: z.string(), held_up: z.boolean(), why: z.string(), net_pnl: z.string(), calm_pnl: z.string(), trades: z.number(), worst_drawdown_bps: z.number() })) })),
+});
+export type Comparison = z.infer<typeof Comparison>;
+export const OrderBook = z.object({ symbol: z.string(), at: z.number(), mid: z.number(), spread_bps: z.number(), near: z.array(z.object({ within_pct: z.number(), bid_usd: z.number(), ask_usd: z.number(), imbalance: z.number().nullable() })), open_interest_usd: z.number(), funding_8h_pct: z.number(), volume_24h_usd: z.number() });
+export type OrderBook = z.infer<typeof OrderBook>;
+export const TapePrices = z.object({ pool: z.string(), tape: z.string(), tick_seconds: z.number(), points: z.array(z.tuple([z.number(), z.number(), z.number()])) });
+export type TapePrices = z.infer<typeof TapePrices>;

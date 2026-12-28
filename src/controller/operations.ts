@@ -9,6 +9,8 @@ import type { Services } from "../service/services.js";
 import { NotifyInput } from "../service/notify.js";
 import { CreateStudyInput } from "../service/studies.js";
 import { AssetInput, BrowseInput } from "../service/assets.js";
+import { CompareInput, RunScenarioInput } from "../service/scenarios.js";
+import { ReadLogInput, WriteLogInput } from "../service/strategy-log.js";
 import { WatchInput } from "../service/watches.js";
 import { BacktestPlaybookInput, CandlesInput, InspectInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
 
@@ -42,6 +44,9 @@ export const inputError = (error: z.ZodError): AppError => {
     fix: "check the tool's input schema; get_guide explains every field",
   });
 };
+
+const scenarioWire = z.union([z.string(), z.looseObject({})]).describe('a ready-made one (calm, flash_crash, squeeze, gap_down, whipsaw, dead_market, thin_book, feed_down), a saved "scn_..." id, or a scenario written out as get_scenario_schema shows');
+const runWire = z.string().describe("a dep_ or hunt_ id");
 
 const op = <W extends z.ZodObject, P extends z.ZodType>(
   name: string,
@@ -170,14 +175,49 @@ export const OPERATIONS: readonly Operation[] = [
     z.strictObject({ from: versionedRef("strat"), to: versionedRef("strat") }),
     (ctx, i) => ctx.services.catalog.diffStrategies(ctx.caller.userId, i.from, i.to),
   ),
-  same("list_scenarios", "Presets and your saved scenarios.", Empty, async (ctx) =>
-    ok({ presets: ctx.services.catalog.presets(), holdout: "hidden shocks; start_run with scenario \"holdout\" and no seed", saved: await ctx.services.catalog.listScenarios(ctx.caller.userId) }),
+  op(
+    "get_tape_prices",
+    "A recorded pool's price and liquidity over time, from a tape: the newest `ticks`, oldest first. For looking at how a pool moved before you write a strategy or a scenario for it.",
+    z.strictObject({ pool: z.string(), tape: z.string().optional().describe("a tape id; the newest when left out"), ticks: z.number().int().optional().describe("10 to 1200 (default 600)") }),
+    z.strictObject({ pool: z.string().min(1).max(64), tape: idSchema("tape").optional(), ticks: z.number().int().min(10).max(1_200).default(600) }),
+    (ctx, i) => ctx.services.market.prices(i.pool, i.tape ?? null, i.ticks),
   ),
+  same("get_scenario_schema", "How to make a scenario: the events that can happen to a strategy file's market (moves, gaps, wicks, wilder swings, costs, a thin order book, prices that stop), how to build one from the order book, prices or news you have, and the ready-made ones in full.", Empty, (ctx) => Promise.resolve(ctx.services.scenarios.schema())),
+  same("list_scenarios", "Ready-made scenarios and your saved ones: kind market is for strategy files, kind pool for recorded pools.", Empty, (ctx) => ctx.services.scenarios.list(ctx.caller.userId)),
   same(
     "create_scenario",
-    "Save a custom scenario of shocks. With the id of an existing scenario, saves its next version.",
+    "Save a scenario. {name, events, prices?} is for strategy files (get_scenario_schema); {name, shocks} is for recorded pools (get_guide). With the id of an existing one, saves its next version.",
     z.strictObject({ scenario: z.unknown(), id: z.string().optional() }),
     (ctx, i) => ctx.services.catalog.createScenario(ctx.caller.userId, i.scenario, i.id ?? null),
+  ),
+  op(
+    "run_scenario",
+    "Play a strategy file through a scenario beside the same bars without it: whether it stayed inside its limits, what each event cost, its trades, and the log of every signal, decision and fill. Simulated, on bars before the sealed part; it unlocks nothing.",
+    z.strictObject({ ...testWire, scenario: scenarioWire, program: z.string().optional().describe("tier id from list_programs (default squire)"), policy: policyWire, steps: z.number().int().optional().describe("how many of the newest log steps to return, 0 to 300 (default 60)") }),
+    RunScenarioInput,
+    (ctx, i) => ctx.services.scenarios.run(ctx.caller.userId, i),
+  ),
+  op(
+    "compare_playbooks",
+    "Up to 4 saved strategies over up to 4 scenarios, on the same bars and limits: profit, drawdown and whether each held up. Simulated.",
+    z.strictObject({ playbooks: z.array(z.string()).describe("play_ ids"), scenarios: z.array(scenarioWire), program: z.string().optional() }),
+    CompareInput,
+    (ctx, i) => ctx.services.scenarios.compare(ctx.caller.userId, i),
+  ),
+  same("get_log_schema", "The steps a running strategy logs (signal, decision, order, fill, track, limit, note), their fields, and how to add your own.", Empty, (ctx) => Promise.resolve(ctx.services.logs.schema())),
+  op(
+    "get_strategy_log",
+    "What a running strategy has done, step by step, newest first: each signal, what was decided about it and why, the order, the fill, and how the trade was followed. Steps of one trade share a thread. Also counts how each signal has done.",
+    z.strictObject({ run: runWire, kind: z.string().optional().describe("signal, decision, order, fill, track, limit or note"), symbol: z.string().optional(), thread: z.string().optional(), before: z.number().int().optional().describe("the `more` of the last reply, for older steps"), limit: z.number().int().optional().describe("1 to 500 (default 100)") }),
+    ReadLogInput,
+    (ctx, i) => ctx.services.logs.read(ctx.caller.userId, i),
+  ),
+  op(
+    "log_step",
+    "Add your own step to a running strategy's log, so the user can follow your thinking: what you saw, what you decided about it, and how it is going. It is shown as yours and trades nothing.",
+    z.strictObject({ run: runWire, step: z.strictObject({ kind: z.string().describe("signal, decision, track or note"), name: z.string().describe("a few words"), text: z.string().describe("one or two plain sentences"), symbol: z.string().optional(), thread: z.string().optional().describe("a trade's thread from get_strategy_log"), signals: z.array(z.string()).optional(), values: z.record(z.string(), z.number()).optional() }) }),
+    WriteLogInput,
+    (ctx, i) => ctx.services.logs.write(ctx.caller.userId, ctx.agent, i),
   ),
   op("start_run", "Replay a strategy version on a tape under a scenario. Returns the summary report when wait is true.", StartWire, StartRunInput, startOne),
   op(

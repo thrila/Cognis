@@ -14,11 +14,16 @@ export const venueIn = (search: string): Traded => TRADED.find((v) => v === para
 export const firstProgram = (v: Traded): string => (v === "phoenix" ? "phoenix" : "squire");
 export const newStrategy = (v: Traded, from?: string): string => `/app/playbooks/new?venue=${v}${from === undefined ? "" : `&from=${from}`}`;
 export const strategyPath = (id: string): string => `/app/playbooks/${id}`;
+/** One asset's page: a market by its symbol, a token by its address. */
+export const marketPath = (a: { readonly kind: string; readonly ref: string }): string => `/app/markets/${encodeURIComponent(a.ref)}`;
+export const isToken = (ref: string): boolean => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(ref);
 export const onPumpfun = (id: string): boolean => id.startsWith("hunt_");
 
-/** Where a page from before Pump.fun was a venue lives now, or null. */
+/** Where a page that moved lives now, or null. */
 export function movedTo(path: string): string | null {
   if (path === "/app/garuda") return "/app/venues";
+  if (path === "/app/assets" || path === "/app/data") return "/app/markets";
+  if (path === "/app/pools") return "/app/markets?show=pools";
   if (path === "/app/hunts") return "/app/venues?venue=pumpfun";
   if (path === "/app/hunts/new") return newStrategy("pumpfun");
   return path.startsWith("/app/hunts/") ? strategyPath(path.slice("/app/hunts/".length)) : null;

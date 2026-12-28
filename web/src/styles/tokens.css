@@ -24,6 +24,7 @@
   /* Outlines that identify a control (inputs, checkboxes) need 3:1 (WCAG 1.4.11). */
   --control-border: #86868b;
   /* Chart series, one per compared run: each at least 3.5:1 on this theme's surface. */
+  --zone: rgb(255 159 10 / 0.14);
   --series-1: #0a84ff;
   --series-2: #c2410c;
   --series-3: #7c3aed;
@@ -56,6 +57,7 @@
     --warn: #ff9f0a;
   --agent-claude: #d97757;
     --control-border: #6b7371;
+    --zone: rgb(255 159 10 / 0.14);
     --series-1: #0a84ff;
     --series-2: #ff9f0a;
     --series-3: #bf5af2;
@@ -88,6 +90,7 @@
   --warn: #ff9f0a;
   --agent-claude: #d97757;
   --control-border: #6b7371;
+  --zone: rgb(255 159 10 / 0.14);
   --series-1: #0a84ff;
   --series-2: #ff9f0a;
   --series-3: #bf5af2;

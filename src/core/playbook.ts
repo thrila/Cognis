@@ -4,7 +4,7 @@ import { PRICE_SCALE, ratio } from "../model/fixed.js";
 import { BAR_MS, TIMEFRAMES, type Candle, type Timeframe } from "../model/venue.js";
 import { EXAMPLES } from "./library.js";
 import { MAX_SOURCE } from "./script/lexer.js";
-import { MAX_UNIVERSE, readScript, type Script } from "./script/script.js";
+import { MAX_UNIVERSE, readScript, type Reading, type Script } from "./script/script.js";
 import { tapeOf } from "./script/tape.js";
 import { formatPath } from "./strategy.js";
 
@@ -265,22 +265,25 @@ const exitSignal = (p: RulesPlaybook, candles: readonly Candle[], index: number)
 
 export const planOf = (p: RulesPlaybook): Plan => ({ symbol: p.symbol, side: p.side, stopBps: p.stopBps, takeBps: p.takeBps, holdBars: p.maxHoldBars, trailBps: null, sizePct: 100 });
 
-export type Entry = { readonly plan: Plan; readonly score: number; readonly because: readonly string[] } | { readonly plan: null; readonly why: string | null };
+/** What a file saw and said on a bar, whatever it then asked for. */
+export type Heard = Pick<Reading, "signals" | "notes">;
+const SILENT: Heard = { signals: [], notes: [] };
+export type Entry = Heard & ({ readonly plan: Plan; readonly score: number; readonly because: readonly string[] } | { readonly plan: null; readonly why: string | null });
 /** What to open on `symbol` once candles[index] has closed. */
 export function entryAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number): Entry {
-  if (p.kind === "rules") return entrySignal(p, candles, index) ? { plan: planOf(p), score: 0, because: [] } : { plan: null, why: null };
-  const act = p.script.judge(tapeOf(candles), index, symbol, null);
-  if (act.kind !== "go") return { plan: null, why: act.kind === "none" ? act.why : null };
+  if (p.kind === "rules") return entrySignal(p, candles, index) ? { ...SILENT, plan: planOf(p), score: 0, because: [] } : { ...SILENT, plan: null, why: null };
+  const { act, signals, notes } = p.script.read(tapeOf(candles), index, symbol, null);
+  if (act.kind !== "go") return { signals, notes, plan: null, why: act.kind === "none" ? act.why : null };
   const { score, because, ...ask } = act.ask;
-  return { plan: { symbol, ...ask }, score, because };
+  return { signals, notes, plan: { symbol, ...ask }, score, because };
 }
 
 /** Whether the open trade should end now. Asking for the other side ends it too. */
-export function exitAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number, open: { readonly side: "long" | "short"; readonly entry: bigint; readonly bar: number }): boolean {
-  if (p.kind === "rules") return exitSignal(p, candles, index);
+export function exitAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number, open: { readonly side: "long" | "short"; readonly entry: bigint; readonly bar: number }): Heard & { readonly leave: boolean } {
+  if (p.kind === "rules") return { ...SILENT, leave: exitSignal(p, candles, index) };
   const now = candles[index];
-  if (now === undefined || open.entry <= 0n) return false;
+  if (now === undefined || open.entry <= 0n) return { ...SILENT, leave: false };
   const moved = (Number(now.close) / Number(open.entry) - 1) * 100;
-  const act = p.script.judge(tapeOf(candles), index, symbol, { side: open.side, bars: Math.round((now.time - open.bar) / BAR_MS[p.timeframe]), profit: open.side === "long" ? moved : -moved });
-  return act.kind === "flat" || (act.kind === "go" && act.ask.side !== open.side);
+  const { act, signals, notes } = p.script.read(tapeOf(candles), index, symbol, { side: open.side, bars: Math.round((now.time - open.bar) / BAR_MS[p.timeframe]), profit: open.side === "long" ? moved : -moved });
+  return { signals, notes, leave: act.kind === "flat" || (act.kind === "go" && act.ask.side !== open.side) };
 }

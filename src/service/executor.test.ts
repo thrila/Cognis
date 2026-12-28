@@ -14,6 +14,8 @@ import { TIMEFRAMES } from "../model/venue.js";
 import { AFFILIATE_NOTE, ExecutionService, forwardMs, LIVE_CONFIRMATION, newAccountReads, newMarketData, READ_MS } from "./execution.js";
 import { MarketStoreDao } from "../repository/market-store.js";
 import { MarketStore } from "./market-store.js";
+import { StrategyLogService } from "./strategy-log.js";
+import { StrategyLogRepository } from "../repository/strategy-log.js";
 import { Executor, LEASE_MS, SETTLE_MS } from "./executor.js";
 
 const T0 = 20_000 * 86_400_000 + HOUR;
@@ -762,6 +764,102 @@ describe("a strategy file on a universe", () => {
     garuda.others.clear();
     expect(await s.start(U, { playbook: await save(s, { source: FILE }), mode: "paper" })).toMatchObject({ ok: false, error: { message: "no such market ETH at Garuda" } });
     expect(await s.backtest(U, { draft: { source: FILE }, program: "squire" })).toMatchObject({ ok: false, error: { message: "no such market ETH at Garuda" } });
+  });
+});
+
+describe("a strategy's log", () => {
+  const NAMED = `name = "Named"
+timeframe = "1h"
+universe = ["SOL"]
+def on_bar():
+    note("price", close)
+    up = signal("up", close > 1)
+    if position.open:
+        return
+    if up:
+        go_long(stop=2, target=4)
+`;
+  const Log = z.object({ steps: z.array(z.object({ id: z.number(), kind: z.string(), name: z.string(), thread: z.string().nullable(), signals: z.array(z.string()), by: z.string() })), signals: z.array(z.object({ name: z.string(), seen: z.number(), trades: z.number(), wins: z.number(), pnl: z.number() })), more: z.number().nullable() });
+  const begin = async (over: SqlDb = db) => {
+    const s = new ExecutionService(deps());
+    const id = Value(Started, await s.start(U, { playbook: await save(s, { source: NAMED }), mode: "paper", program: "squire" })).deployment;
+    return { s, id, x: new Executor(deps(over)), logs: new StrategyLogService(new StrategyLogRepository(db), clock) };
+  };
+  const all = async (logs: StrategyLogService, run: string, user = U) => Value(Log, await logs.read(user, { run, limit: 500 }));
+
+  it("follows a trade from its signal to its close, on one thread", async () => {
+    const { id, x, logs } = await begin();
+    await step(x, id);
+    garuda.price = 90n * 100_000_000n;
+    await step(x, id);
+    const { steps, signals } = await all(logs, id);
+    const trade = steps.filter((s) => s.thread === steps.find((k) => k.kind === "fill")?.thread).reverse();
+    expect(trade.map((s) => `${s.kind}: ${s.name}`)).toEqual(["signal: up", "note: price", "decision: open long", "fill: opened", "decision: close", "fill: closed"]);
+    expect(trade.filter((s) => s.kind === "fill").map((s) => s.signals)).toEqual([["up"], ["up"]]);
+    expect(steps.every((s) => s.by === "cognis")).toBe(true);
+    expect(signals).toMatchObject([{ name: "up", seen: 1, trades: 1, wins: 0 }]);
+    expect(signals[0]?.pnl).toBeLessThan(0);
+  });
+
+  it("MN-LG-3: a crash at any write keeps the fill and its steps together, or neither", async () => {
+    let crashes = 0;
+    for (const after of [false, true])
+      for (let at = 1; at <= 6; at += 1) {
+        db.close();
+        db = sqliteDb();
+        await db.prepare("INSERT INTO users (id, created_at) VALUES (?, 0)").bind(U).run();
+        garuda = new FakeGaruda(clock);
+        const { s, id, logs } = await begin();
+        clock.advance(60_000);
+        const bad = dying(db, at, after);
+        await new Executor(deps(bad)).tick(id).catch(() => undefined);
+        if (bad.died()) crashes += 1;
+        const together = async (): Promise<number> => {
+          const fills = (await all(logs, id)).steps.filter((k) => k.kind === "fill").length;
+          expect(fills, `at ${String(at)} after ${String(after)}`).toBe((await look(s, id)).orders.length);
+          return fills;
+        };
+        await together();
+        await step(new Executor(deps()), id, LEASE_MS + 1);
+        expect(await together()).toBe(1);
+      }
+    expect(crashes).toBeGreaterThanOrEqual(4);
+  });
+
+  it("MN-LG-2 and 5: an agent's step is its own, only on the user's running strategy, and at most 60 an hour", async () => {
+    const { s, id, x, logs } = await begin();
+    await step(x, id);
+    const mine = { run: id, step: { kind: "decision" as const, name: "kept it", text: "The news is old.", signals: ["up"], values: { on: 1 } } };
+    expect(await logs.write("usr_bbbbbbbbbb", "claude", mine)).toMatchObject({ ok: false, error: { code: "not_found" } });
+    expect(await logs.read("usr_bbbbbbbbbb", { run: id, limit: 10 })).toMatchObject({ ok: false, error: { code: "not_found" } });
+    const was = (await all(logs, id)).signals;
+    expect(await logs.write(U, "cognis", mine)).toMatchObject({ ok: true });
+    // Nor can it make a signal look seen or a trade look won.
+    expect(await logs.write(U, "cognis", { run: id, step: { ...mine.step, kind: "signal", name: "up" } })).toMatchObject({ ok: true });
+    const got = await all(logs, id);
+    expect(got.steps[1]).toMatchObject({ kind: "decision", name: "kept it", by: "agent: cognis" });
+    expect(got.signals).toEqual(was);
+    for (let i = 0; i < 58; i += 1) await logs.write(U, "claude", mine);
+    expect(await logs.write(U, "claude", mine)).toMatchObject({ ok: false, error: { code: "limit_reached" } });
+    clock.advance(HOUR + 1);
+    expect(await logs.write(U, "claude", mine)).toMatchObject({ ok: true });
+    Value(z.unknown(), await s.stop(U, id));
+    await step(x, id);
+    expect(await logs.write(U, "claude", mine)).toMatchObject({ ok: false, error: { code: "conflict" } });
+  });
+
+  it("MN-LG-4: keeps the newest 2,000 steps, and pages back through them", async () => {
+    const { id, x, logs } = await begin();
+    await db.prepare("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2100) INSERT INTO strategy_log (run_id, at, kind, name, text, signals, vals, written_by) SELECT ?, i, 'note', 'old ' || i, '', '[]', '{}', 'cognis' FROM n").bind(id).run();
+    await step(x, id);
+    const n = z.object({ n: z.number() }).parse(await db.prepare("SELECT COUNT(*) AS n FROM strategy_log WHERE run_id = ?").bind(id).first()).n;
+    expect(n).toBe(2_000);
+    expect(await logs.write(U, "claude", { run: id, step: { kind: "note", name: "one more", text: "", signals: [], values: {} } })).toMatchObject({ ok: true });
+    expect(z.object({ n: z.number() }).parse(await db.prepare("SELECT COUNT(*) AS n FROM strategy_log WHERE run_id = ?").bind(id).first()).n).toBe(2_000);
+    const first = Value(Log, await logs.read(U, { run: id, limit: 2 }));
+    const next = Value(Log, await logs.read(U, { run: id, limit: 2, before: first.more ?? 0 }));
+    expect(first.steps.map((s) => s.kind)).toEqual(["note", "fill"]);
+    expect(next.steps[0]?.id).toBeLessThan(first.steps[1]?.id ?? 0);
   });
 });
 

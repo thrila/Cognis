@@ -9,7 +9,7 @@ import { Badge, Signed } from "./ui.js";
 // Shown by the playbook builder and by the card in agent chat.
 
 export const pct = (bps: number): string => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`;
-export const money = (v: string): string => `$${Number(v).toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: v.endsWith(".00") ? 0 : 2 })}`;
+export const money = (v: string): string => `${Number(v) < 0 ? "-" : ""}$${Math.abs(Number(v)).toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: v.endsWith(".00") ? 0 : 2 })}`;
 
 export const VERDICT: Record<Match["tiers"][number]["result"]["verdict"], { label: string; tone: "gain" | "loss" | "neutral" | "accent" }> = {
   passed: { label: "Would have passed", tone: "gain" },

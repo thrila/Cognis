@@ -42,6 +42,53 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-28 — strategy logs, market scenarios, one Markets area, and a seven-place menu
+- **Type:** feature
+- **Spec:** new "Strategy logs" (MN-LG-1 to 5) and "Market scenarios (what if)" (MN-MS-1 to 5); asked for by the owner, the
+  "must never" lists are confirmed: **not yet**
+- **What changed:** every step of a run is kept in one schema and shown as one thread per trade; files add lines with `note`,
+  agents with `log_step`. A strategy can be replayed on real bars with an event put in them, by people or agents, and
+  several compared. Assets, market data, pools and tapes are one area with a page per asset. The menu went from eleven
+  places to seven. Charts have a price tip, a key, and one clock for axis and tip. Seven new agent tools (75 in all; the
+  README had said 61, which was out of date before this change).
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 6 | unhandled undefined, unknown error codes, a wrong argument |
+  | oxlint | yes | 5 | layer rules: shared shapes moved to `model/`, a repository added; one unused import |
+  | property tests (fast-check) | yes | 1 | closes were written to the log twice in a backtest |
+  | crash / fault tests | yes | 0 | a crash at every write of a tick: steps and state are both there or both not |
+  | Stryker | yes | see below | `market-scenario` 90.8%, `step-log` 93.2% |
+  | npm audit | yes | 0 high | 1 low in `hono` (not high enough to fail `--audit-level=high`) |
+  | whole suite | yes | 0 | 92 files, 729 tests passed after the last fixes |
+  | looking at the app | yes | 8 | see below |
+- **Found by looking at the app, which no test had:** leaving a scenario's result crashed the page (newer Chrome returns a
+  promise from `scrollIntoView`, and an effect handed it to React as its cleanup; the types say `void`); a pool's chart was
+  blank, because its recording began on a fraction of a second; the axis and the tip used different clocks; losses read
+  "$-404"; the log said "scored higher" of two equal scores; "just after a trade opens" could meet a trade already closed;
+  a scenario's result chart opened on the busiest market (GBPUSD) instead of the one the event hit (SPY), now
+  `marketToShow` prefers the market of the trade the event met; the Markets chips on the strategy page broke onto two
+  lines, because the chip rule had lost its name (escape entry below).
+- **Shown to fail on a planted bug:** 19 by hand, 12 caught at first. One plant named code that does not exist; the others led
+  to tests that catch them, but for two in the scenario engine left to Stryker. The one that mattered: without it, a
+  follower of someone else's strategy could have been shown its private signals and nothing would have gone red.
+- **Stryker:** `market-scenario` 90.8% (395 killed, 39 survived, 1 no coverage); `step-log` 93.2% (82 killed, 6 survived).
+  The survivors are mostly equivalent mutants in bounds checks and default values, not yet read one by one.
+- **Rules bent or disabled:** none new.
+- **Not verified:** a log over a full twelve-hour trial; a scenario on a venue other than Garuda and Phoenix bars; the pages
+  in a browser other than Chrome; Stryker on `decide`, `backtest`, `exec-state` and the script engine, owed since earlier entries.
+- **Tools:** Blood Browser has no Intel Mac build, so pages were looked at in the built-in browser and one headless Chrome.
+- **Time:** not measured.
+- **Proposed spec changes:** none.
+
+### 2026-12-28 — escape: the market picker lost its style
+- **Type:** escape
+- **Found by:** the agent, looking at a strategy page while checking another change
+- **Introduced in:** "browse and add assets" (de96545), where a rule meant for one name was renamed with another
+- **Should have been caught by:** looking at the strategy page after that change. No gate checks how a page looks.
+- **Fix and new check:** the rule is back. No new check: a class used in markup with no rule would be worth a lint, proposed below.
+- **Proposed spec changes:** a check that lists classes used in `web/src` that no stylesheet defines.
+
 ### 2026-12-28 — memecoin strategies are `.cg` files too
 - **Type:** feature
 - **Spec:** "Pump.fun" extended with MN-PF-9 and 10; asked for by the owner, the "must never" list is confirmed: **not yet**

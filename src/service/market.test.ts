@@ -90,3 +90,23 @@ describe("pool names in list_pools", () => {
     }
   });
 });
+
+describe("a pool's recorded prices", () => {
+  // Every reading of that pool on that tape, in order, on whole seconds: a chart takes no fractions.
+  it("are its newest readings, whatever moment the tape began", async () => {
+    const db = sqliteDb();
+    const [mine, other] = ADDRESSES;
+    if (mine === undefined || other === undefined) throw new Error("pools");
+    await newRecordingRepository(db).start({ id: NEW, name: "n", poolAddresses: [mine, other], tickSeconds: 1, startedAt: 1_795_000_000_123, endedAt: null, status: "recording", r2Key: null }, []);
+    for (const t of [0, 1, 2, 3]) await db.batch([newTapeFrameDao(db).insert(NEW, { tick: t, ts: t, frameJson: encodeFrame(frame(t === 2 ? [other] : [mine, other], t)) })]);
+    const market = newMarketService(newTapeRepository(db));
+    const got = await market.prices(mine, NEW, 3);
+    if (!got.ok) throw new Error("prices");
+    expect(got.value.points.map((p) => p[0])).toEqual([1_795_000_001_000, 1_795_000_003_000]);
+    expect(got.value.points.every((p) => p[1] > 0 && p[2] > 0)).toBe(true);
+    expect((await market.prices("nope", NEW, 3)).ok).toBe(false);
+    expect((await market.prices(mine, OLD, 3)).ok).toBe(false);
+    expect(await market.prices(mine, null, 3)).toEqual(got);
+    db.close();
+  });
+});

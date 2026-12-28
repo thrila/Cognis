@@ -66,6 +66,16 @@ A playbook is a second kind of strategy: a file in Python syntax that trades a u
 markets at a venue. The live venue is Garuda, a prop firm on Phoenix Perps. The file has variables you
 can pass values for, and every order needs a stop. get_playbook_schema has the language and examples.
 Send it as {source, params, universe}. Cognis reads the file (.cg); it never runs it as Python.
+Every running strategy keeps a log: get_strategy_log shows each signal, the decision it led to and why, the order,
+the fill and how the trade was followed, with a count of how each signal has done. Read it before you change a
+file. note("text", value) in a file adds lines of its own, and log_step adds yours: say what you saw, what you
+decided and how it is going (get_log_schema).
+
+Ask what would happen if: run_scenario plays a file through a flash crash, a gap, a thin order book or prices that
+stop, beside the same bars without it. Make your own with create_scenario from what you know now: the bands
+get_order_book gave you, prices you changed, or news turned into a move (get_scenario_schema). compare_playbooks
+puts up to 4 strategies through up to 4 scenarios.
+
 Name your reasons with signal("..."): every trade then says which were true. inspect_playbook shows a file on
 real bars before you test it. get_order_book shows how one-sided a market is right now: form an idea from it,
 or from news you read yourself, then test the idea on prices. Never trade on either untested.
