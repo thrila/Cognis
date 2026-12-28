@@ -3,9 +3,10 @@ import { Loading } from "./components/ui.js";
 import { navigate } from "./hooks/actions.js";
 import { useApiKey, useLocation, usePrivyOffer } from "./hooks/data.js";
 import { DeploymentPage, DeskPage } from "./pages/Desk.js";
-import { AssetsPage } from "./pages/Assets.js";
+import { MarketPage } from "./pages/Market.js";
+import { MarketsPage } from "./pages/Markets.js";
+import { ScenariosPage } from "./pages/Scenarios.js";
 import { BasketsPage } from "./pages/Baskets.js";
-import { DataPage } from "./pages/Data.js";
 import { HuntPage, NewHuntPage } from "./pages/Hunts.js";
 import { VenuesPage } from "./pages/Venues.js";
 import { LeaderboardPage } from "./pages/Leaderboard.js";
@@ -13,7 +14,7 @@ import { NewPlaybookPage, PlaybookPage, PlaybooksPage } from "./pages/Playbooks.
 import { AgentsPage } from "./pages/Connect.js";
 import { StartPage } from "./pages/Start.js";
 import { SignInPage } from "./pages/SignIn.js";
-import { movedTo, onPumpfun, venueIn } from "./domain/venue.js";
+import { isToken, movedTo, onPumpfun, venueIn } from "./domain/venue.js";
 import { match } from "./platform/router.js";
 import { Screen, useTitle } from "./Screen.js";
 
@@ -89,6 +90,13 @@ function Pages(props: { path: string; search: string }): ReactNode {
         {onPumpfun(playbook["id"] ?? "") ? <HuntPage key={playbook["id"]} id={playbook["id"] ?? ""} /> : <PlaybookPage key={playbook["id"]} id={playbook["id"] ?? ""} search={search} />}
       </Screen>
     );
+  const market = match("/app/markets/:ref", path);
+  if (market !== null)
+    return (
+      <Screen path="/app/markets" crumbs={["Markets", isToken(market["ref"] ?? "") ? "Token" : (market["ref"] ?? "")]}>
+        <MarketPage key={market["ref"]} asset={market["ref"] ?? ""} />
+      </Screen>
+    );
   const simple: Record<string, [string, () => ReactNode]> = {
     "/app/desk": ["Home", () => <DeskPage />],
     "/app/playbooks": ["Strategies", () => <PlaybooksPage />],
@@ -97,13 +105,14 @@ function Pages(props: { path: string; search: string }): ReactNode {
     "/app/start": ["Set up", () => <StartPage key={search} venue={search.includes("venue=") ? venueIn(search) : null} />],
     "/app/baskets": ["Baskets", () => <BasketsPage />],
     "/app/leaderboard": ["Leaderboard", () => <LeaderboardPage />],
-    "/app/assets": ["Assets", () => <AssetsPage />],
-    "/app/data": ["Market data", () => <DataPage />],
+    "/app/markets": ["Markets", () => <MarketsPage key={search} search={search} />],
+    "/app/scenarios": ["Scenarios", () => <ScenariosPage search={search} building={false} />],
+    "/app/scenarios/new": ["New scenario", () => <ScenariosPage search={search} building />],
   };
   const page = simple[path];
   if (page !== undefined)
     return (
-      <Screen path={path} crumbs={[page[0]]}>
+      <Screen path={path === "/app/baskets" ? "/app/playbooks" : path} crumbs={path === "/app/baskets" ? ["Strategies", page[0]] : path === "/app/scenarios/new" ? ["Scenarios", page[0]] : [page[0]]}>
         {page[1]()}
       </Screen>
     );

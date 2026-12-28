@@ -27,6 +27,13 @@ export const useInspection = resource((key, signal) => {
   const { draft, symbol } = InspectKey.parse(JSON.parse(key));
   return api.inspect(draft, symbol, signal);
 });
+export const useLog = resource((run, signal) => api.log(run, signal));
+export const useOrderBook = resource((symbol, signal) => api.orderBook(symbol, signal));
+/** Keyed "pool tape_x". */
+export const useTapePrices = resource((key, signal) => {
+  const [pool = "", tape = ""] = key.split(" ");
+  return api.tapePrices(pool, tape, signal);
+});
 export const useMyAssets = resource((_k, signal) => api.myAssets(signal));
 
 export const usePrograms = resource((_k, signal) => api.programs(signal));

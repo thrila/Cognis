@@ -3,7 +3,7 @@ import { CALLS, combine, earlier, LATER, NAMES, POSITION, type Call } from "./bu
 import { ScriptError, type Issue } from "./lexer.js";
 import { parse, type Arith, type At, type Compare, type Expr, type Stmt } from "./parser.js";
 import { Tape } from "./tape.js";
-import { asker, Budget, reader, SAID, type Act, type Line, type Run, type Val } from "./values.js";
+import { asker, Budget, reader, SAID, type Act, type Line, type Run, type Said, type Val } from "./values.js";
 
 // A strategy file, SPEC.md "Strategy files": read once into plain functions, then worked out bar
 // by bar. Loops are unrolled and functions written out where they are called while it is read, so
@@ -33,8 +33,15 @@ export interface Script {
   readonly sides: readonly ("long" | "short")[];
   /** What the file does at bar `i`. */
   readonly judge: (tape: Tape, i: number, symbol: string, position: Position | null) => Act;
+  /** The same, with what it saw and said on the way: the signals that were true and its notes. */
+  readonly read: (tape: Tape, i: number, symbol: string, position: Position | null) => Reading;
   /** What the file says over bars `from` to `to`, for looking at: it decides nothing. */
   readonly look: (tape: Tape, from: number, to: number, symbol: string) => Look;
+}
+export interface Reading {
+  readonly act: Act;
+  readonly signals: readonly string[];
+  readonly notes: readonly Said[];
 }
 export interface Look {
   readonly plots: readonly { readonly label: string; readonly values: readonly (number | null)[] }[];
@@ -554,6 +561,7 @@ export class Reader {
 const givesValue = (body: readonly Stmt[]): boolean => body.some((s) => (s.kind === "return" ? s.value !== null : s.kind === "if" ? givesValue(s.yes) || givesValue(s.no) : s.kind === "for" ? givesValue(s.body) : false));
 
 export const NOTHING: Act = { kind: "none", why: null };
+const NONE: readonly never[] = [];
 const NO_FACTS = new Float64Array(0);
 export const NO_TAPE = new Tape([]);
 export const runSteps = (steps: readonly Step[], r: Run): void => void runAll(steps, r);
@@ -626,7 +634,7 @@ function build(source: string, passed: Passed): Script {
   let run: Run | null = null;
   const named = (signs: number): string[] => signals.filter((_, k) => (signs & (1 << k)) !== 0);
   const at = (tape: Tape, i: number, symbol: string, position: Position | null): Run => {
-    run ??= { tape, i, symbol, side: 0, held: 0, profit: 0, slots, act: NOTHING, bad: 0, signs: 0, facts: NO_FACTS, peak: 0 };
+    run ??= { tape, i, symbol, side: 0, held: 0, profit: 0, slots, act: NOTHING, bad: 0, signs: 0, notes: [], facts: NO_FACTS, peak: 0 };
     run.tape = tape;
     run.i = i;
     run.symbol = symbol;
@@ -636,8 +644,17 @@ function build(source: string, passed: Passed): Script {
     run.act = NOTHING;
     run.bad = 0;
     run.signs = 0;
+    if (run.notes.length > 0) run.notes = [];
     runAll(steps, run);
     return run;
+  };
+  const read = (tape: Tape, i: number, symbol: string, position: Position | null): Reading => {
+    if (i < need) return { act: { kind: "none", why: `Waiting for ${String(need + 1)} closed bars.` }, signals: NONE, notes: NONE };
+    const { act, bad, signs, notes } = at(tape, i, symbol, position);
+    const signals_ = signs === 0 ? NONE : named(signs);
+    // MN-SF-5: a bar with a value that does not exist gives no answer, not a guess.
+    if (bad !== 0) return { act: { kind: "none", why: `Line ${String(bad)} could not be worked out on this bar, so it was skipped.` }, signals: signals_, notes };
+    return { act: act.kind === "go" && signs !== 0 ? { kind: "go", ask: { ...act.ask, because: signals_ } } : act, signals: signals_, notes };
   };
   return {
     name,
@@ -650,13 +667,8 @@ function build(source: string, passed: Passed): Script {
     params: r.params,
     need,
     sides: [...r.budget.sides].sort(),
-    judge: (tape, i, symbol, position) => {
-      if (i < need) return { kind: "none", why: `Waiting for ${String(need + 1)} closed bars.` };
-      const { act, bad, signs } = at(tape, i, symbol, position);
-      // MN-SF-5: a bar with a value that does not exist gives no answer, not a guess.
-      if (bad !== 0) return { kind: "none", why: `Line ${String(bad)} could not be worked out on this bar, so it was skipped.` };
-      return act.kind === "go" && signs !== 0 ? { kind: "go", ask: { ...act.ask, because: named(signs) } } : act;
-    },
+    read,
+    judge: (tape, i, symbol, position) => read(tape, i, symbol, position).act,
     look: (tape, from, to, symbol) => {
       const on = signals.map((): number[] => []);
       const asks: { i: number; side: "long" | "short"; because: string[] }[] = [];

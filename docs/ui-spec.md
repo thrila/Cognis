@@ -125,6 +125,11 @@ Feather icons via `react-feather` (or `lucide-react`, which keeps Feather's styl
 
 ## App shell and navigation
 
+> Since 28 December 2026 the menu has seven places: Home, Strategies, Markets, Scenarios, Agents, Venues and Leaderboard.
+> Markets holds what were Assets, Market data, and Pools & tapes, with one page per asset. Scenarios holds the what-if
+> tests for strategy files, with the recorded-pool shocks behind "Recorded pools". Baskets and recorded-pool strategies are
+> under Strategies. A phone shows the first four and "More". The drawing below is the older recorded-pool workspace.
+
 Every workspace screen uses one shell: a 48 px top bar, a 260 px left navigation panel, a 300 px inspector on the right, the canvas between them, and a floating toolbar over the canvas.
 
 ```

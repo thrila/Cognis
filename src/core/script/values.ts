@@ -18,10 +18,17 @@ export interface Run {
   bad: number;
   /** Which signals were true on this bar, a bit each. */
   signs: number;
+  /** What the file said on this bar with note(...). */
+  notes: Said[];
   /** What the feed says about a token, for files that judge tokens; NaN where it says nothing. */
   facts: Float64Array;
   /** The best an open token trade has been, percent. */
   peak: number;
+}
+/** A line of the file's own log. The value is null when it could not be worked out. */
+export interface Said {
+  readonly text: string;
+  readonly value: number | null;
 }
 export interface Ask {
   readonly side: "long" | "short";
@@ -74,6 +81,7 @@ export const SAID: Readonly<Record<Val["kind"], string>> = {
 /** The most bars a file may look back, and the most work its lines may ask for on each bar. */
 export const MAX_NEED = 600;
 export const MAX_SIGNALS = 12;
+export const MAX_NOTES = 8;
 const MAX_KEY = 300;
 const MAX_WORK = 5_000;
 const MAX_NODES = 20_000;

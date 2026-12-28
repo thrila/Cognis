@@ -36,6 +36,15 @@ export interface PoolSnapshot {
   dex: string | null;
 }
 
+export interface TapePrices {
+  pool: string;
+  tape: string;
+  tick_seconds: number;
+  columns: ["time", "price_usd", "liquidity_usd"];
+  /** Numbers to draw with, never to count money with. */
+  points: [number, number, number][];
+}
+
 interface StoredName {
   baseSymbol: string;
   quoteSymbol: string;
@@ -47,6 +56,8 @@ export interface MarketService {
   /** Pools on the newest tape, with their latest bar. */
   listPools(): Promise<PoolSnapshot[]>;
   market(pool: string): Promise<Result<PoolSnapshot>>;
+  /** A pool's recorded price and liquidity, oldest first: the newest `ticks` of a tape. */
+  prices(pool: string, tape: string | null, ticks: number): Promise<Result<TapePrices>>;
 }
 
 const snapshot = (tape: string, frame: TapeFrame, b: TapeBar, name: StoredName | undefined): PoolSnapshot => ({
@@ -97,6 +108,22 @@ class Market implements MarketService {
     if (l === null) return [];
     const names = await this.names(l.tape);
     return l.frame.bars.map((b) => snapshot(l.tape, l.frame, b, names.get(b.pool)));
+  }
+
+  async prices(pool: string, tape: string | null, ticks: number): Promise<Result<TapePrices>> {
+    const none = (): Result<never> => fail(appError("not_found", `no recorded prices for pool ${pool}`, { fix: "call list_pools, or list_tapes for older ones" }));
+    const id = tape ?? (await this.latest())?.tape;
+    const t = id === undefined ? null : await this.tapes.get(id);
+    const last = t === null ? null : await this.tapes.lastFrame(t.id);
+    if (t === null || last === null) return none();
+    const rows = await this.tapes.frames(t.id, Math.max(0, last.tick - ticks + 1), last.tick);
+    // Charts keep time in whole seconds.
+    const start = Math.floor(t.startedAt / 1_000) * 1_000;
+    const points = rows.flatMap((r): [number, number, number][] => {
+      const bar = decodeFrame(r.frameJson)?.bars.find((b) => b.pool === pool);
+      return bar === undefined ? [] : [[start + r.tick * t.tickSeconds * 1_000, Number(fractionText(priceUsd(bar), 12)), Number(fractionText(liquidityUsd(bar), 2))]];
+    });
+    return points.length === 0 ? none() : ok({ pool, tape: t.id, tick_seconds: t.tickSeconds, columns: ["time", "price_usd", "liquidity_usd"], points });
   }
 
   async market(pool: string): Promise<Result<PoolSnapshot>> {

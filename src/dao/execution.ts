@@ -6,7 +6,7 @@ import { parseOptionalRow, parseRows } from "./rows.js";
 // applies only while the deployment's lease token is still the one that worker claimed with.
 
 const RUNNING = "('active', 'stopping')";
-const FENCE = "EXISTS (SELECT 1 FROM deployments WHERE id = ? AND lease_token = ?)";
+export const FENCE = "EXISTS (SELECT 1 FROM deployments WHERE id = ? AND lease_token = ?)";
 
 export const DEPLOYMENT_STATUSES = ["active", "stopping", "stopped", "passed", "breached"] as const;
 export type DeploymentStatus = (typeof DEPLOYMENT_STATUSES)[number];

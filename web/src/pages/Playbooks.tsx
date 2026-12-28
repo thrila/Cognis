@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Bot, Check, FlaskConical, LayoutGrid, Play, Plus, Save, ShieldCheck } from "lucide-react";
+import { Bot, Check, FlaskConical, Layers, LayoutGrid, Play, Plus, Save, ShieldCheck, Zap } from "lucide-react";
 import type { Guardrails, Match, Playbook, Program, Readiness } from "../api/schemas.js";
 import { money, VERDICT } from "../components/backtest.js";
 import { Facts, Meter, PageHead, Problem, Segmented } from "../components/controls.js";
@@ -24,7 +24,7 @@ import { hoursOf, isStep, share, STEPS, timeLeft, type Step } from "../domain/st
 import type { Test } from "../domain/sweep.js";
 import { navigate, proofKey, replaceUrl, useCheck, useLaunch, useMap, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
-import { useConnections, useDeployments, useHunts, useLanguage, useMarkets, usePlaybook, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
+import { useConnections, useDeployments, useHunts, useLanguage, useMarkets, usePlaybook, usePlaybooks, usePrograms, useReadiness, useStrategies } from "../hooks/queries.js";
 
 // Strategies: the list with each one's next step, and one strategy as five steps in order:
 // build, test, validate, paper, live. ("Playbook" is the same thing's name in the API.)
@@ -33,9 +33,11 @@ export function PlaybooksPage(): ReactNode {
   const list = usePlaybooks("all");
   const runs = useDeployments("all");
   const hunts = useHunts("all");
+  const pools = useStrategies("all");
   usePolling(hunts, hunts.state === "ready" && hunts.data.some(hunting), 15_000);
   const rows = [
     ...(list.state === "ready" ? list.data.map((p) => ({ id: p.id, at: p.created_at, node: <StrategyRow p={p} runs={runs.state === "ready" ? runs.data : []} /> })) : []),
+    ...(pools.state === "ready" ? pools.data.map((s, i) => ({ id: s.id, at: -i, node: <PoolStrategyRow id={s.id} version={s.version} name={s.name} /> })) : []),
     ...(hunts.state === "ready" ? hunts.data.map((h) => ({ id: h.id, at: h.created_at, node: <PumpRow h={h} /> })) : []),
   ].sort((a, b) => b.at - a.at);
   return (
@@ -44,6 +46,9 @@ export function PlaybooksPage(): ReactNode {
         title="Strategies"
         actions={
           <>
+            <Button kind="ghost" icon={Layers} href="/app/baskets">
+              Baskets
+            </Button>
             <Button kind="ghost" icon={Bot} href="/app/connect">
               Ask my agent
             </Button>
@@ -77,6 +82,23 @@ export function PlaybooksPage(): ReactNode {
         <Starters at="pumpfun" />
       </section>
     </div>
+  );
+}
+
+/** A strategy written for recorded Solana pools: played in scenarios, never traded. */
+function PoolStrategyRow(props: { id: string; version: number; name: string }): ReactNode {
+  return (
+    <Link to={`/app/strategies?open=${encodeURIComponent(`${props.id}@${String(props.version)}`)}`} className="strategy-row">
+      <span className="flex min-w-0 items-center gap-4">
+        <TokenLogo symbol="SOL" size={28} />
+        <span className="min-w-0">
+          <span className="block truncate text-lead font-medium">{props.name}</span>
+          <span className="block text-text-2">Recorded pools</span>
+        </span>
+      </span>
+      <span className="text-text-2">For scenarios only</span>
+      <span className="flex items-center justify-end gap-1.5 font-medium">See its rules</span>
+    </Link>
   );
 }
 
@@ -205,9 +227,16 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
       <PageHead
         title={good?.name ?? props.title}
         actions={
-          <Button kind="ghost" icon={ref === null ? Save : Check} busy={keep.busy} disabled={ref !== null || broken} onClick={() => void keep.run(body)}>
-            {ref === null ? "Save" : "Saved"}
-          </Button>
+          <>
+            {ref === null ? null : (
+              <Button kind="ghost" icon={Zap} href={`/app/scenarios?strategy=${encodeURIComponent(ref)}`}>
+                Play a scenario
+              </Button>
+            )}
+            <Button kind="ghost" icon={ref === null ? Save : Check} busy={keep.busy} disabled={ref !== null || broken} onClick={() => void keep.run(body)}>
+              {ref === null ? "Save" : "Saved"}
+            </Button>
+          </>
         }
       >
         {file?.about ?? ""}

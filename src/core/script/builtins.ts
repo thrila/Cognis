@@ -1,7 +1,7 @@
 import { ScriptError } from "./lexer.js";
 import type { At } from "./parser.js";
 import * as T from "./tape.js";
-import { type Ask, asker, type Budget, reader, type Line, type Run, type Val } from "./values.js";
+import { type Ask, asker, type Budget, MAX_NOTES, reader, type Line, type Run, type Val } from "./values.js";
 
 // Everything a strategy file can use without writing it itself (MN-SF-1: nothing else exists).
 
@@ -61,7 +61,7 @@ const STUDIES: ReadonlyMap<string, Study> = new Map<string, Study>([
 ]);
 
 /** Added after files were first saved: a file that already uses one of these names keeps its own. */
-export const LATER: ReadonlySet<string> = new Set(["rank", "stoch", "adx", "macd", "upper_band", "lower_band", "signal", "plot"]);
+export const LATER: ReadonlySet<string> = new Set(["rank", "stoch", "adx", "macd", "upper_band", "lower_band", "signal", "plot", "note"]);
 const EACH: ReadonlyMap<string, { readonly args: 1 | 2; readonly of: (a: number, b: number) => number }> = new Map([
   ["abs", { args: 1, of: (a: number) => Math.abs(a) }],
   ["sqrt", { args: 1, of: (a: number) => Math.sqrt(a) }],
@@ -257,6 +257,30 @@ export const CALLS: ReadonlyMap<string, Call> = new Map<string, Call>([
           const yes = ask(r);
           if (yes) r.signs |= bit;
           return yes;
+        },
+      };
+    },
+  ],
+  // A line of the log. It decides nothing, and a value it cannot work out does not skip the bar (MN-LG-1).
+  [
+    "note",
+    (b, g) => {
+      only(g, "note", 'some text, and a value if you like, as in note("heat", rsi(close, 14))', g.args.length === 1 || g.args.length === 2);
+      const [first, second] = g.args;
+      const said = first?.kind === "text" ? first.value.trim() : "";
+      if (said === "" || said.length > 80) throw new ScriptError(g.at, 'a note starts with its text, 1 to 80 letters: note("heat", ...)');
+      const { need } = b;
+      const value = second === undefined ? null : second.kind === "flag" || second.kind === "bool" ? asker(second) : reader(b.number(second, g.at));
+      b.need = need;
+      return {
+        kind: "act",
+        run: (r) => {
+          if (r.notes.length >= MAX_NOTES) return;
+          const { bad, signs } = r;
+          const v = value === null ? null : Number(value(r));
+          r.bad = bad;
+          r.signs = signs;
+          r.notes.push({ text: said, value: v === null || !Number.isFinite(v) ? null : v });
         },
       };
     },

@@ -1,3 +1,5 @@
+import { step as logged, tidy } from "../core/step-log.js";
+import type { LogStep } from "../model/steps.js";
 import { z } from "zod";
 import { ask, ASK_MS, chainFill, declined, decodeHunt, encodeHunt, entryFor, equityOf, factsOf, FILTERS, HuntInput, LAMPORTS, lossLine, mayGoLive, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Closed, type Filter, type Hunt, type HuntState, type Token } from "../core/hunt.js";
 import { MAX_SOURCE } from "../core/script/lexer.js";
@@ -110,6 +112,29 @@ export function fileOfHunt(r: Pick<HuntRow, "specJson">, h: Hunt) {
 }
 
 const tokenView = (t: Token, now: number) => ({ mint: t.mint, symbol: t.symbol, launchpad: t.launchpad, icon: t.icon, age_min: Math.max(0, Math.floor((now - t.createdAt) / 60_000)), stage: t.graduated ? "graduated" : "curve", mcap_usd: Math.round(t.mcap), liquidity_usd: Math.round(t.liquidity), holders: t.holders, volume_1h_usd: Math.round(t.volume1h), change_5m_pct: Number(t.change5m.toFixed(1)) });
+
+/** What changed between two states of a run, as steps for its log. */
+export function changesOf(a: HuntState, b: HuntState, closed: Closed | null): LogStep[] {
+  const thread = (p: { mint: string; openedAt: number }): string => `${p.mint.slice(0, 8)}@${String(p.openedAt)}`;
+  const sols = (v: bigint): number => Number(v) / 1e9;
+  const sent = b.asks.filter((q) => !a.asks.some((o) => o.id === q.id));
+  const opened = b.held.filter((p) => !a.held.some((o) => o.mint === p.mint));
+  return [
+    ...sent.map((q) => logged("order", `sign to ${q.kind}`, `Waiting for you to sign to ${q.kind} ${q.symbol}.`, { symbol: q.symbol, signals: q.plan?.because ?? [] })),
+    ...opened.flatMap((p) => {
+      const signals = p.plan?.because ?? [];
+      const about = { symbol: p.symbol, thread: thread(p), signals };
+      return [
+        ...signals.map((n) => logged("signal", n, `"${n}" was on for ${p.symbol}.`, { ...about, values: { on: 1 } })),
+        logged("decision", "buy", `${signals.length === 0 ? "It matched" : signals.join(", ")}.`, { ...about, ...(p.plan === null ? {} : { values: tidy({ stop_pct: p.plan.stopBps / 100, target_pct: p.plan.takeBps === null ? null : p.plan.takeBps / 100, trail_pct: p.plan.trailBps === null ? null : p.plan.trailBps / 100, hold_minutes: p.plan.holdMin }) }) }),
+        logged("fill", "opened", `Bought ${p.symbol}.`, { ...about, values: { cost_sol: sols(p.cost), price_usd: Number(p.entryUsd.toPrecision(8)) } }),
+      ];
+    }),
+    ...(closed === null
+      ? []
+      : [logged("fill", "closed", `Sold ${closed.symbol} (${closed.exit.replaceAll("_", " ")}).`, { symbol: closed.symbol, thread: thread(closed), signals: a.held.find((p) => p.mint === closed.mint)?.plan?.because ?? [], values: { pnl: sols(closed.proceeds - closed.cost) } })]),
+  ];
+}
 
 export class HuntService {
   constructor(private readonly d: HuntDeps) {}
@@ -290,7 +315,7 @@ export class HuntService {
       const now = this.d.clock.now();
       const f = chainFill(state, a, m, now);
       if (f === null) return fail(appError("conflict", "that transaction did not make this trade", { fix: "try again" }));
-      const booked = await this.d.repo.write(row, { stateJson: encodeHunt(f.state), nextAt: now, closed: f.closed, signature: { signature, askId } });
+      const booked = await this.d.repo.write(row, { stateJson: encodeHunt(f.state), nextAt: now, closed: f.closed, signature: { signature, askId }, log: { at: now, steps: changesOf(state, f.state, f.closed) } });
       return ok({ booked, waiting: !booked });
     } catch (e) {
       return fail(feedDown(e));
@@ -302,7 +327,7 @@ export class HuntService {
     if (!r.ok) return r;
     const now = this.d.clock.now();
     const out = declined(r.value.state, r.value.a, now);
-    const done = await this.d.repo.write(r.value.row, { stateJson: encodeHunt(out.state), nextAt: now, closed: out.closed });
+    const done = await this.d.repo.write(r.value.row, { stateJson: encodeHunt(out.state), nextAt: now, closed: out.closed, log: { at: now, steps: [logged("decision", "you declined", `You did not sign to ${r.value.a.kind} ${r.value.a.symbol}.`, { symbol: r.value.a.symbol }), ...changesOf(r.value.state, out.state, out.closed)] } });
     return done ? ok({ declined: askId }) : fail(appError("conflict", "it changed while you answered", { fix: "try again" }));
   }
 
@@ -336,7 +361,8 @@ export class HuntService {
     let s: HuntState = { ...observe(decodeHunt(row.stateJson), prices, now), scanned: prices === null ? 0 : tokens.length, matched: tokens.filter((t) => refusedBy(h, t, now) === null).length };
     /** One write per change (MN-PF-5). False: another writer got there first, so this step is over. */
     const save = async (state: HuntState, more: Partial<HuntWrite> = {}): Promise<boolean> => {
-      const done = await this.d.repo.write(at, { stateJson: encodeHunt(state), nextAt: now + STEP_MS, ...more });
+      const steps = [...changesOf(s, state, more.closed ?? null), ...(more.end === undefined ? [] : [logged("limit", "stopped", more.end)])];
+      const done = await this.d.repo.write(at, { stateJson: encodeHunt(state), nextAt: now + STEP_MS, log: { at: now, steps }, ...more });
       at = { id: at.id, rev: at.rev + 1 };
       s = state;
       return done;

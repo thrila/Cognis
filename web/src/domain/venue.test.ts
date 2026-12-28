@@ -15,7 +15,7 @@ describe("Pump.fun as a venue", () => {
     );
   });
   it("old addresses still lead somewhere, and end there", () => {
-    expect(["/app/hunts", "/app/hunts/new", "/app/hunts/hunt_a", "/app/garuda", "/app/venues"].map(movedTo)).toEqual(["/app/venues?venue=pumpfun", "/app/playbooks/new?venue=pumpfun", "/app/playbooks/hunt_a", "/app/venues", null]);
+    expect(["/app/hunts", "/app/hunts/new", "/app/hunts/hunt_a", "/app/garuda", "/app/assets", "/app/data", "/app/pools", "/app/venues"].map(movedTo)).toEqual(["/app/venues?venue=pumpfun", "/app/playbooks/new?venue=pumpfun", "/app/playbooks/hunt_a", "/app/venues", "/app/markets", "/app/markets", "/app/markets?show=pools", null]);
     fc.assert(fc.property(fc.stringMatching(/^[a-z0-9_]{1,20}$/), (id) => movedTo((movedTo(`/app/hunts/${id}`) ?? "").split("?")[0] ?? "") === null));
   });
   it("keeps the venue in the address, and Garuda when it is anything else", () => {

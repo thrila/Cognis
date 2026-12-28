@@ -17,10 +17,11 @@ import { nextStep, nextWords, share, timeLeft, type Standing } from "../domain/s
 import { pumpStanding, pumpWords, strategyPath } from "../domain/venue.js";
 import { useStopDeployment, useTighten } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
-import { barMs } from "../domain/prices.js";
+import { barMs, priceText } from "../domain/prices.js";
 import { HuntStage, mainRun, RunStage } from "./HomeStage.js";
 import { LogoStack } from "../components/ui/TokenLogo.js";
 import { StartPage } from "./Start.js";
+import { LogPanel } from "./LogPanel.js";
 import { PricePanel } from "./PricePanel.js";
 import { useDeployment, useDeployments, useHunts, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
 
@@ -406,10 +407,10 @@ export function DeploymentPage(props: { id: string }): ReactNode {
           <Facts
             items={[
               { label: d.position.side === "short" ? "Short" : "Long", value: `${d.position.size} ${d.position.symbol}` },
-              { label: "In at", value: `$${d.position.entry}` },
-              { label: "Stop", value: `$${d.position.stop}` },
-              ...(d.position.take === null ? [] : [{ label: "Target", value: `$${d.position.take}` }]),
-              ...(d.last === null ? [] : [{ label: "Price now", value: `$${d.last.price}` }]),
+              { label: "In at", value: `$${priceText(Number(d.position.entry))}` },
+              { label: "Stop", value: `$${priceText(Number(d.position.stop))}` },
+              ...(d.position.take === null ? [] : [{ label: "Target", value: `$${priceText(Number(d.position.take))}` }]),
+              ...(d.last === null ? [] : [{ label: "Price now", value: `$${priceText(Number(d.last.price))}` }]),
             ]}
           />
           {d.mode === "paper" ? null : <p className="mt-2 text-note text-text-2">Cognis sends the closing order. If Cognis is unreachable, close it at the venue.</p>}
@@ -417,6 +418,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
       )}
 
       {d.timeframe === null ? null : <Prices d={d} timeframe={d.timeframe} live={live} />}
+      <LogPanel run={d.id} live={live} unit="USD" />
       <Limits d={d} live={d.status === "active"} refresh={refresh} />
 
       <div className="grid gap-8 lg:grid-cols-2">
@@ -448,7 +450,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
         </section>
         <section aria-labelledby="ev-h" className="min-w-0">
           <h2 id="ev-h" className="section-h">
-            Log
+            The run
           </h2>
           <ol className="divide-y divide-border border-y border-border">
             {d.events.map((e, i) => (

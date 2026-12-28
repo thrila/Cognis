@@ -3,6 +3,8 @@ import { booked, decide, heldSymbol, opened, type Action, type MarketView, type 
 import { decodeState, encodeState, type ExecState } from "../core/exec-state.js";
 import { applyLimits, paperClose, paperOpen, rollDay, viewPaper } from "../core/paper.js";
 import type { Policy } from "../core/guardrails.js";
+import { step as logged, threadOf } from "../core/step-log.js";
+import type { LogStep } from "../model/steps.js";
 import { newId } from "../model/ids.js";
 import type { AccountView, ProgramRules } from "../model/venue.js";
 import { VENUE_TIMEOUT_MS, VenueError, type VenueKey } from "../platform/garuda.js";
@@ -39,10 +41,28 @@ interface Ctx {
   until: number;
   /** The state as last written in this step. */
   saved: ExecState;
+  /** Steps to keep with the next write (MN-LG-3). */
+  log: LogStep[];
 }
 type Opening = Extract<Action, { kind: "open" }>;
 type Closing = Extract<Action, { kind: "close" }>;
 type Fill = { price: bigint; account: AccountView };
+
+/** Someone else's strategy, followed: its trades are shown, never its signals or notes (MN-LG-5). */
+function hushed(p: Playbook): Playbook {
+  if (p.kind === "rules") return p;
+  const { script } = p;
+  return {
+    ...p,
+    script: {
+      ...script,
+      read: (...a) => {
+        const { act } = script.read(...a);
+        return { act: act.kind === "go" ? { kind: "go", ask: { ...act.ask, because: [] } } : act, signals: [], notes: [] };
+      },
+    },
+  };
+}
 
 const signed = (v: bigint): string => `${v < 0n ? "-" : "+"}$${usd(v < 0n ? -v : v)}`;
 
@@ -66,7 +86,7 @@ export class Executor {
     const row = await this.x.repo.playbooks.runnable(d.userId, d.playbookId, d.playbookVersion, d.mode);
     if (row === null) throw new Error("its playbook is missing");
     const state = decodeState(d.stateJson);
-    const c: Ctx = { d, token, playbook: playbookOf(row), rules: programOf(d), policy: policyOf(d), until: now + LEASE_MS, saved: state };
+    const c: Ctx = { d, token, playbook: row.userId === d.userId ? playbookOf(row) : hushed(playbookOf(row)), rules: programOf(d), policy: policyOf(d), until: now + LEASE_MS, saved: state, log: [] };
     try {
       await (d.mode === "paper" ? this.paper(c, state) : this.venue(c, state));
     } catch (e) {
@@ -78,7 +98,9 @@ export class Executor {
 
   /** Writes a step; tells the person only once it is written. */
   private async write(c: Ctx, state: ExecState, w: Omit<StepWrite, "stateJson" | "wasActive">, tell: Tell | null = null): Promise<boolean> {
-    const done = await this.x.repo.write(c.d.id, c.token, this.x.clock.now(), { ...w, stateJson: encodeState(state), wasActive: c.d.status === "active" });
+    const log = c.log;
+    c.log = [];
+    const done = await this.x.repo.write(c.d.id, c.token, this.x.clock.now(), { ...w, log, stateJson: encodeState(state), wasActive: c.d.status === "active" });
     if (done) c.saved = state;
     if (done && tell !== null) {
       const mode = c.d.mode === "live" ? "Live evaluation" : "Simulated";
@@ -146,8 +168,9 @@ export class Executor {
       return { state: after, act: { kind: "close", reason: "requested", size: own.size, why: "You stopped the deployment." }, events: [], bar, price };
     }
 
-    const step = decide({ playbook, rules, policy, markets, account, memory: state.memory, now });
+    const step = decide({ playbook, rules, policy, markets, account, memory: state.memory, now, log: true });
     const { action } = step;
+    c.log.push(...step.log);
     const next = this.seen({ ...state, memory: step.memory }, account, price, action.why);
     const events: EventRow[] = [];
     if (state.failures >= TELL_AFTER_FAILURES) events.push(this.event("recovered", "Garuda is answering again."));
@@ -222,15 +245,19 @@ export class Executor {
     const { playbook } = c;
     const now = this.x.clock.now();
     const at = `$${price(f.price)}`;
+    const filledAt = { price: Number(f.price) / 1e8 };
     if (kind === "open") {
       const symbol = state.memory.asked?.symbol ?? playbook.symbol;
       const own = f.account.positions.find((p) => p.symbol === symbol);
       const memory = opened(state.memory, playbook, { size: own?.size ?? 0n, entry: f.price }, bar, balanceBefore, now);
+      c.log.push(logged("fill", "opened", `Opened a ${memory.open?.side ?? "trade"} at ${at}.`, { symbol, bar, thread: threadOf(symbol, bar), signals: memory.open?.because ?? [], values: { ...filledAt, size: Number(own?.size ?? 0n) / 1e6 } }));
       return { state: this.seen({ ...state, memory, rejections: 0, lastPoint: now }, f.account, f.price, why), event: this.event("opened", `Opened a ${memory.open?.side ?? "trade"} on ${symbol} at ${at}. ${why}`), tell: { severity: "info", title: `${playbook.name}: opened ${symbol} ${memory.open?.side ?? ""}`, body: `At ${at}. ${why}` }, price: f.price.toString(), pnl: null };
     }
     const symbol = heldSymbol(playbook, state.memory) ?? playbook.symbol;
     const done = booked(state.memory, playbook, f.account.balance, bar, now);
     const pnl = done?.pnl ?? 0n;
+    const was = state.memory.open;
+    c.log.push(logged("fill", "closed", `Closed at ${at}: ${signed(pnl)}.`, { symbol, bar, thread: was === null ? null : threadOf(symbol, was.bar), signals: was?.because ?? [], values: { ...filledAt, pnl: Number(pnl) / 1e6 } }));
     return {
       state: this.seen({ ...state, memory: done?.memory ?? state.memory, rejections: 0, lastPoint: now }, f.account, f.price, why),
       event: this.event("closed", `Closed at ${at}: ${signed(pnl)}. ${why}`),
@@ -291,6 +318,8 @@ export class Executor {
     const j = await this.judge(c, now, account, markets);
     if (j === null) return;
     const order = this.orderRow(c, now, j.act, account, j.bar, "sending");
+    const about = j.act.kind === "open" ? { symbol: j.act.symbol, bar: j.bar, thread: threadOf(j.act.symbol, j.bar) } : { symbol: heldSymbol(c.playbook, now.memory), bar: j.bar };
+    c.log.push(logged("order", `${j.act.kind} sent`, `Sent an order to ${j.act.kind} to Garuda.`, { ...about, values: { size: Number(j.act.size) / 1e6 } }));
     // The intent. False means the lease is lost or the deployment is stopping: send nothing.
     if (!(await this.write(c, j.state, { order, events: j.events }))) {
       await this.write(c, now, { release: this.x.clock.now() });
@@ -325,6 +354,7 @@ export class Executor {
   private async rejected(c: Ctx, state: ExecState, order: OrderRow, reason: string): Promise<void> {
     const rejections = state.rejections + 1;
     const settle: OrderEnd = { id: order.id, status: "rejected", price: null, pnl: null, note: reason };
+    c.log.push(logged("order", "refused", `Garuda refused to ${order.kind} the trade: ${reason}`, { symbol: state.memory.asked?.symbol ?? heldSymbol(c.playbook, state.memory), bar: order.bar }));
     const events = [this.event("rejected", `Garuda refused to ${order.kind} the trade: ${reason}`)];
     const next = { ...state, rejections };
     if (order.kind === "open" && rejections >= MAX_REJECTIONS) {

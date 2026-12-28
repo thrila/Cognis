@@ -1,7 +1,7 @@
 import { CALLS, combine, only, type Call } from "./builtins.js";
 import { ScriptError, type Issue } from "./lexer.js";
 import { NO_TAPE, NOTHING, runSteps, topOf, TOKEN_VENUE, type Dialect, type Param } from "./script.js";
-import { reader, type Ask, type Budget, type Run, type Val } from "./values.js";
+import { reader, type Ask, type Budget, type Run, type Val, type Said } from "./values.js";
 import type { Given } from "./builtins.js";
 
 // A strategy file for new tokens (SPEC.md "Pump.fun"): the same language as a file for markets,
@@ -79,7 +79,7 @@ const kept = (name: string): [string, Call] => {
 export const TOKENS: Dialect = {
   names: new Map(FACTS.map((n, i): [string, Val] => [n, fact(i, YES_NO.has(n))])),
   calls: new Map<string, Call>([
-    ...["abs", "min", "max", "sqrt", "log", "signal", "go_flat"].map(kept),
+    ...["abs", "min", "max", "sqrt", "log", "signal", "note", "go_flat"].map(kept),
     ["buy", buy],
     // Percent of one amount in another, such as pct(volume_5m, liquidity).
     [
@@ -120,6 +120,8 @@ export interface TokenScript {
   readonly judge: (facts: Float64Array, position: TokenPosition | null) => TokenAct;
   /** The signals true for a token, whether or not it would be bought. */
   readonly signs: (facts: Float64Array) => readonly string[];
+  /** What the file says about it with note(...). */
+  readonly notes: (facts: Float64Array, position: TokenPosition | null) => readonly Said[];
 }
 export type TokenResult = { readonly ok: true; readonly script: TokenScript } | { readonly ok: false; readonly issue: Issue };
 
@@ -142,7 +144,7 @@ function build(source: string, params: Readonly<Record<string, unknown>>): Token
   const steps = r.main();
   if (r.budget.sides.size === 0) throw new ScriptError({ line: 1, column: 1 }, "the file never buys: call buy(stop=...) in on_token()");
   const { signals } = r.budget;
-  const run: Run = { tape: NO_TAPE, i: 0, symbol: "", side: 0, held: 0, profit: 0, slots: new Float64Array(r.budget.slots), act: NOTHING, bad: 0, signs: 0, facts: new Float64Array(0), peak: 0 };
+  const run: Run = { tape: NO_TAPE, i: 0, symbol: "", side: 0, held: 0, profit: 0, slots: new Float64Array(r.budget.slots), act: NOTHING, bad: 0, signs: 0, notes: [], facts: new Float64Array(0), peak: 0 };
   const at = (facts: Float64Array, p: TokenPosition | null): string[] => {
     run.facts = facts;
     run.side = p === null ? 0 : 1;
@@ -152,6 +154,7 @@ function build(source: string, params: Readonly<Record<string, unknown>>): Token
     run.act = NOTHING;
     run.bad = 0;
     run.signs = 0;
+    if (run.notes.length > 0) run.notes = [];
     runSteps(steps, run);
     return signals.filter((_, k) => (run.signs & (1 << k)) !== 0);
   };
@@ -169,6 +172,7 @@ function build(source: string, params: Readonly<Record<string, unknown>>): Token
       return run.act.kind === "go" ? { kind: "go", ask: { ...run.act.ask, because } } : run.act;
     },
     signs: (facts) => at(facts, null),
+    notes: (facts, position) => (at(facts, position), run.notes),
   };
 }
 

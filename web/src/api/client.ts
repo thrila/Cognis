@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection } from "./schemas.js";
+import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -118,6 +118,11 @@ export const api = {
   timeline: (id: string, signal?: AbortSignal) => call(`/runs/${encodeURIComponent(id)}/timeline`, Timeline, signal === undefined ? {} : { signal }),
   explain: (id: string, signal?: AbortSignal) => call(`/runs/${encodeURIComponent(id)}/explain`, z.array(z.string()), signal === undefined ? {} : { signal }),
   createScenario: (scenario: unknown) => call("/tools/create_scenario", z.object({ id: z.string(), version: z.number() }), { method: "POST", body: { scenario } }),
+  runScenario: (body: { playbook: string } | { draft: unknown }, scenario: unknown) => call("/tools/run_scenario", ScenarioRun, { method: "POST", body: { ...body, scenario, steps: 200 } }),
+  comparePlaybooks: (playbooks: readonly string[], scenarios: readonly string[]) => call("/tools/compare_playbooks", Comparison, { method: "POST", body: { playbooks, scenarios } }),
+  log: (run: string, signal?: AbortSignal) => call("/tools/get_strategy_log", StrategyLog, { method: "POST", body: { run, limit: 300 }, ...(signal === undefined ? {} : { signal }) }),
+  orderBook: (symbol: string, signal?: AbortSignal) => call("/tools/get_order_book", OrderBook, { method: "POST", body: { symbol }, ...(signal === undefined ? {} : { signal }) }),
+  tapePrices: (pool: string, tape: string, signal?: AbortSignal) => call("/tools/get_tape_prices", TapePrices, { method: "POST", body: { pool, tape }, ...(signal === undefined ? {} : { signal }) }),
   stopRun: (run: string) => call("/tools/stop_run", Run, { method: "POST", body: { run } }),
   startRun: (body: { strategy: string; tape: string; scenario: string }) => call("/runs", Run, { method: "POST", body }),
   programs: (signal?: AbortSignal) => call("/programs", Programs, signal === undefined ? {} : { signal }),
