@@ -1,11 +1,13 @@
+import { TOKEN_VENUE, venueOf, type Param } from "../core/script/script.js";
 import { tapeOf } from "../core/script/tape.js";
+import { parseTokenFile } from "../core/token-file.js";
 import { z } from "zod";
 import { headroomBps, runBacktest, type BacktestResult, type Market as Priced } from "../core/backtest.js";
 import { decodeState, encodeState, newState, type ExecState } from "../core/exec-state.js";
 import { defaultPolicy, feeOn, floorsOf, PolicyInput, policyIssues, tighter, type Policy } from "../core/guardrails.js";
 import { openPaper } from "../core/paper.js";
 import { closedCandles, EXAMPLE_PLAYBOOK, FileInput, isFile, MAX_LOOKBACK, parseFile, parsePlaybook, playbookJsonSchema, type Playbook, type PlaybookIssue } from "../core/playbook.js";
-import { EXAMPLES, LANGUAGE } from "../core/library.js";
+import { EXAMPLES, LANGUAGE, TOKEN_EXAMPLES, TOKEN_LANGUAGE } from "../core/library.js";
 import { MAX_UNIVERSE } from "../core/script/script.js";
 import { MAX_NEED } from "../core/script/values.js";
 import { sourceOf } from "../core/translate.js";
@@ -225,6 +227,7 @@ const parsedFile = (saved: unknown): FileInput | null => {
   return r.success ? r.data : null;
 };
 /** What a strategy file says about itself, for a person or an agent to read. */
+const paramView = (v: Param) => ({ name: v.name, label: v.label, value: v.value, default: v.initial, min: v.range?.min ?? null, max: v.range?.max ?? null, step: v.range?.step ?? null });
 const fileView = (p: Playbook) =>
   p.kind === "rules"
     ? null
@@ -235,7 +238,7 @@ const fileView = (p: Playbook) =>
         risk_per_trade_pct: p.script.riskPct,
         max_leverage: p.script.leverage,
         cooldown_bars: p.script.cooldown,
-        params: p.script.params.map((v) => ({ name: v.name, label: v.label, value: v.value, default: v.initial, min: v.range?.min ?? null, max: v.range?.max ?? null, step: v.range?.step ?? null })),
+        params: p.script.params.map(paramView),
       };
 const headView = (p: Playbook) => ({ name: p.name, universe: p.universe, timeframe: p.timeframe, file: fileView(p) });
 
@@ -418,11 +421,20 @@ export class ExecutionService {
       language: LANGUAGE,
       examples: EXAMPLES,
       max_universe: MAX_UNIVERSE,
+      tokens: { language: TOKEN_LANGUAGE, examples: TOKEN_EXAMPLES, notes: "For venue pumpfun. Send {source, params} to preview_token_hunt, then start_token_hunt." },
       older_rules: { schema: playbookJsonSchema(), example: EXAMPLE_PLAYBOOK, notes: "The older form, still accepted: a flat list of rules for one market." },
     };
   }
 
   validate(input: unknown) {
+    const file = parsedFile(input);
+    if (file !== null && venueOf(file.source) === TOKEN_VENUE) {
+      const r = parseTokenFile(file.source, file.params);
+      if (!r.ok) return { valid: false, issues: r.issues, example: { source: TOKEN_EXAMPLES[0]?.source ?? "" } };
+      const { hunt } = r;
+      const g = hunt.guardrails;
+      return { valid: true, issues: [], name: hunt.name, universe: [], timeframe: "", file: null, token: { about: hunt.script.about, launchpads: hunt.filters.launchpads, signals: hunt.script.signals, params: hunt.script.params.map(paramView), money: { bankroll_sol: g.bankroll_sol, per_trade_sol: g.per_trade_sol, daily_loss_sol: g.daily_loss_sol, total_loss_sol: g.total_loss_sol, max_open: g.max_open } } };
+    }
     const r = parsePlaybook(input);
     return r.ok ? { valid: true, issues: [], ...headView(r.playbook) } : { valid: false, issues: r.issues, example: r.example };
   }

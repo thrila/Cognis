@@ -429,3 +429,13 @@
   margin: 2px 0 0;
   overflow-wrap: anywhere;
 }
+
+.code-read {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  padding: 16px 18px;
+  font-size: var(--fs-note);
+  line-height: 22px;
+}

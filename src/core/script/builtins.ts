@@ -35,7 +35,7 @@ export const POSITION: ReadonlyMap<string, Val> = new Map<string, Val>([
   ["profit", { kind: "num", read: (r) => r.profit }],
 ]);
 
-const only = (g: Given, name: string, count: string, ok: boolean): void => {
+export const only = (g: Given, name: string, count: string, ok: boolean): void => {
   if (!ok) throw new ScriptError(g.at, `${name} takes ${count}`);
   const extra = [...g.named.keys()][0];
   if (extra !== undefined) throw new ScriptError(g.at, `${name} takes no \`${extra}=\``);
@@ -152,7 +152,7 @@ function order(b: Budget, g: Given, side: "long" | "short"): Val {
   };
 }
 
-type Call = (b: Budget, g: Given) => Val;
+export type Call = (b: Budget, g: Given) => Val;
 const cross =
   (name: string, of: (a: number, b: number) => boolean): Call =>
   (b, g) => {

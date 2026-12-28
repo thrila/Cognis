@@ -48,7 +48,20 @@ export function Funnel(props: { p: HuntPreview }): ReactNode {
         {p.matched === 0 ? "Nothing matches right now" : p.matched === 1 ? "1 token matches" : `${String(p.matched)} tokens match`}
         <span className="text-text-2"> of {p.looked_at}</span>
       </p>
-      <ol className="funnel">
+      {p.signals.length === 0 ? null : (
+        <ul className="funnel" aria-label="Tokens each signal is true for">
+          {p.signals.map((s) => (
+            <li key={s.name}>
+              <span>{s.name}</span>
+              <span className="funnel-bar" aria-hidden>
+                <i style={{ width: `${String(share(s.tokens, p.looked_at))}%` }} />
+              </span>
+              <span className="num text-text-2">{s.tokens}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ol className="funnel" hidden={p.signals.length > 0}>
         {p.turned_away.map((t) => {
           left -= t.tokens;
           return (
@@ -130,7 +143,9 @@ export function HuntFacts(props: { h: HuntDetail }): ReactNode {
           <ul className="divide-y divide-border border-y border-border">
             {h.held.map((t) => (
               <li key={t.mint} className="flex items-baseline justify-between gap-4 py-2.5">
-                <span className="font-medium">{t.symbol}</span>
+                <span className="font-medium">
+                  {t.symbol} <span className="font-normal text-text-2">{t.because.join(", ")}</span>
+                </span>
                 <span className="text-text-2 num">{t.cost_sol} SOL in</span>
                 {t.priced && t.change_pct !== null ? <Signed value={String(t.change_pct)} text={`${Math.abs(t.change_pct).toFixed(1)}%`} /> : <span className="text-warn">No price</span>}
               </li>

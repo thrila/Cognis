@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FACTS, type TokenPosition, type TokenScript } from "./script/token.js";
 import { LAUNCHPADS, LIVE_LAUNCHPAD, type Launchpad } from "../model/launchpads.js";
 
 // Token hunts on pump.fun, SPEC.md "Pump.fun": filters, entry, exits and guardrails as data, and
@@ -80,7 +81,8 @@ export const HuntInput = z
   .refine((h) => h.guardrails.total_loss_sol <= h.guardrails.bankroll_sol, { path: ["guardrails", "total_loss_sol"], message: "cannot be more than the bankroll" })
   .refine((h) => h.guardrails.daily_loss_sol <= h.guardrails.total_loss_sol, { path: ["guardrails", "daily_loss_sol"], message: "cannot be more than the total loss limit" })
   .refine((h) => h.guardrails.per_trade_sol < h.guardrails.daily_loss_sol, { path: ["guardrails", "per_trade_sol"], message: "must be below the daily loss limit: one token can go to zero" });
-export type Hunt = z.output<typeof HuntInput>;
+/** `script`: the strategy file it came from. Then the file picks tokens and sets each trade's exits. */
+export type Hunt = z.output<typeof HuntInput> & { readonly script?: TokenScript };
 
 /** Whether these rules may ever trade for real (MN-PF-8). */
 export const mayGoLive = (h: Hunt): boolean => h.filters.launchpads.every((l) => l === LIVE_LAUNCHPAD);
@@ -110,8 +112,27 @@ export interface Token {
   readonly safeRights: boolean;
 }
 
-export const FILTERS = ["launchpad", "stage", "age", "liquidity", "mcap", "holders", "traders", "volume", "dev", "top_holders", "rights", "move", "buyers"] as const;
+export const FILTERS = ["file", "launchpad", "stage", "age", "liquidity", "mcap", "holders", "traders", "volume", "dev", "top_holders", "rights", "move", "buyers"] as const;
 export type Filter = (typeof FILTERS)[number];
+
+const FACT: Readonly<Record<(typeof FACTS)[number], (t: Token, now: number) => number>> = {
+  age: (t, now) => (now - t.createdAt) / 60_000,
+  price: (t) => t.usd,
+  liquidity: (t) => t.liquidity,
+  market_cap: (t) => t.mcap,
+  holders: (t) => t.holders,
+  traders_1h: (t) => t.traders1h,
+  volume_1h: (t) => t.volume1h,
+  volume_5m: (t) => t.volume5m,
+  change_5m: (t) => t.change5m,
+  buy_share: (t) => t.buyShare5m,
+  dev_share: (t) => t.devPct ?? NaN,
+  top_share: (t) => t.topPct ?? NaN,
+  safe: (t) => (t.safeRights ? 1 : 0),
+  graduated: (t) => (t.graduated ? 1 : 0),
+};
+/** What a file may ask about a token, in the file's order. */
+export const factsOf = (t: Token, now: number): Float64Array => Float64Array.from(FACTS, (f) => FACT[f](t, now));
 
 /** The first filter that refuses this token, or null when it matches. */
 export function refusedBy(h: Hunt, t: Token, now: number): Filter | null {
@@ -120,6 +141,7 @@ export function refusedBy(h: Hunt, t: Token, now: number): Filter | null {
   const inside = (v: number, min: number, max: number): boolean => v >= min && v <= max;
   const within = (v: number | null, max: number): boolean => max >= 100 || (v !== null && v <= max);
   if (!f.launchpads.includes(t.launchpad)) return "launchpad";
+  if (h.script !== undefined) return h.script.judge(factsOf(t, now), null).kind === "go" ? null : "file";
   if (f.stage !== "any" && t.graduated !== (f.stage === "graduated")) return "stage";
   if (!inside(age, f.min_age_min, f.max_age_min)) return "age";
   if (!(t.liquidity >= f.min_liquidity_usd)) return "liquidity";
@@ -137,8 +159,12 @@ export function refusedBy(h: Hunt, t: Token, now: number): Filter | null {
 
 const Big = z.string().regex(/^\d{1,30}$/).transform(BigInt);
 const Signed = z.string().regex(/^-?\d{1,30}$/).transform(BigInt);
-export const EXITS = ["stop", "target", "trailing", "time", "no_price", "loss_limit", "requested", "kept"] as const;
+export const EXITS = ["stop", "target", "trailing", "time", "no_price", "loss_limit", "requested", "kept", "signal"] as const;
 export type Exit = (typeof EXITS)[number];
+
+/** The exits a file asked for with one purchase, and why it bought. Without one, the hunt's own exits hold. */
+const PlanJson = z.object({ stopBps: z.number().int(), takeBps: z.number().int().nullable(), trailBps: z.number().int().nullable(), holdMin: z.number().int().nullable(), because: z.array(z.string()) });
+export type TradePlan = z.output<typeof PlanJson>;
 
 const HeldJson = z.object({
   mint: z.string(),
@@ -155,6 +181,7 @@ const HeldJson = z.object({
   missingSince: z.number().int().nullable(),
   /** Nobody would buy it back since. A shown price does not clear this: only a sale does. */
   stuckSince: z.number().int().nullable(),
+  plan: PlanJson.nullable().default(null),
 });
 export type Held = z.output<typeof HeldJson>;
 
@@ -169,6 +196,7 @@ const AskJson = z.object({
   usd: z.number(),
   exit: z.enum(EXITS).nullable(),
   at: z.number().int(),
+  plan: PlanJson.nullable().default(null),
 });
 export type Ask = z.output<typeof AskJson>;
 
@@ -238,21 +266,40 @@ export function blocked(h: Hunt, s: HuntState): string | null {
 const lost = (p: Held, now: number): boolean => now - Math.min(p.missingSince ?? now, p.stuckSince ?? now) >= LOST_MS;
 export const stuck = (s: HuntState, mint: string, now: number): HuntState => ({ ...s, held: s.held.map((p) => (p.mint === mint ? { ...p, stuckSince: p.stuckSince ?? now } : p)) });
 
-function exitOf(h: Hunt, p: Held, now: number): Exit | null {
+/** What a file would do with this token now, when it holds none: null for nothing. */
+export function entryFor(h: Hunt, t: Token, now: number): { plan: TradePlan | null; score: number; size: bigint } | null {
+  const size = lamports(h.guardrails.per_trade_sol);
+  if (h.script === undefined) return refusedBy(h, t, now) === null ? { plan: null, score: t.volume5m, size } : null;
+  if (!h.filters.launchpads.includes(t.launchpad)) return null;
+  const act = h.script.judge(factsOf(t, now), null);
+  if (act.kind !== "go") return null;
+  const { stopBps, takeBps, trailBps, holdBars, sizePct, score, because } = act.ask;
+  // A share of per_trade, so it can only be smaller (MN-PF-9), but never so small that fees are most of it.
+  return { plan: { stopBps, takeBps, trailBps, holdMin: holdBars, because: [...because] }, score, size: smaller(size, (size * BigInt(Math.min(100, sizePct))) / 100n) };
+}
+const SMALLEST = 10_000_000n;
+const smaller = (full: bigint, part: bigint): bigint => (part >= SMALLEST ? part : full < SMALLEST ? full : SMALLEST);
+const positionOf = (p: Held, now: number): TokenPosition => ({ profit: p.markBps / 100 - 100, peak: p.peakBps / 100 - 100, minutes: (now - p.openedAt) / 60_000 });
+
+function exitOf(h: Hunt, p: Held, t: Token | undefined, now: number): Exit | null {
+  const { exit } = h;
+  const plan = p.plan ?? { stopBps: exit.stop_loss_pct * 100, takeBps: exit.take_profit_pct * 100, trailBps: exit.trailing_pct === null ? null : exit.trailing_pct * 100, holdMin: exit.max_hold_min };
   if (lost(p, now)) return "no_price";
   if (p.missingSince !== null) return null;
-  if (p.markBps <= 10_000 - h.exit.stop_loss_pct * 100) return "stop";
-  if (p.markBps >= 10_000 + h.exit.take_profit_pct * 100) return "target";
+  if (p.markBps <= 10_000 - plan.stopBps) return "stop";
+  if (plan.takeBps !== null && p.markBps >= 10_000 + plan.takeBps) return "target";
   // Only once it is ahead: below the entry price the stop is the rule.
-  if (h.exit.trailing_pct !== null && p.peakBps > 10_000 && p.markBps > 10_000 && p.markBps * 100 <= p.peakBps * (100 - h.exit.trailing_pct)) return "trailing";
-  if (now - p.openedAt >= h.exit.max_hold_min * 60_000) return "time";
+  if (plan.trailBps !== null && p.peakBps > 10_000 && p.markBps > 10_000 && p.markBps * 10_000 <= p.peakBps * (10_000 - plan.trailBps)) return "trailing";
+  if (plan.holdMin !== null && now - p.openedAt >= plan.holdMin * 60_000) return "time";
+  // The file is asked last: nothing it says can hold on past a stop.
+  if (h.script !== undefined && t !== undefined && h.script.judge(factsOf(t, now), positionOf(p, now)).kind === "flat") return "signal";
   return null;
 }
 
-export type Next = { kind: "sell"; held: Held; exit: Exit } | { kind: "buy"; token: Token; size: bigint } | { kind: "end"; outcome: "stopped" | "loss_limit" } | { kind: "wait"; why: string };
+export type Next = { kind: "sell"; held: Held; exit: Exit } | { kind: "buy"; token: Token; size: bigint; plan: TradePlan | null } | { kind: "end"; outcome: "stopped" | "loss_limit" } | { kind: "wait"; why: string };
 
-/** One thing to do now. Sells come first; asked again after each until it says wait. */
-export function next(h: Hunt, s: HuntState, tokens: readonly Token[], stopping: boolean, now: number): Next {
+/** One thing to do now. Sells come first; asked again after each until it says wait. `facts`: the latest on the tokens held. */
+export function next(h: Hunt, s: HuntState, tokens: readonly Token[], stopping: boolean, now: number, facts: ReadonlyMap<string, Token> = new Map()): Next {
   const free = s.held.filter((p) => !s.asks.some((a) => a.mint === p.mint));
   const over = equityOf(s) <= lossLine(h);
   if (stopping || over) {
@@ -263,14 +310,19 @@ export function next(h: Hunt, s: HuntState, tokens: readonly Token[], stopping: 
     return s.held.length === 0 ? { kind: "end", outcome: stopping ? "stopped" : "loss_limit" } : { kind: "wait", why: "Closing what is open." };
   }
   for (const p of free) {
-    const exit = exitOf(h, p, now);
+    const exit = exitOf(h, p, facts.get(p.mint), now);
     if (exit !== null) return { kind: "sell", held: p, exit };
   }
   const block = blocked(h, s);
   if (block !== null) return { kind: "wait", why: block };
   const known = new Set([...s.skip.map((k) => k.mint), ...s.held.map((p) => p.mint), ...s.asks.map((a) => a.mint)]);
-  const best = tokens.filter((t) => t.usd > 0 && !known.has(t.mint) && refusedBy(h, t, now) === null).reduce<Token | null>((a, t) => (a === null || t.volume5m > a.volume5m ? t : a), null);
-  return best === null ? { kind: "wait", why: "No token matches right now." } : { kind: "buy", token: best, size: lamports(h.guardrails.per_trade_sol) };
+  let best: { token: Token; entry: NonNullable<ReturnType<typeof entryFor>> } | null = null;
+  for (const token of tokens) {
+    const entry = token.usd > 0 && !known.has(token.mint) ? entryFor(h, token, now) : null;
+    // The highest score; between equals, what trades most.
+    if (entry !== null && (best === null || entry.score > best.entry.score || (entry.score === best.entry.score && token.volume5m > best.token.volume5m))) best = { token, entry };
+  }
+  return best === null ? { kind: "wait", why: "No token matches right now." } : { kind: "buy", token: best.token, size: best.entry.size, plan: best.entry.plan };
 }
 
 const leave = (s: HuntState, mint: string, until: number): HuntState["skip"] => [...s.skip.filter((k) => k.mint !== mint), { mint, until }].slice(-200);
@@ -290,8 +342,8 @@ export interface Closed {
   readonly exit: Exit;
 }
 
-function enter(s: HuntState, t: { mint: string; symbol: string; usd: number }, size: bigint, cost: bigint, tokens: bigint, askId: string | null, now: number): HuntState {
-  const held: Held = { mint: t.mint, symbol: t.symbol, tokens, size, cost, entryUsd: t.usd, markBps: 10_000, peakBps: 10_000, openedAt: now, missingSince: null, stuckSince: null };
+function enter(s: HuntState, t: { mint: string; symbol: string; usd: number }, plan: TradePlan | null, size: bigint, cost: bigint, tokens: bigint, askId: string | null, now: number): HuntState {
+  const held: Held = { mint: t.mint, symbol: t.symbol, tokens, size, cost, entryUsd: t.usd, markBps: 10_000, peakBps: 10_000, openedAt: now, missingSince: null, stuckSince: null, plan };
   return { ...s, cash: s.cash > cost ? s.cash - cost : 0n, held: [...s.held, held], asks: answered(s, askId), tradesToday: s.tradesToday + 1, skip: leave(s, t.mint, now + COOLDOWN_MS) };
 }
 function leaveWith(s: HuntState, p: Held, proceeds: bigint, exit: Exit, askId: string | null, now: number): { state: HuntState; closed: Closed } {
@@ -301,7 +353,7 @@ function leaveWith(s: HuntState, p: Held, proceeds: bigint, exit: Exit, askId: s
 }
 
 /** Paper fills: the quote, less slippage and the network's cost. A sale never pays less than nothing. */
-export const paperBuy = (s: HuntState, t: Token, size: bigint, out: bigint, now: number): HuntState => enter(s, t, size, size + BUY_COST, less(out), null, now);
+export const paperBuy = (s: HuntState, t: Token, size: bigint, out: bigint, now: number, plan: TradePlan | null = null): HuntState => enter(s, t, plan, size, size + BUY_COST, less(out), null, now);
 export function paperSell(s: HuntState, p: Held, out: bigint, exit: Exit, now: number): { state: HuntState; closed: Closed } {
   const got = less(out) - SELL_COST;
   return leaveWith(s, p, got > 0n ? got : 0n, exit, null, now);
@@ -315,7 +367,7 @@ export function declined(s: HuntState, a: Ask, now: number): { state: HuntState;
   return p === undefined ? { state: { ...s, asks: answered(s, a.id), skip: leave(s, a.mint, now + COOLDOWN_MS) }, closed: null } : leaveWith(s, p, 0n, "kept", a.id, now);
 }
 export function chainFill(s: HuntState, a: Ask, moved: { lamports: bigint; tokens: bigint }, now: number): { state: HuntState; closed: Closed | null } | null {
-  if (a.kind === "buy") return moved.lamports >= 0n || moved.tokens <= 0n ? null : { state: enter(s, a, a.amount, -moved.lamports, moved.tokens, a.id, now), closed: null };
+  if (a.kind === "buy") return moved.lamports >= 0n || moved.tokens <= 0n ? null : { state: enter(s, a, a.plan, a.amount, -moved.lamports, moved.tokens, a.id, now), closed: null };
   const p = s.held.find((q) => q.mint === a.mint);
   if (p === undefined || moved.tokens >= 0n) return null;
   return leaveWith(s, p, moved.lamports > 0n ? moved.lamports : 0n, a.exit ?? "requested", a.id, now);

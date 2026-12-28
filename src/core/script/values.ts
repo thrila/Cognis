@@ -18,6 +18,10 @@ export interface Run {
   bad: number;
   /** Which signals were true on this bar, a bit each. */
   signs: number;
+  /** What the feed says about a token, for files that judge tokens; NaN where it says nothing. */
+  facts: Float64Array;
+  /** The best an open token trade has been, percent. */
+  peak: number;
 }
 export interface Ask {
   readonly side: "long" | "short";

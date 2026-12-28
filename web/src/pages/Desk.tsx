@@ -273,7 +273,7 @@ export function PumpRow(props: { h: Hunt }): ReactNode {
         <LogoStack symbols={["SOL"]} size={28} />
         <span className="min-w-0">
         <span className="block truncate text-lead font-medium">{h.name}</span>
-        <span className="block text-text-2">Pump.fun · {pumpWords(h.hunt)}</span>
+        <span className="block text-text-2">Pump.fun · {pumpWords(h.file, h.hunt)}</span>
         </span>
       </span>
       <PumpTrack done={at.done} next={at.next} />

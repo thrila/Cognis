@@ -98,9 +98,10 @@ or from news you read yourself, then test the idea on prices. Never trade on eit
 The paper run in step 4 needs at least twelve hours.
 
 ## Strategies on the Pump.fun venue ("token hunts" in the tools)
-Pump.fun is a venue like Garuda. A strategy there buys pump.fun tokens that pass the user's filters. preview_token_hunt shows what matches
-now; start with {"hunt": {"name": "First hunt", "filters": {}, "entry": {}, "exit": {},
-"guardrails": {}}} and change what you need. start_token_hunt runs it on paper for its trial.
+Pump.fun is a venue like Garuda, and its strategies are files in the same language, with venue = "pumpfun" and
+on_token() instead of on_bar(). get_playbook_schema has the words and three examples under tokens.
+validate_playbook reads a file; preview_token_hunt shows what it would buy now and which signal holds it back;
+start_token_hunt runs it on paper for its trial. New tokens have no history, so there is nothing to backtest.
 Most such tokens go to zero: every buy is sized as if it will. Only the user can go live.
 
 ## Playbook rules

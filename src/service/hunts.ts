@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { ask, ASK_MS, chainFill, declined, decodeHunt, encodeHunt, equityOf, FILTERS, HuntInput, LAMPORTS, lossLine, mayGoLive, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Closed, type Filter, type Hunt, type HuntState, type Token } from "../core/hunt.js";
+import { ask, ASK_MS, chainFill, declined, decodeHunt, encodeHunt, entryFor, equityOf, factsOf, FILTERS, HuntInput, LAMPORTS, lossLine, mayGoLive, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Closed, type Filter, type Hunt, type HuntState, type Token } from "../core/hunt.js";
+import { MAX_SOURCE } from "../core/script/lexer.js";
+import { parseTokenFile, toTokenSource } from "../core/token-file.js";
 import type { Random } from "../core/random.js";
 import { appError, fail, ok, type AppError, type Result } from "../model/errors.js";
 import { newId } from "../model/ids.js";
@@ -24,7 +26,24 @@ const SLIPPAGE_BPS = 300;
 const EXIT_SLIPPAGE_BPS = 1_000;
 
 const Address = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, "a Solana address");
-export const StartHuntInput = z.strictObject({ hunt: HuntInput });
+/** A strategy file with values for its variables, or the older form: filters as data. */
+export const StartHuntInput = z.strictObject({ source: z.string().min(1).max(MAX_SOURCE).optional(), params: z.record(z.string().max(60), z.union([z.number(), z.boolean()])).optional(), hunt: z.unknown().optional() });
+const Stored = z.object({ source: z.string(), params: z.record(z.string(), z.union([z.number(), z.boolean()])).optional() });
+type Spec = { readonly hunt: Hunt; readonly specJson: string };
+/** The hunt a caller asks for, checked, and how it is kept. */
+export function specFrom(i: z.output<typeof StartHuntInput>): Result<Spec> {
+  if (i.source !== undefined) {
+    if (i.hunt !== undefined) return fail(appError("invalid_input", "send source or hunt, not both", { path: "hunt" }));
+    const r = parseTokenFile(i.source, i.params);
+    if (r.ok) return ok({ hunt: r.hunt, specJson: JSON.stringify({ source: i.source, ...(i.params === undefined ? {} : { params: i.params }) }) });
+    const issue = r.issues[0];
+    return fail(appError("invalid_input", `line ${String(issue?.line ?? 1)}: ${issue?.message ?? "the file cannot be read"}`, { path: "source", fix: "get_playbook_schema has the language for tokens and examples" }));
+  }
+  const h = HuntInput.safeParse(i.hunt);
+  if (h.success) return ok({ hunt: h.data, specJson: JSON.stringify(h.data) });
+  const issue = h.error.issues[0];
+  return fail(appError("invalid_input", issue?.message ?? "not a hunt", { path: ["hunt", ...(issue?.path ?? [])].join("."), fix: "send a strategy file as source: get_playbook_schema shows how to write one" }));
+}
 export const LiveHuntInput = z.strictObject({ trial: z.string().max(40), wallet: Address, confirm: z.string().max(40) });
 export const AnswerAskInput = z.strictObject({ signature: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{80,90}$/, "a transaction signature") });
 
@@ -73,7 +92,22 @@ const feedDown = (e: unknown): AppError => {
   if (!(e instanceof FeedError || e instanceof NoRoute)) console.error(`hunts: ${e instanceof Error ? `${e.name}: ${e.message}` : "failed"}`);
   return appError("internal", e instanceof FeedError || e instanceof NoRoute ? e.message : "the token feed could not be reached", { fix: "try again in a minute" });
 };
-const specOf = (r: HuntRow): Hunt => HuntInput.parse(JSON.parse(r.specJson));
+/** Throws on a row that does not parse: a hunt never trades on guessed rules. */
+const specOf = (r: Pick<HuntRow, "specJson">): Hunt => {
+  const json: unknown = JSON.parse(r.specJson);
+  const file = Stored.safeParse(json);
+  if (!file.success) return HuntInput.parse(json);
+  const h = parseTokenFile(file.data.source, file.data.params);
+  if (!h.ok) throw new Error(`a saved token file no longer reads: ${h.issues[0]?.message ?? ""}`);
+  return h.hunt;
+};
+/** What a page needs to show the file and its variables. An older setup is shown as the file that trades the same way. */
+export function fileOfHunt(r: Pick<HuntRow, "specJson">, h: Hunt) {
+  const file = Stored.safeParse(JSON.parse(r.specJson));
+  const source = file.success ? file.data.source : toTokenSource(h);
+  const read = h.script !== undefined ? { ok: true as const, hunt: { ...h, script: h.script } } : parseTokenFile(source);
+  return { source, params: file.success ? (file.data.params ?? {}) : {}, older: !file.success, about: read.ok ? read.hunt.script.about : "" };
+}
 
 const tokenView = (t: Token, now: number) => ({ mint: t.mint, symbol: t.symbol, launchpad: t.launchpad, icon: t.icon, age_min: Math.max(0, Math.floor((now - t.createdAt) / 60_000)), stage: t.graduated ? "graduated" : "curve", mcap_usd: Math.round(t.mcap), liquidity_usd: Math.round(t.liquidity), holders: t.holders, volume_1h_usd: Math.round(t.volume1h), change_5m_pct: Number(t.change5m.toFixed(1)) });
 
@@ -81,6 +115,10 @@ export class HuntService {
   constructor(private readonly d: HuntDeps) {}
 
   /** What the filters let through now, and which one turned the others away. */
+  async previewInput(i: z.output<typeof StartHuntInput>): Promise<Result<unknown>> {
+    const s = specFrom(i);
+    return s.ok ? this.preview(s.value.hunt) : s;
+  }
   async preview(h: Hunt): Promise<Result<unknown>> {
     let tokens: Token[];
     try {
@@ -96,8 +134,13 @@ export class HuntService {
       if (f === null) matches.push(t);
       else away.set(f, (away.get(f) ?? 0) + 1);
     }
-    matches.sort((a, b) => b.volume5m - a.volume5m);
-    return ok({ at: now, looked_at: tokens.length, matched: matches.length, turned_away: FILTERS.filter((f) => away.has(f)).map((f) => ({ filter: f, tokens: away.get(f) ?? 0 })), tokens: matches.slice(0, 12).map((t) => tokenView(t, now)) });
+    const score = (t: Token): number => entryFor(h, t, now)?.score ?? 0;
+    matches.sort((a, b) => score(b) - score(a) || b.volume5m - a.volume5m);
+    const { script } = h;
+    // How many tokens each of the file's signals is true for: the smallest is what holds it back.
+    const mine = tokens.filter((t) => h.filters.launchpads.includes(t.launchpad)).map((t) => new Set(script?.signs(factsOf(t, now)) ?? []));
+    const signals = (script?.signals ?? []).map((name) => ({ name, tokens: mine.filter((s) => s.has(name)).length }));
+    return ok({ at: now, looked_at: tokens.length, matched: matches.length, turned_away: FILTERS.filter((f) => away.has(f)).map((f) => ({ filter: f, tokens: away.get(f) ?? 0 })), signals, tokens: matches.slice(0, 12).map((t) => ({ ...tokenView(t, now), because: entryFor(h, t, now)?.plan?.because ?? [] })) });
   }
 
   private view(r: HuntRow) {
@@ -113,7 +156,8 @@ export class HuntService {
       label: r.mode === "paper" ? "Simulated" : "Live, signed by you",
       status: r.status,
       reason: r.reason,
-      hunt: h,
+      hunt: HuntInput.parse({ name: h.name, filters: h.filters, entry: h.entry, exit: h.exit, guardrails: h.guardrails }),
+      file: fileOfHunt(r, h),
       wallet: r.wallet,
       created_at: r.createdAt,
       ended_at: r.endedAt,
@@ -132,7 +176,7 @@ export class HuntService {
       losses_in_row: s.lossesInRow,
       closed: s.closed,
       wins: s.wins,
-      held: s.held.map((p) => ({ mint: p.mint, symbol: p.symbol, cost_sol: sol(p.cost), change_pct: Number((p.markBps / 100 - 100).toFixed(1)), opened_at: p.openedAt, priced: p.missingSince === null && p.stuckSince === null })),
+      held: s.held.map((p) => ({ mint: p.mint, symbol: p.symbol, cost_sol: sol(p.cost), change_pct: Number((p.markBps / 100 - 100).toFixed(1)), opened_at: p.openedAt, priced: p.missingSince === null && p.stuckSince === null, because: p.plan?.because ?? [] })),
       asks: r.status === "stopped" ? [] : s.asks.map((a) => ({ id: a.id, kind: a.kind, mint: a.mint, symbol: a.symbol, amount_sol: a.kind === "buy" ? sol(a.amount) : null, exit: a.exit, at: a.at, expires_at: a.kind === "buy" ? a.at + ASK_MS : null })),
       trial: r.mode === "live" ? null : { ran_ms: s.ranMs, needs_ms: TRIAL_MS, trades: s.closed, needs_trades: TRIAL_TRADES, needs, passed: needs.length === 0 },
       live_open: this.d.chain !== null && mayGoLive(h),
@@ -152,16 +196,19 @@ export class HuntService {
     });
   }
 
-  private async launch(userId: string, h: Hunt, mode: "paper" | "live", wallet: string | null, trialId: string | null): Promise<Result<unknown>> {
+  private async launch(userId: string, { hunt: h, specJson }: Spec, mode: "paper" | "live", wallet: string | null, trialId: string | null): Promise<Result<unknown>> {
     const now = this.d.clock.now();
     const id = newId("hunt", this.d.random());
-    const started = await this.d.repo.start({ id, userId, name: h.name, specJson: JSON.stringify(h), mode, wallet, trialId, stateJson: encodeHunt(newHunt(h, now)), createdAt: now }, MAX_HUNTS);
+    const started = await this.d.repo.start({ id, userId, name: h.name, specJson, mode, wallet, trialId, stateJson: encodeHunt(newHunt(h, now)), createdAt: now }, MAX_HUNTS);
     if (!started) return fail(appError("limit_reached", `at most ${String(MAX_HUNTS)} hunts can run at once`, { fix: "stop one first" }));
     this.d.wake();
     return ok({ hunt: id, mode });
   }
 
-  start = (userId: string, i: z.output<typeof StartHuntInput>): Promise<Result<unknown>> => this.launch(userId, i.hunt, "paper", null, null);
+  async start(userId: string, i: z.output<typeof StartHuntInput>): Promise<Result<unknown>> {
+    const s = specFrom(i);
+    return s.ok ? this.launch(userId, s.value, "paper", null, null) : s;
+  }
 
   /** MN-PF-3. Reached only from the web app's own route. The rules are the trial's own, copied. */
   async startLive(userId: string, i: z.output<typeof LiveHuntInput>): Promise<Result<unknown>> {
@@ -171,7 +218,7 @@ export class HuntService {
     if (r?.mode !== "paper") return fail(notFound("trial"));
     if (!mayGoLive(specOf(r))) return fail(appError("conflict", "only pump.fun tokens can be traded for real; this one takes other launchpads", { path: "trial", fix: "run a trial with pump.fun alone" }));
     if (trialNeeds(decodeHunt(r.stateJson)).length > 0) return fail(appError("conflict", "this trial has not passed", { path: "trial", fix: "get_token_hunt shows what is left" }));
-    return this.launch(userId, specOf(r), "live", i.wallet, r.id);
+    return this.launch(userId, { hunt: specOf(r), specJson: r.specJson }, "live", i.wallet, r.id);
   }
 
   async stop(userId: string, id: string): Promise<Result<unknown>> {
@@ -266,22 +313,23 @@ export class HuntService {
     const rows = await this.d.repo.due(this.d.clock.now(), 50);
     if (rows.length === 0) return;
     let tokens: Token[] = [];
-    let prices: Map<string, number> | null = null;
+    let held: Map<string, Token> | null = null;
     try {
       tokens = await this.d.lists.tokens(false);
       const mints = [...new Set(rows.flatMap((r) => decodeHunt(r.stateJson).held.map((p) => p.mint)))];
-      prices = new Map(mints.length === 0 ? [] : (await this.d.feed.tokens(mints)).map((t) => [t.mint, t.usd]));
+      held = new Map(mints.length === 0 ? [] : (await this.d.feed.tokens(mints)).map((t) => [t.mint, t]));
     } catch (e) {
       console.error("hunts: feed", e instanceof Error ? e.message : "failed");
     }
-    for (const r of rows) await this.step(r, tokens, prices).catch((e: unknown) => console.error(`hunts: ${r.id}: ${e instanceof Error ? e.message : "failed"}`));
+    for (const r of rows) await this.step(r, tokens, held).catch((e: unknown) => console.error(`hunts: ${r.id}: ${e instanceof Error ? e.message : "failed"}`));
   }
 
   private async tell(r: HuntRow, severity: "info" | "notable" | "urgent", title: string, body: string): Promise<void> {
     await this.d.notify.system(r.userId, { source: "system", severity, title: `${r.name}: ${title}`.slice(0, 80), body: `${r.mode === "live" ? "Live" : "Simulated"}. ${body}`.slice(0, 500), links: {} }).catch(() => undefined);
   }
 
-  private async step(row: HuntRow, tokens: readonly Token[], prices: ReadonlyMap<string, number> | null): Promise<void> {
+  private async step(row: HuntRow, tokens: readonly Token[], held: ReadonlyMap<string, Token> | null): Promise<void> {
+    const prices = held === null ? null : new Map([...held].map(([mint, t]) => [mint, t.usd]));
     const h = specOf(row);
     const now = this.d.clock.now();
     let at = { id: row.id, rev: row.rev };
@@ -294,7 +342,7 @@ export class HuntService {
       return done;
     };
     for (let round = 0; round < ROUNDS; round += 1) {
-      const n = next(h, s, prices === null ? [] : tokens, row.status === "stopping", now);
+      const n = next(h, s, prices === null ? [] : tokens, row.status === "stopping", now, held ?? new Map());
       if (n.kind === "wait") {
         s = { ...s, why: prices === null ? "The token feed is not answering. Waiting." : n.why };
         break;
@@ -308,7 +356,7 @@ export class HuntService {
         if (!(await this.sell(row, n.held.mint, n.exit, s, now, save))) return;
         continue;
       }
-      if (!(await this.buy(row, h, n.token, n.size, s, now, save))) return;
+      if (!(await this.buy(row, h, n.token, s, now, save))) return;
     }
     await save(s, { point: { at: now - (now % POINT_MS), equity: equityOf(s) } });
   }
@@ -317,7 +365,7 @@ export class HuntService {
     const p = s.held.find((q) => q.mint === mint);
     if (p === undefined) return true;
     if (row.mode === "live" && exit !== "no_price") {
-      const a: Ask = { id: newId("ask", this.d.random()), kind: "sell", mint, symbol: p.symbol, amount: p.tokens, usd: p.entryUsd, exit, at: now };
+      const a: Ask = { id: newId("ask", this.d.random()), kind: "sell", mint, symbol: p.symbol, amount: p.tokens, usd: p.entryUsd, exit, at: now, plan: null };
       if (!(await save({ ...ask(s, a), why: `Waiting for you to sign the sale of ${p.symbol}.` }))) return false;
       await this.tell(row, "urgent", `sign to sell ${p.symbol}`, "Your exit was reached. Nothing is sold until you sign in your wallet.");
       return true;
@@ -335,18 +383,21 @@ export class HuntService {
     return save(f.state, { closed: f.closed });
   }
 
-  private async buy(row: HuntRow, h: Hunt, t: Token, size: bigint, s: HuntState, now: number, save: (s: HuntState, more?: { nextAt: number }) => Promise<boolean>): Promise<boolean> {
+  private async buy(row: HuntRow, h: Hunt, t: Token, s: HuntState, now: number, save: (s: HuntState, more?: { nextAt: number }) => Promise<boolean>): Promise<boolean> {
     try {
       // The list may be a minute old, which is an age here: look again before paying.
       const fresh = (await this.d.feed.tokens([t.mint]))[0];
-      if (fresh === undefined || refusedBy(h, fresh, now) !== null) return await save(skipped(s, t.mint, now));
+      const entry = fresh === undefined ? null : entryFor(h, fresh, now);
+      if (fresh === undefined || entry === null) return await save(skipped(s, t.mint, now));
+      const { size, plan } = entry;
+      const why = plan === null || plan.because.length === 0 ? "" : ` Because: ${plan.because.join(", ")}.`;
       const q = await this.d.feed.quote(SOL_MINT, t.mint, size, SLIPPAGE_BPS);
       const back = await this.d.feed.quote(t.mint, SOL_MINT, q.out, SLIPPAGE_BPS);
       if (roundTripBps(size, back.out) > h.guardrails.max_round_trip_pct * 100) return await save(skipped(s, t.mint, now));
-      if (row.mode === "paper") return await save({ ...paperBuy(s, fresh, size, q.out, now), why: `Bought ${fresh.symbol}.` });
-      const a: Ask = { id: newId("ask", this.d.random()), kind: "buy", mint: fresh.mint, symbol: fresh.symbol, amount: size, usd: fresh.usd, exit: null, at: now };
+      if (row.mode === "paper") return await save({ ...paperBuy(s, fresh, size, q.out, now, plan), why: `Bought ${fresh.symbol}.${why}`.slice(0, 300) });
+      const a: Ask = { id: newId("ask", this.d.random()), kind: "buy", mint: fresh.mint, symbol: fresh.symbol, amount: size, usd: fresh.usd, exit: null, at: now, plan };
       if (!(await save({ ...ask(s, a), why: `Waiting for you to sign the purchase of ${fresh.symbol}.` }))) return false;
-      await this.tell(row, "urgent", `sign to buy ${fresh.symbol}`, `${sol(size)} SOL. The request lasts 90 seconds.`);
+      await this.tell(row, "urgent", `sign to buy ${fresh.symbol}`, `${sol(size)} SOL. The request lasts 90 seconds.${why}`);
       return true;
     } catch (e) {
       if (e instanceof NoRoute) return save(skipped(s, t.mint, now));

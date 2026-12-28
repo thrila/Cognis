@@ -129,6 +129,7 @@ const Empty = z.strictObject({});
 const withResult = async <T>(p: Promise<T>): Promise<Result<T>> => ok(await p);
 
 const AssetWire = z.strictObject({ kind: z.enum(["perp", "token"]), ref: z.string().describe("ref from browse_assets: a market symbol, or a token address") });
+const huntFile = z.strictObject({ source: z.string().optional().describe('a strategy file with venue = "pumpfun": get_playbook_schema has the language under tokens'), params: z.record(z.string(), z.union([z.number(), z.boolean()])).optional().describe("values for the file's variables"), hunt: z.unknown().optional().describe("the older form, filters as data; still accepted") });
 const huntRef = z.strictObject({ hunt: z.string().describe("hunt_ id from list_token_hunts") });
 const huntId = z.strictObject({ hunt: idSchema("hunt") });
 const productWire = z.strictObject({
@@ -380,10 +381,11 @@ export const OPERATIONS: readonly Operation[] = [
     TightenInput,
     (ctx, i) => ctx.services.execution.tighten(ctx.caller.userId, i),
   ),
-  same("preview_token_hunt", "Which Solana launchpad tokens a hunt's filters let through right now, and which filter turned the others away. Starts nothing. Every field has a default, so send only what you want to change.", StartHuntInput, (ctx, i) => ctx.services.hunts.preview(i.hunt)),
-  same(
+  op("preview_token_hunt", "Which new Solana tokens a strategy file would buy right now, and how many tokens each of its signals is true for: the smallest is what holds it back. Starts nothing.", huntFile, StartHuntInput, (ctx, i) => ctx.services.hunts.previewInput(i)),
+  op(
     "start_token_hunt",
-    "Run a hunt on paper: Cognis buys tokens that match, from pump.fun or the launchpads you list, at real quotes with costs, and exits by its rules. It passes after 12 hours, 10 closed trades and a profit. Only the user can take it live, in the web app, signing each trade in their own wallet.",
+    "Run a strategy file for new tokens on paper: Cognis buys what it picks, at real quotes with costs, and sells by its exits. It passes after 12 hours, 10 closed trades and a profit. Only the user can take it live, in the web app, signing each trade in their own wallet.",
+    huntFile,
     StartHuntInput,
     (ctx, i) => ctx.services.hunts.start(ctx.caller.userId, i),
   ),

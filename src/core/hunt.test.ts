@@ -12,7 +12,7 @@ const young = (over: Partial<Token> = {}): Token => token({ createdAt: T0 - 30 *
 const SIZE = lamports(0.1);
 const held = (s = newHunt(HUNT, T0), t = young()): HuntState => paperBuy(s, t, SIZE, 1_000_000n, T0);
 const at = (s: HuntState, usd: number, now: number): HuntState => observe(s, new Map([[MINT, usd]]), now);
-const buyAsk: Ask = { id: "ask_a", kind: "buy", mint: MINT, symbol: "CAT", amount: SIZE, usd: 0.001, exit: null, at: T0 };
+const buyAsk: Ask = { id: "ask_a", kind: "buy", mint: MINT, symbol: "CAT", amount: SIZE, usd: 0.001, exit: null, at: T0, plan: null };
 
 describe("filters", () => {
   it("let a good token through, and each edge is inclusive", () => {

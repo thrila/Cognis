@@ -578,6 +578,12 @@ Solana wallet. They set token filters and guardrails; tokens that match are trad
 - Take a hunt as data: filters on a token (stage, age, liquidity, market cap, holders, traders,
   volume, what the developer and the top holders own, mint and freeze rights), an entry on its
   last five minutes, exits (stop, target, trailing stop, longest hold) and guardrails in SOL.
+- Write a strategy here as a `.cg` file too (owner, 2026-12-27: "all strategies should use this spec even for memecoins").
+  It is the same language: variables, helper functions, `signal`, and orders with a stop, target, trail, hold, size and
+  score. It says `venue = "pumpfun"` and is judged by `on_token()` on what is known about a token now, since a token
+  minutes old has no bars. It has no backtest, and says so: it proves itself on paper.
+- Show an older setup of filters as the file that buys the same tokens and leaves them the same way. Both still run.
+- Show how many tokens each signal is true for now, so a file that buys nothing says what holds it back.
 - Show which tokens match now, and which filter turned the others away, before anything starts.
 - Take tokens from other Solana launchpads too (owner, 2026-12-27): LetsBonk, Raydium LaunchLab, Meteora,
   Bags, Moonshot and Jupiter Studio, picked as a filter. A hunt that says nothing takes pump.fun only.
@@ -606,6 +612,9 @@ Solana wallet. They set token filters and guardrails; tokens that match are trad
   minutes past its 90-second deadline, keeps its room meanwhile, and a hunt does not end before then.
   The page keeps each signature until it is booked, so a reload never sends the same trade twice.
 
+- MN-PF-9: A file never buys with more than `per_trade`, and never without a stop. The money limits bound a file exactly
+  as they bound filters: no file, however written, passes the total or the day's limit by one more loss.
+- MN-PF-10: A file is asked about leaving only after its own stop, target, trail and time: nothing it says holds on past them.
 - MN-PF-8: Real trades are made on pump.fun tokens only. A hunt that takes any other launchpad stays on
   paper, however its trial went, and no swap is built for a token of another launchpad.
 
@@ -617,7 +626,7 @@ Solana wallet. They set token filters and guardrails; tokens that match are trad
 
 **Out of scope:** bundles, sniping in the first block, copying other wallets, keys held by Cognis.
 
-**Representation:** SOL is `bigint` lamports. A token's mark is whole bps of its entry price.
+**Representation:** SOL is `bigint` lamports. A file reads the feed's figures as they are; it computes no money from them. A token's mark is whole bps of its entry price.
 Filters compare the feed's own floating-point statistics; no money is computed from them.
 
 **Confirmed by owner:** not yet

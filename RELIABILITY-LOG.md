@@ -42,6 +42,30 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-28 — memecoin strategies are `.cg` files too
+- **Type:** feature
+- **Spec:** "Pump.fun" extended with MN-PF-9 and 10; asked for by the owner, the "must never" list is confirmed: **not yet**
+- **What changed:** a strategy for new tokens is a file in the same language, judged by `on_token()` on what is known about a
+  token now. One parser, one set of limits and one editor serve both kinds; only the vocabulary differs. Each purchase carries
+  the file's own stop, target, trail, time and reasons. Older setups of filters still run, and are shown as the file that
+  trades the same way. A preview counts the tokens each signal is true for.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 4 | |
+  | oxlint | yes | 0 | |
+  | property tests (fast-check) | yes | 0 | older setups against their files, over any setup and token: same picks, same exits; the total limit holds for any file when every token goes to zero |
+  | reference model (fc.commands) | existing one ran | 0 | the hunt's own model, unchanged |
+  | Stryker | no | | planted by hand instead; owed with the modules listed in earlier entries |
+  | npm audit | yes | 0 high | |
+  | looking at the app | yes | 0 | run on live launchpad tokens |
+- **Shown to fail on a planted bug:** 27 by hand, 22 caught at first. The other 5 led to tests that catch them. Two mattered: a live
+  purchase has to keep its file's stop, and a figure the feed does not give must never count as a pass.
+- **Rules bent or disabled:** Stryker, as above.
+- **Not verified:** a live trade from a file; a file-run trial over its full twelve hours.
+- **Time:** not measured.
+- **Proposed spec changes:** none.
+
 ### 2026-12-27 — `.cg` strategy files: signals, plots, trailing stops, sizes, and a chart to inspect them on
 - **Type:** feature
 - **Spec:** "Strategy files" extended with MN-SF-8, 9 and 10; "Phoenix" with MN-PX-3. Asked for by the owner; the "must

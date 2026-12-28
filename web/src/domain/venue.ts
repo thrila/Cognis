@@ -24,8 +24,9 @@ export function movedTo(path: string): string | null {
   return path.startsWith("/app/hunts/") ? strategyPath(path.slice("/app/hunts/".length)) : null;
 }
 
-/** "Buys tokens up to 24 h old with $10K+ liquidity". */
-export function pumpWords(h: HuntSpec): string {
+/** What it buys: in the file's own words, or for an older setup "Buys tokens up to 24 h old with $10K+ liquidity". */
+export function pumpWords(file: Pick<Hunt["file"], "about" | "older">, h: Pick<HuntSpec, "filters">): string {
+  if (!file.older && file.about !== "") return file.about;
   const m = h.filters.max_age_min;
   const old = m < 60 ? `${String(m)} min` : m < 2_880 ? `${String(Math.round(m / 60))} h` : `${String(Math.round(m / 1_440))} days`;
   return `Buys tokens up to ${old} old with ${shortUsd(h.filters.min_liquidity_usd)}+ liquidity`;

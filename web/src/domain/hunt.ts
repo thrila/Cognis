@@ -1,22 +1,7 @@
-import type { Hunt, HuntSpec } from "../api/schemas.js";
+import type { Hunt } from "../api/schemas.js";
 
-// A token hunt as the page edits it: starting points, the words for each filter and exit, and
-// where a trial stands. The server owns every rule.
-
-export const START: HuntSpec = {
-  name: "My strategy",
-  filters: { stage: "any", launchpads: ["pump.fun"], min_age_min: 5, max_age_min: 1_440, min_liquidity_usd: 10_000, min_mcap_usd: 20_000, max_mcap_usd: 5_000_000, min_holders: 150, min_traders_1h: 50, min_volume_1h_usd: 10_000, max_dev_pct: 5, max_top_holders_pct: 30, safe_rights: true },
-  entry: { min_change_5m_pct: 5, max_change_5m_pct: 60, min_buy_share_pct: 55 },
-  exit: { stop_loss_pct: 20, take_profit_pct: 50, trailing_pct: 15, max_hold_min: 60 },
-  guardrails: { bankroll_sol: 5, per_trade_sol: 0.1, max_open: 3, max_trades_per_day: 40, max_losses_in_row: 5, daily_loss_sol: 0.5, total_loss_sol: 1, max_round_trip_pct: 6 },
-};
-
-/** Starting points by how early they buy. Names of settings, not advice. */
-export const PRESETS: readonly { id: string; label: string; spec: HuntSpec }[] = [
-  { id: "new", label: "New launches", spec: { ...START, name: "New launches" } },
-  { id: "graduated", label: "Just graduated", spec: { ...START, name: "Just graduated", filters: { ...START.filters, stage: "graduated", min_liquidity_usd: 25_000, min_mcap_usd: 60_000, min_holders: 300 } } },
-  { id: "week", label: "This week", spec: { ...START, name: "This week", filters: { ...START.filters, max_age_min: 10_080, min_liquidity_usd: 15_000 }, entry: { ...START.entry, min_change_5m_pct: 3 } } },
-];
+// A token strategy as the pages show it: the words for each filter and exit, and where a trial
+// stands. The server owns every rule.
 
 /** Where Solana tokens are launched. Real trades are open on Pump.fun only; the server holds to that. */
 export const LAUNCHPADS: readonly { id: string; name: string; live: boolean }[] = [
@@ -34,6 +19,7 @@ export const toggled = (on: readonly string[], id: string): string[] => (on.incl
 export const paperOnly = (on: readonly string[]): boolean => on.some((id) => LAUNCHPADS.find((l) => l.id === id)?.live !== true);
 
 const FILTER_WORDS: Record<string, string> = {
+  file: "Not picked by the file",
   launchpad: "Another launchpad",
   stage: "Wrong stage",
   age: "Too new or too old",
@@ -50,7 +36,7 @@ const FILTER_WORDS: Record<string, string> = {
 };
 export const filterWords = (f: string): string => FILTER_WORDS[f] ?? f;
 
-const EXIT_WORDS: Record<string, string> = { stop: "Stop", target: "Target", trailing: "Trailing stop", time: "Time up", no_price: "No buyers", loss_limit: "Loss limit", requested: "You stopped it", kept: "You kept it" };
+const EXIT_WORDS: Record<string, string> = { signal: "The file asked", stop: "Stop", target: "Target", trailing: "Trailing stop", time: "Time up", no_price: "No buyers", loss_limit: "Loss limit", requested: "You stopped it", kept: "You kept it" };
 export const exitWords = (e: string): string => EXIT_WORDS[e] ?? e;
 
 const NEED_WORDS: Record<string, string> = { time: "more time", trades: "more trades", profit: "a profit" };

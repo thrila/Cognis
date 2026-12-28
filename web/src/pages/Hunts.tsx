@@ -1,167 +1,122 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { OctagonX, PenLine, Play, Search } from "lucide-react";
-import type { Hunt, HuntDetail, HuntSpec } from "../api/schemas.js";
-import { Facts, PageHead, Problem, Segmented, SliderField, Switch } from "../components/controls.js";
+import type { Hunt, HuntDetail } from "../api/schemas.js";
+import { PageHead, Problem, Segmented } from "../components/controls.js";
 import { Funnel, HuntBadges, HuntFacts, hunting, Trial } from "../components/hunt.js";
 import { VenueSwitch } from "../components/venue.js";
 import { Button, Failure, Loading, Stale } from "../components/ui.js";
 import { Working } from "../components/working.js";
-import { exitWords, LAUNCHPADS, paperOnly, PRESETS, shortUsd, START, toggled } from "../domain/hunt.js";
+import { exitWords, LAUNCHPADS, paperOnly, toggled } from "../domain/hunt.js";
 import { VenueMark } from "../components/ui/VenueMark.js";
-import { useDeclineSwap, usePreviewHunt, useSignSwap, useStartHunt, useStartLiveHunt, useStopHunt } from "../hooks/actions.js";
+import { bodyOf, coloured, fitParams, withLaunchpads, type Draft } from "../domain/strategy-file.js";
+import { newStrategy } from "../domain/venue.js";
+import { Link } from "../components/shell.js";
+import { FileCard, Reference, Variables } from "./FileCard.js";
+import { useCheck, useDeclineSwap, usePreviewHunt, useSignSwap, useStartHunt, useStartLiveHunt, useStopHunt } from "../hooks/actions.js";
 import { usePolling, useVenueWallet, useWallets } from "../hooks/data.js";
-import { useHunt } from "../hooks/queries.js";
+import { useHunt, useLanguage } from "../hooks/queries.js";
 
-// A strategy on Pump.fun (a token hunt in the API): set filters and limits, see what matches now, run it on paper, then trade it from
-// your own wallet, signing each trade.
-
-const percent = (v: number): string => `${String(v)}%`;
-const sols = (v: number): string => `${String(v)} SOL`;
-const count = (v: number): string => v.toLocaleString("en-US");
-const minutes = (v: number): string => (v < 60 ? `${String(v)} min` : v < 2_880 ? `${String(Math.round((v / 60) * 10) / 10)} h` : `${String(Math.round((v / 1_440) * 10) / 10)} days`);
-
-/** A slider over fixed stops, for ranges too wide for even steps. */
-function Stops(props: { label: string; stops: readonly number[]; value: number; show: (v: number) => string; change: (v: number) => void }): ReactNode {
-  const at = props.stops.reduce((best, s, i) => (Math.abs(s - props.value) < Math.abs((props.stops[best] ?? 0) - props.value) ? i : best), 0);
-  return <SliderField label={props.label} min={0} max={props.stops.length - 1} step={1} value={at} show={(i) => props.show(props.stops[i] ?? props.value)} change={(i) => props.change(props.stops[i] ?? props.value)} />;
-}
-
-const USD = [0, 2_000, 5_000, 10_000, 15_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000];
-const CAPS = [50_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 50_000_000, 1_000_000_000];
-const AGES = [10, 30, 60, 180, 360, 720, 1_440, 4_320, 10_080, 43_200];
-const YOUNG = [0, 1, 5, 10, 15, 30, 60, 120];
-const PEOPLE = [0, 25, 50, 100, 150, 300, 500, 1_000, 2_500];
-const HOLDS = [5, 10, 15, 30, 60, 120, 240, 720, 1_440];
-const BANK = [1, 2, 5, 10, 20, 50];
-const SIZES = [0.02, 0.05, 0.1, 0.2, 0.5, 1];
-const LOSSES = [0.1, 0.25, 0.5, 1, 2, 5, 10];
+// A strategy for new tokens (a token hunt in the API): the same file and editor as any other, what
+// it would buy now, a run on paper, then trades from your own wallet, each one signed.
 
 export function NewHuntPage(props: { search: string }): ReactNode {
-  const first = PRESETS.find((p) => p.id === new URLSearchParams(props.search).get("from")) ?? PRESETS[0];
-  const [preset, setPreset] = useState<string>(first?.id ?? "new");
-  const [h, setH] = useState<HuntSpec>(first?.spec ?? START);
+  const from = new URLSearchParams(props.search).get("from");
+  const old = useHunt(from?.startsWith("hunt_") === true ? from : null);
+  const lang = useLanguage("all");
+  if (lang.state === "loading" || (from?.startsWith("hunt_") === true && old.state === "loading")) return <Loading label="Loading the editor" rows={8} />;
+  if (lang.state === "error") return <Failure what="The editor" error={lang.error} retry={lang.retry} />;
+  const { examples, language } = lang.data.tokens;
+  const first = examples.find((e) => e.id === from) ?? examples[0];
+  if (first === undefined) return null;
+  const mine = old.state === "ready" ? old.data : null;
+  return (
+    <TokenBuilder
+      key={mine?.id ?? first.id}
+      title={mine?.name ?? first.title}
+      initial={mine === null ? { source: first.source, params: {} } : { source: mine.file.source, params: mine.file.params }}
+      starters={mine === null ? examples.map((e) => ({ id: e.id, title: e.title, on: e === first })) : []}
+      language={language}
+    />
+  );
+}
+
+/** The same editor as every other strategy. What is beside it is the market now, since new tokens have no past to test on. */
+function TokenBuilder(props: { title: string; initial: Draft; starters: readonly { id: string; title: string; on: boolean }[]; language: string }): ReactNode {
+  const [draft, setDraft] = useState<Draft>(props.initial);
+  const check = useCheck(draft);
   const preview = usePreviewHunt();
   const start = useStartHunt();
+  const token = check.good?.token ?? null;
+  const broken = check.at?.valid === false;
+  const body = bodyOf(draft);
   const shown = preview.result;
-  const fresh = shown !== null && shown.key === JSON.stringify(h);
-  const filters = (f: Partial<HuntSpec["filters"]>): void => setH({ ...h, filters: { ...h.filters, ...f } });
-  const entry = (e: Partial<HuntSpec["entry"]>): void => setH({ ...h, entry: { ...h.entry, ...e } });
-  const exit = (e: Partial<HuntSpec["exit"]>): void => setH({ ...h, exit: { ...h.exit, ...e } });
-  const guard = (g: Partial<HuntSpec["guardrails"]>): void => setH({ ...h, guardrails: { ...h.guardrails, ...g } });
-  const { filters: f, entry: e, exit: x, guardrails: g } = h;
+  const fresh = shown !== null && shown.key === JSON.stringify(body);
+  const params = token?.params ?? null;
+  // Editing the file can take away a variable, or move its bounds: values it has no place for go.
+  useEffect(() => {
+    if (params !== null) setDraft((d) => (Object.keys(d.params).length === Object.keys(fitParams(d.params, { params })).length ? d : { ...d, params: fitParams(d.params, { params }) }));
+  }, [params]);
+  const source = (text: string): void => setDraft({ ...draft, source: text });
+  const said = token === null ? (check.good === null ? null : 'This file is for markets. Add venue = "pumpfun" to trade new tokens.') : `${String(token.money.per_trade_sol)} SOL a token, ${String(token.money.max_open)} at once. Stops for the day at -${String(token.money.daily_loss_sol)} SOL and for good at -${String(token.money.total_loss_sol)} SOL.`;
   return (
     <div className="screen !gap-6">
       <VenueSwitch at="pumpfun" />
-      <PageHead title="New strategy">
-        <Segmented
-          label="Start from"
-          value={preset}
-          options={PRESETS.map((p) => ({ value: p.id, label: p.label }))}
-          change={(id) => {
-            setPreset(id);
-            const p = PRESETS.find((y) => y.id === id);
-            if (p !== undefined) setH(p.spec);
-          }}
-        />
-      </PageHead>
-      <form
-        className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"
-        onSubmit={(ev) => {
-          ev.preventDefault();
-          void preview.run(h);
-        }}
-      >
-        <div className="grid gap-4">
-          <section className="panel grid gap-5" aria-labelledby="f-h">
-            <h2 id="f-h" className="text-large font-semibold">
-              Which tokens
-            </h2>
-            <label className="block">
-              <span className="mb-1 block text-note text-text-2">Name</span>
-              <input className="field" required maxLength={60} value={h.name} onChange={(ev) => setH({ ...h, name: ev.target.value })} />
-            </label>
-            <div>
-              <p className="mb-2 text-note text-text-2" id="lp-h">
-                Launchpads
-              </p>
-              <div role="group" aria-labelledby="lp-h" className="flex flex-wrap gap-2">
-                {LAUNCHPADS.map((l) => (
-                  <button key={l.id} type="button" className="chip" aria-pressed={f.launchpads.includes(l.id)} onClick={() => filters({ launchpads: toggled(f.launchpads, l.id) })}>
-                    {l.id === "pump.fun" ? <VenueMark venue="pumpfun" size={16} /> : null}
-                    {l.name}
-                  </button>
-                ))}
+      <PageHead title={check.good?.name ?? props.title}>{token?.about ?? ""}</PageHead>
+      {props.starters.length === 0 ? null : (
+        <nav aria-label="Start from" className="flex flex-wrap gap-1.5">
+          {props.starters.map((s) => (
+            <Link key={s.id} to={newStrategy("pumpfun", s.id)} current={s.on} className="chip chip-link">
+              {s.title}
+            </Link>
+          ))}
+        </nav>
+      )}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <FileCard draft={draft} check={check} change={source} said={said} />
+        <aside className="grid gap-4 lg:sticky lg:top-16">
+          {token === null ? null : (
+            <div className="panel grid gap-6">
+              <div>
+                <h2 className="mb-3 text-lead font-semibold" id="lp-h">
+                  Launchpads
+                </h2>
+                <div role="group" aria-labelledby="lp-h" className="flex flex-wrap gap-2">
+                  {LAUNCHPADS.map((l) => (
+                    <button key={l.id} type="button" className="chip" aria-pressed={token.launchpads.includes(l.id)} onClick={() => source(withLaunchpads(draft.source, toggled(token.launchpads, l.id)))}>
+                      {l.id === "pump.fun" ? <VenueMark venue="pumpfun" size={16} /> : null}
+                      {l.name}
+                    </button>
+                  ))}
+                </div>
+                {paperOnly(token.launchpads) ? <p className="mt-2 text-note text-text-2">Paper only. Real trades are open on Pump.fun alone.</p> : null}
               </div>
-              {paperOnly(f.launchpads) ? <p className="mt-2 text-note text-text-2">Paper only. Real trades are open on Pump.fun alone.</p> : null}
+              {token.params.length === 0 ? null : <Variables params={token.params} draft={draft} change={setDraft} />}
             </div>
-            <Segmented label="Stage" value={f.stage} options={[{ value: "any", label: "Any stage" }, { value: "curve", label: "On the curve" }, { value: "graduated", label: "Graduated" }]} change={(stage) => filters({ stage })} />
-            <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-              <Stops label="Oldest" stops={AGES} value={f.max_age_min} show={minutes} change={(v) => filters({ max_age_min: v, min_age_min: Math.min(f.min_age_min, v - 5) })} />
-              <Stops label="Liquidity, at least" stops={USD} value={f.min_liquidity_usd} show={shortUsd} change={(v) => filters({ min_liquidity_usd: v })} />
-              <Stops label="Holders, at least" stops={PEOPLE} value={f.min_holders} show={count} change={(v) => filters({ min_holders: v })} />
-              <SliderField label="Up in 5 minutes, at least" min={-20} max={50} step={1} value={e.min_change_5m_pct} show={percent} change={(v) => entry({ min_change_5m_pct: v })} />
-            </div>
-            <Switch label="Skip tokens whose maker can print more or freeze yours" on={f.safe_rights} change={(safe_rights) => filters({ safe_rights })} />
-            <details>
-              <summary className="cursor-pointer text-text-2 hover:text-text">More filters</summary>
-              <div className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
-                <Stops label="Youngest" stops={YOUNG.filter((v) => v < f.max_age_min)} value={f.min_age_min} show={minutes} change={(v) => filters({ min_age_min: v })} />
-                <Stops label="Market cap, at least" stops={USD.filter((v) => v < f.max_mcap_usd)} value={f.min_mcap_usd} show={shortUsd} change={(v) => filters({ min_mcap_usd: v })} />
-                <Stops label="Market cap, at most" stops={CAPS.filter((v) => v > f.min_mcap_usd)} value={f.max_mcap_usd} show={shortUsd} change={(v) => filters({ max_mcap_usd: v })} />
-                <Stops label="Traders in an hour, at least" stops={PEOPLE} value={f.min_traders_1h} show={count} change={(v) => filters({ min_traders_1h: v })} />
-                <Stops label="Traded in an hour, at least" stops={USD} value={f.min_volume_1h_usd} show={shortUsd} change={(v) => filters({ min_volume_1h_usd: v })} />
-                <SliderField label="Maker holds, at most" min={0} max={100} step={1} value={f.max_dev_pct} show={percent} change={(v) => filters({ max_dev_pct: v })} />
-                <SliderField label="Top holders, at most" min={0} max={100} step={5} value={f.max_top_holders_pct} show={percent} change={(v) => filters({ max_top_holders_pct: v })} />
-                <SliderField label="Up in 5 minutes, at most" min={e.min_change_5m_pct + 1} max={300} step={1} value={e.max_change_5m_pct} show={percent} change={(v) => entry({ max_change_5m_pct: v })} />
-                <SliderField label="Buyers, at least" min={0} max={90} step={5} value={e.min_buy_share_pct} show={percent} change={(v) => entry({ min_buy_share_pct: v })} />
-              </div>
-            </details>
-          </section>
-
-          <section className="panel grid gap-5" aria-labelledby="x-h">
-            <h2 id="x-h" className="text-large font-semibold">
-              When to sell
-            </h2>
-            <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-              <SliderField label="Stop" min={3} max={90} step={1} value={x.stop_loss_pct} show={(v) => `-${percent(v)}`} change={(v) => exit({ stop_loss_pct: v })} />
-              <SliderField label="Target" min={5} max={500} step={5} value={x.take_profit_pct} show={(v) => `+${percent(v)}`} change={(v) => exit({ take_profit_pct: v })} />
-              <SliderField label="Falls from its high" min={3} max={90} step={1} value={x.trailing_pct ?? 90} show={percent} change={(v) => exit({ trailing_pct: v })} />
-              <Stops label="Longest hold" stops={HOLDS} value={x.max_hold_min} show={minutes} change={(v) => exit({ max_hold_min: v })} />
-            </div>
-          </section>
-        </div>
-
-        <div className="grid gap-4 lg:sticky lg:top-16">
-          <section className="panel grid gap-5" aria-labelledby="g-h">
-            <h2 id="g-h" className="text-large font-semibold">
-              Guardrails
-            </h2>
-            <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-              <Stops label="Bankroll" stops={BANK} value={g.bankroll_sol} show={sols} change={(v) => guard({ bankroll_sol: v, total_loss_sol: Math.min(g.total_loss_sol, v), daily_loss_sol: Math.min(g.daily_loss_sol, v) })} />
-              <Stops label="Per token" stops={SIZES.filter((v) => v < g.daily_loss_sol)} value={g.per_trade_sol} show={sols} change={(v) => guard({ per_trade_sol: v })} />
-              <Stops label="Stop for the day at" stops={LOSSES.filter((v) => v > g.per_trade_sol && v <= g.total_loss_sol)} value={g.daily_loss_sol} show={(v) => `-${sols(v)}`} change={(v) => guard({ daily_loss_sol: v })} />
-              <Stops label="Stop for good at" stops={LOSSES.filter((v) => v >= g.daily_loss_sol && v <= g.bankroll_sol)} value={g.total_loss_sol} show={(v) => `-${sols(v)}`} change={(v) => guard({ total_loss_sol: v })} />
-              <SliderField label="Open at once" min={1} max={5} step={1} value={g.max_open} show={String} change={(v) => guard({ max_open: v })} />
-              <SliderField label="Losses in a row" min={1} max={20} step={1} value={g.max_losses_in_row} show={String} change={(v) => guard({ max_losses_in_row: v })} />
-              <SliderField label="Trades a day" min={1} max={200} step={1} value={g.max_trades_per_day} show={String} change={(v) => guard({ max_trades_per_day: v })} />
-              <SliderField label="Cost to buy and sell back" min={1} max={30} step={0.5} value={g.max_round_trip_pct} show={percent} change={(v) => guard({ max_round_trip_pct: v })} />
-            </div>
-          </section>
+          )}
           <section className="panel grid gap-4" aria-live="polite">
-            {preview.busy ? <Working title="Reading the newest tokens" steps={[{ label: "Newest, most traded, fastest moving", state: "now" }]} /> : shown === null ? <p className="text-text-2">See which tokens pass right now, and which filter turns the rest away.</p> : <div className={fresh ? undefined : "opacity-60"}><Funnel p={shown.data} /></div>}
+            {preview.busy ? (
+              <Working title="Reading the newest tokens" steps={[{ label: "Newest, most traded, fastest moving", state: "now" }]} />
+            ) : shown === null ? (
+              <p className="text-text-2">New tokens have no past to test on. See what the file would buy right now, then run it on paper.</p>
+            ) : (
+              <div className={fresh ? undefined : "opacity-60"}>
+                <Funnel p={shown.data} />
+              </div>
+            )}
             <Problem error={preview.error} />
             <Problem error={start.error} />
             <div className="flex flex-wrap gap-2">
-              <Button kind={fresh ? "ghost" : "primary"} size="large" type="submit" icon={Search} busy={preview.busy}>
+              <Button kind={fresh ? "ghost" : "primary"} size="large" icon={Search} busy={preview.busy} disabled={broken || token === null} onClick={() => void preview.run(body)}>
                 {shown === null ? "See matches" : "Look again"}
               </Button>
-              <Button kind={fresh ? "primary" : "ghost"} size="large" icon={Play} busy={start.busy} onClick={() => void start.run(h)}>
+              <Button kind={fresh ? "primary" : "ghost"} size="large" icon={Play} busy={start.busy} disabled={broken || token === null} onClick={() => void start.run(body)}>
                 Start on paper
               </Button>
             </div>
           </section>
-        </div>
-      </form>
+        </aside>
+      </div>
+      <Reference text={props.language} />
     </div>
   );
 }
@@ -207,28 +162,30 @@ export function HuntPage(props: { id: string }): ReactNode {
         </section>
       )}
       <HuntFacts h={h} />
-      <Setup spec={h.hunt} />
+      <Setup h={h} />
     </div>
   );
 }
 
-function Setup(props: { spec: HuntSpec }): ReactNode {
-  const { filters: f, exit: x, guardrails: g } = props.spec;
+/** The file it runs, as it was started. Changing it starts another, with a trial of its own. */
+function Setup(props: { h: Hunt }): ReactNode {
+  const { file } = props.h;
+  const passed = Object.entries(file.params);
   return (
     <details>
-      <summary className="section-h cursor-pointer">Setup</summary>
-      <Facts
-        items={[
-          { label: "Age", value: `${minutes(f.min_age_min)} to ${minutes(f.max_age_min)}` },
-          { label: "Liquidity", value: `${shortUsd(f.min_liquidity_usd)}+` },
-          { label: "Holders", value: `${count(f.min_holders)}+` },
-          { label: "Stop", value: `-${percent(x.stop_loss_pct)}` },
-          { label: "Target", value: `+${percent(x.take_profit_pct)}` },
-          { label: "Per token", value: sols(g.per_trade_sol) },
-          { label: "Day stops at", value: `-${sols(g.daily_loss_sol)}` },
-          { label: "Ends at", value: `-${sols(g.total_loss_sol)}` },
-        ]}
-      />
+      <summary className="section-h cursor-pointer">The file</summary>
+      <div className="mt-3 grid gap-3">
+        {file.older ? <p className="text-text-2">Made with the older filters. This file trades the same way.</p> : null}
+        {passed.length === 0 ? null : <p className="num text-text-2">With {passed.map(([k, v]) => `${k} = ${String(v)}`).join(", ")}</p>}
+        <pre className="code code-read num">
+          {coloured(file.source).map((p, i) => (p.tone === "plain" ? p.text : <span key={i} data-tone={p.tone}>{p.text}</span>))}
+        </pre>
+        <div>
+          <Button kind="secondary" icon={PenLine} href={newStrategy("pumpfun", props.h.id)}>
+            Change it
+          </Button>
+        </div>
+      </div>
     </details>
   );
 }
