@@ -3,7 +3,8 @@
 // precision and rounded to whole basis points. Nothing here sizes or settles a trade, and
 // nothing here places one.
 
-export type PoolVenue = "meteora" | "raydium";
+/** An open venue id: any pool adapter can contribute readings without touching this maths. */
+export type PoolVenue = string;
 export type PoolKind = "dlmm" | "clmm" | "amm" | "cpmm";
 
 /** One pool's reading of a pair, normalised so price is always quote per base. */
@@ -54,12 +55,17 @@ export function isUsable(p: PoolQuote): boolean {
 
 /** Usable pools, one per venue and pool address (a repeated reading is the same pool). */
 function distinctUsable(pools: readonly PoolQuote[]): PoolQuote[] {
-  const seen: Record<PoolVenue, Set<string>> = { meteora: new Set(), raydium: new Set() };
+  const seen = new Map<string, Set<string>>();
   const out: PoolQuote[] = [];
   for (const p of pools) {
     if (!isUsable(p)) continue;
-    if (seen[p.venue].has(p.pool)) continue;
-    seen[p.venue].add(p.pool);
+    let poolsAtVenue = seen.get(p.venue);
+    if (poolsAtVenue === undefined) {
+      poolsAtVenue = new Set();
+      seen.set(p.venue, poolsAtVenue);
+    }
+    if (poolsAtVenue.has(p.pool)) continue;
+    poolsAtVenue.add(p.pool);
     out.push(p);
   }
   return out;

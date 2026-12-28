@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { PoolKind, PoolQuote, PoolVenue } from "../core/pool-edge.js";
 import { fixedClock } from "../platform/clock.js";
+import { PLANNED_POOL_ADAPTERS, type PoolAdapter } from "../platform/pool-adapters.js";
 import { PoolFeedError } from "../platform/pool-feed.js";
 import { MAX_POOLS_SHOWN, POOL_EDGE_NOTE, PoolEdgeInput, PoolSignalService, type PoolEdgeResult } from "./pool-signals.js";
 
@@ -34,18 +35,29 @@ const answer = (value: readonly PoolQuote[] | Error) => async () => {
 
 const service = (meteora: readonly PoolQuote[] | Error, raydium: readonly PoolQuote[] | Error, seen: { m?: [string, string, number | undefined]; r?: [string, string, number | undefined] } = {}) =>
   new PoolSignalService({
-    meteora: {
-      pools: (b, q, l) => {
-        seen.m = [b, q, l];
-        return answer(meteora)();
+    adapters: [
+      {
+        id: "meteora",
+        label: "Meteora DLMM",
+        status: "ready",
+        kinds: ["dlmm"],
+        pools: (b, q, l) => {
+          seen.m = [b, q, l];
+          return answer(meteora)();
+        },
       },
-    },
-    raydium: {
-      pools: (b, q, l) => {
-        seen.r = [b, q, l];
-        return answer(raydium)();
+      {
+        id: "raydium",
+        label: "Raydium v3",
+        status: "ready",
+        kinds: ["clmm", "cpmm", "amm"],
+        pools: (b, q, l) => {
+          seen.r = [b, q, l];
+          return answer(raydium)();
+        },
       },
-    },
+      ...PLANNED_POOL_ADAPTERS,
+    ],
     clock: fixedClock(AT),
   });
 
@@ -170,16 +182,32 @@ describe("PoolSignalService.edge", () => {
     expect(r.fair_price).toBe(105);
   });
 
+  it("MN-PA-2: a new ready pool adapter is used with no change to the signal service", async () => {
+    const extra = [pool({ venue: "orca", pool: "O", kind: "clmm", price: 59, feeBps: 4, liquidityUsd: 1_500_000, binStep: null })];
+    let asked = 0;
+    const svc = new PoolSignalService({
+      adapters: [
+        { id: "orca", label: "Orca", status: "ready", kinds: ["clmm"], pools: () => { asked += 1; return Promise.resolve(extra); } },
+        ...PLANNED_POOL_ADAPTERS.filter((a) => a.id !== "orca"),
+      ],
+      clock: fixedClock(AT),
+    });
+    const r = okValue(await svc.edge(input()));
+    expect(asked).toBe(1);
+    expect(r.pools.map((p) => [p.venue, p.pool])).toEqual([["orca", "O"]]);
+    expect(r.unavailable).toEqual([]);
+  });
+
   it("gives the same answer to concurrent calls under any interleaving", async () => {
     await fc.assert(
       fc.asyncProperty(fc.scheduler(), async (s) => {
         const meta = [pool({ venue: "meteora", pool: "M", price: 58.8, feeBps: 4, liquidityUsd: 2_000_000 })];
         const ray = [pool({ venue: "raydium", pool: "R", kind: "clmm", price: 58.5, feeBps: 20, liquidityUsd: 1_000_000, binStep: null })];
-        const svc = new PoolSignalService({
-          meteora: { pools: () => s.schedule(Promise.resolve(meta)) },
-          raydium: { pools: () => s.schedule(Promise.resolve(ray)) },
-          clock: fixedClock(AT),
-        });
+        const adapters: PoolAdapter[] = [
+          { id: "meteora", label: "Meteora DLMM", status: "ready", kinds: ["dlmm"], pools: () => s.schedule(Promise.resolve(meta)) },
+          { id: "raydium", label: "Raydium v3", status: "ready", kinds: ["clmm"], pools: () => s.schedule(Promise.resolve(ray)) },
+        ];
+        const svc = new PoolSignalService({ adapters, clock: fixedClock(AT) });
         const calls = Promise.all([svc.edge(input()), svc.edge(input({ half_spread_bps: 40 }))]);
         const results = await s.waitFor(calls);
         const [a, b] = results;

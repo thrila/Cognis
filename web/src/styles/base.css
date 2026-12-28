@@ -16,6 +16,7 @@ body,
 /* The workspace is a full-height app with its own denser type (14 px), set on its root. */
 .workspace {
   height: 100vh;
+  isolation: isolate;
   font-size: var(--fs-body);
   line-height: 20px;
   font-variant-numeric: tabular-nums;
@@ -244,9 +245,12 @@ body {
 /* The 50vh curtain: the footer is fixed behind the page, and the page's bottom margin is the
    only place it can show through. On small screens it returns to normal flow so the links do
    not get trapped in a fixed half-viewport. */
+/* Layers: footer (z 0, fixed, behind) < main (z 10, isolated so nothing inside it can paint
+   over the sticky header or footer) < sticky header (z 40) < skip link / film (z 100). */
 .site-main {
   position: relative;
   z-index: 10;
+  isolation: isolate;
   background: var(--bg);
   margin-bottom: 50vh;
 }
@@ -262,6 +266,7 @@ body {
   position: fixed;
   inset: auto 0 0 0;
   z-index: 0;
+  isolation: isolate;
   height: 50vh;
   overflow: hidden;
 }

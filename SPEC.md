@@ -766,6 +766,88 @@ Requested by the owner on 2026-12-27: people browse assets and add their own.
 
 **Confirmed by owner:** not yet
 
+## Venue adapters (catalogue and execution modules)
+
+**Must**
+- Every venue Cognis knows is one entry in a single catalogue: id, name, status (`live`, `soon` or
+  `incoming`), kind, chain, trades, about, capabilities (`markets`, `candles`, `depth`, `account`,
+  `orders`, `options`, `launchpad`, `lp`), integration (`ready` or `planned`), gate, key prefix,
+  site. Services read the catalogue; none keeps its own venue list.
+- A venue with `integration: "ready"` has an adapter in the venue module registry exposing the
+  same read/order methods as Garuda where its venue shape applies (Pump.fun's trades run through
+  the token-hunt service, so its adapter carries metadata only). `paper_only` is derived from
+  the adapter's integration and gate, not from its id.
+- `GET /api/v1/venues` and `list_venues` return the catalogue fields: id, name, status, kind,
+  chain, capabilities, integration, trades, about, key_prefix, paper_only, signup.
+- Incoming venues list at least Epicentral (options), Hyperliquid, Drift and Jupiter Perps
+  (perps) and Orca and Kamino (LP markets).
+- Adapters are registered in one registry with unique ids; planned adapters carry no methods.
+
+**Must never**
+- MN-VA-1: Two catalogue entries never share an id, and a planned venue never claims a ready
+  integration or an order method.
+- MN-VA-2: A venue whose integration is planned or whose live gate is closed is never reported
+  with `paper_only: false`.
+- MN-VA-3: Adding a venue never needs a branch on its id inside `ExecutionService.venues()`.
+
+**Out of scope**
+- Live orders on any venue other than Garuda (gated by `VENUE_KEY_SECRET`) and Pump.fun (gated
+  by `PUMP_LIVE` with the user's own wallet).
+- Claiming live trading on planned adapters.
+
+**Representation decisions**
+- `live` can be read or traded now; `soon` is publicly listed with no adapter under way;
+  `incoming` is an adapter module being built next. `capabilities` are what the venue offers;
+  an adapter only implements capabilities it declares.
+
+**Confirmed by owner:** not yet
+
+## Promo callouts
+
+**Must**
+- Promo callouts are data served by `GET /api/v1/promos`: id, venue id, title, body, cta, url,
+  disclosure, starts_at, ends_at and active. They are off unless the server's
+  `PROMO_GARUDA_XMAS` binding is `"1"` and the current time is inside the window.
+- The web shows an active callout on the Venues page and the landing Venues section with its
+  disclosure beside the link; no callout is shown when the list is empty.
+- Garuda's Christmas sale callout is prepared in the catalogue, disabled by default; its exact
+  copy, discount and dates are confirmed by the owner before the flag is turned on.
+
+**Must never**
+- MN-PC-1: No callout is shown when its flag is off, its window has passed, or the request
+  failed; a failed promo fetch never blocks the page.
+- MN-PC-2: A callout never claims a discount or deadline that is not in its data, and an
+  affiliate link always carries the disclosure (MN-VN-3).
+
+**Out of scope**
+- Pop-ups, countdown timers, auto-opening modals and push notifications.
+
+**Representation decisions**
+- Times are UTC milliseconds from the injected Clock; `active` is computed server-side.
+
+**Confirmed by owner:** not yet
+
+## Pool adapter library
+
+**Must**
+- Pool feeds are modules implementing one `PoolAdapter` contract (id, label, status, kinds,
+  `pools(base, quote, limit)`) and registered in a list. `get_pool_edge` iterates the registered
+  ready adapters; it does not name venues itself.
+- A failed adapter adds its own id and a safe reason to `unavailable`; one failing never hides
+  another.
+- `PoolQuote.venue` is an open string id; core maths keeps no per-venue table.
+- Meteora DLMM and Raydium v3 are the ready adapters. Orca and Kamino are listed as planned
+  adapters and are never queried.
+
+**Must never**
+- MN-PA-1: A planned adapter is never queried or reported as a live source.
+- MN-PA-2: Adding a pool venue never needs an edit to the signal maths or the service loop.
+
+**Out of scope**
+- LP position reads, deposits or withdrawals, and pool recording (see docs/POOL-STRATEGIES.md).
+
+**Confirmed by owner:** not yet
+
 ## Pool signals (Meteora and Raydium)
 
 **Must**

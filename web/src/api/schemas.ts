@@ -220,8 +220,11 @@ export type Programs = z.infer<typeof Programs>;
 export const Venue = z.object({
   id: z.string(),
   name: z.string(),
-  status: z.enum(["live", "soon"]),
+  status: z.enum(["live", "soon", "incoming"]),
   kind: z.string(),
+  chain: z.string(),
+  capabilities: z.array(z.string()),
+  integration: z.enum(["ready", "planned"]),
   trades: z.string(),
   about: z.string(),
   key_prefix: z.string().nullable(),
@@ -230,6 +233,22 @@ export const Venue = z.object({
   signup: z.object({ url: z.url({ protocol: /^https$/ }), affiliate: z.boolean(), disclosure: z.string().nullable() }).nullable(),
 });
 export type Venue = z.infer<typeof Venue>;
+
+/** A promo callout that is on right now (SPEC.md "Promo callouts"). */
+export const Promo = z.object({
+  id: z.string(),
+  venue: z.string(),
+  title: z.string(),
+  body: z.string(),
+  cta: z.string(),
+  url: z.url({ protocol: /^https$/ }),
+  disclosure: z.string().nullable(),
+  starts_at: z.number(),
+  ends_at: z.number(),
+  active: z.boolean(),
+});
+export type Promo = z.infer<typeof Promo>;
+export const Promos = z.array(Promo);
 
 /** An account as its venue reported it at `read_at`. */
 export const VenueAccount = z.object({

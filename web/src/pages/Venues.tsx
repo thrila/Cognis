@@ -13,6 +13,7 @@ import { LogoStack, TokenLogo } from "../components/ui/TokenLogo.js";
 import { ago } from "../domain/format.js";
 import { newStrategy, strategyPath, TRADED, venueIn, type Traded } from "../domain/venue.js";
 import { forgetPumpWallet, useConnectPumpWallet, useConnectVenue, useDisconnectVenue, useStateSignup } from "../hooks/actions.js";
+import { PromoCallouts } from "./PromoCallouts.js";
 import { usePolling, useVenueWallet, useWallets } from "../hooks/data.js";
 import { useConnections, useHunts, usePrograms, useVenueAccount, useVenues } from "../hooks/queries.js";
 
@@ -40,6 +41,8 @@ export function VenuesPage(props: { search: string }): ReactNode {
       >
         {mine.length === 0 ? "Where your strategies trade. On paper you need no account." : "Read from each venue while this page is open."}
       </PageHead>
+
+      <PromoCallouts />
 
       {mine.length === 0 ? null : (
         <ul className="grid gap-4 xl:grid-cols-2">
@@ -200,13 +203,19 @@ function Board(props: { venues: readonly Venue[]; data: Connections; refresh: ()
       <div className="board-panel">
         {venue === undefined ? null : props.picked === "pumpfun" ? <Pumpfun paper={venue.paper_only} /> : props.picked === "phoenix" ? <OwnAccount /> : props.data.ready ? <Connect venue={venue} data={props.data} refresh={props.refresh} /> : <p className="panel text-text-2">Connecting accounts is switched off on this server. Paper trading works without it.</p>}
       </div>
-      <ul className="board-list" aria-label="Coming soon">
+      <ul className="board-list board-next" aria-label="Next venues">
         {props.venues.map((v) =>
           v.status === "live" ? null : (
-            <li key={v.id} data-soon="" className="board-row">
-              <span className="board-name display">{v.name}</span>
-              <span className="text-note text-text-2">Coming soon</span>
-              <span className="text-text-2">{about(v)}</span>
+            <li key={v.id} data-soon={v.status === "soon" ? "" : undefined} className="board-row">
+              <span className="board-name display flex flex-wrap items-center gap-3">
+                <VenueMark venue={v.id} size={30} />
+                {v.name}
+              </span>
+              <Badge tone="neutral">{v.status === "incoming" ? "In development" : "Coming soon"}</Badge>
+              <span className="text-text-2">
+                {about(v)}
+                {v.capabilities.length === 0 ? null : <span className="mt-1 block text-note text-text-2">{v.capabilities.join(" · ")}</span>}
+              </span>
             </li>
           ),
         )}

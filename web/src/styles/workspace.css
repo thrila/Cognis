@@ -358,3 +358,93 @@ button.board-row[aria-pressed="true"] {
   border-color: var(--accent-line);
   background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
+
+/* Promo callouts (components/PromoCallouts.tsx). A quiet banner in normal flow: never a modal,
+   pop-up or overlay, so it cannot cover the page or fight the header/footer layers. */
+.promo-list {
+  display: grid;
+  gap: 10px;
+}
+.promo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 16px 20px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+  border-radius: var(--r-panel);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.inset .promo {
+  margin-top: 28px;
+}
+.promo-copy {
+  min-width: 0;
+}
+.promo-kicker {
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+.promo-title {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-large);
+  font-weight: 640;
+  line-height: 1.2;
+  color: var(--text);
+}
+.promo-body {
+  margin: 4px 0 0;
+  max-width: 62ch;
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.promo-disclosure {
+  margin: 6px 0 0;
+  font-size: var(--fs-micro);
+  color: var(--text-2);
+}
+.promo-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.promo-cta:hover {
+  background: var(--accent-strong);
+}
+
+/* Venues without their own mark yet (components/ui/VenueMark.tsx). */
+.venue-monogram {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+/* The next venues sit under the live list with air between them, not glued to its last row. */
+.board-next {
+  margin-top: 22px;
+}
+.board-next .board-row {
+  align-items: start;
+  padding-block: 14px;
+}

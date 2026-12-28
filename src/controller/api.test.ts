@@ -26,6 +26,7 @@ import { newCatalogService } from "../service/catalog.js";
 import { ScenarioService } from "../service/scenarios.js";
 import { StrategyLogService } from "../service/strategy-log.js";
 import { PoolSignalService } from "../service/pool-signals.js";
+import { PromoService } from "../service/promos.js";
 import { StrategyLogRepository } from "../repository/strategy-log.js";
 import { newMarketService } from "../service/market.js";
 import { newRunService } from "../service/runs.js";
@@ -122,7 +123,8 @@ beforeEach(async () => {
     execution,
     scenarios: new ScenarioService(execution, catalog),
     logs: new StrategyLogService(new StrategyLogRepository(db), clock),
-    poolSignals: new PoolSignalService({ meteora: { pools: () => Promise.resolve([]) }, raydium: { pools: () => Promise.resolve([]) }, clock }),
+    poolSignals: new PoolSignalService({ adapters: [], clock }),
+    promos: new PromoService({ clock, entries: [], configs: [] }),
     listings: new ListingService({ listings: new ListingRepository(db), execution: executionRepo, runner: execution, payments: null, clock, random, bytes: () => new Uint8Array(32).fill(7) }),
     hunts: new HuntService({ repo: new HuntRepository(db), feed: jupiter, lists: new TokenLists(jupiter, clock), chain: null, clock, random, notify, wake: () => undefined }),
     assets: new AssetService({ repo: new AssetRepository(db), phoenix: { assets: () => Promise.resolve([]), depth: () => Promise.reject(new Error("down")) }, tokens: () => Promise.resolve([]), traded: () => Promise.resolve(new Set()), clock }, new AssetList({ assets: () => Promise.resolve([]) }, clock)),
@@ -390,6 +392,19 @@ describe("venue execution over HTTP and MCP", () => {
     expect(d.programs.map((p) => p.id)).toEqual(["pixel_knight", "squire", "knight"]);
     expect(d.referral.url).toBe("https://garuda.markets/?ref=COGNIS");
     expect(d.referral.disclosure).toContain("commission");
+  });
+
+  it("lists every venue with its integration, and shows no promo callout unless one is switched on", async () => {
+    const v = Data(z.array(z.object({ id: z.string(), status: z.enum(["live", "soon", "incoming"]), capabilities: z.array(z.string()), integration: z.enum(["ready", "planned"]), paper_only: z.boolean() }))).parse((await call("/api/v1/venues")).json).data;
+    const byId = new Map(v.map((x) => [x.id, x]));
+    expect(byId.get("garuda")).toMatchObject({ status: "live", integration: "ready", paper_only: false });
+    expect(byId.get("epicentral")).toMatchObject({ status: "incoming", integration: "planned", paper_only: true });
+    expect(byId.get("epicentral")?.capabilities).toContain("options");
+    expect(byId.get("orca")).toMatchObject({ integration: "planned", paper_only: true });
+    const promos = await app.request("/api/v1/promos");
+    expect(promos.status).toBe(200);
+    expect(promos.headers.get("cache-control")).toBe("no-store");
+    expect(Data(z.array(z.unknown())).parse(await promos.json()).data).toEqual([]);
   });
 
   // Found in use on 2026-12-24: a failed answer was marked cacheable, so one bad minute at
