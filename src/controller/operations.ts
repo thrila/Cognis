@@ -395,7 +395,7 @@ export const OPERATIONS: readonly Operation[] = [
   ),
   op(
     "browse_assets",
-    "Find something to trade or watch: Phoenix perp markets (crypto, stocks, FX, commodities) or any Solana token by name, symbol or address. in_strategies says whether a strategy file can trade it.",
+    "Find something to trade or watch: Phoenix perp markets (crypto, stocks, FX, commodities) or any Solana token by name, symbol or address, each with its price and 24-hour change when the feed has them. in_strategies says whether a strategy file can trade it.",
     z.strictObject({ kind: z.enum(["perp", "token"]).optional().describe("default perp"), query: z.string().optional().describe("part of a name or symbol, or a token address; leave out for everything (perps) or the most traded (tokens)"), class: z.string().optional().describe("perps only: one of the classes in the reply") }),
     BrowseInput,
     (ctx, i) => ctx.services.assets.browse(ctx.caller.userId, i),

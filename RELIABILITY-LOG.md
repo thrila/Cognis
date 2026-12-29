@@ -42,6 +42,39 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-29 — escape: screens that misled or squeezed people, found by using the live site
+- **Type:** escape
+- **Found by:** in use: a walk through cognis.thrila.dev, signed in, on a desktop and a phone width.
+- **Spec:** "Assets" (prices, order, MN-AS-3) and "Web app" (what a busy server says). Owner confirmed: not yet.
+- **Introduced in:** the changes that added each screen; the entries were not matched one by one.
+- **What was wrong, and the fix:**
+  - Markets on a phone: the search box was 52 px wide and the page 408 px on a 375 px screen. It now has a line of its own.
+  - Markets promised prices and showed none for perps, starting at AAPL. It now shows price and 24-hour change from Phoenix's `/v1/markets/stats/latest` (one request for all markets, kept 20 seconds), with BTC, ETH and SOL first and the rest by dollars traded.
+  - Cloudflare's own 503 (error 1102, the worker ran out of resources) was called a reply of the wrong shape. It now says Cognis is busy. The cause is the server's plan or limits and is **not** fixed here: the landscape still fails on the live site.
+  - A scenario that lost money said "It held up". It now says "The limits held", or "A limit broke".
+  - A backtest ended weeks ago without saying why. It now says newer bars are kept back for validation.
+  - Venues and first setup said accounts were "switched off on this server". Now in plain words.
+  - The empty leaderboard had no next step, and neither did the page-not-found screen. Each has one button. `/app/agents` goes to Agents.
+- **Should have been caught by:** looking at each page at phone width with real and with empty data, which is no gate today; and, for the error, a test of what the client does with a reply that is JSON but not Cognis's. Only non-JSON 5xx replies were handled.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes, both projects | 1 | a fake Phoenix without the new `prices` |
+  | oxlint | yes | 0 | |
+  | zod parse at boundary | yes | 0 | each market's price is parsed by itself, so one odd row does not cost the rest |
+  | property tests (fast-check) | yes | 0 | order of markets, age of a price, sorting a reply by status |
+  | reference model (fc.commands) | no | | the only state added is a cache of one value |
+  | race test (fc.scheduler) | yes | 0 | two to eight overlapping price reads, answered in any order |
+  | crash / fault tests | yes | 0 | Phoenix failing for prices, and for everything |
+  | Stryker | yes | test gaps | `service/assets.ts` 71.7%, then 89.0%; `domain/browse.ts` 77.2%, then 87.3%; the new parts of `platform/phoenix.ts` 88.0% and `api/client.ts` 91.3%. Most gaps were older than this change: how long the list is kept, and what a search accepts. |
+  | npm audit | yes | 0 | passes at `high`; 1 low |
+  | looking at the page | yes | 2 | "$1,534.4", and prices that did not line up in a column on a wide screen |
+- **Shown to fail on a planted bug:** the new tests in `assets`, `browse`, `phoenix` and `reply` by the mutants they kill. The race test by dropping the check on age, and the moved-page test by dropping the `/app/agents` line, each broken by hand.
+- **Rules bent or disabled:** none disabled. Pages were looked at in the app's built-in browser, as this Mac is an Intel one. The empty leaderboard, closed accounts and Cloudflare's error were faked in the page, as the local server has none of them.
+- **Not verified:** nothing here has run on the live site. The wording and layout changes have no automated test. Safari and Firefox were not tried.
+- **Time:** about an hour of work; mutation testing took another 25 minutes.
+- **Proposed spec changes:** add to section 13: "a changed screen has been looked at at 375 px and 1280 px, with data and empty".
+
 ### 2026-12-29 — public profiles, a new profile page, and prediction markets as coming soon
 - **Type:** feature
 - **Spec:** "Profiles and portfolio" rewritten (MN-PR-1 to MN-PR-8, MN-PO-1 to MN-PO-4); "Venue adapters" lists Polymarket and Kalshi as `soon`. Owner confirmed: not yet. Whether private profiles are ever paid for is undecided, so nothing is gated.

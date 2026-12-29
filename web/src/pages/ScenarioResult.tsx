@@ -44,7 +44,7 @@ export function ScenarioResult(props: { r: ScenarioRun }): ReactNode {
       <div className="verdict" data-held={r.held_up ? "yes" : "no"} role="status">
         <Icon aria-hidden size={30} strokeWidth={1.6} />
         <div className="min-w-0">
-          <h2 className="display text-big">{r.held_up ? "It held up" : "It broke"}</h2>
+          <h2 className="display text-big">{r.held_up ? "The limits held" : "A limit broke"}</h2>
           <p className="text-text-2">{r.why}</p>
         </div>
       </div>

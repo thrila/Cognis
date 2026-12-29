@@ -45,7 +45,7 @@ export function MarketsPage(props: { search: string }): ReactNode {
       <PageHead title="Markets">Prices, order books, pools and recordings, for anything you can trade.</PageHead>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented<View> label="Show" value={view} options={VIEWS} change={setView} />
-        <label className="relative min-w-0 flex-1 sm:max-w-md">
+        <label className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1">
           <span className="sr-only">Search</span>
           <Search aria-hidden size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-2" />
           <input type="search" className="field !pl-10" placeholder={view === "token" ? "Name, symbol or address" : "Name or symbol"} value={typed} onChange={(e) => setTyped(e.target.value)} />
@@ -100,20 +100,17 @@ function Row(props: { a: FoundAsset; busy: boolean; set: (on: boolean) => void }
         </span>
       </span>
       <span className="find-facts num">
-        {a.kind === "token" ? (
-          <>
-            {a.price_usd == null ? null : <span>{tokenPrice(a.price_usd)}</span>}
-            {moved.good === null ? null : <span className={moved.good ? "text-gain" : "text-loss"}>{moved.text}</span>}
-            {a.liquidity_usd == null ? null : <span className="text-text-2">{size(a.liquidity_usd)} liquidity</span>}
-          </>
-        ) : a.max_leverage === undefined ? null : (
+        {a.price_usd == null ? null : <span>{tokenPrice(a.price_usd)}</span>}
+        {moved.good === null ? null : <span className={moved.good ? "text-gain" : "text-loss"}>{moved.text}</span>}
+        {a.liquidity_usd == null ? null : <span className="text-text-2">{size(a.liquidity_usd)} liquidity</span>}
+        {a.max_leverage === undefined ? null : (
           <>
             <span className="text-text-2">{className(a.class)}</span>
             <span className="text-text-2">up to {a.max_leverage}x</span>
           </>
         )}
       </span>
-      <span className="flex items-center gap-2">
+      <span className="find-acts">
         {a.in_strategies ? (
           <Link to={`${newStrategy("phoenix")}&market=${encodeURIComponent(a.symbol)}`} className="chip chip-link">
             Trade it

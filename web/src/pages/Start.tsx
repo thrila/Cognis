@@ -6,7 +6,7 @@ import { PageHead } from "../components/controls.js";
 import { Starters } from "./Starters.js";
 import { Badge, Button, cx, Failure, Loading } from "../components/ui.js";
 import { LogoStack } from "../components/ui/TokenLogo.js";
-import { TRADED, VENUE_NAME, type Traded } from "../domain/venue.js";
+import { ACCOUNTS_CLOSED, TRADED, VENUE_NAME, type Traded } from "../domain/venue.js";
 import { useVenueWallet } from "../hooks/data.js";
 import { useConnections, useVenues } from "../hooks/queries.js";
 import { Connect, Pumpfun } from "./Venues.js";
@@ -131,7 +131,7 @@ function Account(props: { stage: { venue: Traded; open: boolean }; venues: Retur
   if (venue === undefined) return onward;
   return (
     <div className="grid max-w-3xl justify-items-start gap-4">
-      <div className="w-full">{stage.venue === "pumpfun" ? <Pumpfun paper={venue.paper_only} /> : accounts.data.ready ? <Connect venue={venue} data={accounts.data} refresh={accounts.refresh} first={stage.open ? "open" : "key"} next={props.next} /> : <p className="panel text-text-2">Connecting accounts is switched off on this server. Paper trading works without it.</p>}</div>
+      <div className="w-full">{stage.venue === "pumpfun" ? <Pumpfun paper={venue.paper_only} /> : accounts.data.ready ? <Connect venue={venue} data={accounts.data} refresh={accounts.refresh} first={stage.open ? "open" : "key"} next={props.next} /> : <p className="panel text-text-2">{ACCOUNTS_CLOSED}</p>}</div>
       {onward}
     </div>
   );

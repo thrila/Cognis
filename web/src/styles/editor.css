@@ -398,6 +398,11 @@
   gap: 18px;
   font-size: var(--fs-note);
 }
+.find-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .chip[aria-pressed="true"] {
   border-color: var(--accent-line);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -412,6 +417,16 @@
     grid-row: 2;
     flex-wrap: wrap;
     gap: 4px 14px;
+  }
+}
+/* Numbers sit in columns, whether or not a row can be traded. */
+@media (min-width: 761px) {
+  .find-facts > * {
+    min-width: 84px;
+    text-align: right;
+  }
+  .find-acts {
+    min-width: 180px;
   }
 }
 
