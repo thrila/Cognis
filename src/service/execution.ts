@@ -1151,7 +1151,7 @@ export class ExecutionService {
         const playbook = await this.d.repo.playbooks.runnable(userId, d.playbookId, d.playbookVersion, d.mode);
         const state = decodeState(d.stateJson);
         const { starting, equity } = figuresOf(d, state);
-        return { id: d.id, name: playbook?.name ?? d.playbookId, mode: d.mode, status: d.status, symbol: state.memory.open?.symbol ?? playbook?.symbol ?? "", starting, equity };
+        return { id: d.id, name: playbook?.name ?? d.playbookId, mode: d.mode, status: d.status, createdAt: d.createdAt, symbol: state.memory.open?.symbol ?? playbook?.symbol ?? "", market: playbook?.symbol ?? "", own: playbook?.userId === userId, starting, equity };
       }),
     );
   }

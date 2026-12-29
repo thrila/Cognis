@@ -15,7 +15,8 @@ Cognis exposes the same operations over Streamable HTTP MCP (`/mcp`) and over HT
   `get_pool_edge`, `browse_assets`, `get_candles`, `get_order_book`, `list_pools`,
   `list_tapes`, `get_leaderboard`.
 - **Profile and portfolio:** `get_profile`, `update_profile`, `get_portfolio`. The profile is
-  private preferences only (no keys or secrets, and it changes no guardrails). The portfolio
+  a name, handle, bio and preferences (no keys or secrets, and it changes no guardrails). It is
+  private until its owner makes it public on the website; no tool can publish it or set a picture. The portfolio
   totals the user's own stored deployments in USDC and token hunts in SOL, split by mode,
   with status, watchlist and connection counts; it calls no venue and converts nothing.
 - **Strategy work:** `get_playbook_schema`, `validate_playbook`, `create_playbook`,

@@ -443,10 +443,10 @@ export const OPERATIONS: readonly Operation[] = [
   op("get_token_hunt", "One token hunt with its closed trades and equity points.", huntRef, huntId, (ctx, i) => ctx.services.hunts.get(ctx.caller.userId, i.hunt)),
   op("stop_token_hunt", "Stop a token hunt: nothing new is bought, and what it holds is sold (live: the user signs each sale).", huntRef, huntId, (ctx, i) => ctx.services.hunts.stop(ctx.caller.userId, i.hunt)),
   op("stop_deployment", "Stop a deployment of any mode: no new trades from now, and the trade it opened is closed.", deploymentRef, deploymentId, (ctx, i) => ctx.services.execution.stop(ctx.caller.userId, i.deployment)),
-  same("get_profile", "Your private workspace profile: display name, time zone, risk posture and default program. Defaults (with updated_at null) until first saved.", Empty, (ctx) => withResult(ctx.services.profile.get(ctx.caller.userId))),
+  same("get_profile", "Your own profile: display name, handle, bio, time zone, risk posture and default program, and whether it is public. Defaults (with updated_at null) until first saved.", Empty, (ctx) => withResult(ctx.services.profile.get(ctx.caller.userId))),
   op(
     "update_profile",
-    "Change your private profile: send only the fields to change. Stores no keys or secrets, and changes no running strategy's guardrails.",
+    "Change your profile: send only the fields to change. When it is public, the name, handle and bio are seen by anyone. Making it public or private and the picture are the user's own act in the web app. Stores no keys or secrets, and changes no running strategy's guardrails.",
     ProfileWire,
     ProfilePatch,
     (ctx, i) => ctx.services.profile.update(ctx.caller.userId, i),

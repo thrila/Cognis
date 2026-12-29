@@ -103,7 +103,7 @@ safe by construction.
    supply access (`wrangler login` or a scoped token for that account) before anything can
    ship. Do not deploy `cognis` under the other account.
 2. **Migrations and deploy.** The live database still needs `0015_privy.sql` through
-   `0018_profiles.sql` (see `docs/LAUNCH.md`); then build and deploy `main`. The live site
+   `0019_public_profiles.sql` (see `docs/LAUNCH.md`); then build and deploy `main`. The live site
    currently serves the old bundle, so profiles, portfolios and the newer onboarding flow
    are not actually live yet.
 3. **Garuda 40% link is not a launch gate.** No link exists yet (2026-12-29). Launch on

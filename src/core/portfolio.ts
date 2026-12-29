@@ -22,6 +22,11 @@ export interface Figure<M extends string> {
 export interface DeploymentFigure extends Figure<DeploymentMode> {
   readonly id: string;
   readonly name: string;
+  readonly createdAt: number;
+  /** The market its strategy names, which says nothing of what it holds now. */
+  readonly market: string;
+  /** False when it runs a strategy someone else let this person use. */
+  readonly own: boolean;
   readonly symbol: string;
   readonly status: DeploymentStatus;
 }
@@ -29,6 +34,7 @@ export interface DeploymentFigure extends Figure<DeploymentMode> {
 export interface HuntFigure extends Figure<HuntMode> {
   readonly id: string;
   readonly name: string;
+  readonly createdAt: number;
   readonly status: HuntStatus;
 }
 

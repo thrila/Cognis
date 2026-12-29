@@ -123,12 +123,14 @@ Example playbook:
 ${JSON.stringify(EXAMPLE_PLAYBOOK, null, 2)}
 
 ## Venues
-list_venues returns every venue in the catalogue with its status (live, soon or incoming), integration (ready or planned), capabilities, chain, and paper_only. paper_only true means no real order can be placed there on this server: planned adapters (Epicentral options, Hyperliquid, Drift, Jupiter Perps, Orca, Kamino) are listed for reference only. A venue with integration planned is never reported as live.
+list_venues returns every venue in the catalogue with its status (live, soon or incoming), integration (ready or planned), capabilities, chain, and paper_only. paper_only true means no real order can be placed there on this server: planned adapters (Epicentral options, Hyperliquid, Drift, Jupiter Perps, Orca, Kamino, and the prediction markets Polymarket and Kalshi) are listed for reference only. A venue with integration planned is never reported as live.
 
 ## Profile and portfolio
-get_profile returns the user's private profile (display name, time zone, risk posture, default
-program; defaults with updated_at null until saved). update_profile changes only the fields you
-send. A profile stores no keys or secrets and never changes a running strategy's guardrails.
+get_profile returns the user's own profile (display name, handle, bio, time zone, risk posture,
+default program, and whether it is public; defaults with updated_at null until saved).
+update_profile changes only the fields you send. Only the user can make it public or private or
+set its picture, in the web app. When it is public anyone can read the name, handle, bio and the
+results of their paper runs at /u/<handle>, never their rules, live runs or accounts. A profile stores no keys or secrets and never changes a running strategy's guardrails.
 get_portfolio totals the user's own deployments in USDC and token hunts in SOL, each split by mode
 (paper, sandbox, live), with status counts, watchlist counts and connection counts. It makes no
 venue or wallet calls, changes nothing, and never converts between USD and SOL.

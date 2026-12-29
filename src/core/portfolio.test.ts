@@ -32,6 +32,9 @@ const figureArb = <M extends string>(modes: readonly M[]): fc.Arbitrary<Figure<M
 const depArb: fc.Arbitrary<DeploymentFigure> = fc.record({
   id: fc.string({ minLength: 1, maxLength: 8 }),
   name: fc.string(),
+  createdAt: fc.nat(),
+  market: fc.constantFrom("SOL", ""),
+  own: fc.boolean(),
   symbol: fc.constantFrom("SOL", "ETH", ""),
   mode: fc.constantFrom(...DEPLOYMENT_MODES),
   status: fc.constantFrom(...DEPLOYMENT_STATUSES),
@@ -42,6 +45,7 @@ const depArb: fc.Arbitrary<DeploymentFigure> = fc.record({
 const huntArb: fc.Arbitrary<HuntFigure> = fc.record({
   id: fc.string({ minLength: 1, maxLength: 8 }),
   name: fc.string(),
+  createdAt: fc.nat(),
   mode: fc.constantFrom(...HUNT_MODES),
   status: fc.constantFrom(...HUNT_STATUSES),
   starting: big,

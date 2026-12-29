@@ -781,6 +781,7 @@ Requested by the owner on 2026-12-27: people browse assets and add their own.
   chain, capabilities, integration, trades, about, key_prefix, paper_only, signup.
 - Incoming venues list at least Epicentral (options), Hyperliquid, Drift and Jupiter Perps
   (perps) and Orca and Kamino (LP markets).
+- Prediction markets (Polymarket, Kalshi) are listed as `soon`: named, with nothing built yet.
 - Adapters are registered in one registry with unique ids; planned adapters carry no methods.
 
 **Must never**
@@ -913,15 +914,26 @@ Requested by the owner on 2026-12-27: people browse assets and add their own.
 ## Profiles and portfolio
 
 **Must**
-- Every account has one private profile: display name, time zone, risk posture and default
-  program. Reading it (`get_profile`, `GET /api/v1/profile`) returns what was saved, or these
-  defaults when nothing was saved yet: empty display name, `UTC`, `balanced`, `squire`, with
-  `updated_at: null`. Saving it (`update_profile`, `PUT /api/v1/profile`) changes only the
+- Every account has one profile, private until its owner makes it public: display name, handle,
+  bio, picture, time zone, risk posture and default program. Reading it (`get_profile`, `GET /api/v1/profile`) returns what was saved, or these
+  defaults when nothing was saved yet: empty display name and bio, no handle, no picture,
+  `private`, `UTC`, `balanced`, `squire`, with `updated_at: null`. Saving it (`update_profile`, `PUT /api/v1/profile`) changes only the
   fields sent, records `updated_at` from the injected Clock, and works the first time too.
 - Profile fields: `display_name` is trimmed, at most 60 characters, with no control characters;
   `timezone` is `UTC` or an IANA zone name the runtime lists in `Intl.supportedValuesOf("timeZone")`;
   `risk_posture` is `conservative`, `balanced` or `aggressive`; `default_program` is a lowercase
-  program id matching `^[a-z0-9][a-z0-9_-]{1,31}$`.
+  program id matching `^[a-z0-9][a-z0-9_-]{1,31}$`; `handle` is 3 to 20 lowercase letters,
+  digits or underscores, starting and ending with a letter or digit, not a reserved word, and
+  held by one account at a time; `bio` is trimmed, at most 160 characters, one line.
+- The owner makes the profile public or private (`PUT /api/v1/profile/visibility`). Public needs
+  a handle. The page is then at `/u/<handle>`, read from `GET /api/v1/people/<handle>`.
+- The owner sets or removes a picture (`PUT`, `DELETE /api/v1/profile/picture`). It is a JPEG of
+  at most 512 by 512 pixels and 64 KB; the web app crops and shrinks what the person picks. The
+  server drops the metadata (EXIF, comments) before storing it.
+- A public page shows: handle, display name, bio, picture, the month the profile was made, and the
+  account's **paper** runs: name, market, status, result, totals and the P&L curve.
+- `GET /api/v1/portfolio/curves` gives the P&L over time for each mode, from the equity each run
+  recorded. The last point of a curve equals that mode's P&L in the portfolio.
 - `get_portfolio` and `GET /api/v1/portfolio` return one read of the caller's own stored records:
   deployments totalled in micro-USDC by mode (`paper`, `sandbox`, `live`), with count, running
   count, starting, equity and P&L per mode, status counts, and one line per deployment; token
@@ -930,14 +942,27 @@ Requested by the owner on 2026-12-27: people browse assets and add their own.
 - Running means status `active` or `stopping`, for deployments and hunts alike.
 
 **Must never**
-- MN-PR-1: A profile is private to its owner. No route, tool or portfolio response returns
-  another user's profile, and an update applies only to the caller's own row.
+- MN-PR-1: A private profile is never shown to anyone but its owner. Asking for one gets the same
+  answer as asking for a handle nobody has. A profile is private until its owner makes it public,
+  every profile saved before this existed stays private, and going private takes effect on the
+  next request. An update applies only to the caller's own row.
 - MN-PR-2: A profile never accepts or stores credentials, wallet keys, seed phrases, API keys
-  or unknown fields. Input is a strict object with only the four fields above; the table has
-  no secret column.
+  or unknown fields. Input is a strict object with only the fields above; the tables have no
+  secret column.
 - MN-PR-3: A profile never places or signs a trade and never changes a running deployment's or
   hunt's guardrails or the risk a strategy is run with. `risk_posture` and `default_program`
   are descriptive defaults for the user and their agent only.
+- MN-PR-4: A public page never shows a user id, email, wallet address, sign-in, time zone, risk
+  posture, watchlist, connection, strategy rules or file, run id, open position, guardrails, or
+  any sandbox or live run or figure, or that one exists.
+- MN-PR-5: A public page never links an account to its leaderboard pen names or listings.
+- MN-PR-6: No agent tool makes a profile public or sets a picture. Both are the person's own act,
+  over HTTP, as going live is. An agent may edit the text fields, on a public profile too.
+- MN-PR-7: Saving other fields never changes visibility, even when both are sent at once, and a
+  profile is never public without a handle.
+- MN-PR-8: A picture that is not a well-formed JPEG within the limits is refused and the old one
+  stays; what is stored and served carries no EXIF, location or comment. It is served only as
+  `image/jpeg` with `nosniff`.
 - MN-PO-1: A portfolio read changes nothing and calls no venue, RPC, wallet or price feed; it
   is computed from the caller's own stored rows only.
 - MN-PO-2: A portfolio never converts between currencies or adds USD and SOL figures together.
@@ -948,7 +973,10 @@ Requested by the owner on 2026-12-27: people browse assets and add their own.
   only counts by mode.
 
 **Out of scope**
-- Public profiles, avatars or uploads, handles, social links, emails and follower features.
+- Followers, comments, a directory or search of people, social links, link-preview pictures.
+- Reviewing or reporting what people upload. The operator can make a profile private or delete a
+  picture in the database (docs/LAUNCH.md).
+- Charging for private profiles. The owner floated it (2026-12-28); nothing is gated until decided.
 - Deposits, withdrawals, balances edited by hand, or marking open positions to market; a
   deployment or hunt is worth what its run last recorded.
 - Automatic guardrail, playbook or program changes chosen from the risk posture.
@@ -965,7 +993,12 @@ Requested by the owner on 2026-12-27: people browse assets and add their own.
 - Timezone validation checks the runtime's IANA list; abbreviations such as `EST` and fixed
   offsets are refused. `updated_at` is UTC milliseconds from the injected Clock, or null when
   the defaults were never saved.
-- `GET /api/v1/profile` and `GET /api/v1/portfolio` respond with `cache-control: no-store`.
+- Profile, portfolio, curve and public-page routes, the picture included, respond with
+  `cache-control: no-store`.
+- A curve has at most about 200 steps. Each step holds the last equity a run recorded in it,
+  less what the run started with, carried forward; a run counts from its first record. Runs beyond
+  the 50 newest are left out of both the curve and the totals.
+- A picture is kept as base64 text in its own table, so reading a profile never loads it.
 
 **Confirmed by owner:** not yet
 

@@ -7,13 +7,13 @@ import { describe, expect, it } from "vitest";
 
 // The migration files are the production schema. These tests exercise the real files, not a
 // copy: every migration runs in order on a fresh database, and a populated 0014 database is
-// upgraded through 0018 the way the live D1 database will be.
+// upgraded through 0019 the way the live D1 database will be.
 
 const MIGRATIONS = join(import.meta.dirname, "..", "migrations");
 const FILES = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
 const SQL = new Map(FILES.map((f) => [f, readFileSync(join(MIGRATIONS, f), "utf8")]));
 const LAST_BEFORE_UPGRADE = "0014_hunts.sql";
-const LAST = "0018_profiles.sql";
+const LAST = "0019_public_profiles.sql";
 
 function sqlOf(file: string): string {
   const text = SQL.get(file);
@@ -57,7 +57,7 @@ describe("database migrations", () => {
     db.close();
   });
 
-  it("upgrades a populated 0014 database through 0018 without losing sign-in rows", () => {
+  it("upgrades a populated 0014 database through 0019 without losing sign-in rows", () => {
     const db = freshDb();
     apply(
       db,
@@ -117,6 +117,9 @@ describe("database migrations", () => {
       "default_program",
       "created_at",
       "updated_at",
+      "handle",
+      "bio",
+      "visibility",
     ]);
     db.exec(
       "INSERT INTO profiles (user_id, display_name, timezone, risk_posture, default_program, created_at, updated_at) VALUES ('u1', 'David', 'UTC', 'balanced', 'squire', 20, 20)",
@@ -187,6 +190,23 @@ describe("database migrations", () => {
       }),
       { numRuns: 100 },
     );
+    db.close();
+  });
+
+  // MN-PR-1, MN-PR-7: profiles saved before 0019 stay private, and the table itself refuses a
+  // public profile with no handle and a handle held twice.
+  it("keeps every profile private through 0019", () => {
+    const db = freshDb();
+    apply(db, FILES.filter((file) => file < LAST));
+    db.exec("INSERT INTO users (id, wallet_pubkey, created_at) VALUES ('u1', NULL, 1), ('u2', NULL, 1)");
+    for (const u of ["u1", "u2"]) db.exec(`INSERT INTO profiles (user_id, display_name, timezone, risk_posture, default_program, created_at, updated_at) VALUES ('${u}', 'Ada', 'UTC', 'balanced', 'squire', 20, 20)`);
+    apply(db, [LAST]);
+    const Shown = z.object({ handle: z.null(), bio: z.literal(""), visibility: z.literal("private"), display_name: z.literal("Ada") });
+    expect(z.array(Shown).parse(db.prepare("SELECT handle, bio, visibility, display_name FROM profiles").all())).toHaveLength(2);
+    expect(() => db.exec("UPDATE profiles SET visibility = 'public' WHERE user_id = 'u1'")).toThrow();
+    db.exec("UPDATE profiles SET handle = 'ada', visibility = 'public' WHERE user_id = 'u1'");
+    expect(() => db.exec("UPDATE profiles SET handle = NULL WHERE user_id = 'u1'")).toThrow();
+    expect(() => db.exec("UPDATE profiles SET handle = 'ada' WHERE user_id = 'u2'")).toThrow();
     db.close();
   });
 });

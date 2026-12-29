@@ -4,7 +4,7 @@ import { usePageTitle } from "../components/layout/ScrollManager";
 // The privacy policy and terms that sign-in with Google asks an app to link to. Both say only
 // what the code does: the tables in migrations/ are the record of what is stored.
 
-export const LEGAL_UPDATED = "26 December 2026";
+export const LEGAL_UPDATED = "29 December 2026";
 
 function LegalPage(props: { title: string; children: ReactNode }): ReactNode {
   usePageTitle(props.title);
@@ -38,6 +38,9 @@ export function PrivacyPage(): ReactNode {
         </li>
         <li>
           <strong className="text-text">What you publish.</strong> If you list a strategy on the leaderboard, its title, the name you give, your description and its results are public. If you ask an author for access, they see your note.
+        </li>
+        <li>
+          <strong className="text-text">Your profile.</strong> The name, handle, bio, picture and preferences you add. It is private until you make it public. Then anyone can see your name, handle, bio, picture, and your paper runs by name with their results. Turning it private hides it again at once, though others may have kept a copy. Location and camera details are removed from your picture.
         </li>
         <li>
           <strong className="text-text">Notifications you set up.</strong> Your Telegram chat id or webhook address.

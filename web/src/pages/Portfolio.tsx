@@ -1,306 +1,305 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { PieChart, Save, UserRound } from "lucide-react";
-import type { ApiError, Portfolio, Profile, ProfilePatch, RiskPosture } from "../api/schemas.js";
-import { PageHead, Problem, Segmented } from "../components/controls.js";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Globe, ImagePlus, Lock, PieChart } from "lucide-react";
+import type { Portfolio, Profile, RiskPosture, Visibility } from "../api/schemas.js";
+import { Problem, Segmented } from "../components/controls.js";
+import { Avatar, Books } from "../components/profile.js";
 import { Link } from "../components/shell.js";
-import { Badge, Button, Empty, Failure, Loading, Signed, Stale } from "../components/ui.js";
-import { formatUsdText } from "../domain/format.js";
-import { useSaveProfile } from "../hooks/actions.js";
-import { usePortfolio, useProfile, usePrograms } from "../hooks/queries.js";
+import { Button, Empty, Failure, Skeleton, Stale } from "../components/ui.js";
+import { CopyButton } from "../components/ui/CopyButton.js";
+import { booksOf } from "../domain/profile.js";
+import { usePicture, usePublish, useSaveProfile } from "../hooks/actions.js";
+import { usePolling } from "../hooks/data.js";
+import { useCurves, useMyPicture, usePortfolio, useProfile, usePrograms } from "../hooks/queries.js";
 
-// Portfolio and profile (SPEC.md "Profiles and portfolio"): one read of the user's own stored
-// records, and the private preferences they edit. USD and SOL sit in separate sections; the
-// page never calls a venue, moves money or combines currencies.
+// The person's own page (SPEC.md "Profiles and portfolio"): who they are, whether others can see
+// it, and what every run has made. Paper, sandbox and live, USD and SOL, are never added together.
 
-const RISK_OPTIONS: readonly { value: RiskPosture; label: string }[] = [
-  { value: "conservative", label: "Conservative" },
+const RISK: readonly { value: RiskPosture; label: string }[] = [
+  { value: "conservative", label: "Careful" },
   { value: "balanced", label: "Balanced" },
-  { value: "aggressive", label: "Aggressive" },
+  { value: "aggressive", label: "Bold" },
 ];
 const ZONES: readonly string[] = ["UTC", ...Intl.supportedValuesOf("timeZone")];
-const MODE: Readonly<Record<string, string>> = { paper: "Paper", sandbox: "Sandbox", live: "Live" };
-const STATUS: Readonly<Record<string, string>> = { active: "Active", stopping: "Stopping", stopped: "Stopped", passed: "Passed", breached: "Breached" };
-
-type UsdBucket = Portfolio["deployments"]["by_mode"]["paper"];
-type SolBucket = Portfolio["hunts"]["by_mode"]["paper"];
+const SEEN: readonly { value: Visibility; label: string }[] = [
+  { value: "private", label: "Private" },
+  { value: "public", label: "Public" },
+];
 
 export function PortfolioPage(): ReactNode {
+  const profile = useProfile("me");
   const portfolio = usePortfolio("all");
+  const curves = useCurves("all");
+  const busy = portfolio.state === "ready" && portfolio.data.deployments.running + portfolio.data.hunts.running > 0;
+  usePolling(portfolio, busy, 15_000);
+  usePolling(curves, busy, 60_000);
+  if (profile.state === "loading" || portfolio.state === "loading") return <Waiting />;
+  if (profile.state === "error") return <Failure what="Your profile" error={profile.error} retry={profile.retry} />;
+  if (portfolio.state === "error") return <Failure what="Your runs" error={portfolio.error} retry={portfolio.retry} />;
+  const books = booksOf(portfolio.data, curves.state === "ready" ? curves.data : null);
   return (
     <div className="screen">
-      <PageHead title="Portfolio">Your paper, sandbox and live records as each run last wrote them. Nothing here converts currencies, calls a venue or moves money.</PageHead>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-6">
-          {portfolio.state === "loading" ? <Loading label="Loading your portfolio" rows={5} /> : null}
-          {portfolio.state === "error" ? <Failure what="Your portfolio" error={portfolio.error} retry={portfolio.retry} /> : null}
-          {portfolio.state === "ready" ? <PortfolioView data={portfolio.data} stale={portfolio.stale} refresh={portfolio.refresh} /> : null}
+      <Who profile={profile.data} refresh={profile.refresh} />
+      <Stale error={portfolio.stale ?? profile.stale} />
+      {books.length === 0 ? (
+        <div className="card">
+          <Empty icon={PieChart} title="Your results start here" action={<Button kind="primary" href="/app/playbooks/new">New strategy</Button>}>
+            Run a strategy on paper and its line is drawn here.
+          </Empty>
         </div>
-        <aside className="min-w-0 space-y-6">
-          <ProfileCard />
-        </aside>
-      </div>
+      ) : (
+        <Books books={books} />
+      )}
+      <Also data={portfolio.data} />
     </div>
   );
 }
 
-function UsdMode(props: { label: string; bucket: UsdBucket }): ReactNode {
-  const { bucket } = props;
+function Waiting(): ReactNode {
   return (
-    <div className="card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-body font-semibold">{props.label}</h3>
-        <Badge tone={bucket.running > 0 ? "accent" : "neutral"}>{bucket.running > 0 ? `${String(bucket.running)} running` : bucket.count === 0 ? "None" : "Idle"}</Badge>
-      </div>
-      <dl className="mt-3 space-y-1.5 text-small">
-        <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-text-2">Runs</dt>
-          <dd className="num">{bucket.running} running of {bucket.count}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-text-2">Starting</dt>
-          <dd className="num">{formatUsdText(bucket.starting_usd)}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-text-2">Equity</dt>
-          <dd className="num">{formatUsdText(bucket.equity_usd)}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-text-2">P&amp;L (USDC)</dt>
-          <dd><Signed value={bucket.pnl_usd} /></dd>
-        </div>
-      </dl>
+    <div className="screen" role="status">
+      <span className="sr-only">Loading your profile</span>
+      <Skeleton className="h-24 w-96 max-w-full" />
+      <Skeleton className="h-96 w-full" />
+      <Skeleton className="h-16 w-full" />
     </div>
   );
 }
 
-function SolMode(props: { label: string; bucket: SolBucket }): ReactNode {
-  const { bucket } = props;
+function Who(props: { profile: Profile; refresh: () => void }): ReactNode {
+  const { profile: p, refresh } = props;
+  const [sheet, setSheet] = useState<"edit" | "publish" | null>(null);
+  const hide = usePublish(refresh);
+  const picture = useMyPicture(p.picture_at === null ? null : String(p.picture_at));
+  const src = p.picture_at !== null && picture.state === "ready" && picture.data.picture !== null ? `data:image/jpeg;base64,${picture.data.picture}` : null;
+  const name = p.display_name === "" ? (p.handle ?? "Your profile") : p.display_name;
+  const at = p.handle === null ? null : `${window.location.origin}/u/${p.handle}`;
+  const change = (to: Visibility): void => {
+    if (to === p.visibility) return;
+    if (to === "public") setSheet("publish");
+    else void hide.run("private");
+  };
   return (
-    <div className="card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-body font-semibold">{props.label}</h3>
-        <Badge tone={bucket.running > 0 ? "accent" : "neutral"}>{bucket.running > 0 ? `${String(bucket.running)} running` : bucket.count === 0 ? "None" : "Idle"}</Badge>
-      </div>
-      <dl className="mt-3 space-y-1.5 text-small">
-        <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-text-2">Hunts</dt>
-          <dd className="num">{bucket.running} running of {bucket.count}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-text-2">Starting</dt>
-          <dd className="num">{bucket.starting_sol} SOL</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-text-2">Equity</dt>
-          <dd className="num">{bucket.equity_sol} SOL</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-text-2">P&amp;L (SOL)</dt>
-          <dd><Signed value={bucket.pnl_sol} /></dd>
-        </div>
-      </dl>
-    </div>
-  );
-}
-
-function PortfolioView(props: { data: Portfolio; stale?: ApiError | undefined; refresh: () => void }): ReactNode {
-  const { data } = props;
-  const empty = data.deployments.count === 0 && data.hunts.count === 0 && data.watchlist.total === 0 && data.connections.total === 0;
-  if (empty)
-    return (
-      <div className="card">
-        <Empty
-          icon={PieChart}
-          title="Nothing recorded yet"
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button kind="primary" href="/app/playbooks">
-                Choose a strategy
-              </Button>
-              <Button href="/app/venues">See venues</Button>
-            </div>
-          }
-        >
-          Start a paper strategy or a token hunt and its recorded figures will show here. Connections and watchlist counts appear too.
-        </Empty>
-      </div>
-    );
-  const ds = data.deployments.by_status;
-  const hs = data.hunts.by_status;
-  return (
-    <div className="space-y-6">
-      <Stale error={props.stale} />
-
-      <section aria-labelledby="pf-usd-h" className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="pf-usd-h" className="text-large font-semibold">Deployments <span className="text-small font-normal text-text-2">in USDC</span></h2>
-          <p className="text-note text-text-2">Active {ds.active} · Stopping {ds.stopping} · Stopped {ds.stopped} · Passed {ds.passed} · Breached {ds.breached}</p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <UsdMode label="Paper" bucket={data.deployments.by_mode.paper} />
-          <UsdMode label="Sandbox" bucket={data.deployments.by_mode.sandbox} />
-          <UsdMode label="Live" bucket={data.deployments.by_mode.live} />
-        </div>
-        {data.deployments.items.length === 0 ? (
-          <p className="text-small text-text-2">No deployments yet.</p>
-        ) : (
-          <ul className="card divide-y divide-border" aria-label="Deployments">
-            {data.deployments.items.map((d) => (
-              <li key={d.id} className="grid gap-1.5 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                <div className="min-w-0">
-                  <Link to={`/app/desk/${d.id}`} className="font-medium hover:underline">
-                    {d.name}
-                  </Link>
-                  <div className="text-note text-text-2">
-                    {d.symbol === "" ? "—" : d.symbol} · {MODE[d.mode] ?? d.mode} · {STATUS[d.status] ?? d.status}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 text-small num">
-                  <span className="text-text-2">Equity {formatUsdText(d.equity_usd)}</span>
-                  <Signed value={d.pnl_usd} />
-                  <span className="text-note text-text-2">USDC</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section aria-labelledby="pf-sol-h" className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="pf-sol-h" className="text-large font-semibold">Token hunts <span className="text-small font-normal text-text-2">in SOL</span></h2>
-          <p className="text-note text-text-2">Active {hs.active} · Stopping {hs.stopping} · Stopped {hs.stopped}</p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <SolMode label="Paper" bucket={data.hunts.by_mode.paper} />
-          <SolMode label="Live" bucket={data.hunts.by_mode.live} />
-        </div>
-        {data.hunts.items.length === 0 ? (
-          <p className="text-small text-text-2">No token hunts yet.</p>
-        ) : (
-          <ul className="card divide-y divide-border" aria-label="Token hunts">
-            {data.hunts.items.map((h) => (
-              <li key={h.id} className="grid gap-1.5 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                <div className="min-w-0">
-                  <Link to={`/app/playbooks/${h.id}`} className="font-medium hover:underline">
-                    {h.name}
-                  </Link>
-                  <div className="text-note text-text-2">
-                    {MODE[h.mode] ?? h.mode} · {STATUS[h.status] ?? h.status}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 text-small num">
-                  <span className="text-text-2">Equity {h.equity_sol} SOL</span>
-                  <Signed value={h.pnl_sol} />
-                  <span className="text-note text-text-2">SOL</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section aria-labelledby="pf-counts-h" className="space-y-3">
-        <h2 id="pf-counts-h" className="text-large font-semibold">Lists and connections</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="card p-4">
-            <h3 className="text-body font-semibold">Watchlist</h3>
-            <p className="mt-1 text-small text-text-2">{data.watchlist.total} tracked: {data.watchlist.perps} perps and {data.watchlist.tokens} tokens.</p>
-            <Link to="/app/markets" className="mt-2 inline-block text-small link-accent">
-              Open markets
-            </Link>
-          </div>
-          <div className="card p-4">
-            <h3 className="text-body font-semibold">Venue connections</h3>
-            <p className="mt-1 text-small text-text-2">{data.connections.total} connected: {data.connections.sandbox} sandbox and {data.connections.live} live. Counts only; no account, key or label is shown.</p>
-            <Link to="/app/venues" className="mt-2 inline-block text-small link-accent">
-              Manage venues
-            </Link>
+    <header className="who">
+      <div className="who-id">
+        <button type="button" className="rounded-panel" aria-label="Change your picture" onClick={() => setSheet("edit")}>
+          <Avatar src={src} seed={p.handle ?? p.display_name} size={104} />
+        </button>
+        <div className="min-w-0">
+          <h1 className="display">{name}</h1>
+          {p.handle === null ? null : <p className="mt-1 text-lead text-text-2">@{p.handle}</p>}
+          {p.bio === "" ? null : <p className="mt-2 max-w-lg text-lead">{p.bio}</p>}
+          <div className="mt-3">
+            <Button onClick={() => setSheet("edit")}>Edit profile</Button>
           </div>
         </div>
-      </section>
-
-      <p className="text-note text-text-2">{data.note}</p>
-    </div>
+      </div>
+      <div className="who-share">
+        <Segmented label="Who can see this page" value={p.visibility} options={SEEN} change={change} />
+        {p.visibility === "public" && at !== null ? (
+          <span className="flex items-center gap-2">
+            <a href={at} target="_blank" rel="noreferrer" className="link-accent">
+              {at.replace(/^https?:\/\//, "")}
+            </a>
+            <CopyButton value={at} label="Copy link" />
+          </span>
+        ) : (
+          <span className="flex items-center gap-1.5">
+            <Lock aria-hidden size={14} /> Only you can see this
+          </span>
+        )}
+        <Problem error={hide.error} />
+      </div>
+      {sheet === "edit" ? <EditSheet profile={p} src={src} refresh={refresh} close={() => setSheet(null)} /> : null}
+      {sheet === "publish" ? <PublishSheet profile={p} refresh={refresh} close={() => setSheet(null)} /> : null}
+    </header>
   );
 }
 
-function ProfileCard(): ReactNode {
-  const profile = useProfile("me");
+/** A sheet over the page: Escape, the close button and its own success all end it. */
+function Sheet(props: { title: string; close: () => void; children: ReactNode }): ReactNode {
+  const ref = useRef<HTMLDialogElement | null>(null);
+  const id = useId();
+  useEffect(() => {
+    const d = ref.current;
+    if (d !== null && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} className="sheet" aria-labelledby={id} onClose={props.close}>
+      <h2 id={id} className="display">
+        {props.title}
+      </h2>
+      {props.children}
+    </dialog>
+  );
+}
+
+function HandleField(props: { value: string; change: (v: string) => void; focus?: boolean }): ReactNode {
+  return (
+    <label className="block">
+      <span className="mb-1 block font-medium">Handle</span>
+      <span className="handle-field block">
+        <span aria-hidden>@</span>
+        <input className="field" type="text" required={props.focus === true} autoFocus={props.focus === true} maxLength={20} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="yourname" value={props.value} onChange={(e) => props.change(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} />
+      </span>
+    </label>
+  );
+}
+
+function EditSheet(props: { profile: Profile; src: string | null; refresh: () => void; close: () => void }): ReactNode {
+  const { profile: p, refresh, close } = props;
   const programs = usePrograms("all");
-  if (profile.state === "loading")
-    return (
-      <section className="card" aria-label="Profile">
-        <Loading label="Loading your profile" rows={4} />
-      </section>
-    );
-  if (profile.state === "error") return <Failure what="Your profile" error={profile.error} retry={profile.retry} />;
-  const known = programs.state === "ready" ? programs.data.programs.map((p) => ({ id: p.id, name: p.name })) : [];
-  return <ProfileForm key={String(profile.data.updated_at ?? "defaults")} initial={profile.data} programs={known} refresh={profile.refresh} />;
-}
-
-function ProfileForm(props: { initial: Profile; programs: readonly { id: string; name: string }[]; refresh: () => void }): ReactNode {
-  const { initial } = props;
-  const save = useSaveProfile(props.refresh);
-  const [name, setName] = useState(initial.display_name);
-  const [timezone, setTimezone] = useState(initial.timezone);
-  const [risk, setRisk] = useState<RiskPosture>(initial.risk_posture);
-  const [program, setProgram] = useState(initial.default_program);
+  const known = programs.state === "ready" ? programs.data.programs : [];
+  const [name, setName] = useState(p.display_name);
+  const [handle, setHandle] = useState(p.handle ?? "");
+  const [bio, setBio] = useState(p.bio);
+  const [timezone, setTimezone] = useState(p.timezone);
+  const [risk, setRisk] = useState<RiskPosture>(p.risk_posture);
+  const [program, setProgram] = useState(p.default_program);
+  const save = useSaveProfile(() => {
+    refresh();
+    close();
+  });
+  const picture = usePicture(refresh);
+  const file = useRef<HTMLInputElement | null>(null);
   const zones = ZONES.includes(timezone) ? ZONES : [timezone, ...ZONES];
-  const programKnown = props.programs.some((p) => p.id === program);
   const submit = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
-    const patch: ProfilePatch = { display_name: name, timezone, risk_posture: risk, default_program: program };
-    void save.run(patch);
+    void save.run({ display_name: name, bio, timezone, risk_posture: risk, default_program: program, ...(handle === "" || handle === p.handle ? {} : { handle }) });
   };
-  const saved = initial.updated_at === null ? "Using the defaults; nothing has been saved yet." : `Saved ${new Date(initial.updated_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC.`;
   return (
-    <section className="card p-4" aria-labelledby="profile-h">
-      <div className="flex items-center gap-2">
-        <UserRound aria-hidden size={18} strokeWidth={1.75} className="text-text-2" />
-        <h2 id="profile-h" className="text-large font-semibold">Profile</h2>
-      </div>
-      <p className="mt-1 text-small text-text-2">Private to you. Changes are preferences only: no keys or credentials are stored, and no guardrail or trade changes.</p>
-      <form className="mt-4 space-y-4" onSubmit={submit}>
-        <label className="block">
-          <span className="mb-1 block text-small font-medium">Display name</span>
-          <input id="pf-name" className="field" type="text" maxLength={60} autoComplete="nickname" placeholder="How Cognis greets you" value={name} onChange={(e) => setName(e.target.value)} />
-          <span className="mt-1 block text-note text-text-2">Trimmed, up to 60 characters, no control characters.</span>
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-small font-medium">Time zone</span>
-          <select id="pf-timezone" className="field" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
-            {zones.map((z) => (
-              <option key={z} value={z}>
-                {z}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div>
-          <span className="mb-1 block text-small font-medium">Risk posture</span>
-          <Segmented label="Risk posture" value={risk} options={RISK_OPTIONS} change={setRisk} />
-          <span className="mt-1 block text-note text-text-2">Descriptive only. It does not change any guardrails or trades.</span>
+    <Sheet title="Edit profile" close={close}>
+      <form className="mt-5 grid gap-4" onSubmit={submit}>
+        <div className="flex items-center gap-4">
+          <Avatar src={props.src} seed={p.handle ?? p.display_name} size={80} />
+          <div className="flex flex-wrap gap-2">
+            <Button icon={ImagePlus} busy={picture.busy} onClick={() => file.current?.click()}>
+              {props.src === null ? "Add a picture" : "Change"}
+            </Button>
+            {props.src === null ? null : (
+              <Button kind="ghost" onClick={() => void picture.run(null)}>
+                Remove
+              </Button>
+            )}
+          </div>
+          <input
+            ref={file}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            tabIndex={-1}
+            aria-label="Picture file"
+            onChange={(e) => {
+              const chosen = e.target.files?.[0];
+              e.target.value = "";
+              if (chosen !== undefined) void picture.run(chosen);
+            }}
+          />
         </div>
+        <Problem error={picture.error} />
         <label className="block">
-          <span className="mb-1 block text-small font-medium">Default program</span>
-          <select id="pf-program" className="field" value={program} onChange={(e) => setProgram(e.target.value)}>
-            {programKnown ? null : <option value={program}>{program}</option>}
-            {props.programs.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <span className="mb-1 block font-medium">Name</span>
+          <input className="field" type="text" maxLength={60} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-note text-text-2">{saved}</p>
-          <Button kind="primary" type="submit" icon={Save} busy={save.busy}>
-            {save.busy ? "Saving" : "Save profile"}
+        <HandleField value={handle} change={setHandle} />
+        <label className="block">
+          <span className="mb-1 block font-medium">Bio</span>
+          <textarea className="field" maxLength={160} value={bio} onChange={(e) => setBio(e.target.value.replace(/\s*\n\s*/g, " "))} />
+        </label>
+        <details>
+          <summary className="cursor-pointer text-text-2">Preferences, always private</summary>
+          <div className="mt-4 grid gap-4">
+            <label className="block">
+              <span className="mb-1 block font-medium">Time zone</span>
+              <select className="field" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+                {zones.map((z) => (
+                  <option key={z} value={z}>
+                    {z}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div>
+              <span className="mb-1 block font-medium">Risk</span>
+              <Segmented label="Risk" value={risk} options={RISK} change={setRisk} />
+            </div>
+            <label className="block">
+              <span className="mb-1 block font-medium">Challenge you start with</span>
+              <select className="field" value={program} onChange={(e) => setProgram(e.target.value)}>
+                {known.some((x) => x.id === program) ? null : <option value={program}>{program}</option>}
+                {known.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </details>
+        <Problem error={save.error} />
+        <div className="flex justify-end gap-2">
+          <Button kind="ghost" onClick={close}>
+            Cancel
+          </Button>
+          <Button kind="primary" type="submit" busy={save.busy}>
+            Save
           </Button>
         </div>
-        <Problem error={save.error} />
       </form>
+    </Sheet>
+  );
+}
+
+function PublishSheet(props: { profile: Profile; refresh: () => void; close: () => void }): ReactNode {
+  const { profile: p, refresh, close } = props;
+  const [handle, setHandle] = useState(p.handle ?? "");
+  const publish = usePublish(() => {
+    refresh();
+    close();
+  });
+  const submit = (e: FormEvent<HTMLFormElement>): void => {
+    e.preventDefault();
+    void publish.run("public", handle === p.handle ? undefined : handle);
+  };
+  return (
+    <Sheet title="Make your profile public" close={close}>
+      <form className="mt-4 grid gap-4" onSubmit={submit}>
+        <dl className="grid gap-3">
+          <div>
+            <dt className="font-medium">Anyone will see</dt>
+            <dd className="text-text-2">Your picture, name, handle and bio, and your paper runs by name with their results.</dd>
+          </div>
+          <div>
+            <dt className="font-medium">No one will see</dt>
+            <dd className="text-text-2">Live and sandbox runs, your rules, open positions, venue accounts and how you sign in.</dd>
+          </div>
+        </dl>
+        {p.handle === null ? <HandleField value={handle} change={setHandle} focus /> : null}
+        <Problem error={publish.error} />
+        <div className="flex justify-end gap-2">
+          <Button kind="ghost" onClick={close}>
+            Cancel
+          </Button>
+          <Button kind="primary" type="submit" icon={Globe} busy={publish.busy}>
+            Make it public
+          </Button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+function Also(props: { data: Portfolio }): ReactNode {
+  const { watchlist: w, connections: c } = props.data;
+  return (
+    <section aria-label="Lists and accounts" className="grid gap-4 sm:grid-cols-2">
+      <Link to="/app/markets" className="glass-card">
+        <span className="text-text-2">Watchlist</span>
+        <span className="display num mt-1 block text-figure leading-none">{w.total}</span>
+      </Link>
+      <Link to="/app/venues" className="glass-card">
+        <span className="text-text-2">Venue accounts</span>
+        <span className="display num mt-1 block text-figure leading-none">{c.total}</span>
+      </Link>
     </section>
   );
 }

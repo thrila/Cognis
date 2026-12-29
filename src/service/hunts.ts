@@ -216,7 +216,7 @@ export class HuntService {
     return (await this.d.repo.list(userId)).map((r): HuntFigure => {
       const h = specOf(r);
       const start = BigInt(Math.round(h.guardrails.bankroll_sol * 1e9));
-      return { id: r.id, name: r.name, mode: r.mode, status: r.status, starting: start, equity: equityOf(decodeHunt(r.stateJson)) };
+      return { id: r.id, name: r.name, mode: r.mode, status: r.status, createdAt: r.createdAt, starting: start, equity: equityOf(decodeHunt(r.stateJson)) };
     });
   }
 

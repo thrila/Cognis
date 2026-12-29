@@ -84,7 +84,7 @@ export function IconButton(props: { icon: LucideIcon; label: string; shortcut?: 
   );
 }
 
-type BadgeTone = "neutral" | "accent" | "gain" | "loss" | "warn";
+export type BadgeTone = "neutral" | "accent" | "gain" | "loss" | "warn";
 const BADGE: Record<BadgeTone, string> = {
   neutral: "bg-text/8 text-text-2",
   accent: "bg-accent/12 text-accent-text",

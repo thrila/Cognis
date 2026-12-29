@@ -4,7 +4,8 @@ import { FakeJupiter, token } from "../../test/fake-jupiter.js";
 import { HuntRepository } from "../repository/hunts.js";
 import { HuntService, TokenLists } from "../service/hunts.js";
 import fc from "fast-check";
-import { Portfolio as WebPortfolio, Profile as WebProfile, Run as WebRun } from "../../web/src/api/schemas.js";
+import { jpeg } from "../../test/jpeg.js";
+import { Portfolio as WebPortfolio, Profile as WebProfile, PublicProfile, Run as WebRun } from "../../web/src/api/schemas.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { tapeArb } from "../../test/fixtures.js";
@@ -30,6 +31,8 @@ import { PromoService } from "../service/promos.js";
 import { ProfileService } from "../service/profile.js";
 import { PortfolioService } from "../service/portfolio.js";
 import { ProfileRepository } from "../repository/profiles.js";
+import { CurveRepository } from "../repository/curves.js";
+import { PeopleService } from "../service/people.js";
 import { StrategyLogRepository } from "../repository/strategy-log.js";
 import { newMarketService } from "../service/market.js";
 import { newRunService } from "../service/runs.js";
@@ -120,6 +123,8 @@ beforeEach(async () => {
   const execution = new ExecutionService({ repo: executionRepo, venue: garuda, data, store: new MarketStore(new MarketStoreDao(db), data, garuda, clock), vault: await newVault("cd".repeat(32)), clock, random, notify, refCode: "COGNIS", reads: newAccountReads(clock), wake: () => undefined });
   const assetRepo = new AssetRepository(db);
   const hunts = new HuntService({ repo: new HuntRepository(db), feed: jupiter, lists: new TokenLists(jupiter, clock), chain: null, clock, random, notify, wake: () => undefined });
+  const profile = new ProfileService({ repo: new ProfileRepository(db), clock });
+  const portfolio = new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, curves: new CurveRepository(db), clock });
   services = {
     ...base,
     studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random, notify: null }),
@@ -130,8 +135,9 @@ beforeEach(async () => {
     logs: new StrategyLogService(new StrategyLogRepository(db), clock),
     poolSignals: new PoolSignalService({ adapters: [], clock }),
     promos: new PromoService({ clock, entries: [], configs: [] }),
-    profile: new ProfileService({ repo: new ProfileRepository(db), clock }),
-    portfolio: new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, clock }),
+    profile,
+    portfolio,
+    people: new PeopleService({ profiles: profile, portfolio }),
     listings: new ListingService({ listings: new ListingRepository(db), execution: executionRepo, runner: execution, payments: null, clock, random, bytes: () => new Uint8Array(32).fill(7) }),
     hunts,
     assets: new AssetService({ repo: assetRepo, phoenix: { assets: () => Promise.resolve([]), depth: () => Promise.reject(new Error("down")) }, tokens: () => Promise.resolve([]), traded: () => Promise.resolve(new Set()), clock }, new AssetList({ assets: () => Promise.resolve([]) }, clock)),
@@ -166,7 +172,7 @@ const Quota = z.object({ quota: z.strictObject({ runs_left_today: z.number().int
 describe("HTTP API", () => {
   // MN-API-1: every data route refuses a request without a valid key and reads nothing.
   it("refuses data routes without a valid key", async () => {
-    const routes = ["/api/v1/tapes", "/api/v1/pools", "/api/v1/strategies", "/api/v1/runs", "/api/v1/runs/run_aaaaaaaaaa", "/api/v1/scenarios", "/api/v1/profile", "/api/v1/portfolio"];
+    const routes = ["/api/v1/tapes", "/api/v1/pools", "/api/v1/strategies", "/api/v1/runs", "/api/v1/runs/run_aaaaaaaaaa", "/api/v1/scenarios", "/api/v1/profile", "/api/v1/portfolio", "/api/v1/portfolio/curves", "/api/v1/profile/picture"];
     for (const r of routes) {
       expect((await call(r)).status, r).toBe(401);
       expect((await call(r, { key: "cg_" + "0".repeat(48) })).status, r).toBe(401);
@@ -259,12 +265,12 @@ describe("profile and portfolio over HTTP and MCP", () => {
     const other = await services.auth.createUser(null, "other");
     const first = await call("/api/v1/profile", { key });
     expect(first.status).toBe(200);
-    expect(Profile.parse(Data(z.unknown()).parse(first.json).data)).toEqual({ display_name: "", timezone: "UTC", risk_posture: "balanced", default_program: "squire", updated_at: null });
+    expect(Profile.parse(Data(z.unknown()).parse(first.json).data)).toEqual({ display_name: "", handle: null, bio: "", visibility: "private", picture_at: null, timezone: "UTC", risk_posture: "balanced", default_program: "squire", updated_at: null });
     expect((await app.request("/api/v1/profile", { headers: { authorization: `Bearer ${key}` } })).headers.get("cache-control")).toBe("no-store");
 
     const saved = await call("/api/v1/profile", { method: "PUT", key, body: { display_name: "  Ada  ", timezone: "Europe/London" } });
     expect(saved.status).toBe(200);
-    expect(Profile.parse(Data(z.unknown()).parse(saved.json).data)).toEqual({ display_name: "Ada", timezone: "Europe/London", risk_posture: "balanced", default_program: "squire", updated_at: clock.now() });
+    expect(Profile.parse(Data(z.unknown()).parse(saved.json).data)).toEqual({ display_name: "Ada", handle: null, bio: "", visibility: "private", picture_at: null, timezone: "Europe/London", risk_posture: "balanced", default_program: "squire", updated_at: clock.now() });
     const partial = await call("/api/v1/profile", { method: "PUT", key, body: { risk_posture: "aggressive" } });
     expect(Profile.parse(Data(z.unknown()).parse(partial.json).data)).toMatchObject({ display_name: "Ada", timezone: "Europe/London", risk_posture: "aggressive", default_program: "squire" });
     expect(Profile.parse(Data(z.unknown()).parse((await call("/api/v1/profile", { key })).json).data)).toMatchObject({ display_name: "Ada", risk_posture: "aggressive" });
@@ -321,6 +327,69 @@ describe("profile and portfolio over HTTP and MCP", () => {
     const vOther = Portfolio.parse(Data(z.unknown()).parse((await call("/api/v1/portfolio", { key: other.key })).json).data);
     expect(vOther.deployments.count).toBe(0);
     expect(vOther.deployments.items).toEqual([]);
+  });
+});
+
+describe("public profiles over HTTP", () => {
+  const Profile = WebProfile;
+  const profileOf = (json: unknown) => Profile.parse(Data(z.unknown()).parse(json).data);
+  const picture = Buffer.from(jpeg({ meta: true })).toString("base64");
+
+  it("is private until its owner says so, private again at once, and looks missing while private (MN-PR-1, MN-PR-7)", async () => {
+    const { key } = await services.auth.createUser(null, "ada");
+    const missing = await call("/api/v1/people/nobody_here");
+    expect(missing.status).toBe(404);
+    expect((await call("/api/v1/profile/visibility", { method: "PUT", key, body: { visibility: "public" } })).status).toBe(409);
+    await call("/api/v1/profile", { method: "PUT", key, body: { handle: "Ada_L", display_name: "Ada", bio: "Trades SOL." } });
+    await call("/api/v1/profile/picture", { method: "PUT", key, body: { picture } });
+    const hidden = await call("/api/v1/people/ada_l");
+    expect([hidden.status, hidden.json]).toEqual([missing.status, missing.json]);
+    expect((await call("/api/v1/people/ada_l/picture")).status).toBe(404);
+
+    expect(profileOf((await call("/api/v1/profile/visibility", { method: "PUT", key, body: { visibility: "public" } })).json).visibility).toBe("public");
+    const page = await app.request("/api/v1/people/ADA_L");
+    expect([page.status, page.headers.get("cache-control")]).toEqual([200, "no-store"]);
+    const shown = PublicProfile.parse(Data(z.unknown()).parse(await page.json()).data);
+    expect(shown).toMatchObject({ handle: "ada_l", display_name: "Ada", bio: "Trades SOL.", usd: { count: 0, runs: [], curve: [] } });
+    const img = await app.request("/api/v1/people/ada_l/picture");
+    expect([img.status, img.headers.get("content-type"), img.headers.get("x-content-type-options"), img.headers.get("cache-control")]).toEqual([200, "image/jpeg", "nosniff", "no-store"]);
+    expect(Buffer.from(await img.arrayBuffer()).includes("SECRET")).toBe(false);
+
+    // A save of another field leaves it public; going private hides both at once.
+    expect(profileOf((await call("/api/v1/profile", { method: "PUT", key, body: { bio: "x" } })).json).visibility).toBe("public");
+    await call("/api/v1/profile/visibility", { method: "PUT", key, body: { visibility: "private" } });
+    expect((await call("/api/v1/people/ada_l")).json).toEqual(missing.json);
+    expect((await call("/api/v1/people/ada_l/picture")).status).toBe(404);
+  });
+
+  it("shows a paper run without its id, user or rules (MN-PR-4), and no tool can publish (MN-PR-6)", async () => {
+    const { key, userId } = await services.auth.createUser(null, "runs");
+    const made = await call("/api/v1/tools/create_playbook", { method: "POST", key, body: { playbook: EXAMPLE_PLAYBOOK } });
+    const playbook = Data(z.object({ playbook: z.string() })).parse(made.json).data.playbook;
+    const started = await call("/api/v1/tools/start_deployment", { method: "POST", key, body: { playbook, program: "knight" } });
+    const id = Data(z.object({ deployment: z.string() })).parse(started.json).data.deployment;
+    await call("/api/v1/profile", { method: "PUT", key, body: { handle: "runner", timezone: "Asia/Tokyo" } });
+    await call("/api/v1/profile/visibility", { method: "PUT", key, body: { visibility: "public" } });
+    const page = await call("/api/v1/people/runner");
+    const shown = PublicProfile.parse(Data(z.unknown()).parse(page.json).data);
+    expect(shown.usd).toMatchObject({ count: 1, running: 1, runs: [{ status: "running", pnl: "0.00" }] });
+    expect(shown.usd.curve.at(-1)?.[1]).toBe("0.00");
+    const text = JSON.stringify(page.json);
+    for (const secret of [id, userId, playbook.split("@")[0] ?? "", "Asia/Tokyo", "balanced", "squire", "entry", "sandbox", "live"]) expect(text, secret).not.toContain(secret);
+    expect(OPERATIONS.filter((o) => /visib|picture|publish_profile/.test(o.name))).toEqual([]);
+    expect((await call("/api/v1/tools/update_profile", { method: "POST", key, body: { visibility: "private" } })).status).toBe(400);
+  });
+
+  it("gives a handle to one account, and refuses what is not a small JPEG", async () => {
+    const a = await services.auth.createUser(null, "a");
+    const b = await services.auth.createUser(null, "b");
+    expect((await call("/api/v1/profile", { method: "PUT", key: a.key, body: { handle: "same" } })).status).toBe(200);
+    const taken = await call("/api/v1/profile", { method: "PUT", key: b.key, body: { handle: "SAME", bio: "b" } });
+    expect(taken.status).toBe(409);
+    expect(profileOf((await call("/api/v1/profile", { key: b.key })).json)).toMatchObject({ handle: null, bio: "" });
+    for (const bad of [{ picture: "PHN2Zz4=" }, { picture: "not base64!" }, { picture: "A".repeat(90_000) }, {}, { picture, type: "image/svg+xml" }]) expect((await call("/api/v1/profile/picture", { method: "PUT", key: a.key, body: bad })).status).toBe(400);
+    expect(profileOf((await call("/api/v1/profile/picture", { method: "PUT", key: a.key, body: { picture } })).json).picture_at).toBe(clock.now());
+    expect(profileOf((await call("/api/v1/profile/picture", { method: "DELETE", key: a.key })).json).picture_at).toBeNull();
   });
 });
 

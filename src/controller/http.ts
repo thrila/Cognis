@@ -10,6 +10,8 @@ import { jsonSafe } from "../service/views.js";
 import { CandlesInput, ConnectionInput, StartLiveInput } from "../service/execution.js";
 import { AnswerInput, AskInput, ListInput } from "../service/listings.js";
 import { AnswerAskInput, LiveHuntInput } from "../service/hunts.js";
+import { VisibilityInput } from "../model/profile.js";
+import { PictureInput } from "../service/profile.js";
 import { TIMEFRAMES } from "../model/venue.js";
 import { idSchema } from "../model/ids.js";
 import { handleMcp } from "./mcp.js";
@@ -154,6 +156,19 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     return reply(c, { ok: true, value: board });
   });
 
+  // Public profiles, readable without an account. Never kept by a browser or a cache, so going
+  // private counts from the next request (MN-PR-1).
+  api.get("/people/:handle", async (c) => {
+    c.header("cache-control", "no-store");
+    return reply(c, await (await servicesFor(c.env, backgroundOf(c))).people.page(c.req.param("handle")));
+  });
+  api.get("/people/:handle/picture", async (c) => {
+    c.header("cache-control", "no-store");
+    const jpeg = await (await servicesFor(c.env, backgroundOf(c))).people.picture(c.req.param("handle"));
+    if (jpeg === null) return c.json(errorBody({ code: "not_found", message: "there is no public picture here" }), 404);
+    return c.body(new Uint8Array(jpeg).buffer, 200, { "content-type": "image/jpeg", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" });
+  });
+
   // Telegram's bot webhook: links a chat when the user sends "/start CODE". Telegram retries
   // on errors, so it always gets 200; the service checks the secret token header.
   const TelegramUpdate = z.object({ message: z.object({ chat: z.object({ id: z.number().int() }), text: z.string().max(200) }).optional() });
@@ -225,6 +240,32 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   api.get("/portfolio", (c) => {
     c.header("cache-control", "no-store");
     return run(c, "get_portfolio", {});
+  });
+  api.get("/portfolio/curves", async (c) => {
+    c.header("cache-control", "no-store");
+    return send(c, { ok: true, value: await c.get("services").portfolio.curves(c.get("caller").userId) });
+  });
+  // Being public and the picture are the person's own acts, so they are here and not in the tool
+  // table (MN-PR-6).
+  api.put("/profile/visibility", async (c) => {
+    c.header("cache-control", "no-store");
+    const input = VisibilityInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").profile.setVisibility(c.get("caller").userId, input.data.visibility));
+  });
+  api.get("/profile/picture", async (c) => {
+    c.header("cache-control", "no-store");
+    return send(c, { ok: true, value: { picture: await c.get("services").profile.picture(c.get("caller").userId) } });
+  });
+  api.put("/profile/picture", async (c) => {
+    c.header("cache-control", "no-store");
+    const input = PictureInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").profile.setPicture(c.get("caller").userId, input.data.picture));
+  });
+  api.delete("/profile/picture", async (c) => {
+    c.header("cache-control", "no-store");
+    return send(c, { ok: true, value: await c.get("services").profile.removePicture(c.get("caller").userId) });
   });
 
   // Venue execution. Connections, the sign-up step and live starts are here and not in the tool

@@ -618,15 +618,21 @@ export type TapePrices = z.infer<typeof TapePrices>;
 // its own currency; USD and SOL are never added together.
 export const RiskPosture = z.enum(["conservative", "balanced", "aggressive"]);
 export type RiskPosture = z.infer<typeof RiskPosture>;
+export const Visibility = z.enum(["private", "public"]);
+export type Visibility = z.infer<typeof Visibility>;
 export const Profile = z.object({
   display_name: z.string(),
+  handle: z.string().nullable(),
+  bio: z.string(),
+  visibility: Visibility,
+  picture_at: z.number().nullable(),
   timezone: z.string(),
   risk_posture: RiskPosture,
   default_program: z.string(),
   updated_at: z.number().nullable(),
 });
 export type Profile = z.infer<typeof Profile>;
-export type ProfilePatch = Partial<Pick<Profile, "display_name" | "timezone" | "risk_posture" | "default_program">>;
+export type ProfilePatch = Partial<Pick<Profile, "display_name" | "bio" | "timezone" | "risk_posture" | "default_program"> & { handle: string }>;
 const UsdBucket = z.object({ count: z.number(), running: z.number(), starting_usd: z.string(), equity_usd: z.string(), pnl_usd: z.string() });
 const SolBucket = z.object({ count: z.number(), running: z.number(), starting_sol: z.string(), equity_sol: z.string(), pnl_sol: z.string() });
 export const Portfolio = z.object({
@@ -650,3 +656,22 @@ export const Portfolio = z.object({
   note: z.string(),
 });
 export type Portfolio = z.infer<typeof Portfolio>;
+
+/** P&L over time as [when, amount] pairs, one line a mode. */
+const Curve = z.array(z.tuple([z.number(), z.string()]));
+export type Curve = z.infer<typeof Curve>;
+export const Curves = z.object({ usd: z.object({ paper: Curve, sandbox: Curve, live: Curve }), sol: z.object({ paper: Curve, live: Curve }) });
+export type Curves = z.infer<typeof Curves>;
+
+const PublicBook = z.object({
+  count: z.number(),
+  running: z.number(),
+  starting: z.string(),
+  pnl: z.string(),
+  runs: z.array(z.object({ name: z.string(), market: z.string(), status: z.string(), started_at: z.number(), pnl: z.string(), starting: z.string() })),
+  curve: Curve,
+});
+export type PublicBook = z.infer<typeof PublicBook>;
+/** Someone's public page: only what they chose to show, and paper runs only. */
+export const PublicProfile = z.object({ handle: z.string(), display_name: z.string(), bio: z.string(), picture_at: z.number().nullable(), since: z.string(), usd: PublicBook, sol: PublicBook, note: z.string() });
+export type PublicProfile = z.infer<typeof PublicProfile>;

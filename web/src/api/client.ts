@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio } from "./schemas.js";
+import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio, PublicProfile, Curves, type Visibility } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -164,6 +164,12 @@ export const api = {
   promos: (signal?: AbortSignal) => call("/promos", Promos, signal === undefined ? {} : { signal }),
   profile: (signal?: AbortSignal) => call("/profile", Profile, signal === undefined ? {} : { signal }),
   saveProfile: (patch: ProfilePatch) => call("/profile", Profile, { method: "PUT", body: patch }),
+  setVisibility: (visibility: Visibility) => call("/profile/visibility", Profile, { method: "PUT", body: { visibility } }),
+  myPicture: (signal?: AbortSignal) => call("/profile/picture", z.object({ picture: z.string().nullable() }), signal === undefined ? {} : { signal }),
+  setPicture: (picture: string) => call("/profile/picture", Profile, { method: "PUT", body: { picture } }),
+  dropPicture: () => call("/profile/picture", Profile, { method: "DELETE" }),
+  person: (handle: string, signal?: AbortSignal) => call(`/people/${encodeURIComponent(handle)}`, PublicProfile, signal === undefined ? {} : { signal }),
+  curves: (signal?: AbortSignal) => call("/portfolio/curves", Curves, signal === undefined ? {} : { signal }),
   portfolio: (signal?: AbortSignal) => call("/portfolio", Portfolio, signal === undefined ? {} : { signal }),
   venueAccount: (id: string, signal?: AbortSignal) => call(`/venue/accounts/${encodeURIComponent(id)}`, VenueAccount, signal === undefined ? {} : { signal }),
   connections: (signal?: AbortSignal) => call("/venue/connections", Connections, signal === undefined ? {} : { signal }),

@@ -61,6 +61,10 @@ export const useMine = resource((_k, signal) => api.mine(signal));
 export const useVenues = resource((_k, signal) => api.venues(signal));
 export const usePromos = resource((_k, signal) => api.promos(signal));
 export const useProfile = resource((_k, signal) => api.profile(signal));
+/** Keyed by when it was set, so a new picture is asked for. */
+export const useMyPicture = resource((_at, signal) => api.myPicture(signal));
+export const useCurves = resource((_k, signal) => api.curves(signal));
+export const usePerson = resource((handle, signal) => api.person(handle, signal));
 export const usePortfolio = resource((_k, signal) => api.portfolio(signal));
 export const useVenueAccount = resource((id, signal) => api.venueAccount(id, signal));
 export const useConnections = resource((_k, signal) => api.connections(signal));
