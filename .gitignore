@@ -14,3 +14,5 @@ design/out/
 !.env.example
 # Recorded from /film with design/launch/record.mjs; too large to keep here.
 design/launch/*.mp4
+
+design/social/video/*.mp4

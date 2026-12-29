@@ -42,6 +42,31 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-29 — three short clips and posts for X
+- **Type:** setup
+- **Spec:** none touched; pictures, clips and words only. Owner confirmed: not needed.
+- **What changed:**
+  - `design/social/clips.html` draws three clips of 15 to 17 seconds from the second they show; `clips.mjs` records them and joins parts of the launch film's score. The clips are git-ignored, like the launch film.
+  - Four pictures (`story` square and wide, `edge` and `degen` wide) and the three post texts in `design/social/README.md`. All three were posted on the owner's X account at the owner's request.
+  - `design/launch/encode.swift` takes an optional width and height. Without them it still writes 1920x1080 at 7 Mbps.
+- **Gates and what each caught:** nothing in `src`, `web` or `test` changed, so the code gates were not run again. Looking at frames and checking against sources caught 5: a line that called a losing strategy "fine", a timeline with Phoenix and the scenarios on the wrong days (checked against `git log`), two posts over 280 characters, a draft whose text had doubled in X's editor, and a wide picture X cropped.
+- **Shown to fail on a planted bug:** none; no tests changed.
+- **Rules bent or disabled:** none. Frames by one headless Chrome: Blood Browser has no build for this Intel Mac.
+- **Not verified:** the launch film was not encoded again with the changed `encode.swift`; a three-frame run without a size still wrote a file, whose dimensions were not read back. The account line in the `edge` clip is a sketch and says so; only −$66 and −$511 are measured. The live site still serves the older build, and the posts say the new version comes next.
+- **Time:** about 60 minutes, 36 of them recording and encoding on a busy machine.
+- **Proposed spec changes:** none.
+
+### 2026-12-29 — social pictures and post drafts
+- **Type:** setup
+- **Spec:** none touched; pictures and words only. Owner confirmed: not needed.
+- **What changed:** `design/social/`: one page that draws six cards, 14 rendered images, and seven post drafts with what to check before posting. Nothing was posted.
+- **Gates and what each caught:** no code in `src`, `web` or `test` changed. On `main` before this change: `tsc` for both projects and `oxlint --type-aware` clean, `vitest run` 106 files / 822 tests passed, `npm audit --omit=dev --audit-level=high` passed with 1 low advisory. Looking at the images caught 1: the prop card said "your firm's" limits, and only Garuda's are built in.
+- **Shown to fail on a planted bug:** none; no tests changed.
+- **Rules bent or disabled:** none. Screenshots by one headless Chrome: Blood Browser has no build for this Intel Mac.
+- **Not verified:** the pictures were not checked on any social site. The live site still served the older build when checked today, so the posts describe a version that is not live yet.
+- **Time:** about 15 minutes.
+- **Proposed spec changes:** none.
+
 ### 2026-12-29 — GTM correction: paper-first launch, affiliate link is not a launch gate
 - **Type:** setup
 - **Spec:** none touched; docs only. Owner confirmed: not needed.
