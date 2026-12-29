@@ -29,10 +29,19 @@ describe("books", () => {
     expect(booksOf(portfolio, null).every((b) => b.curve.length === 0)).toBe(true);
   });
 
+  it("names every book, live before paper before sandbox, with each run's own figures", () => {
+    const one = { by_mode: { paper: { ...usd, count: 1 }, sandbox: { ...usd, count: 1 }, live: { ...usd, count: 1 } } };
+    const all: Portfolio = { ...portfolio, deployments: { ...portfolio.deployments, ...one }, hunts: { ...portfolio.hunts, by_mode: { paper: { ...sol, count: 1 }, live: { ...sol, count: 1 } } } };
+    expect(booksOf(all, null).map((b) => b.label)).toEqual(["Live", "Pump.fun live", "Paper", "Pump.fun paper", "Sandbox"]);
+    expect(booksOf(portfolio, null).at(-1)?.runs).toEqual([{ key: "hunt_a", name: "h", market: "Pump.fun", status: "stopped", pnl: "0.50", starting: "1.00", to: "/app/playbooks/hunt_a" }]);
+  });
+
   it("a public book links nowhere", () => {
     const none = { count: 0, running: 0, starting: "0.00", pnl: "0.00", runs: [], curve: [] };
     const p: PublicProfile = { handle: "ada", display_name: "", bio: "", picture_at: null, since: "2026-12", usd: { ...none, count: 1, runs: [{ name: "a", market: "SOL", status: "running", started_at: 1, pnl: "0.00", starting: "1.00" }] }, sol: none, note: "" };
     expect(publicBooksOf(p).map((b) => [b.key, b.runs.map((r) => r.to)])).toEqual([["paper", [null]]]);
+    const both = publicBooksOf({ ...p, sol: { ...none, count: 1 } });
+    expect(both.map((b) => [b.key, b.label, b.unit])).toEqual([["paper", "Paper", "USD"], ["pumpfun-paper", "Pump.fun paper", "SOL"]]);
   });
 });
 
@@ -59,6 +68,14 @@ describe("percentOf", () => {
 });
 
 describe("plotOf", () => {
+  it("draws a line worked out by hand: the best at 40, the worst at 92, the rest in between", () => {
+    const p = plotOf([[0, "0.00"], [50, "30.00"], [75, "-10.00"], [100, "10.00"]]);
+    expect(p.points.map((q) => [q.x, q.y])).toEqual([[0, 79], [48.5, 40], [72.75, 92], [97, 66]]);
+    expect(p.zero).toBe(79);
+    expect([nearest(p, 60)?.at, nearest(p, 61)?.at, nearest(p, 100)?.at]).toEqual([50, 75, 100]);
+    // Only gains: zero is the floor. Only losses: zero is the ceiling. Nothing yet: a flat line.
+    expect([plotOf([[0, "5.00"]]).zero, plotOf([[0, "-5.00"]]).zero, plotOf([[0, "0.00"]]).zero]).toEqual([92, 40, 70]);
+  });
   it("property — every point and zero stay in the box, more money is never lower, and it runs from edge to end", () => {
     fc.assert(
       fc.property(fc.array(fc.tuple(fc.integer({ min: 1, max: 1e6 }), fc.integer({ min: -1e9, max: 1e9 })), { minLength: 1, maxLength: 30 }), (steps) => {
