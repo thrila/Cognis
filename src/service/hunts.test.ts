@@ -60,7 +60,7 @@ describe("paper hunts", () => {
   it("huntFigures reports each hunt's bankroll and equity in lamports, only for its owner, without asking the feed", async () => {
     const s = make();
     const id = await begin(s);
-    expect(await s.huntFigures(U)).toEqual([{ id, name: "h", mode: "paper", status: "active", starting: 5_000_000_000n, equity: 5_000_000_000n }]);
+    expect(await s.huntFigures(U)).toEqual([{ id, name: "h", mode: "paper", status: "active", createdAt: T0, starting: 5_000_000_000n, equity: 5_000_000_000n }]);
     expect(await s.huntFigures(OTHER)).toEqual([]);
     await step(s);
     const v = await look(s, id);

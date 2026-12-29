@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { Bot, CandlestickChart, Ellipsis, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, PieChart, Plus, Route, Sidebar, Sun, Trophy, Zap } from "lucide-react";
+import { Bot, CandlestickChart, Ellipsis, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, UserRound, Zap } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
 import { router } from "../platform/router.js";
 import { Button, cx, IconButton } from "./ui.js";
@@ -36,7 +36,7 @@ export const NAV: readonly Place[] = [
   { to: "/app/connect", label: "Agents", icon: Bot },
   { to: "/app/venues", label: "Venues", icon: Landmark },
   { to: "/app/leaderboard", label: "Leaderboard", icon: Trophy },
-  { to: "/app/portfolio", label: "Portfolio", icon: PieChart },
+  { to: "/app/portfolio", label: "Profile", icon: UserRound },
 ];
 const ON_PHONE = 4;
 const here = (path: string, to: string): boolean => path === to || path.startsWith(`${to}/`);

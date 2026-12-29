@@ -42,6 +42,36 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-29 — public profiles, a new profile page, and prediction markets as coming soon
+- **Type:** feature
+- **Spec:** "Profiles and portfolio" rewritten (MN-PR-1 to MN-PR-8, MN-PO-1 to MN-PO-4); "Venue adapters" lists Polymarket and Kalshi as `soon`. Owner confirmed: not yet. Whether private profiles are ever paid for is undecided, so nothing is gated.
+- **What changed:**
+  - Migration 0019: handle, bio, visibility and pictures. Everyone who had a profile stays private.
+  - `/u/<handle>` shows a public profile with its paper results; `/app/portfolio` is a profile page with a picture, a Private/Public switch and P&L over time.
+  - `src/core/picture.ts` rebuilds an uploaded JPEG without its metadata. `src/core/pnl-curve.ts` makes the lines.
+  - Still 79 agent tools: none can publish a profile or set a picture.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes, both projects | 1 | fixtures missing the new figure fields |
+  | oxlint | yes | 1 | `no-misused-spread` in `src/model/profile.test.ts` |
+  | zod parse at boundary | yes | 0 | handle, bio, visibility and picture bodies are strict schemas |
+  | property tests (fast-check) | yes | 0 | |
+  | reference model (fc.commands) | yes | 0 | `src/service/profile-model.test.ts`, two people sharing handles |
+  | race test (fc.scheduler) | yes | 0 | two people taking one handle; a save against going private |
+  | crash / fault tests | yes | 0 | a failed write leaves the profile and picture as they were |
+  | vitest, full suite | yes | 4 | two figures tests and one hunt test expected the old fields; the style test refused a font size and a corner written in pixels |
+  | Stryker | yes | test gaps | picture 92.8%, curve 92.9%, `model/profile.ts` 93.9%, `service/people.ts` 88.5%, `service/profile.ts` 86.1%, web profile rules 90.4%. First runs were 84.5%, 87.5%, 93.9%, 88.5%, 55.6% and 81.7%: no test refused an unknown JPEG segment, changed the time zone, risk or program on a later save, or would have noticed a flat chart. The code was right in each case. |
+  | npm audit | yes | 0 | passes at `high`; 1 low |
+  | looking at the page | yes | 3 | the dot at the end of the line was cut in half; percentages were cut toward zero, so a loss of 0.0994% read as 0.09%; the taken-handle message started in lower case |
+  | running the documented command | yes | 1 | the takedown SQL in `docs/LAUNCH.md` first named a table that does not exist |
+- **Paper trading, tried as an agent:** on the local server, over MCP with a test key: three strategies, their backtests and a validation, then six paper runs on Garuda, Phoenix and Pump.fun for about twenty minutes. Trades opened and closed on both perps venues. One run's equity, worked out by hand from its six fills and 0.035% a side, came to 4,995.02, as reported. A run stopped in a trade closed it at once; marking it stopped took about two minutes, because this Mac's network was down for the last step and it was retried. Pump.fun runs said the token feed was busy or not answering at times and carried on. No problem was found that needed a code change.
+- **Shown to fail on a planted bug:** the core picture and curve tests by the mutants they kill; the percentage tests by putting the old rounding back (counterexample 2 over 20,001).
+- **Rules bent or disabled:** Stryker's 100 static mutants in the profile files were skipped (`ignoreStatic`); they would have taken about an hour. Pages were looked at in the app's built-in browser, as this Mac is an Intel one. The full suite ran in two halves: 111 files, 861 tests passed. Six tests added after that, to two files, were run on their own.
+- **Not verified:** Safari and Firefox, and picking a photo on a real phone. Nothing here has run on the live site. No design was written in TLA+. A picture is checked for form, not for what it shows.
+- **Time:** about three hours, perhaps one of it lost to an overloaded machine and one mutation run that collided with a web build.
+- **Proposed spec changes:** none.
+
 ### 2026-12-29 — Cognis gets a Privy app of its own
 - **Type:** setup
 - **Spec:** "Sign-in with Privy" updated: the owner chose the "cognis" app over the one shared with Sparta and Meems. Owner confirmed: the app, 2026-12-29; the section's invariants, not yet.

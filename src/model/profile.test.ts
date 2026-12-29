@@ -1,11 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { applyProfilePatch, DEFAULT_PROFILE_FIELDS, DefaultProgram, DisplayName, isTimeZone, ProfilePatch, profileView, RISK_POSTURES, TimeZone, type ProfileFields } from "./profile.js";
+import { applyProfilePatch, DEFAULT_PROFILE_FIELDS, Bio, DefaultProgram, DisplayName, Handle, isTimeZone, ProfilePatch, profileView, RESERVED_HANDLES, RISK_POSTURES, TimeZone, type ProfileFields } from "./profile.js";
 
 describe("profile schema", () => {
   it("has the documented defaults until something is saved", () => {
-    expect(profileView(DEFAULT_PROFILE_FIELDS, null)).toEqual({ display_name: "", timezone: "UTC", risk_posture: "balanced", default_program: "squire", updated_at: null });
-    expect(profileView(DEFAULT_PROFILE_FIELDS, 1_700_000_000_000)).toEqual({ display_name: "", timezone: "UTC", risk_posture: "balanced", default_program: "squire", updated_at: 1_700_000_000_000 });
+    expect(profileView(DEFAULT_PROFILE_FIELDS, null)).toEqual({ display_name: "", handle: null, bio: "", visibility: "private", picture_at: null, timezone: "UTC", risk_posture: "balanced", default_program: "squire", updated_at: null });
+    expect(profileView(DEFAULT_PROFILE_FIELDS, 1_700_000_000_000)).toEqual({ display_name: "", handle: null, bio: "", visibility: "private", picture_at: null, timezone: "UTC", risk_posture: "balanced", default_program: "squire", updated_at: 1_700_000_000_000 });
   });
 
   it("accepts UTC and IANA zones, and refuses abbreviations, offsets, wrong case and junk", () => {
@@ -68,14 +68,44 @@ describe("profile schema", () => {
   });
 
   it("applyProfilePatch changes only the fields sent, and an empty display name clears it", () => {
-    const cur: ProfileFields = { displayName: "Ada", timezone: "Europe/London", riskPosture: "conservative", defaultProgram: "knight" };
+    const cur: ProfileFields = { displayName: "Ada", handle: "ada", bio: "", timezone: "Europe/London", riskPosture: "conservative", defaultProgram: "knight" };
     expect(applyProfilePatch(cur, ProfilePatch.parse({ timezone: "UTC" }))).toEqual({ ...cur, timezone: "UTC" });
     expect(applyProfilePatch(cur, ProfilePatch.parse({ display_name: "" }))).toEqual({ ...cur, displayName: "" });
     expect(applyProfilePatch(DEFAULT_PROFILE_FIELDS, ProfilePatch.parse({ display_name: "Grace", timezone: "Asia/Tokyo", risk_posture: "aggressive", default_program: "squire" }))).toEqual({
       displayName: "Grace",
+      handle: null,
+      bio: "",
       timezone: "Asia/Tokyo",
       riskPosture: "aggressive",
       defaultProgram: "squire",
     });
+  });
+
+  // Invariant: a handle that passes is safe in an address as it is, and only one spelling of it exists.
+  it("property — a handle passes exactly when it fits the rule, and comes out lowercase", () => {
+    fc.assert(
+      fc.property(fc.oneof(fc.string({ maxLength: 24, unit: "binary" }), fc.stringMatching(/^[A-Za-z0-9_]{0,24}$/)), (raw) => {
+        const r = Handle.safeParse(raw);
+        const v = raw.trim().toLowerCase();
+        const fits = v.length >= 3 && v.length <= 20 && Array.from(v).every((c) => "abcdefghijklmnopqrstuvwxyz0123456789_".includes(c)) && !v.startsWith("_") && !v.endsWith("_") && !RESERVED_HANDLES.has(v);
+        expect(r.success).toBe(fits);
+        if (r.success) expect([r.data, encodeURIComponent(r.data)]).toEqual([v, v]);
+      }),
+      { numRuns: 2_000 },
+    );
+    for (const name of ["Cognis", "admin", "GARUDA"]) expect(Handle.safeParse(name).success).toBe(false);
+  });
+
+  it("a bio is one line of at most 160, with no controls and nothing that turns text around", () => {
+    expect(Bio.parse("  Trades SOL.  ")).toBe("Trades SOL.");
+    expect(Bio.safeParse("b".repeat(160)).success).toBe(true);
+    for (const v of ["b".repeat(161), "a\nb", "a\u202eb", "a\u2066b", "a\u2028b", "a\u0000b"]) expect(Bio.safeParse(v).success, JSON.stringify(v)).toBe(false);
+    expect(DisplayName.safeParse("a\u202eb").success).toBe(false);
+  });
+
+  it("the patch has no way to say public (MN-PR-7)", () => {
+    expect(ProfilePatch.safeParse({ bio: "x", visibility: "public" }).success).toBe(false);
+    expect(ProfilePatch.safeParse({ handle: "ada" }).success).toBe(true);
+    expect(ProfilePatch.safeParse({ bio: "" }).success).toBe(true);
   });
 });

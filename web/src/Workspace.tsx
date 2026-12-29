@@ -106,7 +106,7 @@ function Pages(props: { path: string; search: string }): ReactNode {
     "/app/start": ["Set up", () => <StartPage key={search} venue={search.includes("venue=") ? venueIn(search) : null} />],
     "/app/baskets": ["Baskets", () => <BasketsPage />],
     "/app/leaderboard": ["Leaderboard", () => <LeaderboardPage />],
-    "/app/portfolio": ["Portfolio", () => <PortfolioPage />],
+    "/app/portfolio": ["Profile", () => <PortfolioPage />],
     "/app/markets": ["Markets", () => <MarketsPage key={search} search={search} />],
     "/app/scenarios": ["Scenarios", () => <ScenariosPage search={search} building={false} />],
     "/app/scenarios/new": ["New scenario", () => <ScenariosPage search={search} building />],

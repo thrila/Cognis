@@ -162,7 +162,7 @@ describe("paper deployments", () => {
     const p = await save(s);
     const id = Value(Started, await s.start(U, { playbook: p, mode: "paper", program: "squire" })).deployment;
     // Before the first tick: no seen state yet, so starting and equity are the program's account size.
-    expect(await s.deploymentFigures(U)).toEqual([{ id, name: "SOL dip buyer", mode: "paper", status: "active", symbol: "SOL", starting: 5_000_000_000n, equity: 5_000_000_000n }]);
+    expect(await s.deploymentFigures(U)).toEqual([{ id, name: "SOL dip buyer", mode: "paper", status: "active", createdAt: T0, symbol: "SOL", market: "SOL", own: true, starting: 5_000_000_000n, equity: 5_000_000_000n }]);
     expect(await s.deploymentFigures("usr_bbbbbbbbbb")).toEqual([]);
     await step(x, id);
     const [view] = await s.deployments(U);

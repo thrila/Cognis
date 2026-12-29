@@ -8,8 +8,8 @@ const T0 = 1_700_000_000_000;
 const U = "usr_aaaaaaaaaa";
 const OTHER = "usr_bbbbbbbbbb";
 
-const dep = (over: Partial<DeploymentFigure> = {}): DeploymentFigure => ({ id: "dep_aaaaaaaaaa", name: "SOL breakout", symbol: "SOL", mode: "paper", status: "active", starting: 100_000_000n, equity: 105_500_000n, ...over });
-const hunt = (over: Partial<HuntFigure> = {}): HuntFigure => ({ id: "hunt_aaaaaaaaaa", name: "new tokens", mode: "paper", status: "active", starting: 1_000_000_000n, equity: 1_250_000_000n, ...over });
+const dep = (over: Partial<DeploymentFigure> = {}): DeploymentFigure => ({ id: "dep_aaaaaaaaaa", name: "SOL breakout", createdAt: T0 - 3_600_000, market: "SOL", own: true, symbol: "SOL", mode: "paper", status: "active", starting: 100_000_000n, equity: 105_500_000n, ...over });
+const hunt = (over: Partial<HuntFigure> = {}): HuntFigure => ({ id: "hunt_aaaaaaaaaa", name: "new tokens", createdAt: T0 - 3_600_000, mode: "paper", status: "active", starting: 1_000_000_000n, equity: 1_250_000_000n, ...over });
 
 interface World {
   deployments: readonly DeploymentFigure[];
@@ -18,12 +18,14 @@ interface World {
   connections: readonly { readonly mode: "sandbox" | "live" }[];
 }
 
+const noCurves = { deployments: () => Promise.resolve([]), hunts: () => Promise.resolve([]) };
 const service = (w: World, seen: string[] = []): PortfolioService => {
   const deps: PortfolioDeps = {
     deployments: { deploymentFigures: (userId) => (seen.push(`dep:${userId}`), Promise.resolve(w.deployments)) },
     hunts: { huntFigures: (userId) => (seen.push(`hunt:${userId}`), Promise.resolve(w.hunts)) },
     assets: { list: (userId) => (seen.push(`assets:${userId}`), Promise.resolve(w.assets)) },
     connections: { connections: (userId) => (seen.push(`conn:${userId}`), Promise.resolve(w.connections)) },
+    curves: noCurves,
     clock: fixedClock(T0),
   };
   return new PortfolioService(deps);
@@ -125,6 +127,7 @@ describe("portfolio service", () => {
       hunts: { huntFigures: (id) => (seen.push(`hunt:${id}`), Promise.resolve(worlds.get(id)?.hunts ?? [])) },
       assets: { list: (id) => (seen.push(`assets:${id}`), Promise.resolve(worlds.get(id)?.assets ?? [])) },
       connections: { connections: (id) => (seen.push(`conn:${id}`), Promise.resolve(worlds.get(id)?.connections ?? [])) },
+      curves: noCurves,
       clock: fixedClock(T0),
     });
     const a = await read(s, U);
@@ -144,6 +147,7 @@ describe("portfolio service", () => {
       hunts: { huntFigures: () => Promise.resolve([]) },
       assets: { list: () => Promise.resolve([]) },
       connections: { connections: () => Promise.resolve([]) },
+      curves: noCurves,
       clock: fixedClock(T0),
     });
     const r = await s.get(U);
@@ -156,6 +160,9 @@ describe("portfolio service", () => {
     const depArb: fc.Arbitrary<DeploymentFigure> = fc.record({
       id: fc.string({ minLength: 1, maxLength: 8 }),
       name: fc.string(),
+      createdAt: fc.nat(),
+      market: fc.constantFrom("SOL", ""),
+      own: fc.boolean(),
       symbol: fc.constantFrom("SOL", "ETH", ""),
       mode: fc.constantFrom<DeploymentMode>("paper", "sandbox", "live"),
       status: fc.constantFrom("active", "stopping", "stopped", "passed", "breached"),
@@ -165,6 +172,7 @@ describe("portfolio service", () => {
     const huntArb: fc.Arbitrary<HuntFigure> = fc.record({
       id: fc.string({ minLength: 1, maxLength: 8 }),
       name: fc.string(),
+      createdAt: fc.nat(),
       mode: fc.constantFrom("paper", "live"),
       status: fc.constantFrom<HuntStatus>("active", "stopping", "stopped"),
       starting: big,
@@ -190,5 +198,41 @@ describe("portfolio service", () => {
       }),
       { numRuns: 40 },
     );
+  });
+
+  it("curves keep modes and currencies apart, and each ends on its total", async () => {
+    const s = new PortfolioService({
+      deployments: { deploymentFigures: () => Promise.resolve([dep({ id: "a" }), dep({ id: "b", mode: "live", starting: 10_000_000n, equity: 7_000_000n })]) },
+      hunts: { huntFigures: () => Promise.resolve([hunt({ id: "h" })]) },
+      assets: { list: () => Promise.resolve([]) },
+      connections: { connections: () => Promise.resolve([]) },
+      curves: {
+        deployments: () => Promise.resolve([{ run: "a", at: T0 - 600_000, equity: 101_000_000n }, { run: "b", at: T0 - 300_000, equity: 9_000_000n }]),
+        hunts: () => Promise.resolve([{ run: "h", at: T0 - 120_000, equity: 900_000_000n }]),
+      },
+      clock: fixedClock(T0),
+    });
+    expect(await s.curves(U)).toEqual({
+      usd: { paper: [[T0 - 600_000, "1.00"], [T0, "5.50"]], sandbox: [], live: [[T0 - 300_000, "-1.00"], [T0, "-3.00"]] },
+      sol: { paper: [[T0 - 120_000, "-0.10"], [T0, "0.25"]], live: [] },
+    });
+  });
+
+  it("paper() keeps only the person's own paper runs, and its step ignores the rest (MN-PR-4)", async () => {
+    const steps: number[] = [];
+    const DAY = 86_400_000;
+    const s = new PortfolioService({
+      deployments: { deploymentFigures: () => Promise.resolve([dep({ id: "mine", createdAt: T0 - DAY }), dep({ id: "borrowed", own: false }), dep({ id: "sandbox", mode: "sandbox" }), dep({ id: "live", mode: "live", createdAt: T0 - 100 * DAY })]) },
+      hunts: { huntFigures: () => Promise.resolve([hunt({ id: "h" }), hunt({ id: "hl", mode: "live" })]) },
+      assets: { list: () => Promise.resolve([]) },
+      connections: { connections: () => Promise.resolve([]) },
+      curves: { deployments: (_u, step) => (steps.push(step), Promise.resolve([{ run: "live", at: T0 - 1_000, equity: 0n }, { run: "borrowed", at: T0 - 2_000, equity: 0n }])), hunts: () => Promise.resolve([]) },
+      clock: fixedClock(T0),
+    });
+    const p = await s.paper(U);
+    expect(p.deployments.map((x) => x.id)).toEqual(["mine"]);
+    expect(p.hunts.map((x) => x.id)).toEqual(["h"]);
+    expect(p.usd).toEqual([{ at: T0, pnl: 5_500_000n }]);
+    expect(steps).toEqual([DAY / 200]);
   });
 });

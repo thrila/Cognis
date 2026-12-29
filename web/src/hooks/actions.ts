@@ -2,10 +2,11 @@ import { strategyPath } from "../domain/venue.js";
 import { venueWallet } from "../platform/venue-wallet.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client.js";
-import type { Access, ApiError, Backtest, Basket, BasketStarted, Comparison, Guardrails, HuntPreview, Match, ProfilePatch, ScenarioRun, Sweep } from "../api/schemas.js";
+import type { Access, ApiError, Backtest, Basket, BasketStarted, Comparison, Guardrails, HuntPreview, Match, ProfilePatch, ScenarioRun, Sweep, Visibility } from "../api/schemas.js";
 import { base58Encode } from "../domain/base58.js";
 import { bodyOf, type Draft } from "../domain/strategy-file.js";
 import { router } from "../platform/router.js";
+import { squarePicture } from "../platform/picture.js";
 import { saveFile } from "../platform/files.js";
 import { sentTrades } from "../platform/sent.js";
 import { privy } from "../platform/privy.js";
@@ -83,6 +84,38 @@ export const useConnectVenue = (then: () => void): Action<[{ label: string; key:
 export const useDisconnectVenue = (then: () => void): Action<[string]> => useSimple(api.disconnect, then);
 export const useStateSignup = (then: () => void): Action<[]> => useSimple(api.stateSignup, then);
 export const useSaveProfile = (then: () => void): Action<[ProfilePatch]> => useSimple(api.saveProfile, then);
+/** Show the profile to everyone, under a new handle when one is given, or to no one. */
+export const usePublish = (then: () => void): Action<[Visibility, string?]> =>
+  useAction(
+    useCallback(
+      async (visibility: Visibility, handle?: string) => {
+        if (handle !== undefined) {
+          const named = await api.saveProfile({ handle });
+          if (!named.ok) return named.error;
+        }
+        const r = await api.setVisibility(visibility);
+        if (!r.ok) return r.error;
+        then();
+        return null;
+      },
+      [then],
+    ),
+  );
+/** A new picture from a file, or none. */
+export const usePicture = (then: () => void): Action<[Blob | null]> =>
+  useAction(
+    useCallback(
+      async (file: Blob | null) => {
+        const picture = file === null ? null : await squarePicture(file);
+        if (file !== null && picture === null) return { code: "picture", message: "That file could not be read as a picture.", fix: "Try a JPEG or PNG." };
+        const r = picture === null ? await api.dropPicture() : await api.setPicture(picture);
+        if (!r.ok) return r.error;
+        then();
+        return null;
+      },
+      [then],
+    ),
+  );
 
 // The leaderboard.
 export const useList = (then: () => void): Action<[unknown]> => useSimple(api.list, then);

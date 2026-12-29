@@ -36,6 +36,10 @@ describe("venue catalogue", () => {
     expect(venueById("orca")?.capabilities).toContain("lp");
   });
 
+  it("lists prediction markets as coming, not as being built", () => {
+    for (const id of ["polymarket", "kalshi"]) expect(venueById(id)).toMatchObject({ status: "soon", kind: "Prediction market", integration: "planned", gate: "none" });
+  });
+
   it("MN-VA-2: planned venues are always paper only, and ready venues follow their gate", () => {
     fc.assert(
       fc.property(fc.constantFrom(...VENUES), fc.boolean(), fc.boolean(), (v: VenueInfo, garudaKey, pumpfunLive) => {

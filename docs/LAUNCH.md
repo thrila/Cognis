@@ -36,11 +36,12 @@ trial needs 12 hours.
 2. `npm run check`
 3. `npm run web:build`
 4. `npx wrangler d1 migrations list cognis --remote`: on the 2026-12-28 live database expect
-   `0015_privy.sql` through `0018_profiles.sql`; on an older database apply every pending file
-   through `0018_profiles.sql`. `0015_privy.sql` rebuilds the small `identities` table with the
+   `0015_privy.sql` through `0019_public_profiles.sql`; on an older database apply every pending file
+   through `0019_public_profiles.sql`. `0015_privy.sql` rebuilds the small `identities` table with the
    same rows and adds `privy` as a provider; `0016_assets.sql`, `0017_strategy_log.sql` and
-   `0018_profiles.sql` add tables. `test/migrations.test.ts` upgrades a populated 0014 database
-   through 0018 in the normal test run.
+   `0018_profiles.sql` add tables; `0019_public_profiles.sql` adds the handle, bio, visibility
+   and picture. Every existing profile stays private. `test/migrations.test.ts` upgrades a populated 0014 database
+   through 0019 in the normal test run.
 5. `npx wrangler d1 migrations apply cognis --remote`
 6. `npx wrangler deploy`
 7. `npx wrangler d1 migrations list cognis --remote` again and confirm nothing is pending.
@@ -59,11 +60,22 @@ trial needs 12 hours.
       program), reload and confirm it persisted. A new account shows zero portfolio totals and
       no error; an account with a paper strategy shows its deployment in the USDC section and
       its hunt in the SOL section.
+- [ ] Add a picture and a handle, make the profile public and open `/u/<handle>` signed out. Turn it
+      private and reload: the page says there is no public profile.
 - [ ] Backtest a strategy, open its landscape, start it on paper. Do the same on Pump.fun.
 - [ ] A minute later, both paper runs show a time they were last checked.
 - [ ] Connect an agent and ask it to list venues, read the profile and read the portfolio.
 - [ ] Paste the link into a chat: the preview shows the new picture (chats may keep the old one a while).
 - [ ] `npx wrangler tail --status error` stays quiet for ten minutes.
+
+## Taking a public profile down
+
+There is no moderation screen. To hide a profile, or delete its picture, run one of these with the handle:
+
+- `npx wrangler d1 execute cognis --remote --command "UPDATE profiles SET visibility = 'private' WHERE handle = '<handle>'"`
+- `npx wrangler d1 execute cognis --remote --command "DELETE FROM profile_pictures WHERE user_id = (SELECT user_id FROM profiles WHERE handle = '<handle>')"`
+
+The owner of the profile can make it public again; the first command does not lock it.
 
 ## Real Pump.fun trades
 
