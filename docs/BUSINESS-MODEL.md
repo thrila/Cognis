@@ -17,11 +17,12 @@ as an offer until the owner sets it. The numbers are illustrative starting point
 
 ## Affiliate revenue (Garuda referral)
 
-The owner reported on 2026-12-29 that Garuda Markets will give Cognis a 40% affiliate link.
-The exact link/code and written terms are still pending: what the 40% applies to (first
-challenge only, recurring, before or after refunds), attribution window, payout schedule
-and currency, and permitted promotion channels. Treat the rate as unconfirmed until that
-arrives.
+The owner reported on 2026-12-29 that Garuda Markets will give Cognis a 40% affiliate link,
+but there is no link yet. It is a later revenue layer, not a launch gate: launch and scale on
+paper first and get users before mainnet activation. The exact link/code and written terms
+are still pending: what the 40% applies to (first challenge only, recurring, before or after
+refunds), attribution window, payout schedule and currency, and permitted promotion
+channels. Treat the rate as unconfirmed until that arrives.
 
 Illustrative only: if ten referred users each buy a $100 challenge and 40% applies to the
 full fee, the commission would be $400. Do not forecast this as revenue until the terms,

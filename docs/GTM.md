@@ -4,9 +4,11 @@ Status: **proposal only.** Nothing here is a published price, a public claim abo
 competitor, or a scheduled post. Pricing figures and targets are illustrative until the owner
 sets them. Social copy written later is for review, never auto-posted.
 
-Owner-provided term recorded 2026-12-29: Garuda Markets will give Cognis a **40% affiliate
-link**. The exact link/code and written program terms are still to be received and confirmed
-before the link, the 40% figure or any related claim is published.
+Owner direction recorded 2026-12-29: **launch and scale on paper first, and get users before
+mainnet activation.** There is no Garuda affiliate link yet. The owner reports Garuda Markets
+will later provide a **40% affiliate link**, but it is not a launch blocker; the exact
+link/code and written program terms must still be received and confirmed before the link, the
+40% figure or any related claim is published.
 
 ## 1. What Cognis is, in one sentence
 
@@ -51,9 +53,14 @@ safe by construction.
 
 ## 4. Launch offers, referral link and disclosure
 
-- **Garuda 40% affiliate (owner-provided, 2026-12-29):** Garuda Markets will provide Cognis
-  a 40% affiliate link. Treat the rate as unconfirmed until the link and written terms
-  arrive. `docs/LAUNCH.md` carries the operational checklist.
+- **Paper-first launch (no affiliate link yet, 2026-12-29):** the paper product is free and
+  needs no venue account, wallet or mainnet activation. Launch and acquire users on
+  backtests, validation and paper deployments first. Until the affiliate link arrives, use
+  the plain `https://garuda.markets` link; do not hold the paper launch or user acquisition
+  for the 40% link. Mainnet activation is a later milestone, not part of this push.
+- **Garuda 40% affiliate (later revenue layer, owner-provided, 2026-12-29):** Garuda Markets
+  will provide Cognis a 40% affiliate link once available. Treat the rate as unconfirmed
+  until the link and written terms arrive. `docs/LAUNCH.md` carries the operational checklist.
   - **Before the link is used, obtain:** the exact affiliate URL or referral code; what the
     40% applies to (challenge fee only, first purchase or recurring, before or after
     refunds and chargebacks); the attribution/cookie window; payout schedule, minimum and
@@ -99,15 +106,19 @@ safe by construction.
    `0018_profiles.sql` (see `docs/LAUNCH.md`); then build and deploy `main`. The live site
    currently serves the old bundle, so profiles, portfolios and the newer onboarding flow
    are not actually live yet.
-3. **Garuda 40% link ready.** Receive the exact link/code and terms, set `GARUDA_REF_CODE`,
-   and pass the verification steps in section 4. If the link format differs from `?ref=CODE`,
-   that small code change is a launch task, not something to patch in the dashboard.
+3. **Garuda 40% link is not a launch gate.** No link exists yet (2026-12-29). Launch on
+   paper with the plain Garuda link; when the link and terms arrive later, follow section 4
+   before setting `GARUDA_REF_CODE`. If the link format differs from `?ref=CODE`, that small
+   code change is a later task, not something to patch in the dashboard.
 4. **Pass `docs/LAUNCH.md`.** Sign-in with GitHub, Google, wallet and Privy; `/programs` and
    `/venues`; `/app/portfolio` save/reload; paper runs on Garuda and Pump.fun; agent tools;
    preview card; no errors in `wrangler tail`.
 5. **Alpha test with real people.** Walk 10 to 20 people through sign-up, first backtest,
    and first paper deployment. Fix the worst friction before spending effort on reach. Do
    not use fake accounts or bought sign-ups as proof.
+6. **Paper only for this launch.** No mainnet activation or real-money trading is part of
+   the first-user push; revisit live activation only after users and retention are measured
+   and the venue gates and remote migrations are verified in production.
 
 ### 5.2 Assets ready to use
 
@@ -117,10 +128,10 @@ safe by construction.
 - The public `/leaderboard`, `/tapes`, `/app/portfolio` and the 79-tool MCP surface.
 - Launch drafts still to write (for review, never auto-posted): an X thread with the film
   and one honest paper example, an agent-builder walkthrough, and a Garuda
-  "test the rules on paper before paying a challenge fee" walkthrough with the disclosed
-  affiliate link.
+  "test the rules on paper before paying a challenge fee" walkthrough (plain Garuda link
+  until the affiliate link arrives, then the disclosed affiliate link).
 
-### 5.3 Sequence (D-day = first day live with the referral and checks passed)
+### 5.3 Sequence (D-day = first day live with the current paper build and checks passed)
 
 - **Before D-day:** complete 5.1 and run the alpha test. Draft the launch posts and have the
   owner review them. Decide who answers replies for the first 48 hours. If attribution is
@@ -132,17 +143,18 @@ safe by construction.
   - Publish the agent setup walkthrough (MCP config, a session that tests a strategy and
     paper-runs it) in the docs and share it in MCP/agent communities where self-promo is
     allowed.
-  - Publish the Garuda walkthrough: why a strategy fails a challenge's floors, how to test
-    it on paper against those rules, then the disclosed affiliate link for anyone who wants
-    a challenge. The content must be useful to someone who never buys.
+  - Publish the Garuda walkthrough: why a strategy fails a challenge's floors and how to
+    test it on paper against those rules. Until the affiliate link exists, send readers to
+    the free paper flow and plain `https://garuda.markets`; add the disclosed affiliate link
+    when it arrives. The content must be useful to someone who never buys.
   - Direct outreach: 25 hand-written messages to agent builders and systematic traders,
     offering a real paper test, not a generic link drop. Ask Garuda, once terms arrive,
     whether there is an approved partner listing or co-marketing route.
   - Track every signup's first backtest and first paper deployment by hand if needed. Fix
     the biggest drop-off immediately.
 - **Weeks 2 to 4 — double down on what converts:**
-  - Review the funnel weekly: sign-ups, activation, paper deployments, week-4 retention,
-    affiliate clicks and reported Garuda sign-ups.
+  - Review the funnel weekly: sign-ups, activation, paper deployments and week-4 retention.
+    Track affiliate clicks and reported Garuda sign-ups only once the link exists.
   - Publish content answering the questions new users actually ask (rule checks, setting
     guardrails, connecting an agent, reading logs).
   - Run a paper-only challenge on `/leaderboard` (opt-in public results): test a strategy
@@ -167,8 +179,8 @@ safe by construction.
 | Activated | first backtest completed within 7 days of sign-up | 40 |
 | Paper deployment | first paper deployment started within 7 days | 20 |
 | Retained agents | API keys with a tool call on 3 or more days in week 4 | 10 |
-| Referred Garuda sign-ups | users who state they joined through Cognis's link (self-reported; Garuda's API does not verify this) | 5 |
-| Affiliate revenue | payout reported in Garuda's dashboard after terms are confirmed | report, do not forecast |
+| Referred Garuda sign-ups | once the link exists: users who state they joined through Cognis's link (self-reported; Garuda's API does not verify this) | 5 after the link is live; not a launch blocker |
+| Affiliate revenue | once the link exists: payout reported in Garuda's dashboard after terms are confirmed | report, do not forecast |
 
 These are planning targets, not commitments. If the first week is far below them, change
 the channel or the onboarding, not the numbers.
@@ -181,9 +193,9 @@ See `docs/BUSINESS-MODEL.md` for the working proposals. Summary for GTM experime
 - Pro (proposed monthly fee): higher run/agent quota, persistent monitoring, studies,
   alerts.
 - Venue revenue-share where disclosed (Garuda referral: owner-reported 40% commission,
-  exact link and terms pending), never hidden. This is affiliate revenue, not a substitute
-  for a product with retention; it is not counted as forecast revenue until the terms and
-  payout are confirmed.
+  no link yet and terms pending; a later layer, not a launch gate), never hidden. This is
+  affiliate revenue, not a substitute for a product with retention; it is not counted as
+  forecast revenue until the terms and payout are confirmed.
 - Future non-custodial vaults: on-chain disclosed funding/withdrawal fees after audit,
   not before.
 
@@ -194,8 +206,9 @@ See `docs/BUSINESS-MODEL.md` for the working proposals. Summary for GTM experime
 - Agent retention: keys with at least one tool call on 3 or more days in a week.
 - Risk integrity: zero live orders outside venue gates; zero guardrail widenings.
 - Performance: API p50/p95 from the deployed Cloudflare workload, not local curl.
-- Referral: clicks and sign-ups reported in Garuda's dashboard once the 40% link is live;
-  Cognis only records what the user states and never claims a referral is verified.
+- Referral (later, once the 40% link is live): clicks and sign-ups reported in Garuda's
+  dashboard; Cognis only records what the user states and never claims a referral is
+  verified. Paper-first acquisition does not depend on this metric.
 - Revenue experiments only after activation and retention are known.
 
 ## 8. What we will not do
