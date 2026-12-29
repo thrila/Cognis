@@ -42,6 +42,35 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-29 — finalise the migration and deployment checklist
+- **Type:** setup
+- **Spec:** none touched; docs, a migration test and the launch checklist only. Owner confirmed: not needed.
+- **What changed:**
+  - Added `test/migrations.test.ts`: applies all 18 migration files on an empty database, upgrades a populated 0014 database through 0018 checking that sign-in identities and login tickets survive the 0015 rebuild (index, foreign key and `privy` provider still work), checks the new `assets`, `strategy_log` and `profiles` shapes and constraints, and includes a fast-check property that 0015 preserves every generated GitHub/Google identity row unchanged.
+  - Updated `docs/LAUNCH.md` for the actual pending migration set (`0015_privy.sql` through `0018_profiles.sql` on the 2026-12-28 live database, through `0018_profiles.sql` on an older one), described what each migration changes, and added post-deploy checks for `/api/v1/guide`, `/app/portfolio`, saving a profile, zero/recorded portfolio totals and the agent tools.
+  - Updated the README deploy steps to list remote migrations before applying them and to point at `docs/LAUNCH.md` for the full checklist.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (ts7) | yes | 5 | `DatabaseSync` rows are `unknown` in the new test; parsed them with zod schemas instead of casts |
+  | oxlint (type-aware) | yes | 0 | clean |
+  | zod parse at boundary | yes | 0 | all SQLite rows in the new test parsed with zod; no production boundary changed |
+  | property tests (fast-check) | yes | 0 | `0015` identity-preservation property passed 100 generated rows |
+  | reference model (fc.commands) | n/a | — | test and docs only |
+  | race test (fc.scheduler) | n/a | — | no concurrent code changed |
+  | crash / fault tests | n/a | — | no durable write code changed |
+  | Stryker | n/a | — | no production core module changed, so mutation testing was not run |
+  | npm audit --omit=dev --audit-level=high | yes | 0 high | passes; existing low advisory in `hono` <4.13.26 remains |
+  | full `npm run check` | yes | 0 | 106 files / 822 tests passed |
+  | `npm run web:check` and `npm run web:build` | yes | 0 | 25 files / 109 tests passed; production build passed with `/app/portfolio` in the bundle |
+  | local D1 fresh migration apply | yes | 0 | `wrangler d1 migrations apply cognis --local` applied 0001 through 0018 on a fresh persist directory |
+  | `wrangler deploy --dry-run` | yes | 0 | 390 assets, upload 2342.33 KiB, all bindings present |
+- **Shown to fail on a planted bug:** two temporary mutations of the real migration files both went red and were restored: `0015_privy.sql` copying `NULL` instead of `handle` failed both the upgrade test and the property test; `0018_profiles.sql` dropping the `risk_posture` CHECK failed the upgrade test.
+- **Rules bent or disabled:** none.
+- **Not verified:** the remote D1 migrations `0015_privy.sql` through `0018_profiles.sql` were not applied and the Worker was not deployed. The available Cloudflare credentials belong to an account (`abc186ed67bdb54fae41f1d8768339ca`) with no `cognis` Worker, no `cognis` D1 database and no `thrila.dev` zone, so migrating or deploying with them would have hit the wrong account; the account that owns `cognis.thrila.dev` still needs `wrangler login`/an API token. The live site therefore remains on the old build, and the post-deploy checks in `docs/LAUNCH.md` have not been run on the live Worker.
+- **Time:** about 30 minutes, mostly the full-suites rerun (~3.5 minutes) and wrangler invocations.
+- **Proposed spec changes:** none.
+
 ### 2026-12-28 — private profiles and a read-only portfolio
 - **Type:** feature
 - **Spec:** SPEC.md "Profiles and portfolio" (MN-PR-1..3, MN-PO-1..4); owner confirmed: **not yet**.

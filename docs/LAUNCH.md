@@ -27,19 +27,29 @@ trial needs 12 hours.
 1. `npm ci`
 2. `npm run check`
 3. `npm run web:build`
-4. `npx wrangler d1 migrations list cognis --remote` (expect 0010 to 0016; 0015 rebuilds the
-   small table of sign-in accounts with the same rows, the rest only add tables)
+4. `npx wrangler d1 migrations list cognis --remote`: on the 2026-12-28 live database expect
+   `0015_privy.sql` through `0018_profiles.sql`; on an older database apply every pending file
+   through `0018_profiles.sql`. `0015_privy.sql` rebuilds the small `identities` table with the
+   same rows and adds `privy` as a provider; `0016_assets.sql`, `0017_strategy_log.sql` and
+   `0018_profiles.sql` add tables. `test/migrations.test.ts` upgrades a populated 0014 database
+   through 0018 in the normal test run.
 5. `npx wrangler d1 migrations apply cognis --remote`
 6. `npx wrangler deploy`
+7. `npx wrangler d1 migrations list cognis --remote` again and confirm nothing is pending.
 
 ## Straight after
 
 - [ ] The front page says "Trade the one that holds up".
 - [ ] `/api/v1/venues` opens without signing in, and Garuda and Pump.fun both say `"paper_only": true`.
+- [ ] `/api/v1/guide` includes the "Profile and portfolio" section.
 - [ ] Sign in with GitHub, with Google, with a wallet, and with an email through Privy.
+- [ ] Open `/app/portfolio`, save a profile (display name, time zone, risk posture, default
+      program), reload and confirm it persisted. A new account shows zero portfolio totals and
+      no error; an account with a paper strategy shows its deployment in the USDC section and
+      its hunt in the SOL section.
 - [ ] Backtest a strategy, open its landscape, start it on paper. Do the same on Pump.fun.
 - [ ] A minute later, both paper runs show a time they were last checked.
-- [ ] Connect an agent and ask it to list venues.
+- [ ] Connect an agent and ask it to list venues, read the profile and read the portfolio.
 - [ ] Paste the link into a chat: the preview shows the new picture (chats may keep the old one a while).
 - [ ] `npx wrangler tail --status error` stays quiet for ten minutes.
 

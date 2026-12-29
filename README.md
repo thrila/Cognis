@@ -193,7 +193,9 @@ Launching or updating the live site? Follow [docs/LAUNCH.md](docs/LAUNCH.md).
    ```
 
 5. Install, build the web app (`web/dist` is not in git, and the Worker serves it), apply the
-   migrations, then deploy. Migrate first: the new code needs the new tables.
+   migrations, then deploy. Migrate first: the new code needs the new tables. The full
+   launch checklist, including the expected pending migrations and post-deploy checks, is in
+   [docs/LAUNCH.md](docs/LAUNCH.md).
 
    ```powershell
    npm ci
@@ -201,6 +203,10 @@ Launching or updating the live site? Follow [docs/LAUNCH.md](docs/LAUNCH.md).
 
    ```powershell
    npm run web:build
+   ```
+
+   ```powershell
+   npx wrangler d1 migrations list cognis --remote
    ```
 
    ```powershell
