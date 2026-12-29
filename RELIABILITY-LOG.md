@@ -42,6 +42,20 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-29 — GTM correction: paper-first launch, affiliate link is not a launch gate
+- **Type:** setup
+- **Spec:** none touched; docs only. Owner confirmed: not needed.
+- **What changed:**
+  - Updated `docs/GTM.md` after the owner clarified there is no Garuda affiliate link yet and the plan is to scale on paper and get users before mainnet activation: removed the affiliate link from the launch gate, made paper-only launch explicit in section 5.1, kept the 40% link as a later revenue layer with the plain `https://garuda.markets` link until it arrives, and marked referral metrics as post-link only.
+  - Updated `docs/LAUNCH.md` so the Garuda referral is explicitly not a launch gate and the post-deploy affiliate check is conditional on `GARUDA_REF_CODE` being configured.
+  - Updated `docs/BUSINESS-MODEL.md` to say no link exists yet and the affiliate revenue is a later layer after paper-first user growth.
+- **Gates and what each caught:** docs only; no code changed, so typecheck, lint, tests, property/reference/race/crash tests, Stryker and audit were not run.
+- **Shown to fail on a planted bug:** none; no tests changed.
+- **Rules bent or disabled:** none.
+- **Not verified:** no affiliate link, terms or commission exist yet; the 40% rate remains owner-reported and unconfirmed, and no referral revenue has been earned or checked. Production deploy and remote migrations remain pending: the owner will supply Cloudflare access and thrila will deploy.
+- **Time:** about 10 minutes.
+- **Proposed spec changes:** none.
+
 ### 2026-12-29 — go-to-market plan: Garuda 40% affiliate and first-users launch plan
 - **Type:** setup
 - **Spec:** none touched; docs only. Owner confirmed: not needed.

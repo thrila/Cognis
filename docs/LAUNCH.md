@@ -17,14 +17,15 @@ trial needs 12 hours.
     there, stop and ask; do not delete or replace it.
 - [ ] In Privy's dashboard, under Configuration, App settings, Domains, `https://cognis.thrila.dev` is an
       allowed origin. Without it Privy's window opens and every sign-in fails.
-- [ ] Garuda referral: the owner reports Garuda Markets will give Cognis a 40% affiliate link
-      (2026-12-29). Before launch, receive the exact link/code and written terms
-      (what the 40% applies to, attribution window, payout schedule and promotion rules).
-      If it is a `?ref=CODE` link, set `npx wrangler secret put GARUDA_REF_CODE`; if the link
-      format differs, update the code, SPEC and tests first. Confirm the disclosure wording
-      ("Cognis earns a commission...") against the program terms; never show 40% as a
-      customer discount. Without the secret, sign-ups use the plain Garuda link and earn no
-      commission.
+- [ ] Garuda referral (not a launch gate): there is no affiliate link yet (2026-12-29);
+      launch on paper with the plain `https://garuda.markets` link. The owner reports Garuda
+      Markets will later give Cognis a 40% affiliate link. When it arrives, receive the exact
+      link/code and written terms (what the 40% applies to, attribution window, payout
+      schedule and promotion rules). If it is a `?ref=CODE` link, set
+      `npx wrangler secret put GARUDA_REF_CODE`; if the link format differs, update the code,
+      SPEC and tests first. Confirm the disclosure wording ("Cognis earns a commission...")
+      against the program terms; never show 40% as a customer discount. Without the secret,
+      sign-ups use the plain Garuda link and earn no commission.
 - [ ] Write down the way back:
   - `npx wrangler deployments list` (the version live now)
   - `npx wrangler d1 time-travel info cognis` (the database bookmark)
@@ -49,9 +50,10 @@ trial needs 12 hours.
 - [ ] The front page says "Trade the one that holds up".
 - [ ] `/api/v1/venues` opens without signing in, and Garuda and Pump.fun both say `"paper_only": true`.
 - [ ] `/api/v1/guide` includes the "Profile and portfolio" section.
-- [ ] `/api/v1/venues` and `/api/v1/programs` show the Garuda referral URL with
-      `"affiliate": true` and the disclosure text; `/venues` uses `rel="sponsored"` on the
-      link. Without `GARUDA_REF_CODE`, Garuda shows `"affiliate": false` and the plain link.
+- [ ] If `GARUDA_REF_CODE` is configured: `/api/v1/venues` and `/api/v1/programs` show the
+      Garuda referral URL with `"affiliate": true` and the disclosure text, and `/venues` uses
+      `rel="sponsored"` on the link. Until the link exists, `"affiliate": false` and the plain
+      `https://garuda.markets` link are expected.
 - [ ] Sign in with GitHub, with Google, with a wallet, and with an email through Privy.
 - [ ] Open `/app/portfolio`, save a profile (display name, time zone, risk posture, default
       program), reload and confirm it persisted. A new account shows zero portfolio totals and
