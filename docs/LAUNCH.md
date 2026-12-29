@@ -15,8 +15,8 @@ trial needs 12 hours.
   - `SELL_STRATEGIES`: lets authors sell strategies, which is regulated in many countries.
   - `VENUE_KEY_SECRET`: opens real Garuda orders, never yet tried with a real key. If it is already
     there, stop and ask; do not delete or replace it.
-- [ ] In Privy's dashboard, under Configuration, App settings, Domains, `https://cognis.thrila.dev` is an
-      allowed origin. Without it Privy's window opens and every sign-in fails.
+- [x] In Privy's dashboard, app "cognis", Basics, Domains and clients, `https://cognis.thrila.dev` is an
+      allowed origin (added 2026-12-29). Without it Privy's window opens and every sign-in fails.
 - [ ] Garuda referral (not a launch gate): there is no affiliate link yet (2026-12-29);
       launch on paper with the plain `https://garuda.markets` link. The owner reports Garuda
       Markets will later give Cognis a 40% affiliate link. When it arrives, receive the exact
