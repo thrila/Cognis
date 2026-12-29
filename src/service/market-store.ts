@@ -3,6 +3,7 @@ import { decodeCandles, encodeCandles } from "../core/candle-codec.js";
 import { closedCandles } from "../core/playbook.js";
 import { MarketStoreDao, type SeriesRow, type StoredSeries } from "../repository/market-store.js";
 import { BAR_MS, ProgramJson, programJson, TIMEFRAMES, type Candle, type Market, type ProgramRules, type Timeframe } from "../model/venue.js";
+import { CSV_HEAD, csvLine } from "../core/record.js";
 import type { Clock } from "../platform/clock.js";
 import { MAX_BARS_PER_CALL } from "../platform/garuda.js";
 import type { MarketData } from "./execution.js";
@@ -167,15 +168,21 @@ export class MarketStore {
     return (await this.newest.candles(symbol, tf, from, end)).filter((c) => c.time < end).slice(-bars);
   }
 
+  /** The bars of a range again, to check a test that read them: stored ones when the store reaches that far. */
+  async range(symbol: string, tf: Timeframe, from: number, to: number): Promise<Candle[]> {
+    const s = await this.dao.series(symbol, tf);
+    return s !== null && s.oldest <= from && s.newest >= to ? this.stored(symbol, tf, from, to) : (await this.history(symbol, tf)).filter((c) => c.time >= from && c.time < to);
+  }
+
   /** Every stored bar in a range as CSV, a few pages at a time. */
   async *csv(symbol: string, tf: Timeframe, from: number, to: number, text: (v: bigint) => string): AsyncGenerator<string> {
-    yield "time,open,high,low,close\n";
+    yield CSV_HEAD;
     let at = from;
     for (;;) {
       const bars = await this.stored(symbol, tf, at, to, PAGES_PER_READ);
       const last = bars.at(-1);
       if (last === undefined) return;
-      yield bars.map((c) => `${new Date(c.time).toISOString()},${text(c.open)},${text(c.high)},${text(c.low)},${text(c.close)}\n`).join("");
+      yield bars.map((c) => csvLine(c, text)).join("");
       at = last.time + 1;
     }
   }

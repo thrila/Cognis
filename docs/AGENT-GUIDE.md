@@ -8,7 +8,7 @@ here asks you to paste a key into a prompt.
 ## What a persistent agent can do
 
 Cognis exposes the same operations over Streamable HTTP MCP (`/mcp`) and over HTTP
-(`POST /api/v1/tools/<name>`): 79 tools, authenticated by a Cognis API key in the
+(`POST /api/v1/tools/<name>`): 81 tools, authenticated by a Cognis API key in the
 `Authorization: Bearer <key>` header. They cover:
 
 - **Discovery:** `get_guide`, `list_venues`, `list_venue_markets`, `list_programs`,
@@ -20,7 +20,7 @@ Cognis exposes the same operations over Streamable HTTP MCP (`/mcp`) and over HT
   totals the user's own stored deployments in USDC and token hunts in SOL, split by mode,
   with status, watchlist and connection counts; it calls no venue and converts nothing.
 - **Strategy work:** `get_playbook_schema`, `validate_playbook`, `create_playbook`,
-  `list_playbooks`, `get_playbook`, `backtest_playbook`, `sweep_playbook`,
+  `list_playbooks`, `get_playbook`, `backtest_playbook`, `sweep_playbook`, `optimize_playbook`, `check_backtest`,
   `match_programs`, `get_readiness`, `start_deployment`, `tighten_guardrails`,
   `stop_deployment`.
 - **Pump.fun token hunts:** `preview_token_hunt`, `start_token_hunt`, `list_token_hunts`,

@@ -2,8 +2,9 @@ import { strategyPath } from "../domain/venue.js";
 import { venueWallet } from "../platform/venue-wallet.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client.js";
-import type { Access, ApiError, Backtest, Basket, BasketStarted, Comparison, Guardrails, HuntPreview, Match, ProfilePatch, ScenarioRun, Sweep, Visibility } from "../api/schemas.js";
+import type { Access, ApiError, Backtest, Basket, BasketStarted, Comparison, Guardrails, HuntPreview, Match, OptimisePart, ProfilePatch, RecordCheck, ScenarioRun, Sweep, Visibility } from "../api/schemas.js";
 import { base58Encode } from "../domain/base58.js";
+import { periodBody, type Period } from "../domain/period.js";
 import { bodyOf, type Draft } from "../domain/strategy-file.js";
 import { router } from "../platform/router.js";
 import { squarePicture } from "../platform/picture.js";
@@ -12,7 +13,7 @@ import { sentTrades } from "../platform/sent.js";
 import { privy } from "../platform/privy.js";
 import { connectWallet, type Account } from "../platform/wallet.js";
 import { session } from "./data.js";
-import type { Checked } from "../api/schemas.js";
+import { BacktestRecord, type Checked } from "../api/schemas.js";
 
 // Things a person does that change something: start a run, sign in, make or revoke a key.
 // Each returns its busy state and the error to show next to the control that caused it.
@@ -188,10 +189,10 @@ export function useBasket(): { test: Action<[unknown]>; start: Action<[unknown]>
   return { test, start, result, started };
 }
 
-export const useDownload = (): Action<[string, string]> =>
+export const useDownload = (): Action<[string, string, { from: number; to: number }?]> =>
   useAction(
-    useCallback(async (symbol: string, timeframe: string) => {
-      const r = await api.candleFile(symbol, timeframe);
+    useCallback(async (symbol: string, timeframe: string, range?: { from: number; to: number }) => {
+      const r = await api.candleFile(symbol, timeframe, range);
       if (!r.ok) return r.error;
       saveFile(`cognis-${symbol}-${timeframe}.csv`, r.data);
       return null;
@@ -247,24 +248,24 @@ export interface Proof {
   match: Match;
   backtest: Backtest;
 }
-export const proofKey = (draft: unknown, policy: Guardrails | null): string => JSON.stringify([draft, policy]);
+export const proofKey = (draft: unknown, policy: Guardrails | null, period: Period): string => JSON.stringify([draft, policy, period]);
 
 /** What a test is doing now, for the screen that waits on it. */
 export type Phase = "tiers" | "full";
 
 /** Test a draft on every tier, then in full on one: the suggested tier, or the one asked for. */
-export function useProve(): Action<[unknown, string | null, Guardrails | null]> & { proof: Proof | null; phase: Phase } {
+export function useProve(): Action<[unknown, string | null, Guardrails | null, Period]> & { proof: Proof | null; phase: Phase } {
   const [proof, setProof] = useState<Proof | null>(null);
   const [phase, setPhase] = useState<Phase>("tiers");
   const action = useAction(
-    useCallback(async (draft: unknown, program: string | null, policy: Guardrails | null) => {
+    useCallback(async (draft: unknown, program: string | null, policy: Guardrails | null, period: Period) => {
       setPhase("tiers");
-      const match = await api.match({ draft });
+      const match = await api.match({ draft }, periodBody(period));
       if (!match.ok) return match.error;
       setPhase("full");
-      const backtest = await api.backtest({ draft }, program ?? match.data.suggested ?? "squire", policy);
+      const backtest = await api.backtest({ draft }, program ?? match.data.suggested ?? "squire", policy, periodBody(period));
       if (!backtest.ok) return backtest.error;
-      setProof({ key: proofKey(draft, policy), match: match.data, backtest: backtest.data });
+      setProof({ key: proofKey(draft, policy, period), match: match.data, backtest: backtest.data });
       return null;
     }, []),
   );
@@ -280,15 +281,15 @@ export interface SweepRun {
   now: string | null;
 }
 /** Nine variants a market, one market at a time, so each shows as it finishes. */
-export function useSweep(): Action<[string, unknown, string, Guardrails | null, readonly string[], readonly { symbol: string; timeframe: string }[]]> & { sweep: SweepRun | null } {
+export function useSweep(): Action<[string, unknown, string, Guardrails | null, readonly string[], readonly { symbol: string; timeframe: string }[], Period]> & { sweep: SweepRun | null } {
   const [sweep, setSweep] = useState<SweepRun | null>(null);
   const action = useAction(
-    useCallback(async (key: string, draft: unknown, program: string, policy: Guardrails | null, over: readonly string[], markets: readonly { symbol: string; timeframe: string }[]) => {
+    useCallback(async (key: string, draft: unknown, program: string, policy: Guardrails | null, over: readonly string[], markets: readonly { symbol: string; timeframe: string }[], period: Period) => {
       const parts: Sweep[] = [];
       let failed: ApiError | null = null;
       for (const m of markets) {
         setSweep({ key, parts: [...parts], total: markets.length, now: `${m.symbol} ${m.timeframe}` });
-        const r = await api.sweep(draft, program, policy, over, m.symbol, m.timeframe);
+        const r = await api.sweep(draft, program, policy, over, m.symbol, m.timeframe, periodBody(period));
         if (r.ok) parts.push(r.data);
         else failed = { ...r.error, message: `${m.symbol} ${m.timeframe}: ${r.error.message}` };
       }
@@ -306,25 +307,25 @@ export interface MapRun {
   readonly error: ApiError | null;
 }
 /** The tests around a strategy over two of its variables, a part at a time. `over`: which; empty for its first two. `draft`: null while it is not what `key` was tested with. */
-export function useMap(tested: string | null, draft: object | null, program: string, policy: Guardrails | null, over: readonly string[]): MapRun & { retry: () => void } {
+export function useMap(tested: string | null, draft: object | null, program: string, policy: Guardrails | null, period: Period, over: readonly string[]): MapRun & { retry: () => void } {
   const [run, setRun] = useState<MapRun>({ key: "", parts: [], busy: false, error: null });
   const [tries, setTries] = useState(0);
   const key = tested === null ? null : `${tested} ${over.join(" ")}`;
-  const latest = useRef({ draft, program, policy, over });
-  latest.current = { draft, program, policy, over };
+  const latest = useRef({ draft, program, policy, period, over });
+  latest.current = { draft, program, policy, period, over };
   const whole = useRef("");
   const can = draft !== null;
   useEffect(() => {
     if (key === null || !can || whole.current === key) return;
     let gone = false;
-    const { draft: d, program: p, policy: g, over: o } = latest.current;
+    const { draft: d, program: p, policy: g, period: when, over: o } = latest.current;
     void (async () => {
       const parts: Sweep[] = [];
       setRun({ key, parts: [], busy: true, error: null });
       // The first part says how many there are.
       let total = 1;
       for (let part = 0; part < total; part += 1) {
-        const r = await api.mapPart(d, p, g, o, part);
+        const r = await api.mapPart(d, p, g, o, part, periodBody(when));
         if (gone) return;
         if (!r.ok) return setRun({ key, parts: [...parts], busy: false, error: r.error });
         parts.push(r.data);
@@ -339,6 +340,66 @@ export function useMap(tested: string | null, draft: object | null, program: str
   }, [key, can, tries]);
   const retry = useCallback(() => setTries((n) => n + 1), []);
   return run.key === key ? { ...run, retry } : { key: key ?? "", parts: [], busy: key !== null && can, error: null, retry };
+}
+
+export interface OverRange {
+  readonly name: string;
+  readonly min: number;
+  readonly max: number;
+}
+export interface OptimiseRun {
+  readonly key: string;
+  readonly parts: readonly OptimisePart[];
+}
+/** Every part of an optimisation, one after another, so results show as they come. `stop` keeps what there is. */
+export function useOptimise(): Action<[string, unknown, string, Guardrails | null, Period, { over: readonly OverRange[]; tests: number; minTrades: number }]> & { optimised: OptimiseRun | null; stop: () => void } {
+  const [optimised, setRun] = useState<OptimiseRun | null>(null);
+  const stopped = useRef(false);
+  useEffect(
+    () => () => {
+      stopped.current = true;
+    },
+    [],
+  );
+  const action = useAction(
+    useCallback(async (key: string, draft: unknown, program: string, policy: Guardrails | null, period: Period, setup: { over: readonly OverRange[]; tests: number; minTrades: number }) => {
+      stopped.current = false;
+      setRun(null);
+      const parts: OptimisePart[] = [];
+      let total = 1;
+      for (let part = 0; part < total; part += 1) {
+        const r = await api.optimise({ draft, program, over: setup.over, tests: setup.tests, min_trades: setup.minTrades, part }, policy, periodBody(period));
+        if (stopped.current) return null;
+        if (!r.ok) return r.error;
+        parts.push(r.data);
+        total = r.data.parts;
+        setRun({ key, parts: [...parts] });
+      }
+      return null;
+    }, []),
+  );
+  const stop = useCallback(() => {
+    stopped.current = true;
+  }, []);
+  return { ...action, optimised, stop };
+}
+
+/** A backtest record from a file, or null when it is something else. */
+export const readRecord = (json: unknown): BacktestRecord | null => BacktestRecord.safeParse(json).data ?? null;
+
+/** Runs a record again and says whether it is the same. */
+export function useCheckRecord(): Action<[unknown]> & { result: RecordCheck | null } {
+  const [result, setResult] = useState<RecordCheck | null>(null);
+  const action = useAction(
+    useCallback(async (record: unknown) => {
+      setResult(null);
+      const r = await api.checkRecord(record);
+      if (!r.ok) return r.error;
+      setResult(r.data);
+      return null;
+    }, []),
+  );
+  return { ...action, result };
 }
 
 /** Makes running guardrails tighter; `then` reloads the run. */

@@ -9,6 +9,7 @@ import type { Services } from "../service/services.js";
 import { NotifyInput } from "../service/notify.js";
 import { CreateStudyInput } from "../service/studies.js";
 import { AssetInput, BrowseInput } from "../service/assets.js";
+import { CheckRecordInput, OptimiseInput } from "../service/evidence.js";
 import { CompareInput, RunScenarioInput } from "../service/scenarios.js";
 import { ReadLogInput, WriteLogInput } from "../service/strategy-log.js";
 import { PoolEdgeInput, PoolEdgeWire } from "../service/pool-signals.js";
@@ -131,6 +132,11 @@ const testWire = {
   params: z.record(z.string(), z.union([z.number(), z.boolean()])).optional().describe("values for the strategy file's variables, for this call only, e.g. {\"dip\": 30}"),
   universe: z.array(z.string()).optional().describe("markets to trade instead of the file's own, for this call only"),
 };
+
+const periodWire = z
+  .strictObject({ from: z.number().optional(), to: z.number().optional(), bars: z.number().int().optional() })
+  .optional()
+  .describe("which bars to trade on: from and to in UTC ms, or the last so many bars (50 to 3000) up to `to`. Always before the sealed last fifth; leave out for everything that is not sealed");
 
 const Empty = z.strictObject({});
 
@@ -343,19 +349,45 @@ export const OPERATIONS: readonly Operation[] = [
   op("get_playbook", "A saved playbook version.", z.strictObject({ playbook: playbookRef }), z.strictObject({ playbook: versionedRef("play") }), (ctx, i) => ctx.services.execution.get(ctx.caller.userId, i.playbook)),
   op(
     "backtest_playbook",
-    "Replay a playbook on up to 3,000 of the venue's past candles, less the sealed last fifth, under one tier's limits and your guardrails. Simulated. Returns the verdict, the equity curve, recent trades and how much of each limit was left.",
-    z.strictObject({ ...testWire, program: z.string().optional().describe("tier id from list_programs (default squire)"), policy: policyWire }),
+    "Replay a playbook on up to 3,000 of the venue's past candles, less the sealed last fifth, under one tier's limits and your guardrails. Simulated. Returns the verdict, the equity curve, recent trades and how much of each limit was left. The fingerprint names this exact test; ask for its record to let anyone run it again with check_backtest.",
+    z.strictObject({ ...testWire, program: z.string().optional().describe("tier id from list_programs (default squire)"), policy: policyWire, period: periodWire, record: z.boolean().optional().describe("true: also return the record: file, rules, every trade and the SHA-256 of the bars") }),
     BacktestPlaybookInput,
     (ctx, i) => ctx.services.execution.backtest(ctx.caller.userId, i),
   ),
   op(
     "sweep_playbook",
     "Many backtests at once: values of any two of a strategy file's variables, over its universe or up to 4 single markets and 2 bar lengths, at most 36 tests a call, before the sealed fifth. Ranked by how hard each result is to explain by luck, with the bar the best of that many must clear. Simulated. A winner still needs run_validation.",
-    z.strictObject({ ...testWire, symbols: z.array(z.string()).optional().describe('e.g. ["SOL","ETH"]: each tested by itself; the whole universe together if omitted'), timeframes: z.array(z.enum(["5m", "15m", "1h", "4h"])).optional(), map_part: z.number().int().optional().describe("0 to 3: instead of nine versions, a quarter of a map of 12 by 12"), over: z.array(z.string()).optional().describe("one or two of the file's variables to try values of; its first two numbers if omitted"), program: z.string().optional(), policy: policyWire }),
+    z.strictObject({ ...testWire, symbols: z.array(z.string()).optional().describe('e.g. ["SOL","ETH"]: each tested by itself; the whole universe together if omitted'), timeframes: z.array(z.enum(["5m", "15m", "1h", "4h"])).optional(), map_part: z.number().int().optional().describe("0 to 3: instead of nine versions, a quarter of a map of 12 by 12"), over: z.array(z.string()).optional().describe("one or two of the file's variables to try values of; its first two numbers if omitted"), program: z.string().optional(), policy: policyWire, period: periodWire }),
     SweepInput,
     (ctx, i) => ctx.services.execution.sweep(ctx.caller.userId, i),
   ),
-  op("match_programs", "Test a playbook against every challenge and name the cheapest it fits. Simulated; a fit on past prices is not a prediction.", z.strictObject(testWire), MatchInput, (ctx, i) =>
+  op(
+    "optimize_playbook",
+    "Optimise a strategy file: 18 to 144 backtests over up to four of its variables, nine a call, each on the same bars before the sealed fifth. Call part 0, then the rest up to `parts`. Each test says why it may be noise: too few trades, one trade made the profit, or it only worked in one stretch of the period. Prefer a quiet version whose neighbours also made money, then run_validation. Simulated.",
+    z.strictObject({
+      ...testWire,
+      over: z
+        .array(z.strictObject({ name: z.string(), min: z.number().optional(), max: z.number().optional() }))
+        .optional()
+        .describe("one to four of the file's variables, each over its whole range or between min and max; its first three numbers if omitted"),
+      tests: z.number().int().optional().describe("18 to 144, default 72"),
+      part: z.number().int().optional().describe("which nine tests to run, from 0"),
+      min_trades: z.number().int().optional().describe("10 to 200, default 20: fewer trades than this is called noise"),
+      program: z.string().optional(),
+      policy: policyWire,
+      period: periodWire,
+    }),
+    OptimiseInput,
+    (ctx, i) => ctx.services.evidence.optimise(ctx.caller.userId, i),
+  ),
+  op(
+    "check_backtest",
+    "Run a recorded backtest again and say whether it is the same: the record itself, the prices it used and every number of its result. Takes the record backtest_playbook gives with record: true, yours or anyone's.",
+    z.strictObject({ record: z.unknown() }),
+    CheckRecordInput,
+    (ctx, i) => ctx.services.evidence.check(i),
+  ),
+  op("match_programs", "Test a playbook against every challenge and name the cheapest it fits. Simulated; a fit on past prices is not a prediction.", z.strictObject({ ...testWire, period: periodWire }), MatchInput, (ctx, i) =>
     ctx.services.execution.match(ctx.caller.userId, i),
   ),
   op(

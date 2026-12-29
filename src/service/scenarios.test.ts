@@ -28,7 +28,7 @@ def on_bar():
 `;
 const parsed = parsePlaybook({ source });
 if (!parsed.ok) throw new Error("file");
-const bench: Bench = { playbook: parsed.playbook, ref: "play_aaaaaaaaaa@1", rules: OWN_ACCOUNT, policy: defaultPolicy(OWN_ACCOUNT), markets: [{ symbol: "SOL", maxLeverage: 10, candles }] };
+const bench: Bench = { playbook: parsed.playbook, ref: "play_aaaaaaaaaa@1", rules: OWN_ACCOUNT, policy: defaultPolicy(OWN_ACCOUNT), markets: [{ symbol: "SOL", maxLeverage: 10, candles }], from: candles[0]?.time ?? 0, file: { source }, input: { source } };
 const saved: MarketScenario = { name: "Mine", about: "", bars: 100, events: [{ type: "gap", when: { after_first_trade: 1 }, pct: -10 }], prices: [] };
 const service = new ScenarioService(
   { bench: (): Promise<Result<Bench>> => Promise.resolve(ok(bench)) },

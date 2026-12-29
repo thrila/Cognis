@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, Playbook, Pool, Programs, Readiness, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio, PublicProfile, Curves, type Visibility } from "./schemas.js";
+import type { periodBody } from "../domain/period.js";
+import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, OptimisePart, Playbook, Pool, Programs, Readiness, RecordCheck, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio, PublicProfile, Curves, type Visibility } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -109,6 +110,8 @@ async function file(path: string): Promise<Outcome<Blob>> {
   }
 }
 
+export type PeriodBody = ReturnType<typeof periodBody>;
+
 export const api = {
   devKey: () => call("/auth/dev", IssuedKey, { method: "POST" }),
   challenge: (address: string) => call("/auth/siws/challenge", Challenge, { method: "POST", body: { address } }),
@@ -141,13 +144,16 @@ export const api = {
   language: (signal?: AbortSignal) => call("/tools/get_playbook_schema", Language, { method: "POST", body: {}, ...(signal === undefined ? {} : { signal }) }),
   check: (playbook: unknown, signal: AbortSignal) => call("/tools/validate_playbook", Checked, { method: "POST", body: { playbook }, signal }),
   savePlaybook: (playbook: unknown, id: string | null) => call("/tools/create_playbook", z.object({ playbook: z.string() }), { method: "POST", body: id === null ? { playbook } : { playbook, id } }),
-  backtest: (body: { playbook: string } | { draft: unknown }, program: string, policy: Guardrails | null) => call("/tools/backtest_playbook", Backtest, { method: "POST", body: { ...body, program, ...(policy === null ? {} : { policy }) } }),
-  mapPart: (draft: unknown, program: string, policy: Guardrails | null, over: readonly string[], part: number) =>
-    call("/tools/sweep_playbook", Sweep, { method: "POST", body: { draft, program, map_part: part, ...(over.length === 0 ? {} : { over }), ...(policy === null ? {} : { policy }) } }),
-  sweep: (draft: unknown, program: string, policy: Guardrails | null, over: readonly string[], symbol: string, timeframe: string) =>
-    call("/tools/sweep_playbook", Sweep, { method: "POST", body: { draft, program, symbols: [symbol], timeframes: [timeframe], ...(over.length === 0 ? {} : { over }), ...(policy === null ? {} : { policy }) } }),
+  backtest: (body: { playbook: string } | { draft: unknown }, program: string, policy: Guardrails | null, period?: PeriodBody) => call("/tools/backtest_playbook", Backtest, { method: "POST", body: { ...body, program, record: true, ...(policy === null ? {} : { policy }), ...(period === undefined ? {} : { period }) } }),
+  mapPart: (draft: unknown, program: string, policy: Guardrails | null, over: readonly string[], part: number, period?: PeriodBody) =>
+    call("/tools/sweep_playbook", Sweep, { method: "POST", body: { draft, program, map_part: part, ...(over.length === 0 ? {} : { over }), ...(policy === null ? {} : { policy }), ...(period === undefined ? {} : { period }) } }),
+  sweep: (draft: unknown, program: string, policy: Guardrails | null, over: readonly string[], symbol: string, timeframe: string, period?: PeriodBody) =>
+    call("/tools/sweep_playbook", Sweep, { method: "POST", body: { draft, program, symbols: [symbol], timeframes: [timeframe], ...(over.length === 0 ? {} : { over }), ...(policy === null ? {} : { policy }), ...(period === undefined ? {} : { period }) } }),
   tighten: (deployment: string, policy: Partial<Guardrails>) => call("/tools/tighten_guardrails", z.object({ note: z.string() }), { method: "POST", body: { deployment, policy } }),
-  match: (body: { playbook: string } | { draft: unknown }) => call("/tools/match_programs", Match, { method: "POST", body }),
+  match: (body: { playbook: string } | { draft: unknown }, period?: PeriodBody) => call("/tools/match_programs", Match, { method: "POST", body: { ...body, ...(period === undefined ? {} : { period }) } }),
+  optimise: (body: { draft: unknown; program: string; over: readonly unknown[]; tests: number; min_trades: number; part: number }, policy: Guardrails | null, period?: PeriodBody) =>
+    call("/tools/optimize_playbook", OptimisePart, { method: "POST", body: { ...body, ...(policy === null ? {} : { policy }), ...(period === undefined ? {} : { period }) } }),
+  checkRecord: (record: unknown) => call("/tools/check_backtest", RecordCheck, { method: "POST", body: { record } }),
   validate: (playbook: string, program: string, policy: Guardrails | null) => call("/tools/run_validation", Validation, { method: "POST", body: { playbook, program, ...(policy === null ? {} : { policy }) } }),
   readiness: (playbook: string, program: string, signal?: AbortSignal) => call("/tools/get_readiness", Readiness, { method: "POST", body: { playbook, program }, ...(signal === undefined ? {} : { signal }) }),
   deployments: (signal?: AbortSignal) => call("/deployments", z.array(Deployment), signal === undefined ? {} : { signal }),
@@ -188,7 +194,7 @@ export const api = {
   chart: (q: { symbol: string; timeframe: string; bars: number; to?: number }, signal?: AbortSignal) =>
     call(`/chart?${new URLSearchParams({ symbol: q.symbol, timeframe: q.timeframe, bars: String(q.bars), ...(q.to === undefined ? {} : { to: String(q.to) }) }).toString()}`, Chart, signal === undefined ? {} : { signal }),
   stored: (signal?: AbortSignal) => call("/candles", Stored, signal === undefined ? {} : { signal }),
-  candleFile: (symbol: string, timeframe: string) => file(`/candles/${encodeURIComponent(symbol)}/${encodeURIComponent(timeframe)}`),
+  candleFile: (symbol: string, timeframe: string, range?: { from: number; to: number }) => file(`/candles/${encodeURIComponent(symbol)}/${encodeURIComponent(timeframe)}${range === undefined ? "" : `?from=${String(range.from)}&to=${String(range.to)}`}`),
   board: (signal?: AbortSignal) => call("/leaderboard", Board, signal === undefined ? {} : { signal }),
   mine: (signal?: AbortSignal) => call("/listings/mine", Mine, signal === undefined ? {} : { signal }),
   list: (body: unknown) => call("/listings", z.object({ listing: z.string() }), { method: "POST", body }),

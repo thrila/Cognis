@@ -12,6 +12,7 @@ import { VenuesPage } from "./pages/Venues.js";
 import { PortfolioPage } from "./pages/Portfolio.js";
 import { LeaderboardPage } from "./pages/Leaderboard.js";
 import { NewPlaybookPage, PlaybookPage, PlaybooksPage } from "./pages/Playbooks.js";
+import { CheckPage } from "./pages/Check.js";
 import { AgentsPage } from "./pages/Connect.js";
 import { StartPage } from "./pages/Start.js";
 import { SignInPage } from "./pages/SignIn.js";
@@ -104,6 +105,7 @@ function Pages(props: { path: string; search: string }): ReactNode {
     "/app/venues": ["Venues", () => <VenuesPage key={search} search={search} />],
     "/app/connect": ["Agents", () => <AgentsPage />],
     "/app/start": ["Set up", () => <StartPage key={search} venue={search.includes("venue=") ? venueIn(search) : null} />],
+    "/app/check": ["Check a backtest", () => <CheckPage />],
     "/app/baskets": ["Baskets", () => <BasketsPage />],
     "/app/leaderboard": ["Leaderboard", () => <LeaderboardPage />],
     "/app/portfolio": ["Profile", () => <PortfolioPage />],
@@ -114,7 +116,7 @@ function Pages(props: { path: string; search: string }): ReactNode {
   const page = simple[path];
   if (page !== undefined)
     return (
-      <Screen path={path === "/app/baskets" ? "/app/playbooks" : path} crumbs={path === "/app/baskets" ? ["Strategies", page[0]] : path === "/app/scenarios/new" ? ["Scenarios", page[0]] : [page[0]]}>
+      <Screen path={path === "/app/baskets" || path === "/app/check" ? "/app/playbooks" : path} crumbs={path === "/app/baskets" || path === "/app/check" ? ["Strategies", page[0]] : path === "/app/scenarios/new" ? ["Scenarios", page[0]] : [page[0]]}>
         {page[1]()}
       </Screen>
     );

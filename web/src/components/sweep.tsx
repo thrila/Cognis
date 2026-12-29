@@ -12,7 +12,7 @@ import { TokenLogo } from "./ui/TokenLogo.js";
 const nameOf = (t: Test): string => `${t.symbol} ${t.timeframe}, ${atPlace(t.axes, t)}`;
 
 /** Every test's evidence on one line, with the point luck alone would reach. */
-function LuckLine(props: { tests: readonly Test[]; bar: number }): ReactNode {
+export function LuckLine(props: { tests: readonly { readonly t: number | null }[]; bar: number }): ReactNode {
   const ranked = props.tests.flatMap((t) => (t.t === null ? [] : [t.t]));
   const low = Math.min(-1, ...ranked) - 0.3;
   const high = Math.max(props.bar + 0.6, ...ranked) + 0.3;
@@ -32,7 +32,7 @@ function LuckLine(props: { tests: readonly Test[]; bar: number }): ReactNode {
   );
 }
 
-function Mini(props: { t: Test; most: number }): ReactNode {
+export function Mini(props: { t: Pick<Test, "curve" | "net_pnl">; most: number }): ReactNode {
   const { curve } = props.t;
   const path = useMemo(() => pathOf(curve.map((v, i) => ({ x: (i / Math.max(1, curve.length - 1)) * 100, y: 50 - (v / props.most) * 44 }))), [curve, props.most]);
   return (

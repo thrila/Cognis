@@ -24,6 +24,7 @@ import { newAuthService } from "../service/auth.js";
 import { newOAuthService, pkceChallenge, TICKET_TTL_MS } from "../service/oauth.js";
 import type { OAuthProvider } from "../platform/oauth.js";
 import { newCatalogService } from "../service/catalog.js";
+import { EvidenceService } from "../service/evidence.js";
 import { ScenarioService } from "../service/scenarios.js";
 import { StrategyLogService } from "../service/strategy-log.js";
 import { PoolSignalService } from "../service/pool-signals.js";
@@ -132,6 +133,7 @@ beforeEach(async () => {
     watches: newWatchService({ watches: newWatchRepository(db), notify, clock, random }),
     execution,
     scenarios: new ScenarioService(execution, catalog),
+    evidence: new EvidenceService(execution, { range: () => Promise.resolve([]) }),
     logs: new StrategyLogService(new StrategyLogRepository(db), clock),
     poolSignals: new PoolSignalService({ adapters: [], clock }),
     promos: new PromoService({ clock, entries: [], configs: [] }),

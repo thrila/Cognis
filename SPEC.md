@@ -577,6 +577,42 @@ on an account the user owns at the venue. It never holds funds.
 - MN-SW-2: The four parts of a map never overlap and never leave one out: together they are every
   stop with every target, once.
 
+**Which bars a test runs on** (owner, 2026-12-29: "custom run periods choose bars")
+- A backtest, a sweep, a map, an optimisation and the tiers take a period: from a time, to a time, or the
+  last so many bars. Bars before it only feed the indicators. A period needs at least 50 bars.
+- Validation takes no period: it always uses the whole history, so nobody can pick the months it passes on.
+- MN-PE-1: A period never reaches a sealed bar. The seal is found first, on the whole history, and the
+  period is cut from what is left. No trade opens before the period and no bar that closes after it is read.
+- Known limit: the seal is a share of each bar length's own history, so a short bar length shows days that a
+  long one still keeps sealed.
+
+**Optimisation** (owner, 2026-12-29: variables tweaked over many backtests, noisy ones limited)
+- Try up to four variables of a file over 18 to 144 tests, each variable over all or part of its range. The
+  file's own values are always the first test. When every combination fits, every one is tried; otherwise
+  they are spread evenly over the ranges, the same ones every time.
+- A test is called noisy, with the reason, when it made too few trades (20 unless the user says otherwise),
+  when one trade made all of its profit, or when it made money in fewer than two of the three equal parts of
+  the period. The screen adds a fourth: the versions nearest to it did not make money.
+- Versions are ranked by the lower of their own evidence and that of their neighbours, so a lone spike
+  does not win. The bar for luck is that of all the tests planned.
+- MN-OP-1: The parts of an optimisation never overlap and never leave a test out, whatever order they run in.
+- MN-OP-2: It reads no sealed bar, and the number of tests it is judged by is never less than the number run.
+- MN-OP-3: Every value tried is one the file allows. An optimisation never changes or saves a file by itself.
+
+**Backtests anyone can check** (owner, 2026-12-29: "very much verifiable backtests")
+- Every backtest has a fingerprint, and gives its record on request: the strategy file with its values, the
+  account's rules, the guardrails, the period, every trade, and for each market the SHA-256 of the bars it
+  read. That is the SHA-256 of the same bars downloaded as CSV, so it can be checked without Cognis.
+- A record can be sent back: Cognis runs it again from what it says and answers whether the record is whole,
+  the bars are the same and the result is the same, and which of these is not.
+- The trades add up to the result, to the cent and below: each one's profit has both its fees in it.
+- MN-VF-1: A check never says "same" unless the record's own fingerprint, every market's bars and every
+  number of the result all match a run made then.
+- MN-VF-2: A check never plays a sealed bar, whatever period the record claims.
+- MN-VF-3: When the engine changes a result, its number changes, and an older record is told apart from a
+  wrong one.
+- A record holds the strategy file. The screen says so before it is downloaded.
+
 **Out of scope**
 - Funded accounts (Garuda's API refuses them), payouts, checkout, moving funds.
 - Signing on-chain transactions for a user. MN-SOL-2 still holds: Cognis sends nothing to mainnet.

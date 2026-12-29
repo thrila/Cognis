@@ -15,14 +15,16 @@ import { Link } from "../components/shell.js";
 import { Starters } from "./Starters.js";
 import { TokenLogo } from "../components/ui/TokenLogo.js";
 import { BuildStep } from "./Build.js";
+import { firstSetup, Optimise, type Setup } from "../components/optimise.js";
+import { ALL, dateText, LAST, periodProblem, type Period } from "../domain/period.js";
 import { SweepView } from "../components/sweep.js";
 import { Badge, Button, cx, Failure, Loading, Signed } from "../components/ui.js";
 import { Working } from "../components/working.js";
 import { controlsFor, fit, same } from "../domain/guardrails.js";
-import { bodyOf, fitParams, TIMEFRAMES, withPlace, withTimeframe, withUniverse, type Draft } from "../domain/strategy-file.js";
+import { bodyOf, fitParams, TIMEFRAMES, valueOf, withPlace, withTimeframe, withUniverse, withValues, type Draft } from "../domain/strategy-file.js";
 import { hoursOf, isStep, share, STEPS, timeLeft, type Step } from "../domain/steps.js";
 import type { Test } from "../domain/sweep.js";
-import { navigate, proofKey, replaceUrl, useCheck, useLaunch, useMap, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
+import { navigate, proofKey, replaceUrl, useCheck, useLaunch, useMap, useOptimise, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
 import { useConnections, useDeployments, useHunts, useLanguage, useMarkets, usePlaybook, usePlaybooks, usePrograms, useReadiness, useStrategies } from "../hooks/queries.js";
 
@@ -160,6 +162,7 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
   const [tier, setTier] = useState(props.tier ?? "squire");
   // Null: the account's own default guardrails.
   const [policy, setPolicy] = useState<Guardrails | null>(null);
+  const [period, setPeriod] = useState<Period>(ALL);
   const [step, setStep] = useState<Step>(props.step);
   const check = useCheck(draft);
   const good = check.good;
@@ -187,8 +190,8 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
     saved.save,
     useCallback(() => latest.current?.(), []),
   );
-  const fresh = prove.proof !== null && prove.proof.key === proofKey(body, policy) && prove.proof.backtest.program.id === tier;
-  const map = useMap(prove.proof === null || prove.busy ? null : `${prove.proof.key} ${prove.proof.backtest.program.id}`, fresh ? body : null, tier, policy, over);
+  const fresh = prove.proof !== null && prove.proof.key === proofKey(body, policy, period) && prove.proof.backtest.program.id === tier;
+  const map = useMap(prove.proof === null || prove.busy ? null : `${prove.proof.key} ${prove.proof.backtest.program.id}`, fresh ? body : null, tier, policy, period, over);
   const profitable = fresh && prove.proof?.backtest.result.net_pnl.startsWith("-") === false && prove.proof.backtest.result.trades > 0;
   const go = (s: Step): void => {
     setStep(s);
@@ -196,7 +199,7 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
   };
   const test = (d = draft, t = tier, p = policy): void => {
     go("test");
-    void prove.run(bodyOf(d), t, p);
+    void prove.run(bodyOf(d), t, p, period);
   };
   const all = programs.state === "ready" ? programs.data.programs : [];
   const program = all.find((p) => p.id === tier) ?? null;
@@ -209,7 +212,9 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
   };
   /** Takes a tested version's values, and its market and bars when it was tested on others. */
   const use = (t: Test, elsewhere: boolean): void => {
-    const next = withPlace(elsewhere ? { ...draft, source: withTimeframe(withUniverse(draft.source, [t.symbol]), t.timeframe) } : draft, t.axes, t);
+    adopt(withPlace(elsewhere ? { ...draft, source: withTimeframe(withUniverse(draft.source, [t.symbol]), t.timeframe) } : draft, t.axes, t));
+  };
+  const adopt = (next: Draft): void => {
     const d = file === null ? next : { ...next, params: fitParams(next.params, file) };
     setDraft(d);
     test(d);
@@ -269,7 +274,7 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
             }
           />
         ) : null}
-        {step === "test" ? <TestStep draft={draft} check={check} tier={tier} policy={policy} prove={prove} map={map} over={over} setOver={setOver} fresh={fresh} test={() => test()} move={move} next={() => go("validate")} use={use} /> : null}
+        {step === "test" ? <TestStep draft={draft} check={check} tier={tier} policy={policy} prove={prove} map={map} over={over} setOver={setOver} fresh={fresh} test={() => test()} move={move} next={() => go("validate")} use={use} adopt={adopt} change={setDraft} period={period} setPeriod={setPeriod} /> : null}
         {step === "validate" ? <ValidateStep ready={ready} program={broken ? null : program} busy={validate.busy} run={() => void validate.run(body, tier, policy)} next={() => go("paper")} error={<Problem error={validate.error} />} /> : null}
         {step === "paper" ? <PaperStep spec={body} ready={ready} program={program} policy={policy} save={saved.save} back={() => go("validate")} next={() => go("live")} /> : null}
         {step === "live" ? <LiveStep spec={body} ready={ready} save={saved.save} go={go} /> : null}
@@ -310,11 +315,25 @@ function Guards(props: { programs: readonly Program[]; program: Program | null; 
   );
 }
 
-function TestStep(props: { draft: Draft; check: ReturnType<typeof useCheck>; tier: string; policy: Guardrails | null; prove: ReturnType<typeof useProve>; map: ReturnType<typeof useMap>; over: readonly string[]; setOver: (v: readonly string[]) => void; fresh: boolean; test: () => void; move: (id: string) => void; next: () => void; use: (t: Test, elsewhere: boolean) => void }): ReactNode {
+function TestStep(props: { draft: Draft; check: ReturnType<typeof useCheck>; tier: string; policy: Guardrails | null; prove: ReturnType<typeof useProve>; map: ReturnType<typeof useMap>; over: readonly string[]; setOver: (v: readonly string[]) => void; fresh: boolean; test: () => void; move: (id: string) => void; next: () => void; use: (t: Test, elsewhere: boolean) => void; adopt: (d: Draft) => void; change: (d: Draft) => void; period: Period; setPeriod: (p: Period) => void }): ReactNode {
   const { prove, fresh } = props;
   const good = props.check.good;
   const numbers = (good?.file?.params ?? []).filter((p) => p.min !== null).map((p) => ({ name: p.name, label: p.label }));
-  const [view, setView] = useState<"one" | "many">("one");
+  const [view, setView] = useState<"one" | "tweak" | "many">("one");
+  // Kept here, so that testing a version it found does not lose the rest.
+  const optimise = useOptimise();
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const params = (good?.file?.params ?? []).filter((p) => p.min !== null);
+  // Only variables the file still has.
+  const kept = (setup?.over ?? []).filter((o) => params.some((p) => p.name === o.name));
+  const asked = setup === null || kept.length === 0 ? firstSetup(params) : { ...setup, over: kept };
+  const varied = new Set(asked.over.map((o) => o.name));
+  const others = { source: props.draft.source, params: Object.fromEntries(Object.entries(props.draft.params).filter(([n]) => !varied.has(n))) };
+  // Taking a version it found changes only what it varied, so the rest of it still stands.
+  const optimiseKey = proofKey(bodyOf(others), props.policy, props.period) + props.tier + JSON.stringify(asked);
+  const wrong = good === null ? null : periodProblem(props.period, good.timeframe);
+  const broken = props.check.at?.valid === false;
+  const settings = good === null ? null : <Bars timeframe={good.timeframe} period={props.period} problem={wrong} setTimeframe={(t) => props.change({ ...props.draft, source: withTimeframe(props.draft.source, t) })} setPeriod={props.setPeriod} />;
   if (prove.busy)
     return (
       <Working
@@ -329,7 +348,8 @@ function TestStep(props: { draft: Draft; check: ReturnType<typeof useCheck>; tie
     return (
       <div className="grid justify-items-start gap-4 py-8">
         <p className="display text-big leading-7">Run it over up to 3,000 past bars, fees included.</p>
-        <Button kind="primary" size="large" icon={FlaskConical} onClick={props.test}>
+        {settings}
+        <Button kind="primary" size="large" icon={FlaskConical} disabled={wrong !== null} onClick={props.test}>
           Run the backtest
         </Button>
         <Problem error={prove.error} />
@@ -337,12 +357,13 @@ function TestStep(props: { draft: Draft; check: ReturnType<typeof useCheck>; tie
     );
   return (
     <div className="grid gap-7">
-      <Segmented label="View" value={view} options={[{ value: "one", label: "This version" }, { value: "many", label: "One market at a time" }]} change={setView} />
+      {settings}
+      <Segmented label="View" value={view} options={[{ value: "one", label: "This version" }, { value: "tweak", label: "Optimise" }, { value: "many", label: "By market" }]} change={setView} />
       <Problem error={prove.error} />
       {fresh ? null : (
         <div className="need">
           <span>You changed something. These results are from before.</span>
-          <Button kind="primary" onClick={props.test}>
+          <Button kind="primary" disabled={wrong !== null} onClick={props.test}>
             Test again
           </Button>
         </div>
@@ -351,8 +372,27 @@ function TestStep(props: { draft: Draft; check: ReturnType<typeof useCheck>; tie
         <TestResult backtest={prove.proof.backtest} map={props.map} numbers={numbers} setOver={props.setOver} use={(t) => props.use(t, false)} />
         <Tiers match={prove.proof.match} shown={props.tier} pick={props.move} />
       </div>
+      <div hidden={view !== "tweak"}>
+        <Optimise
+          numbers={params}
+          now={Object.fromEntries(params.map((p) => [p.name, valueOf(props.draft, p)]))}
+          setup={asked}
+          change={setSetup}
+          run={optimise.optimised}
+          busy={optimise.busy}
+          error={optimise.error}
+          old={optimise.optimised !== null && optimise.optimised.key !== optimiseKey}
+          blocked={wrong !== null || broken || !props.check.fresh}
+          start={() => void optimise.run(optimiseKey, bodyOf(props.draft), props.tier, props.policy, props.period, asked)}
+          stop={optimise.stop}
+          use={(values) => {
+            setView("one");
+            props.adopt(withValues(props.draft, values));
+          }}
+        />
+      </div>
       <div hidden={view !== "many"}>
-        {good === null ? null : <Compare body={bodyOf(props.draft)} universe={good.universe} timeframe={good.timeframe} over={props.over} tier={props.tier} policy={props.policy} use={(t) => {
+        {good === null ? null : <Compare body={bodyOf(props.draft)} universe={good.universe} timeframe={good.timeframe} over={props.over} tier={props.tier} policy={props.policy} period={props.period} use={(t) => {
           setView("one");
           props.use(t, true);
         }} />}
@@ -366,9 +406,53 @@ function TestStep(props: { draft: Draft; check: ReturnType<typeof useCheck>; tie
   );
 }
 
+/** Which bars it is tested on: how long each is, and from when to when. */
+function Bars(props: { timeframe: string; period: Period; problem: string | null; setTimeframe: (t: string) => void; setPeriod: (p: Period) => void }): ReactNode {
+  const { period } = props;
+  const value = period.kind === "last" ? String(period.bars) : period.kind;
+  const pick = (v: string): void => {
+    const now = Date.now();
+    props.setPeriod(v === "all" ? ALL : v === "dates" ? { kind: "dates", from: dateText(now - 180 * 86_400_000), to: dateText(now) } : { kind: "last", bars: Number(v) });
+  };
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="Bars" className="field !w-auto" value={props.timeframe} onChange={(e) => props.setTimeframe(e.target.value)}>
+          {TIMEFRAMES.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label} bars
+            </option>
+          ))}
+        </select>
+        <select aria-label="Period" className="field !w-auto" value={value} onChange={(e) => pick(e.target.value)}>
+          <option value="all">All of them</option>
+          {LAST.map((n) => (
+            <option key={n} value={n}>
+              Last {n.toLocaleString("en-US")}
+            </option>
+          ))}
+          <option value="dates">Choose dates</option>
+        </select>
+        {period.kind !== "dates" ? null : (
+          <span className="flex flex-wrap items-center gap-2">
+            <input type="date" aria-label="From" className="field num !w-auto" value={period.from} max={period.to} onChange={(e) => props.setPeriod({ ...period, from: e.target.value })} />
+            <span className="text-text-2">to</span>
+            <input type="date" aria-label="To" className="field num !w-auto" value={period.to} min={period.from} onChange={(e) => props.setPeriod({ ...period, to: e.target.value })} />
+          </span>
+        )}
+      </div>
+      {props.problem === null ? null : (
+        <p role="alert" className="text-warn">
+          {props.problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
 const POPULAR = ["BTC", "ETH", "SOL"];
 /** The same file on one market at a time, with nine pairs of values each. */
-function Compare(props: { body: unknown; universe: readonly string[]; timeframe: string; over: readonly string[]; tier: string; policy: Guardrails | null; use: (t: Test) => void }): ReactNode {
+function Compare(props: { body: unknown; universe: readonly string[]; timeframe: string; over: readonly string[]; tier: string; policy: Guardrails | null; period: Period; use: (t: Test) => void }): ReactNode {
   const { body, universe, timeframe } = props;
   const markets = useMarkets("all");
   const tradable = markets.state === "ready" ? markets.data.filter((m) => m.tradable).map((m) => m.symbol) : [];
@@ -378,7 +462,7 @@ function Compare(props: { body: unknown; universe: readonly string[]; timeframe:
   const sweep = useSweep();
   const plan = symbols.flatMap((symbol) => frames.map((f) => ({ symbol, timeframe: f })));
   const flip = (list: readonly string[], v: string, most: number): readonly string[] => (list.includes(v) ? (list.length === 1 ? list : list.filter((x) => x !== v)) : [...list, v].slice(-most));
-  const key = proofKey(body, props.policy) + props.tier + props.over.join(" ");
+  const key = proofKey(body, props.policy, props.period) + props.tier + props.over.join(" ");
   const run = sweep.sweep;
   const old = run !== null && run.key !== key;
   const chips = (label: string, all: readonly string[], on: readonly string[], set: (v: string) => void): ReactNode => (
@@ -399,7 +483,7 @@ function Compare(props: { body: unknown; universe: readonly string[]; timeframe:
           {chips("Markets", offered, symbols, (v) => setSymbols(flip(symbols, v, 4)))}
           {chips("Bars", TIMEFRAMES.map((t) => t.value), frames, (v) => setFrames(flip(frames, v, 2)))}
         </div>
-        <Button kind="secondary" icon={LayoutGrid} busy={sweep.busy} onClick={() => void sweep.run(key, body, props.tier, props.policy, props.over, plan.slice(0, 4))}>
+        <Button kind="secondary" icon={LayoutGrid} busy={sweep.busy} onClick={() => void sweep.run(key, body, props.tier, props.policy, props.over, plan.slice(0, 4), props.period)}>
           {sweep.busy ? `Testing ${run?.now ?? ""}` : `Run ${String(Math.min(4, plan.length) * 9)} backtests`}
         </Button>
       </div>

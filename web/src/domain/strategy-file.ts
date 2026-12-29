@@ -93,5 +93,7 @@ export interface Axis {
 }
 /** "Stop, in ATRs: 2.5. Target, in stops: 3." */
 export const atPlace = (axes: readonly Axis[], t: { readonly x: number; readonly y: number | null }): string => [t.x, t.y].flatMap((v, i) => (v === null || axes[i] === undefined ? [] : [`${axes[i].label}: ${shown(v)}`])).join(" · ");
+/** The draft with these values passed. */
+export const withValues = (d: Draft, values: Readonly<Record<string, Value>>): Draft => ({ ...d, params: { ...d.params, ...values } });
 /** The draft with a tested pair's values passed. */
 export const withPlace = (d: Draft, axes: readonly Axis[], t: { readonly x: number; readonly y: number | null }): Draft => ({ ...d, params: { ...d.params, ...Object.fromEntries([t.x, t.y].flatMap((v, i) => (v === null || axes[i] === undefined ? [] : [[axes[i].name, v] as const]))) } });
