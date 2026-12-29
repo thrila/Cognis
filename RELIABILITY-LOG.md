@@ -42,6 +42,17 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-29 — Cognis gets a Privy app of its own
+- **Type:** setup
+- **Spec:** "Sign-in with Privy" updated: the owner chose the "cognis" app over the one shared with Sparta and Meems. Owner confirmed: the app, 2026-12-29; the section's invariants, not yet.
+- **What changed:** `PRIVY_APP_ID` in `wrangler.jsonc`, the spec and `docs/LAUNCH.md`. In Privy's dashboard, `https://cognis.thrila.dev` was added to the allowed origins of "cognis", and earlier the same day of "Dapalabs", where it is no longer needed.
+- **Gates and what each caught:** `npm run check` clean: `tsc` for both projects, `oxlint --type-aware`, and `vitest run` with 106 files / 822 tests passed. `npm audit --omit=dev --audit-level=high` passed with 1 low advisory. `wrangler deploy --dry-run` built with the new app id. They caught nothing.
+- **Shown to fail on a planted bug:** none; no tests changed. MN-PV-1 and MN-PV-2 already cover a token made for another app.
+- **Rules bent or disabled:** none. Privy's dashboard was read in the app's built-in browser.
+- **Not verified:** no one has signed in through the new app. By Privy's public settings it has email, Google, X and Solana wallets on, as the old one does, and publishes two ES256 keys, which the code picks by id. Local addresses are not on its list, so Privy sign-in on localhost may be refused.
+- **Time:** about 15 minutes.
+- **Proposed spec changes:** none.
+
 ### 2026-12-29 — three short clips and posts for X
 - **Type:** setup
 - **Spec:** none touched; pictures, clips and words only. Owner confirmed: not needed.

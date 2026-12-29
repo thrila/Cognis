@@ -68,7 +68,7 @@
   // The only host agent notifications may link to (MN-NT-4): the deployed hostname.
   // COINGECKO_PLAN "demo": the key is a free Demo key, so the recorder polls REST for trades
   // (no stream) on api.coingecko.com. Set it to "pro" with a paid key to use the stream.
-  "vars": { "PUBLIC_HOST": "cognis.thrila.dev", "COINGECKO_PLAN": "demo", "PRIVY_APP_ID": "cmx7t625m00mf0glecnsk4dq2" },
+  "vars": { "PUBLIC_HOST": "cognis.thrila.dev", "COINGECKO_PLAN": "demo", "PRIVY_APP_ID": "cmxj9fncy00u90hkznd4g14z5" },
 
   // Serve on that hostname. Cloudflare makes the DNS record and the certificate.
   "routes": [{ "pattern": "cognis.thrila.dev", "custom_domain": true }],
