@@ -1,0 +1,192 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import fc from "fast-check";
+import { z } from "zod";
+import { describe, expect, it } from "vitest";
+
+// The migration files are the production schema. These tests exercise the real files, not a
+// copy: every migration runs in order on a fresh database, and a populated 0014 database is
+// upgraded through 0018 the way the live D1 database will be.
+
+const MIGRATIONS = join(import.meta.dirname, "..", "migrations");
+const FILES = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
+const SQL = new Map(FILES.map((f) => [f, readFileSync(join(MIGRATIONS, f), "utf8")]));
+const LAST_BEFORE_UPGRADE = "0014_hunts.sql";
+const LAST = "0018_profiles.sql";
+
+function sqlOf(file: string): string {
+  const text = SQL.get(file);
+  if (text === undefined) throw new Error(`missing migration ${file}`);
+  return text;
+}
+
+function apply(db: DatabaseSync, files: readonly string[]): void {
+  for (const file of files) db.exec(sqlOf(file));
+}
+
+function freshDb(): DatabaseSync {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  return db;
+}
+
+const NameRow = z.object({ name: z.string() });
+const CountRow = z.object({ n: z.number().int() });
+const ForeignKeyRow = z.object({ table: z.string() });
+const IdentityRow = z.object({
+  provider: z.string(),
+  subject: z.string(),
+  user_id: z.string(),
+  handle: z.string().nullable(),
+  created_at: z.number().int(),
+});
+
+describe("database migrations", () => {
+  it("applies every migration in order on an empty database", () => {
+    expect(FILES.at(-1)).toBe(LAST);
+    const db = freshDb();
+    apply(db, FILES);
+    const tables = z
+      .array(NameRow)
+      .parse(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all())
+      .map((row) => row.name);
+    for (const expected of ["users", "identities", "assets", "strategy_log", "profiles"]) {
+      expect(tables).toContain(expected);
+    }
+    db.close();
+  });
+
+  it("upgrades a populated 0014 database through 0018 without losing sign-in rows", () => {
+    const db = freshDb();
+    apply(
+      db,
+      FILES.filter((file) => file <= LAST_BEFORE_UPGRADE),
+    );
+    db.exec("INSERT INTO users (id, wallet_pubkey, created_at) VALUES ('u1', NULL, 1), ('u2', NULL, 2)");
+    db.prepare(
+      "INSERT INTO identities (provider, subject, user_id, handle, created_at) VALUES (?, ?, ?, ?, ?)",
+    ).run("github", "github-1", "u1", "david", 11);
+    db.prepare(
+      "INSERT INTO identities (provider, subject, user_id, handle, created_at) VALUES (?, ?, ?, ?, ?)",
+    ).run("google", "google-1", "u2", null, 12);
+    db.exec("INSERT INTO login_tickets (ticket_hash, user_id, provider, expires_at, used_at) VALUES ('t1', 'u1', 'github', 100, NULL)");
+
+    const selectIdentities = "SELECT provider, subject, user_id, handle, created_at FROM identities ORDER BY provider, subject";
+    const before = z.array(IdentityRow).parse(db.prepare(selectIdentities).all());
+    apply(
+      db,
+      FILES.filter((file) => file > LAST_BEFORE_UPGRADE),
+    );
+    const afterRows = z.array(IdentityRow).parse(db.prepare(selectIdentities).all());
+    expect(afterRows).toEqual(before);
+    expect(CountRow.parse(db.prepare("SELECT COUNT(*) AS n FROM login_tickets").get()).n).toBe(1);
+
+    // The rebuilt table keeps its index, its foreign key, and the new provider.
+    const indexes = z
+      .array(NameRow)
+      .parse(db.prepare("PRAGMA index_list(identities)").all())
+      .map((row) => row.name);
+    expect(indexes).toContain("identities_user");
+    const foreignKeys = z.array(ForeignKeyRow).parse(db.prepare("PRAGMA foreign_key_list(identities)").all());
+    expect(foreignKeys.some((row) => row.table === "users")).toBe(true);
+    db.prepare(
+      "INSERT INTO identities (provider, subject, user_id, handle, created_at) VALUES (?, ?, ?, ?, ?)",
+    ).run("privy", "privy-1", "u1", null, 13);
+    expect(() =>
+      db.exec(
+        "INSERT INTO identities (provider, subject, user_id, handle, created_at) VALUES ('other', 'x', 'u1', NULL, 14)",
+      ),
+    ).toThrow();
+    expect(() =>
+      db.exec(
+        "INSERT INTO identities (provider, subject, user_id, handle, created_at) VALUES ('privy', 'x', 'missing', NULL, 14)",
+      ),
+    ).toThrow();
+
+    // New tables have the expected shape and constraints.
+    const profileColumns = z
+      .array(NameRow)
+      .parse(db.prepare("PRAGMA table_info(profiles)").all())
+      .map((row) => row.name);
+    expect(profileColumns).toEqual([
+      "user_id",
+      "display_name",
+      "timezone",
+      "risk_posture",
+      "default_program",
+      "created_at",
+      "updated_at",
+    ]);
+    db.exec(
+      "INSERT INTO profiles (user_id, display_name, timezone, risk_posture, default_program, created_at, updated_at) VALUES ('u1', 'David', 'UTC', 'balanced', 'squire', 20, 20)",
+    );
+    db.exec(
+      "INSERT INTO users (id, wallet_pubkey, created_at) VALUES ('u-conservative', NULL, 1), ('u-aggressive', NULL, 1), ('u-bad', NULL, 1)",
+    );
+    for (const risk of ["conservative", "aggressive"]) {
+      db.exec(
+        `INSERT INTO profiles (user_id, display_name, timezone, risk_posture, default_program, created_at, updated_at) VALUES ('u-${risk}', '', 'UTC', '${risk}', 'squire', 20, 20)`,
+      );
+    }
+    expect(() =>
+      db.exec(
+        "INSERT INTO profiles (user_id, display_name, timezone, risk_posture, default_program, created_at, updated_at) VALUES ('u-bad', '', 'UTC', 'reckless', 'squire', 20, 20)",
+      ),
+    ).toThrow();
+    db.exec("INSERT INTO assets (user_id, kind, ref, symbol, name, logo, added_at) VALUES ('u1', 'token', 'mint', 'SYM', 'Symbol', NULL, 21)");
+    expect(() =>
+      db.exec("INSERT INTO assets (user_id, kind, ref, symbol, name, logo, added_at) VALUES ('u1', 'other', 'x', 'X', 'X', NULL, 21)"),
+    ).toThrow();
+    db.exec(
+      "INSERT INTO strategy_log (run_id, at, kind, name, text, symbol, bar, thread, signals, vals, written_by) VALUES ('r1', 22, 'order', 'buy', 'bought', 'SOL', 1, NULL, '[]', '{}', 'cognis')",
+    );
+    expect(() =>
+      db.exec(
+        "INSERT INTO strategy_log (run_id, at, kind, name, text, symbol, bar, thread, signals, vals, written_by) VALUES ('r2', 22, 'order', 'buy', 'bought', 'SOL', 1, NULL, '[]', '{}', 'agent')",
+      ),
+    ).toThrow();
+    db.close();
+  });
+
+  it("property — 0015 keeps every valid github or google identity row unchanged", () => {
+    const db = freshDb();
+    apply(
+      db,
+      FILES.filter((file) => file <= LAST_BEFORE_UPGRADE),
+    );
+    db.exec("INSERT INTO users (id, wallet_pubkey, created_at) VALUES ('u1', NULL, 1), ('u2', NULL, 2)");
+    const row = fc.record({
+      provider: fc.constantFrom("github", "google"),
+      subject: fc.string({ minLength: 1, maxLength: 80 }),
+      userId: fc.constantFrom("u1", "u2"),
+      handle: fc.option(fc.string({ maxLength: 80 }), { nil: null }),
+      createdAt: fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }),
+    });
+    const readAll = (): z.infer<typeof IdentityRow>[] =>
+      z
+        .array(IdentityRow)
+        .parse(
+          db
+            .prepare("SELECT provider, subject, user_id, handle, created_at FROM identities ORDER BY provider, subject")
+            .all(),
+        );
+    fc.assert(
+      fc.property(row, (identity) => {
+        db.exec("BEGIN");
+        try {
+          db.prepare(
+            "INSERT INTO identities (provider, subject, user_id, handle, created_at) VALUES (?, ?, ?, ?, ?)",
+          ).run(identity.provider, identity.subject, identity.userId, identity.handle, identity.createdAt);
+          const before = readAll();
+          db.exec(sqlOf("0015_privy.sql"));
+          expect(readAll()).toEqual(before);
+        } finally {
+          db.exec("ROLLBACK");
+        }
+      }),
+      { numRuns: 100 },
+    );
+    db.close();
+  });
+});
