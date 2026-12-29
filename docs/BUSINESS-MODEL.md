@@ -15,6 +15,20 @@ as an offer until the owner sets it. The numbers are illustrative starting point
   Tiers can lower the platform's execution fee and the minimum deposit for paying users,
   once a real execution venue exists and the economics are known.
 
+## Affiliate revenue (Garuda referral)
+
+The owner reported on 2026-12-29 that Garuda Markets will give Cognis a 40% affiliate link.
+The exact link/code and written terms are still pending: what the 40% applies to (first
+challenge only, recurring, before or after refunds), attribution window, payout schedule
+and currency, and permitted promotion channels. Treat the rate as unconfirmed until that
+arrives.
+
+Illustrative only: if ten referred users each buy a $100 challenge and 40% applies to the
+full fee, the commission would be $400. Do not forecast this as revenue until the terms,
+link and actual payout are verified in Garuda's dashboard. Every link that carries the code
+is shown with the disclosure required by MN-VN-3; the 40% is Cognis's commission, not a
+customer discount.
+
 ## Proposed tiers (illustrative only)
 
 | | Free | Paid tier (working name "Priority") |
