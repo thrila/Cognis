@@ -42,6 +42,20 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-29 — go-to-market plan: Garuda 40% affiliate and first-users launch plan
+- **Type:** setup
+- **Spec:** none touched; docs only. Owner confirmed: not needed.
+- **What changed:**
+  - Updated `docs/GTM.md`: recorded the owner-provided Garuda Markets 40% affiliate term as pending the exact link/code and written terms, added the code-fit and disclosure steps (`GARUDA_REF_CODE` expects 4–16 uppercase alphanumerics and builds `?ref=CODE`; update code/SPEC/tests if the real link differs), and added the launch gate, blocker list, launch sequence to first 100 users, proposed 30-day targets, referral metrics and guardrails (40% is Cognis's commission, not a customer discount).
+  - Updated `docs/LAUNCH.md` with the referral link setup, term-confirmation and disclosure checks before deploy and the post-deploy verification that `/api/v1/venues` and `/api/v1/programs` show the affiliate link and disclosure.
+  - Updated `docs/BUSINESS-MODEL.md` with the Garuda affiliate revenue note and an illustrative commission example, kept explicitly unconfirmed until terms and payout are verified.
+- **Gates and what each caught:** docs only; no code changed, so typecheck, lint, tests, property/reference/race/crash tests, Stryker and audit were not run.
+- **Shown to fail on a planted bug:** none; no tests changed.
+- **Rules bent or disabled:** none.
+- **Not verified:** the 40% commission, what it applies to, attribution window, payout terms, and the exact affiliate link/code are owner-reported/pending, not confirmed by Garuda's program terms; no referral link is live and no commission has been earned or checked in Garuda's dashboard. The production deploy and remote migrations remain blocked on Cloudflare account access (see the entry below).
+- **Time:** about 15 minutes.
+- **Proposed spec changes:** none.
+
 ### 2026-12-29 — finalise the migration and deployment checklist
 - **Type:** setup
 - **Spec:** none touched; docs, a migration test and the launch checklist only. Owner confirmed: not needed.
