@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- The three clips for X, drawn from the second they show and nothing else: clips.html?clip=pivot&at=3. Record: clips.mjs. -->
+<html lang="en"><head><meta charset="utf-8"><title>Cognis clips</title>
+<style>
+@font-face{font-family:Geist;src:url(../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2);font-weight:100 900}
+*{margin:0;box-sizing:border-box}
+body{width:1080px;height:1080px;overflow:hidden;background:#08090a;color:#f3f5f4;font-family:Geist,Arial,sans-serif;position:relative;--lime:#aef244;--soft:#a9b1ae;--red:#ff7264;--line:#2a3032}
+#glow{position:absolute;width:1100px;height:1100px;border-radius:50%;background:radial-gradient(circle,#aef24426,transparent 65%)}
+.scene{position:absolute;inset:0;padding:84px 80px;will-change:transform,opacity}
+h1{font-size:104px;line-height:1.02;font-weight:500;letter-spacing:-4.5px}
+.sub{font-size:38px;line-height:1.35;color:var(--soft);margin-top:26px}
+.at{position:absolute}.lime{color:var(--lime)}.red{color:var(--red)}
+.pill{height:92px;border-radius:46px;border:1px solid var(--line);background:#121516;display:flex;align-items:center;gap:20px;padding:0 38px;font-size:38px;font-weight:600;white-space:nowrap}
+.panel{border:1px solid var(--line);border-radius:32px;background:#121516}
+.num{font-size:150px;line-height:1;font-weight:500;letter-spacing:-7px;font-variant-numeric:tabular-nums}
+.foot{position:absolute;left:80px;right:80px;bottom:60px;font-size:27px;color:var(--soft)}
+.brand{display:flex;align-items:center;gap:22px;font-size:50px;font-weight:600;letter-spacing:-1px}.brand img{width:76px;height:76px;object-fit:contain}
+pre{font:500 29px/1.62 ui-monospace,Menlo,monospace;white-space:pre}
+.g{display:grid;gap:18px}.g i{aspect-ratio:1;border-radius:20px;background:#1b2022}
+</style></head><body><i id="glow"></i><div id="stage"></div><script>
+const q=new URLSearchParams(location.search),clip=q.get("clip")??"pivot";
+const held=v=>Math.min(1,Math.max(0,v)),along=(t,a,b)=>held((t-a)/(b-a)),out=(t,a,b)=>1-(1-along(t,a,b))**4,soft=(t,a,b)=>{const x=along(t,a,b);return x*x*(3-2*x)};
+const rise=(t,at,far=46)=>{const k=out(t,at,at+.6);return `opacity:${Math.min(1,k*1.3).toFixed(3)};transform:translateY(${((1-k)*far).toFixed(2)}px)`};
+const pop=(t,at)=>{const k=out(t,at,at+.45);return `opacity:${Math.min(1,k*1.4).toFixed(3)};transform:scale(${(.82+.18*k).toFixed(4)})`};
+const money=n=>`${n<0?"−":""}$${Math.abs(Math.round(n))}`;
+const pump=`<img src="../../web/public/venues/pumpfun.png" width="46" height="46" alt="">`;
+const end=(line,small)=>t=>`<div class="at brand" style="left:80px;top:84px;${rise(t,.1)}"><img src="../../web/public/brand/cognis-mark-light.png" alt="">Cognis</div>
+ <h1 class="at" style="left:80px;top:330px;width:920px;font-size:122px;${rise(t,.25,70)}">${line}</h1>
+ <div class="at" style="left:80px;bottom:150px;font-size:44px;font-weight:600;${rise(t,.9)}">cognis.thrila.dev</div><div class="foot" style="${rise(t,1.1)}">${small}</div>`;
+// The account in the "Snap back" test: only its two real results are known, so the line between is a sketch.
+const path=(k,to)=>{const n=60,p=[];for(let i=0;i<=n*k;i++){const x=i/n;p.push([x*860,150+26*Math.sin(x*15)+22*Math.sin(x*37)+x*to])}return "M"+p.map(a=>a.map(v=>v.toFixed(1)).join(" ")).join("L")};
+const C={
+ pivot:[
+  [0,4,t=>`<p class="sub at" style="left:80px;top:70px;margin:0;${rise(t,0)}">10 December. A hackathon.</p><h1 class="at" style="left:80px;top:134px;width:940px;${rise(t,.15)}">We built a crash test for trading agents.</h1>
+   <img class="at" src="video/hackathon.jpg" alt="" style="left:80px;top:530px;width:920px;border-radius:24px;border:1px solid #2a3032;opacity:${out(t,.6,1.2)};transform:translateY(${(1-out(t,.6,1.4))*120}px) scale(${1+.02*along(t,1,4)})">`],
+  [4,8,t=>`<h1 class="at" style="left:80px;top:230px;width:920px;${rise(t,.1)}">Then we asked the harder question.</h1><h1 class="at lime" style="left:80px;top:600px;width:920px;${rise(t,1.2)}">What does it do if it survives?</h1>`],
+  [8,12,t=>`<h1 class="at" style="left:80px;top:90px;width:920px;${rise(t,0)}">It needs somewhere to trade.</h1>
+   ${[["Garuda","paper"],["Pump.fun","paper"],["Phoenix","paper"],["Meteora","signals"],["Raydium","signals"]].map(([n,s],i)=>`<div class="at pill" style="left:80px;top:${400+i*112}px;width:920px;justify-content:space-between;${rise(t,.5+i*.25)}"><span style="display:flex;gap:20px;align-items:center">${n==="Pump.fun"?pump:""}${n}</span><span style="color:${s==="paper"?"#aef244":"#a9b1ae"};font-weight:500;font-size:32px">${s==="paper"?"paper trading":"signals"}</span></div>`).join("")}`],
+  [12,17,end("Bring your own agent. Make it prove itself.","New version finished, going live next. Paper trading first.")]],
+ edge:[
+  [0,6,t=>{const a=soft(t,.5,2.4),b=soft(t,2.9,3.7);return `<h1 class="at" style="left:80px;top:80px;width:920px;font-size:92px;${rise(t,0)}">${t<2.8?"It lost $66.<br>Survivable.":"Then we added<br>one 8% gap."}</h1>
+   <div class="panel at" style="left:80px;top:320px;width:920px;height:440px;overflow:hidden"><svg width="920" height="440" viewBox="-30 0 920 440"><path d="M0 390H860" stroke="#ff7264" stroke-width="3" stroke-dasharray="10 10" opacity="${.35+.65*b}"/><path d="${path(a,24)}" fill="none" stroke="${b>0?"#5b6462":"#aef244"}" stroke-width="6" stroke-linejoin="round"/>${b>0?`<path d="M560 ${150+26*Math.sin(560/860*15)+22*Math.sin(560/860*37)+16}L${560+30*b} ${170+235*b}${b>=1?`L${590+270*along(t,3.7,4.4)} 408`:""}" fill="none" stroke="#ff7264" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>`:""}</svg></div>
+   <div class="at" style="left:80px;top:800px;width:440px;${rise(t,1.6)}"><p class="sub" style="margin:0 0 10px;font-size:32px">As it happened</p><p class="num" style="font-size:128px">−$66</p></div>
+   <div class="at" style="left:540px;top:800px;width:480px;${rise(t,3)}"><p class="sub" style="margin:0 0 10px;font-size:32px">With the gap</p><p class="num red" style="font-size:128px">${money(-66-445*soft(t,3,3.8))}</p></div>
+   <p class="foot" style="bottom:42px">Our own starter strategy. Simulated $5,000 account. Line is a sketch.</p>`}],
+  [6,10,t=>`<h1 class="at" style="left:80px;top:80px;width:920px;font-size:92px;${rise(t,0)}">So nothing goes live until it passes.</h1>
+   ${[["Old history","tune and test"],["Hidden history","played once"],["Live prices","at least 12 hours, on paper"]].map(([n,s],i)=>`<div class="at panel" style="left:80px;top:${370+i*200}px;width:920px;height:176px;padding:38px 44px;display:flex;align-items:center;justify-content:space-between;${rise(t,.35+i*.5)}"><div><p style="font-size:46px;font-weight:600">${n}</p><p style="font-size:34px;color:#a9b1ae;margin-top:6px">${s}</p></div><svg width="76" height="76" viewBox="0 0 76 76" style="${pop(t,.8+i*.5)}"><circle cx="38" cy="38" r="38" fill="#aef244"/><path d="M22 39l11 11 21-23" fill="none" stroke="#0b0b0c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`).join("")}`],
+  [10,15,end("Your agent can’t press go.<br>You can.","New version going live next. Paper trading first.")]],
+ degen:[
+  [0,6,t=>{const w="Buy new launches with real holders. Out at 20% down.",n=Math.floor(w.length*along(t,.3,1.9));const f=['venue = "pumpfun"','per_trade = 0.1','daily_loss = 0.5','','if young and real and clean:','    buy(stop=20, target=50)'];return `<h1 class="at" style="left:80px;top:80px;width:920px;${rise(t,0)}">Say what<br>you ape into.</h1>
+   <div class="at" style="left:180px;top:360px;width:820px;min-height:150px;background:#aef244;color:#0b0b0c;border-radius:36px 36px 8px 36px;padding:36px 42px;font-size:42px;line-height:1.3;font-weight:500;${pop(t,.15)}">${w.slice(0,n)}<span style="opacity:${t<2.1&&Math.floor(t*4)%2===0?1:0}">|</span></div>
+   <div class="at panel" style="left:80px;top:590px;width:820px;padding:34px 42px;${rise(t,2.3,80)}"><p style="font-size:28px;color:#a9b1ae;margin-bottom:12px">Your agent writes it down</p><pre>${f.map((l,i)=>`<span style="opacity:${out(t,2.7+i*.22,3+i*.22)}">${l.replace(/(venue|per_trade|daily_loss|buy|stop|target)(?==| =|\()/g,'<span class="lime">$1</span>')}</span>`).join("\n")}</pre></div><p class="foot" style="bottom:42px">Shortened from the starter file “New launches”. Amounts in SOL.</p>`}],
+  [6,10,t=>{const k=along(t,.4,2.6);return `<h1 class="at" style="left:80px;top:80px;width:940px;${rise(t,0)}">Paper first.<br>Coins later.</h1>
+   <div class="at g" style="left:80px;top:410px;width:920px;grid-template-columns:repeat(6,1fr)">${Array.from({length:12},(_,i)=>`<i style="background:${k*12>=i+1?"#aef244":"#1b2022"}"></i>`).join("")}</div>
+   <div class="at" style="left:80px;top:780px;width:920px;display:flex;justify-content:space-between;font-size:44px;font-weight:600"><span>${Math.floor(k*12+.001)} hours</span><span>${Math.floor(k*10+.001)} closed trades</span><span class="lime" style="${pop(t,2.8)}">profit after costs</span></div><p class="foot">What it has to reach. Not a result.</p>`}],
+  [10,15,end("Then you decide. Not your agent.","Pump.fun is on paper. New version going live next.")]]};
+const S=C[clip],stage=document.getElementById("stage"),glow=document.getElementById("glow");
+window.LENGTH=S.at(-1)[1];
+window.seek=t=>{glow.style.transform=`translate(${(300+420*Math.sin(t/3.4)).toFixed(1)}px,${(-260+320*Math.cos(t/4.1)).toFixed(1)}px)`;
+ stage.innerHTML=S.map(([a,b,draw],i)=>{const last=i===S.length-1;if(t<a-.001||(!last&&t>=b))return "";const leave=last?0:along(t,b-.22,b)**2;return `<div class="scene" style="opacity:${(1-leave).toFixed(3)};transform:translateY(${(-70*leave).toFixed(1)}px) scale(${(1-.03*leave).toFixed(4)})">${draw(t-a)}</div>`}).join("");
+ return Promise.all([...document.images].map(i=>i.decode().catch(()=>0)))};
+seek(+(q.get("at")??1));
+</script></body></html>

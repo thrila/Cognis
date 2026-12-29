@@ -3,17 +3,17 @@ import AVFoundation
 import AppKit
 
 let args = CommandLine.arguments
-guard args.count == 4, let fps = Int32(args[3]) else { fatalError("encode.swift <frames> <out.mp4> <fps>") }
+guard args.count == 4 || args.count == 6, let fps = Int32(args[3]) else { fatalError("encode.swift <frames> <out.mp4> <fps> [<width> <height>]") }
 let folder = URL(fileURLWithPath: args[1]), target = URL(fileURLWithPath: args[2])
 let frames = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "jpg" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-let (w, h) = (1920, 1080)
+let (w, h) = args.count == 6 ? (Int(args[4])!, Int(args[5])!) : (1920, 1080)
 try? FileManager.default.removeItem(at: target)
 let writer = try AVAssetWriter(outputURL: target, fileType: .mp4)
 writer.shouldOptimizeForNetworkUse = true
 let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
   AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
   AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
-  AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 7_000_000, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel],
+  AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 7_000_000 * w * h / (1920 * 1080), AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel],
 ])
 let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h])
 writer.add(input)
