@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Button } from "./components/ui.js";
 import { Screen } from "./Screen.js";
 import { match } from "./platform/router.js";
 import { ComparePage } from "./pages/Compare.js";
@@ -57,9 +58,12 @@ function ScenarioBuilderScreen(): ReactNode {
 
 function NotFound(): ReactNode {
   return (
-    <div className="p-6">
+    <div className="grid justify-items-start gap-4 p-6">
       <h1 className="text-head font-semibold">Page not found</h1>
-      <p className="text-text-2">That address is not part of Cognis. Use the navigation to find your way.</p>
+      <p className="text-text-2">The link may be old.</p>
+      <Button kind="primary" href="/app/desk">
+        Go to Home
+      </Button>
     </div>
   );
 }

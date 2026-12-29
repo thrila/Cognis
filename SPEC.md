@@ -723,11 +723,16 @@ Requested by the owner on 2026-12-27: people browse assets and add their own.
 - Let a signed-in person, or their agent, browse every Phoenix market and search every Solana token the
   feed knows by name, symbol or address, and keep a list of up to 200.
 - Say of each whether a strategy file can trade it, and whether a token is verified.
+- Show each market's price and its change over 24 hours, from Phoenix's own statistics.
+- List markets with the closest match to the search first, then BTC, ETH and SOL, then by dollars traded
+  in the last day.
 
 **Must never**
 - MN-AS-1: What is kept about an asset comes from the feed, never from the caller. A token is known by its
   address: two with one name are two assets, and the address is always shown.
 - MN-AS-2: Nobody sees or changes another person's list.
+- MN-AS-3: A price two minutes old or older is never shown. When Phoenix gives no prices the list still
+  opens, without them.
 
 **Known limits:** tokens can be listed and hunted, not yet traded by a strategy file.
 
@@ -1122,6 +1127,8 @@ bps. No money is computed from them.
   the arrow keys and tried. It fills in as the tests finish.
 - Home opens on the user's main run at full width: its price or equity, its open trade between the stop
   and the target, and how much is left before it is stopped. What needs the user sits on top of it.
+- Say the server is busy, and to wait and try again, when the host in front of Cognis answers for it (a
+  5xx that is not in Cognis's own shape). Only an answer from Cognis itself is called a mismatch.
 - Meet `docs/ui-spec.md` for layout, states, keyboard access and `prefers-reduced-motion`.
 
 **Must never** (invariants)

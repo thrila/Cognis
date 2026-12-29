@@ -20,6 +20,15 @@ export interface Asset {
   readonly logo: string | null;
 }
 
+/** A market's price now, and what the last day did to it. */
+export interface Price {
+  readonly symbol: string;
+  readonly usd: number;
+  /** Null when Phoenix has no price from a day ago. */
+  readonly change24hPct: number | null;
+  readonly dayVolumeUsd: number;
+}
+
 const Listed = z.object({
   symbol: z.string().regex(/^[A-Za-z0-9]{1,20}$/),
   marketStatus: z.string(),
@@ -45,6 +54,8 @@ const Side = z.array(z.tuple([z.number().positive(), z.number().min(0)]).rest(z.
 const Book = z.object({ bids: Side, asks: Side });
 const Stats = z.object({ mark_price: z.number().positive(), open_interest: z.number().min(0), day_volume_usd: z.number().min(0), eight_hour_funding_rate: z.number() });
 
+const Now = z.object({ symbol: z.string(), mark_price: z.number().positive(), prev_day_mark_price: z.number().positive().nullish().catch(null), day_volume_usd: z.number().min(0).catch(0) });
+
 /** Division rounds a price that is exactly on the edge to either side; this counts both. */
 const EDGE = 1e-6;
 
@@ -68,6 +79,8 @@ export function depthOf(book: z.output<typeof Book>): Pick<Depth, "mid" | "sprea
 export interface Phoenix {
   depth(symbol: string): Promise<Depth>;
   assets(): Promise<Asset[]>;
+  /** Every market's price in one request. */
+  prices(): Promise<Price[]>;
   candles(symbol: string, timeframe: Timeframe, from: number, to: number): Promise<Candle[]>;
 }
 
@@ -93,6 +106,17 @@ export function newPhoenix(fetchFn: VenueFetch, timeoutMs = VENUE_TIMEOUT_MS): P
         const { symbol, marketStatus, leverageTiers, metadata } = m.data;
         const logo = metadata?.logoUri ?? "";
         return [{ symbol, name: metadata?.name ?? symbol, class: metadata?.assetClass ?? "other", maxLeverage: Math.max(...leverageTiers.map((t) => t.maxLeverage)), open: marketStatus === "active", logo: LOGO.test(logo) ? logo : null }];
+      });
+    },
+    prices: async () => {
+      const all = z.object({ markets: z.array(z.unknown()) }).safeParse(await read("/v1/markets/stats/latest"));
+      if (!all.success) throw new VenueError(502, "Phoenix's prices were not in the expected shape");
+      return all.data.markets.flatMap((r) => {
+        const m = Now.safeParse(r);
+        if (!m.success) return [];
+        const { symbol, mark_price: usd, prev_day_mark_price: before, day_volume_usd: dayVolumeUsd } = m.data;
+        const pct = before == null ? null : (usd / before - 1) * 100;
+        return [{ symbol, usd, change24hPct: pct !== null && Number.isFinite(pct) ? pct : null, dayVolumeUsd }];
       });
     },
     depth: async (symbol) => {

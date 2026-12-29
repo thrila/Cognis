@@ -53,6 +53,8 @@ export const apiKey = keyStore(
 
 const failure = (code: string, message: string, fix?: string): Outcome<never> => ({ ok: false, error: fix === undefined ? { code, message } : { code, message, fix } });
 
+const BUSY = failure("unavailable", "Cognis is busy right now.", "Wait a minute and try again.");
+
 async function call<T extends z.ZodType>(path: string, schema: T, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<Outcome<z.output<T>>> {
   const key = apiKey.get();
   const headers: Record<string, string> = { accept: "application/json" };
@@ -74,15 +76,22 @@ async function call<T extends z.ZodType>(path: string, schema: T, init: { method
   try {
     json = await res.json();
   } catch {
-    if (res.status >= 500) return failure("unavailable", "Cognis is not answering right now.", "Wait a moment and try again.");
-    return failure("bad_reply", `The server sent something that is not JSON (HTTP ${String(res.status)}).`);
+    return res.status >= 500 ? BUSY : failure("bad_reply", `The server sent something that is not JSON (HTTP ${String(res.status)}).`);
   }
+  return readReply(res.status, json, schema);
+}
+
+/**
+ * What a JSON reply means. A 5xx that is not in Cognis's own shape came from the host in front of
+ * it (Cloudflare answers for a worker that ran out of time or memory), so it is a wait, not a mismatch.
+ */
+export function readReply<T extends z.ZodType>(status: number, json: unknown, schema: T): Outcome<z.output<T>> {
   const shapeError = failure("bad_reply", "The server's reply did not have the expected shape.", "Reload the page; if it keeps happening, the web app and API versions differ.");
   const env = Envelope.safeParse(json);
-  if (!env.success) return shapeError;
+  if (!env.success) return status >= 500 ? BUSY : shapeError;
   if (!env.data.ok) {
     const err = ApiError.safeParse(env.data.error);
-    return err.success ? { ok: false, error: err.data } : shapeError;
+    return err.success ? { ok: false, error: err.data } : status >= 500 ? BUSY : shapeError;
   }
   const data = schema.safeParse(env.data.data);
   return data.success ? { ok: true, data: data.data } : shapeError;

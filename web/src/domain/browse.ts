@@ -8,10 +8,11 @@ export const className = (c: string): string => CLASS[c] ?? c.charAt(0).toUpperC
 /** "DezX…B263": enough of an address to tell two tokens of one name apart. */
 export const shortMint = (mint: string): string => (mint.length <= 11 ? mint : `${mint.slice(0, 4)}…${mint.slice(-4)}`);
 
-/** A token's price at a length that shows it: tiny ones keep three digits that matter. */
+/** A price at a length that shows it: four places under $10 (currencies move in the fourth), and tiny ones keep three digits that matter. */
 export function tokenPrice(v: number): string {
   if (!Number.isFinite(v) || v <= 0) return "$0";
-  if (v >= 1) return `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  // "$1,534.40", not "$1,534.4"; a whole number stays whole.
+  if (v >= 1) return `$${v.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(Number(v.toFixed(2))) ? 0 : 2, maximumFractionDigits: v < 10 ? 4 : 2 })}`;
   const places = Math.min(18, 2 - Math.floor(Math.log10(v)));
   return `$${v.toFixed(places).replace(/0+$/, "")}`;
 }

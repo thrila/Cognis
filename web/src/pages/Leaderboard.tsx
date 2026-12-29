@@ -1,11 +1,12 @@
 import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { Check, ExternalLink, Play, X } from "lucide-react";
+import { ArrowRight, Check, ExternalLink, Play, Plus, X } from "lucide-react";
 import { renderSVG } from "uqr";
 import type { Access, Mine } from "../api/schemas.js";
 import { BoardList, type Entry } from "../components/board.js";
 import { PageHead } from "../components/controls.js";
 import { Button, Failure, IconButton, Loading } from "../components/ui.js";
 import { useAccess, useAnswer, useFollow, useList, useWithdraw, type Action } from "../hooks/actions.js";
+import { newStrategy } from "../domain/venue.js";
 import { useBoard, useMine, usePlaybooks } from "../hooks/queries.js";
 
 // The leaderboard for someone signed in: ask for a strategy or pay its author, follow it on
@@ -37,10 +38,26 @@ export function LeaderboardPage(): ReactNode {
       <PageHead title="Leaderboard">Validated strategies, ranked by how hard their results are to explain by luck.</PageHead>
       {board.state === "loading" ? <Loading label="Loading the leaderboard" rows={5} /> : null}
       {board.state === "error" ? <Failure what="The leaderboard" error={board.error} retry={board.retry} /> : null}
-      {board.state === "ready" && board.data.entries.length === 0 ? <p className="border-y border-border py-8 text-large">No one is on it yet. Validate a strategy, then list it below.</p> : null}
+      {board.state === "ready" && board.data.entries.length === 0 ? <Nobody /> : null}
       {board.state === "ready" && board.data.entries.length > 0 ? <BoardList entries={board.data.entries} action={(e) => <RowAction entry={e} me={me} open={() => setOpen(e)} />} /> : null}
       {open === null ? null : <Ask key={open.id} entry={open} close={() => setOpen(null)} refresh={refresh} />}
       {me === null ? null : <Yours me={me} refresh={refresh} />}
+    </div>
+  );
+}
+
+/** An empty board, with the one step that leads onto it. */
+function Nobody(): ReactNode {
+  const mine = usePlaybooks("all");
+  const has = mine.state === "ready" && mine.data.length > 0;
+  return (
+    <div className="grid justify-items-start gap-4 border-y border-border py-8">
+      <p className="text-large">No one is on it yet. The first place is open to any validated strategy.</p>
+      {mine.state === "loading" ? null : (
+        <Button kind="primary" icon={has ? ArrowRight : Plus} href={has ? "/app/playbooks" : newStrategy("garuda")}>
+          {has ? "Validate one of yours" : "New strategy"}
+        </Button>
+      )}
     </div>
   );
 }

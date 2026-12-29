@@ -33,6 +33,7 @@ function Evidence(props: { b: Backtest }): ReactNode {
           {data.bars.toLocaleString("en-US")} bars, {day(data.from)} to {day(data.to)}
         </p>
         <p className={data.missing === 0 ? "text-text-2" : "text-warn"}>{data.missing === 0 ? "No bars missing" : `${String(data.missing)} bars missing`}</p>
+        <p className="text-text-2">Newer bars are kept back for validation.</p>
       </div>
       <div>
         <h3 className="font-semibold">By market</h3>

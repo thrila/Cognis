@@ -2,7 +2,7 @@ import { z } from "zod";
 import { appError, fail, ok, type Result } from "../model/errors.js";
 import type { Clock } from "../platform/clock.js";
 import type { TokenSearch } from "../platform/jupiter.js";
-import type { Asset, Phoenix } from "../platform/phoenix.js";
+import type { Asset, Phoenix, Price } from "../platform/phoenix.js";
 import type { AssetRepository, AssetRow } from "../repository/assets.js";
 
 // What can be traded or watched, to browse and to keep a list of (SPEC.md "Assets"): Phoenix's
@@ -11,6 +11,11 @@ import type { AssetRepository, AssetRow } from "../repository/assets.js";
 export const MAX_ASSETS = 200;
 const KEEP_MS = 10 * 60_000;
 const SHOWN = 60;
+/** Prices are asked for again after this long, and never shown once they are PRICE_OLD_MS old. */
+const PRICE_KEEP_MS = 20_000;
+export const PRICE_OLD_MS = 2 * 60_000;
+/** The markets most people come for, before the rest. */
+const MAJORS: readonly string[] = ["BTC", "ETH", "SOL"];
 
 const Mint = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, "a Solana token address");
 export const BrowseInput = z.strictObject({ kind: z.enum(["perp", "token"]).default("perp"), query: z.string().trim().max(60).default(""), class: z.string().max(40).optional() });
@@ -25,11 +30,20 @@ export interface AssetDeps {
   readonly clock: Clock;
 }
 
+/** The order markets are listed in: the closest match first, then the majors, then the most traded today. */
+export function inOrder<T extends { readonly symbol: string }>(all: readonly T[], query: string, volume: (symbol: string) => number): T[] {
+  const q = query.toLowerCase();
+  const match = (s: string): number => (s.toLowerCase() === q ? 0 : s.toLowerCase().startsWith(q) ? 1 : 2);
+  const major = (s: string): number => (MAJORS.includes(s) ? MAJORS.indexOf(s) : MAJORS.length);
+  return [...all].sort((a, b) => match(a.symbol) - match(b.symbol) || major(a.symbol) - major(b.symbol) || volume(b.symbol) - volume(a.symbol) || a.symbol.localeCompare(b.symbol));
+}
+
 /** Phoenix's list, kept for every request one server instance serves. */
 export class AssetList {
   private kept: { at: number; assets: Asset[] } | null = null;
+  private priced: { at: number; prices: ReadonlyMap<string, Price> } | null = null;
   constructor(
-    private readonly phoenix: Pick<Phoenix, "assets">,
+    private readonly phoenix: Pick<Phoenix, "assets" | "prices">,
     private readonly clock: Clock,
   ) {}
   /** An old list beats none: symbols change rarely. */
@@ -42,6 +56,19 @@ export class AssetList {
       if (this.kept === null) throw e;
     }
     return this.kept.assets;
+  }
+  /** Prices by symbol: none rather than old ones when Phoenix does not answer (MN-AS-3). */
+  async prices(): Promise<ReadonlyMap<string, Price>> {
+    const now = this.clock.now();
+    if (this.priced !== null && now - this.priced.at < PRICE_KEEP_MS) return this.priced.prices;
+    try {
+      const prices = new Map((await this.phoenix.prices()).map((p) => [p.symbol, p]));
+      // A slow answer never replaces one that was asked for later.
+      if (this.priced === null || now >= this.priced.at) this.priced = { at: now, prices };
+    } catch (e) {
+      console.error("asset prices", e instanceof Error ? e.message : "");
+    }
+    return this.priced !== null && this.clock.now() - this.priced.at < PRICE_OLD_MS ? this.priced.prices : new Map();
   }
 }
 
@@ -63,13 +90,11 @@ export class AssetService {
         const found = await this.d.tokens(i.query);
         return ok({ kind: "token", total: found.length, assets: found.slice(0, SHOWN).map((t) => ({ kind: "token", ref: t.mint, symbol: t.symbol, name: t.name, logo: t.icon, class: t.launchpad ?? "token", mine: mine.has(`token ${t.mint}`), in_strategies: false, verified: t.verified, price_usd: t.usd, market_cap_usd: t.mcap, liquidity_usd: t.liquidity, change_24h_pct: t.change24h })) });
       }
-      const [all, traded] = [await this.list.get(), await this.d.traded().catch((): ReadonlySet<string> => new Set())];
+      const [all, traded, prices] = await Promise.all([this.list.get(), this.d.traded().catch((): ReadonlySet<string> => new Set()), this.list.prices()]);
       const q = i.query.toLowerCase();
-      const hits = all.filter((a) => (i.class === undefined || a.class === i.class) && (q === "" || a.symbol.toLowerCase().includes(q) || a.name.toLowerCase().includes(q)));
-      // An exact symbol first, then those that start with it.
-      const rank = (a: Asset): number => (a.symbol.toLowerCase() === q ? 0 : a.symbol.toLowerCase().startsWith(q) ? 1 : 2);
-      hits.sort((a, b) => rank(a) - rank(b) || a.symbol.localeCompare(b.symbol));
-      return ok({ kind: "perp", total: hits.length, classes: [...new Set(all.map((a) => a.class))].sort(), assets: hits.map((a) => ({ kind: "perp", ref: a.symbol, symbol: a.symbol, name: a.name, logo: a.logo, class: a.class, mine: mine.has(`perp ${a.symbol}`), in_strategies: traded.has(a.symbol), verified: true, max_leverage: a.maxLeverage, open: a.open })) });
+      const found = all.filter((a) => (i.class === undefined || a.class === i.class) && (q === "" || a.symbol.toLowerCase().includes(q) || a.name.toLowerCase().includes(q)));
+      const hits = inOrder(found, q, (s) => prices.get(s)?.dayVolumeUsd ?? 0);
+      return ok({ kind: "perp", total: hits.length, classes: [...new Set(all.map((a) => a.class))].sort(), assets: hits.map((a) => ({ kind: "perp", ref: a.symbol, symbol: a.symbol, name: a.name, logo: a.logo, class: a.class, mine: mine.has(`perp ${a.symbol}`), in_strategies: traded.has(a.symbol), verified: true, max_leverage: a.maxLeverage, open: a.open, price_usd: prices.get(a.symbol)?.usd ?? null, change_24h_pct: prices.get(a.symbol)?.change24hPct ?? null })) });
     } catch (e) {
       return down(e);
     }

@@ -40,6 +40,14 @@ describe("Phoenix's market data", () => {
       { symbol: "EVIL", name: "EVIL", class: "other", maxLeverage: 25, open: true, logo: null },
     ]);
   });
+  it("reads every price in one request, and drops what it cannot read", async () => {
+    const at = (symbol: string, over: object = {}) => ({ symbol, mark_price: 110, prev_day_mark_price: 100, day_volume_usd: 5, ...over });
+    const { fetcher, asked } = reply({ markets: [at("SOL"), at("NEW", { prev_day_mark_price: null }), at("ODD", { prev_day_mark_price: 0, day_volume_usd: "x" }), at("ZERO", { mark_price: 0 }), 5, at("TINY", { mark_price: 1e300, prev_day_mark_price: 1e-300 })] });
+    const got = await newPhoenix(fetcher).prices();
+    expect(asked).toEqual(["https://perp-api.phoenix.trade/v1/markets/stats/latest"]);
+    expect(got.map((p) => [p.symbol, p.usd, p.change24hPct === null ? null : Number(p.change24hPct.toFixed(6)), p.dayVolumeUsd])).toEqual([["SOL", 110, 10, 5], ["NEW", 110, null, 5], ["ODD", 110, null, 0], ["TINY", 1e300, null, 5]]);
+    for (const bad of [reply("<html>"), reply([]), reply({ markets: 1 }), reply({}, 503)]) await expect(newPhoenix(bad.fetcher).prices()).rejects.toThrow(VenueError);
+  });
 });
 
 describe("the order book", () => {
@@ -83,7 +91,7 @@ describe("Garuda with Phoenix beside it", () => {
   const candle = (close: bigint): Candle => ({ time: H, open: close, high: close, low: close, close });
   const no = (why: string) => () => Promise.reject(new VenueError(503, why));
   const garuda = (candles: Venue["candles"]): Venue => ({ rules: () => Promise.resolve([{ ...OWN_ACCOUNT, id: "squire", name: "Squire" }]), markets: () => Promise.resolve([]), candles, key: no("key"), account: no("account"), order: () => Promise.resolve({ kind: "unknown", reason: "garuda" }) });
-  const phoenix = (candles: Venue["candles"]) => ({ assets: () => Promise.resolve([]), depth: () => Promise.reject(new Error("no book")), candles });
+  const phoenix = (candles: Venue["candles"]) => ({ assets: () => Promise.resolve([]), prices: () => Promise.resolve([]), depth: () => Promise.reject(new Error("no book")), candles });
   const [g, p] = [() => Promise.resolve([candle(1n)]), () => Promise.resolve([candle(2n)])];
   it("asks Garuda first and Phoenix when it fails, the other way round to fill the store", async () => {
     const close = async (v: Pick<Venue, "candles">) => (await v.candles("SOL", "1h", 0, H))[0]?.close;

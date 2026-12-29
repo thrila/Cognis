@@ -140,7 +140,7 @@ beforeEach(async () => {
     people: new PeopleService({ profiles: profile, portfolio }),
     listings: new ListingService({ listings: new ListingRepository(db), execution: executionRepo, runner: execution, payments: null, clock, random, bytes: () => new Uint8Array(32).fill(7) }),
     hunts,
-    assets: new AssetService({ repo: assetRepo, phoenix: { assets: () => Promise.resolve([]), depth: () => Promise.reject(new Error("down")) }, tokens: () => Promise.resolve([]), traded: () => Promise.resolve(new Set()), clock }, new AssetList({ assets: () => Promise.resolve([]) }, clock)),
+    assets: new AssetService({ repo: assetRepo, phoenix: { assets: () => Promise.resolve([]), depth: () => Promise.reject(new Error("down")) }, tokens: () => Promise.resolve([]), traded: () => Promise.resolve(new Set()), clock }, new AssetList({ assets: () => Promise.resolve([]), prices: () => Promise.resolve([]) }, clock)),
     card: () => Promise.resolve("<!doctype html><title>card</title>"),
     home: "https://cognis.example",
   };

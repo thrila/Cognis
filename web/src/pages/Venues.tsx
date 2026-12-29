@@ -11,7 +11,7 @@ import { Runway } from "../components/runway.js";
 import { Badge, Button, Failure, IconButton, Loading, Signed, Stale } from "../components/ui.js";
 import { LogoStack, TokenLogo } from "../components/ui/TokenLogo.js";
 import { ago } from "../domain/format.js";
-import { newStrategy, strategyPath, TRADED, venueIn, type Traded } from "../domain/venue.js";
+import { ACCOUNTS_CLOSED, newStrategy, strategyPath, TRADED, venueIn, type Traded } from "../domain/venue.js";
 import { forgetPumpWallet, useConnectPumpWallet, useConnectVenue, useDisconnectVenue, useStateSignup } from "../hooks/actions.js";
 import { PromoCallouts } from "./PromoCallouts.js";
 import { usePolling, useVenueWallet, useWallets } from "../hooks/data.js";
@@ -201,7 +201,7 @@ function Board(props: { venues: readonly Venue[]; data: Connections; refresh: ()
         })}
       </ul>
       <div className="board-panel">
-        {venue === undefined ? null : props.picked === "pumpfun" ? <Pumpfun paper={venue.paper_only} /> : props.picked === "phoenix" ? <OwnAccount /> : props.data.ready ? <Connect venue={venue} data={props.data} refresh={props.refresh} /> : <p className="panel text-text-2">Connecting accounts is switched off on this server. Paper trading works without it.</p>}
+        {venue === undefined ? null : props.picked === "pumpfun" ? <Pumpfun paper={venue.paper_only} /> : props.picked === "phoenix" ? <OwnAccount /> : props.data.ready ? <Connect venue={venue} data={props.data} refresh={props.refresh} /> : <p className="panel text-text-2">{ACCOUNTS_CLOSED}</p>}
       </div>
       <ul className="board-list board-next" aria-label="Next venues">
         {props.venues.map((v) =>

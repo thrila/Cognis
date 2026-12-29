@@ -19,8 +19,12 @@ export const marketPath = (a: { readonly kind: string; readonly ref: string }): 
 export const isToken = (ref: string): boolean => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(ref);
 export const onPumpfun = (id: string): boolean => id.startsWith("hunt_");
 
+/** Said where an account would be connected, on a server that cannot keep one. */
+export const ACCOUNTS_CLOSED = "Connecting your own account is not open yet. Paper trading works without it.";
+
 /** Where a page that moved lives now, or null. */
 export function movedTo(path: string): string | null {
+  if (path === "/app/agents") return "/app/connect";
   if (path === "/app/garuda") return "/app/venues";
   if (path === "/app/assets" || path === "/app/data") return "/app/markets";
   if (path === "/app/pools") return "/app/markets?show=pools";
