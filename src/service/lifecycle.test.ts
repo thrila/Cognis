@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { FakeGaruda, HOUR } from "../../test/fake-garuda.js";
+import { pass } from "../../test/stages.js";
 import { sqliteDb, type TestDb } from "../../test/sqlite-db.js";
 import { OPERATIONS } from "../controller/operations.js";
 import { EXAMPLE_PLAYBOOK } from "../core/playbook.js";
@@ -9,6 +10,7 @@ import { seededRandom } from "../core/random.js";
 import type { Result } from "../model/errors.js";
 import { fixedClock } from "../platform/clock.js";
 import { newVault, type Vault } from "../platform/vault.js";
+import { STAGES } from "../dao/playbooks.js";
 import { ExecutionRepository } from "../repository/execution.js";
 import { MarketStoreDao } from "../repository/market-store.js";
 import { ExecutionService, newAccountReads, StartDeploymentInput } from "./execution.js";
@@ -104,7 +106,7 @@ describe("a strategy's phases", () => {
     expect(running.runs).toMatchObject([{ id, status: "active" }]);
     expect(running.next).toContain("get_deployment");
     // Another version, and another person, have their own.
-    await save(FILE, winner.split("@")[0] ?? "");
+    await save({ ...FILE, source: FILE.source.replace("Always", "Second") }, winner.split("@")[0] ?? "");
     expect((await phases(`${winner.split("@")[0] ?? ""}@2`)).runs).toEqual([]);
     expect(await life.phases(OTHER, PhasesInput.parse({ playbook: winner }))).toMatchObject({ ok: false, error: { code: "not_found" } });
 
@@ -115,7 +117,7 @@ describe("a strategy's phases", () => {
     const p = "play_aaaaaaaaaa@1";
     const at = async (tradable: boolean, runs: object[]) => {
       const run = { playbook: p, program: "Squire", starting: "1", equity: "1", created_at: 0, ended_at: null };
-      const l = new LifecycleService({ get: () => Promise.resolve({ ok: true, value: { id: "play_aaaaaaaaaa", version: 1, name: "A", universe: ["SOL"], timeframe: "1h", older: true, spec: EXAMPLE_PLAYBOOK } }), readiness: () => Promise.resolve({ ok: true, value: { validation: {}, paper: { passed: tradable }, tradable, next: "n" } }), deployments: () => Promise.resolve(runs.map((r) => ({ id: "dep_aaaaaaaaaa", ...run, ...r }))), create: s.create.bind(s), restart: s.restart.bind(s) });
+      const l = new LifecycleService({ get: () => Promise.resolve({ ok: true, value: { id: "play_aaaaaaaaaa", version: 1, name: "A", stage: "paper", universe: ["SOL"], timeframe: "1h", older: true, spec: EXAMPLE_PLAYBOOK } }), readiness: () => Promise.resolve({ ok: true, value: { program: "squire", validation: {}, paper: { passed: tradable }, tradable, next: "n" } }), deployments: () => Promise.resolve(runs.map((r) => ({ id: "dep_aaaaaaaaaa", ...run, ...r }))), create: s.create.bind(s), restart: s.restart.bind(s) });
       return get(Phases, await l.phases(U, PhasesInput.parse({ playbook: p }))).phases.slice(3).map((q) => `${q.state}: ${q.says}`);
     };
     expect(await at(true, [])).toEqual(["done: Paper trial passed", "yours: Ready. Only the user can start it, in the web app"]);
@@ -160,6 +162,7 @@ describe("running again", () => {
 
   it("starts the same version, limits and guardrails afresh, and leaves the old run as it was", async () => {
     const p = await save();
+    await pass(db, p, "knight");
     const id = await start(p, { program: "knight", policy: { risk_per_trade_bps: 40, daily_stop_bps: 200, drawdown_stop_bps: 400, max_leverage_x100: 200, max_trades_per_day: 3, max_losses_in_row: 2, daily_profit_cap_bps: 300 } });
     await step(id);
     expect(await again(id)).toMatchObject({ ok: false, error: { code: "conflict" } });
@@ -179,6 +182,7 @@ describe("running again", () => {
     garuda.mode = "sandbox";
     const { id: connection } = get(z.object({ id: z.string() }), await s.connect(U, { label: "mine", key: "gks_supersecretvalue1234" }));
     const p = await save();
+    await pass(db, p);
     const first = await start(p, { mode: "sandbox", connection });
     await finish(first);
     const [a, b] = await Promise.all([again(first), again(first)]);
@@ -191,6 +195,7 @@ describe("running again", () => {
     garuda.mode = "sandbox";
     const { id: connection } = get(z.object({ id: z.string() }), await s.connect(U, { label: "mine", key: "gks_supersecretvalue1234" }));
     const p = await save();
+    await pass(db, p);
     const id = await start(p, { mode: "sandbox", connection });
     await finish(id);
     await fc.assert(
@@ -212,31 +217,37 @@ describe("each phase, in every state it can be in", () => {
   it("says one thing, offers the tools for it, and never a way to start live", async () => {
     const p = "play_aaaaaaaaaa@1";
     const spec = { source: FILE.source, params: {} };
-    for (const validation of [null, {}])
+    for (const stage of STAGES)
       for (const paper of [null, { passed: false }, { passed: true }])
         for (const tradable of [false, true])
           for (const paperRun of [null, "active", "stopping", "stopped"])
             for (const liveRun of [null, "active", "stopping", "stopped"]) {
               const run = (mode: string, status: string, n: number) => ({ id: `dep_${String(n).repeat(10)}`, playbook: p, mode, status, program: "Squire", starting: "1", equity: "1", created_at: 0, ended_at: null });
               const runs = [...(paperRun === null ? [] : [run("paper", paperRun, 2)]), ...(liveRun === null ? [] : [run("live", liveRun, 3)]), { ...run("paper", "active", 4), playbook: "play_aaaaaaaaaa@2" }];
-              const l = new LifecycleService({ get: () => Promise.resolve({ ok: true, value: { id: "play_aaaaaaaaaa", version: 1, name: "A", universe: ["SOL", "ETH"], timeframe: "1h", older: false, spec } }), readiness: () => Promise.resolve({ ok: true, value: { validation, paper, tradable, next: "ask readiness" } }), deployments: () => Promise.resolve(runs), create: s.create.bind(s), restart: s.restart.bind(s) });
+              const l = new LifecycleService({ get: () => Promise.resolve({ ok: true, value: { id: "play_aaaaaaaaaa", version: 1, name: "A", stage, universe: ["SOL", "ETH"], timeframe: "1h", older: false, spec } }), readiness: () => Promise.resolve({ ok: true, value: { program: "squire", validation: null, paper, tradable, next: "ask readiness" } }), deployments: () => Promise.resolve(runs), create: s.create.bind(s), restart: s.restart.bind(s) });
               const got = get(Phases, await l.phases(U, PhasesInput.parse({ playbook: p })));
               const on = (status: string | null): boolean => status === "active" || status === "stopping";
-              const [passed, trial, running, live] = [paper !== null, paper?.passed === true, on(paperRun), on(liveRun)];
+              const [passed, trial, running, live] = [stage === "paper" || stage === "live", paper?.passed === true, on(paperRun), on(liveRun)];
               const say = got.phases.map((q) => `${q.state}: ${q.says}`);
               expect(say).toEqual([
                 "done: Version 1, 2 variables, SOL, ETH on 1h bars",
-                `${validation === null ? "now" : "done"}: Try it on past prices, then try other values. These tests are not kept.`,
-                validation === null ? "waiting: Not validated yet" : passed ? "done: Passed on squire" : "failed: Did not pass on squire",
-                trial ? "done: Paper trial passed" : running ? "now: Running" : passed ? "now: Ready to start its paper trial" : "waiting: Can run now; it counts once validated",
+                stage === "test" ? "now: Try it on past prices, then try other values. Each backtest is kept" : "done: Closed since validation began. Its tests can be read and replayed",
+                {
+                  test: "waiting: Validating closes its tests for good",
+                  validating: "now: Being validated. If it was cut off, run it again",
+                  failed: "failed: Did not pass on squire. Save a new version, or validate it again later",
+                  paper: "done: Passed on squire",
+                  live: "done: Passed on squire",
+                }[stage],
+                trial ? "done: Paper trial passed" : running ? "now: Running" : passed ? "now: Ready to start its paper trial" : "waiting: Opens after a passed validation",
                 live ? "now: Running" : tradable ? "yours: Ready. Only the user can start it, in the web app" : "waiting: Opens after a passed validation and paper trial",
               ]);
               const watching = ["tighten_guardrails", "stop_deployment"];
               expect(got.phases.map((q) => q.tools)).toEqual([
                 ["get_playbook", "set_variables", "create_playbook", "inspect_playbook"],
-                ["backtest_playbook", "optimize_playbook", "sweep_playbook", "run_scenario", "match_programs"],
-                ["run_validation"],
-                running ? ["get_deployment", "get_strategy_log", ...watching] : ["start_deployment", "restart_deployment"],
+                stage === "test" ? ["backtest_playbook", "optimize_playbook", "sweep_playbook", "match_programs", "run_scenario", "list_backtests"] : ["list_backtests", "get_backtest", "run_scenario", "set_variables"],
+                passed ? [] : ["run_validation"],
+                running ? ["get_deployment", "get_strategy_log", ...watching] : passed ? ["start_deployment", "restart_deployment"] : [],
                 live ? ["get_deployment", ...watching] : [],
               ]);
               expect(got.next).toBe(running && !trial ? "get_deployment shows how the run is going" : "ask readiness");

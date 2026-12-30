@@ -11,7 +11,6 @@ import { exitWords, LAUNCHPADS, paperOnly, toggled } from "../domain/hunt.js";
 import { VenueMark } from "../components/ui/VenueMark.js";
 import { bodyOf, coloured, fitParams, withLaunchpads, type Draft } from "../domain/strategy-file.js";
 import { newStrategy } from "../domain/venue.js";
-import { Link } from "../components/shell.js";
 import { FileCard, Reference, Variables } from "./FileCard.js";
 import { useCheck, useDeclineSwap, usePreviewHunt, useSignSwap, useStartHunt, useStartLiveHunt, useStopHunt } from "../hooks/actions.js";
 import { usePolling, useVenueWallet, useWallets } from "../hooks/data.js";
@@ -35,14 +34,13 @@ export function NewHuntPage(props: { search: string }): ReactNode {
       key={mine?.id ?? first.id}
       title={mine?.name ?? first.title}
       initial={mine === null ? { source: first.source, params: {} } : { source: mine.file.source, params: mine.file.params }}
-      starters={mine === null ? examples.map((e) => ({ id: e.id, title: e.title, on: e === first })) : []}
       language={language}
     />
   );
 }
 
 /** The same editor as every other strategy. What is beside it is the market now, since new tokens have no past to test on. */
-function TokenBuilder(props: { title: string; initial: Draft; starters: readonly { id: string; title: string; on: boolean }[]; language: string }): ReactNode {
+function TokenBuilder(props: { title: string; initial: Draft; language: string }): ReactNode {
   const [draft, setDraft] = useState<Draft>(props.initial);
   const check = useCheck(draft);
   const preview = usePreviewHunt();
@@ -63,15 +61,6 @@ function TokenBuilder(props: { title: string; initial: Draft; starters: readonly
     <div className="screen !gap-6">
       <VenueSwitch at="pumpfun" />
       <PageHead title={check.good?.name ?? props.title}>{token?.about ?? ""}</PageHead>
-      {props.starters.length === 0 ? null : (
-        <nav aria-label="Start from" className="flex flex-wrap gap-1.5">
-          {props.starters.map((s) => (
-            <Link key={s.id} to={newStrategy("pumpfun", s.id)} current={s.on} className="chip chip-link">
-              {s.title}
-            </Link>
-          ))}
-        </nav>
-      )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <FileCard draft={draft} check={check} change={source} said={said} />
         <aside className="grid gap-4 lg:sticky lg:top-16">

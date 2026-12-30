@@ -26,6 +26,44 @@
 .strategy-row:hover {
   background: color-mix(in srgb, var(--text) 4%, transparent);
 }
+.lock-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-tile);
+  background: var(--surface);
+  padding: 10px 14px;
+}
+.lock-note b {
+  font-weight: 600;
+}
+.history-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 20px;
+  min-height: 48px;
+  padding: 8px 4px;
+  text-align: left;
+}
+.history-row:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+@media (max-width: 639px) {
+  .history-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .history-row > :nth-child(2) {
+    order: 3;
+  }
+  .history-row > :nth-child(3) {
+    order: 4;
+    text-align: right;
+  }
+}
 .need {
   display: flex;
   flex-wrap: wrap;

@@ -28,7 +28,7 @@ import type { Clock } from "../platform/clock.js";
 import { VenueError, type Venue, type VenueKey } from "../platform/garuda.js";
 import type { Vault } from "../platform/vault.js";
 import type { VenueAdapterRegistry } from "../platform/venue-adapters.js";
-import type { ConnectionRow, DeploymentRow, ExecutionRepository, Mode, NewDeployment, OrderRow, PlaybookRow, ProofRow } from "../repository/execution.js";
+import type { ConnectionRow, DeploymentRow, ExecutionRepository, Mode, NewDeployment, OrderRow, PlaybookRow, ProofRow, Stage } from "../repository/execution.js";
 import type { NotifyService } from "./notify.js";
 import type { MarketStore } from "./market-store.js";
 import { basket, deepestFall } from "../core/product.js";
@@ -180,15 +180,19 @@ export const PeriodInput = z
 export const BacktestPlaybookInput = z.strictObject({ ...DraftOrRef, program: z.string().min(1).max(40).default("squire"), policy: PolicyArg, period: PeriodInput, record: z.boolean().optional() });
 export const MatchInput = z.strictObject({ ...DraftOrRef, period: PeriodInput });
 export const ProveInput = z.strictObject({ playbook: versionedRef("play"), program: z.string().min(1).max(40).default("squire"), policy: PolicyArg });
-export const ReadinessInput = z.strictObject({ playbook: versionedRef("play"), program: z.string().min(1).max(40).default("squire") });
+/** The program is only asked for before a validation: after one, the version has its own. */
+export const ReadinessInput = z.strictObject({ playbook: versionedRef("play"), program: z.string().min(1).max(40).optional() });
 export const StartDeploymentInput = z.strictObject({
   playbook: versionedRef("play"),
   mode: z.enum(["paper", "sandbox"]).default("paper"),
-  /** Paper only: which program's limits to trade under. */
+  /** Paper only, and only the one it passed on: the version already has its program. */
   program: z.string().min(1).max(40).optional(),
   connection: idSchema("conn").optional(),
   policy: PolicyArg,
 });
+/** What a list of tests shows of each. */
+export const TestSummary = z.object({ net_pnl: z.string(), trades: z.number(), wins: z.number(), verdict: z.string(), worst_drawdown_bps: z.number(), from: z.number(), to: z.number() });
+type TestSummary = z.output<typeof TestSummary>;
 const StartedReply = z.looseObject({ deployment: z.string() });
 const Symbol = z.string().regex(/^[A-Z0-9]{1,16}$/, "a market symbol, such as SOL");
 export const CandlesInput = z.strictObject({ symbol: Symbol, timeframe: z.enum(TIMEFRAMES).default("1h"), bars: z.number().int().min(10).max(1_000).default(300), to: z.number().int().min(0).optional() });
@@ -255,6 +259,39 @@ const fileView = (p: Playbook) =>
         params: p.script.params.map(paramView),
       };
 const headView = (p: Playbook) => ({ name: p.name, universe: p.universe, timeframe: p.timeframe, file: fileView(p) });
+
+/** Why a version takes no more tests, or none may start on it (SPEC.md "Locked phases"). */
+const NEW_VERSION = "save a changed copy with create_playbook or set_variables: it is a new version and starts at test. list_backtests shows the tests this one had";
+const LOCKED: Readonly<Record<Exclude<Stage, "test">, string>> = {
+  validating: "is being validated",
+  failed: "has been validated and did not pass",
+  paper: "has passed validation",
+  live: "is trading live",
+};
+const lockedError = (ref: string, stage: Exclude<Stage, "test">): AppError => appError("conflict", `${ref} ${LOCKED[stage]}, so its tests are closed`, { path: "playbook", fix: NEW_VERSION });
+const notPassed = (r: PlaybookRow): AppError | null => {
+  const ref = `${r.id}@${String(r.version)}`;
+  switch (r.stage) {
+    case "paper":
+    case "live":
+      return null;
+    case "test":
+      return appError("conflict", `${ref} has not been validated`, { path: "playbook", fix: "run_validation first: only a version that passed can run" });
+    case "validating":
+      return appError("conflict", `${ref} is being validated`, { path: "playbook", fix: "wait for it, or run_validation again if it was cut off" });
+    case "failed":
+      return appError("conflict", `${ref} did not pass validation`, { path: "playbook", fix: "change it and validate the new version, or run_validation again later" });
+  }
+};
+/** What a file asks for: its text with the values and markets it really uses, so the same strategy is the same key. */
+const sameAs = (input: unknown): string => {
+  const file = parsedFile(input);
+  if (file === null) return canonicalJson(input);
+  const read = parsePlaybook(file);
+  return canonicalJson(read.ok && read.playbook.kind === "script" ? [file.source, read.playbook.script.params.map((p) => [p.name, p.value]), read.playbook.universe] : [file]);
+};
+/** Longer than this a record is not kept beside its result: the database takes rows of up to 2 MB. */
+const MAX_KEPT = 900_000;
 
 export interface Bench {
   readonly playbook: Playbook;
@@ -483,6 +520,8 @@ export class ExecutionService {
     const parsed = parsePlaybook(input);
     if (!parsed.ok) return fail(appError("invalid_input", parsed.issues[0]?.message ?? "invalid playbook", { path: parsed.issues[0]?.path ?? "", fix: whereIn(parsed.issues[0]) ?? "validate_playbook lists every issue; get_playbook_schema has an example" }));
     if (id !== null && (await this.d.repo.playbooks.get(userId, id, null)) === null) return fail(notFound("playbook", "list_playbooks shows yours; omit id to make a new one"));
+    const twin = await this.twin(userId, input);
+    if (twin !== null) return fail(appError("conflict", `this is ${twin.ref} as it stands, and that version is locked`, { fix: "change something first: a new version has to differ" }));
     const row = { id: id ?? newId("play", this.d.random()), userId, name: parsed.playbook.name, symbol: parsed.playbook.symbol, specJson: JSON.stringify(input), createdBy: createdBy.slice(0, 60), createdAt: this.d.clock.now() };
     const version = await this.d.repo.playbooks.insertNextVersion(row);
     return ok({ playbook: `${row.id}@${String(version)}`, name: row.name, symbol: row.symbol, universe: parsed.playbook.universe });
@@ -494,7 +533,7 @@ export class ExecutionService {
     const p = playbookOf(r);
     // An older playbook is shown as the file that asks for the same trades. Its own rules are what runs.
     const file = parsedFile(spec) ?? { source: sourceOf(spec) ?? "" };
-    return { ...headView(p), source: file.source, params: file.params ?? {}, older: p.kind === "rules", validated_on: proven.get(`${r.id}@${String(r.version)}`) ?? null, id: r.id, version: r.version, name: r.name, symbol: r.symbol, spec, created_by: r.createdBy, created_at: r.createdAt };
+    return { ...headView(p), source: file.source, params: file.params ?? {}, older: p.kind === "rules", validated_on: proven.get(`${r.id}@${String(r.version)}`) ?? null, id: r.id, version: r.version, name: r.name, symbol: r.symbol, spec, created_by: r.createdBy, created_at: r.createdAt, stage: r.stage };
   }
 
   async list(userId: string) {
@@ -505,6 +544,27 @@ export class ExecutionService {
   async get(userId: string, ref: { id: string; version: number | null }): Promise<Result<unknown>> {
     const r = await this.d.repo.playbooks.get(userId, ref.id, ref.version);
     return r === null ? fail(notFound("playbook", "list_playbooks shows yours")) : ok(this.playbookView(r, await this.d.repo.playbooks.provenOn(userId)));
+  }
+
+  /** The locked version a file is a copy of, or null (MN-LP-3). */
+  private async twin(userId: string, input: unknown): Promise<{ ref: string; id: string; version: number } | null> {
+    const source = parsedFile(input)?.source ?? null;
+    let key: string | null = null;
+    for (const r of await this.d.repo.playbooks.locked(userId)) {
+      const spec: unknown = JSON.parse(r.specJson);
+      // Reading a file is slow; most are told apart by their text.
+      if ((parsedFile(spec)?.source ?? null) !== source) continue;
+      key ??= sameAs(input);
+      if (sameAs(spec) === key) return { ref: `${r.id}@${String(r.version)}`, id: r.id, version: r.version };
+    }
+    return null;
+  }
+
+  /** Null when this may be tested; otherwise why not. Varying a locked version is testing it too (MN-LP-3). */
+  async closedTo(userId: string, ref: Draft["playbook"], input: unknown): Promise<AppError | null> {
+    const at = ref === undefined ? await this.twin(userId, input) : ref;
+    const row = at === null ? null : await this.d.repo.playbooks.get(userId, at.id, at.version);
+    return row === null || row.stage === "test" ? null : lockedError(`${row.id}@${String(row.version)}`, row.stage);
   }
 
   /** A saved playbook of this user's, or a draft that is not saved. */
@@ -600,6 +660,8 @@ export class ExecutionService {
     const b = await this.bench(userId, i);
     if (!b.ok) return b;
     const { playbook, rules, policy, markets: seen, ref, from } = b.value;
+    const closed = await this.closedTo(userId, i.playbook, b.value.input);
+    if (closed !== null) return fail(closed);
     const r = runBacktest({ playbook, rules, policy, markets: seen, from });
     const record = await this.recordOf(b.value, r);
     const covers = (m: Priced) => coverage(m.candles.filter((c) => c.time >= from), playbook.timeframe);
@@ -615,7 +677,16 @@ export class ExecutionService {
       const mine = each.flatMap((e) => e.regimes.filter((g) => g.regime === regime));
       return { regime, trades: mine.reduce((n, g) => n + g.trades, 0), wins: mine.reduce((n, g) => n + g.wins, 0), pnl: usd(mine.reduce((sum, g) => sum + g.pnl, 0n)) };
     });
-    return ok({ label: "Simulated", ...untested(playbook), playbook: ref, symbol: busiest, universe: playbook.universe, timeframe, program: programView(rules, this.refUrl()), policy, result: resultView(r, rules, true), markets: each.map((e) => e.view), data: seen[0] === undefined ? coverage([], timeframe) : covers(seen[0]), fingerprint: record.fingerprint, ...(i.record === true ? { record: z.unknown().parse(JSON.parse(canonicalJson(record))) } : {}), regimes, edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.risk_per_trade_bps))) });
+    const reply = { label: "Simulated", ...untested(playbook), playbook: ref, symbol: busiest, universe: playbook.universe, timeframe, program: programView(rules, this.refUrl()), policy, result: resultView(r, rules, true), markets: each.map((e) => e.view), data: seen[0] === undefined ? coverage([], timeframe) : covers(seen[0]), fingerprint: record.fingerprint, regimes, edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.risk_per_trade_bps))) };
+    const recordJson = canonicalJson(record);
+    if (ref !== null) {
+      const [id = "", version = ""] = ref.split("@");
+      const summary: TestSummary = { net_pnl: usd(r.netPnl), trades: r.trades.length, wins: r.wins, verdict: r.verdict, worst_drawdown_bps: r.worstDrawdownBps, from: r.from, to: r.to };
+      const kept = await this.d.repo.playbooks.saveTest({ id: newId("test", this.d.random()), userId, playbookId: id, version: Number(version), program: rules.id, fingerprint: record.fingerprint, summaryJson: JSON.stringify(summary), resultJson: JSON.stringify(reply), recordJson: recordJson.length > MAX_KEPT ? null : recordJson, at: this.d.clock.now() });
+      // Its validation began while this ran.
+      if (!kept) return fail(lockedError(ref, "validating"));
+    }
+    return ok({ ...reply, ...(i.record === true ? { record: z.unknown().parse(JSON.parse(recordJson)) } : {}) });
   }
 
   /**
@@ -625,6 +696,8 @@ export class ExecutionService {
   async sweep(userId: string, i: z.output<typeof SweepInput>): Promise<Result<unknown>> {
     const picked = await this.pick(userId, i);
     if (!picked.ok) return picked;
+    const closed = await this.closedTo(userId, i.playbook, picked.value.input);
+    if (closed !== null) return fail(closed);
     const { playbook, row } = picked.value;
     let rules: ProgramRules | undefined;
     try {
@@ -877,6 +950,8 @@ export class ExecutionService {
   async match(userId: string, i: z.output<typeof MatchInput>): Promise<Result<unknown>> {
     const picked = await this.pick(userId, i);
     if (!picked.ok) return picked;
+    const closed = await this.closedTo(userId, i.playbook, picked.value.input);
+    if (closed !== null) return fail(closed);
     const { playbook, row } = picked.value;
     const h = await this.seen(playbook, i.period);
     if (!h.ok) return h;
@@ -912,6 +987,8 @@ export class ExecutionService {
   async prove(userId: string, i: z.output<typeof ProveInput>): Promise<Result<unknown>> {
     const row = await this.d.repo.playbooks.get(userId, i.playbook.id, i.playbook.version);
     if (row === null) return fail(notFound("playbook", "save it first; list_playbooks shows yours"));
+    const passed = (): Result<never> => fail(appError("conflict", `${row.id}@${String(row.version)} has already passed validation`, { path: "playbook", fix: "start_deployment runs it on paper; to change it, save a new version" }));
+    if (row.stage === "paper" || row.stage === "live") return passed();
     let rules: ProgramRules | undefined;
     try {
       rules = (await this.d.store.rules()).value.find((r) => r.id === i.program);
@@ -924,10 +1001,12 @@ export class ExecutionService {
     const playbook = playbookOf(row);
     const h = await this.history(playbook);
     if (!h.ok) return h;
+    // Everything it needs is here: from now on this version takes no more tests (MN-LP-3).
+    if (!(await this.d.repo.playbooks.beginValidation(userId, row.id, row.version))) return passed();
     const p = prove({ playbook, rules, policy: policy.value, markets: h.value });
     const sized: Policy = { ...policy.value, risk_per_trade_bps: p.sizing.riskBps };
     const saved: ProofRow = { id: newId("proof", this.d.random()), userId, playbookId: row.id, version: row.version, program: rules.id, policyJson: policyJson(sized), passed: p.passed, opened: p.sealed !== null, resultJson: JSON.stringify(proofView(p)), createdAt: this.d.clock.now() };
-    await this.d.repo.playbooks.saveProof(saved);
+    if (!(await this.d.repo.playbooks.settle(saved))) return fail(appError("conflict", "another validation of this version ended first", { path: "playbook", fix: "get_readiness shows how it went" }));
     return ok(await this.proofReply(saved));
   }
 
@@ -963,10 +1042,11 @@ export class ExecutionService {
   async readiness(userId: string, i: z.output<typeof ReadinessInput>): Promise<Result<unknown>> {
     const row = await this.d.repo.playbooks.get(userId, i.playbook.id, i.playbook.version);
     if (row === null) return fail(notFound("playbook", "list_playbooks shows yours"));
-    const proof = await this.d.repo.playbooks.proof(userId, row.id, row.version, i.program);
+    const program = row.stageProgram ?? i.program ?? "squire";
+    const proof = await this.d.repo.playbooks.proof(userId, row.id, row.version, program);
     const forward = proof?.passed === true ? await this.forward(userId, row, proof) : null;
-    const next = proof === null ? "run_validation" : !proof.passed ? "change the playbook, then run_validation on the new version" : forward?.passed === true ? "the user can start it live in the web app" : "start_deployment on paper, and let it run";
-    return ok({ playbook: `${row.id}@${String(row.version)}`, program: i.program, validation: proof === null ? null : await this.proofReply(proof), paper: forward, tradable: forward?.passed === true, next });
+    const next = row.stage === "live" ? "it has been started live; list_deployments shows how it is going" : proof === null ? "run_validation" : !proof.passed ? "change the playbook, then test and validate the new version" : forward?.passed === true ? "the user can start it live in the web app" : "start_deployment on paper, and let it run";
+    return ok({ playbook: `${row.id}@${String(row.version)}`, stage: row.stage, program, validation: proof === null ? null : await this.proofReply(proof), paper: forward, tradable: forward?.passed === true, next });
   }
 
   private connectionView(c: ConnectionRow) {
@@ -1072,6 +1152,9 @@ export class ExecutionService {
   }
 
   private async launch(userId: string, row: PlaybookRow, mode: Mode, connection: ConnectionRow | null, rules: ProgramRules, policy: Policy): Promise<Result<unknown>> {
+    // The one door to a run: alone, again, in a basket, listed or live (MN-LP-2). The database checks it too.
+    const early = notPassed(row);
+    if (early !== null) return fail(early);
     if (mode !== "paper" && usesOf(playbookOf(row)).limit) return fail(appError("conflict", "a strategy with limit orders runs on paper only", { path: "playbook", fix: "start it on paper, or remove limit from its orders" }));
     const now = this.d.clock.now();
     const d: NewDeployment = {
@@ -1103,6 +1186,9 @@ export class ExecutionService {
   private async ready(userId: string, ref: { id: string; version: number | null }, connectionId: string | undefined, mode: Mode, policy: Policy | undefined, program: string | undefined) {
     const row = await this.d.repo.playbooks.get(userId, ref.id, ref.version);
     if (row === null) return fail<never>(notFound("playbook", "list_playbooks shows yours"));
+    const early = notPassed(row);
+    if (early !== null) return fail<never>(early);
+    if (mode === "paper" && program !== undefined && program !== row.stageProgram) return fail<never>(appError("conflict", `it passed validation on ${row.stageProgram ?? "another account"}, so it runs on that one`, { path: "program", fix: "leave program out, or save a new version and validate it on the other one" }));
     const connection = connectionId === undefined ? null : await this.d.repo.connection(userId, connectionId);
     if (mode !== "paper" && connection === null) return fail<never>(notFound("connection", "connect a Garuda key in Cognis first"));
     if (mode === "paper" && connectionId !== undefined) return fail<never>(appError("invalid_input", "paper mode takes no connection", { path: "connection" }));
@@ -1111,7 +1197,7 @@ export class ExecutionService {
       const listed = await this.d.data.markets();
       const missing = playbookOf(row).universe.find((s) => !listed.some((m) => m.symbol === s));
       if (missing !== undefined) return fail<never>(notFound(`market ${missing} at Garuda`, "GET /api/v1/venue/markets lists what it trades"));
-      const rules = connection === null ? (await this.d.data.rules()).find((r) => r.id === (program ?? "squire")) : await this.rulesFor(connection);
+      const rules = connection === null ? (await this.d.data.rules()).find((r) => r.id === row.stageProgram) : await this.rulesFor(connection);
       if (rules === undefined || rules === null) return fail<never>(notFound("program", "list_programs shows the ids"));
       // Left out, the guardrails are the ones this version last passed validation with.
       const proof = await this.d.repo.playbooks.proof(userId, row.id, row.version, rules.id);
@@ -1144,8 +1230,7 @@ export class ExecutionService {
     if (!r.ok) return r;
     const { row, connection, rules, policy } = r.value;
     const proof = await this.d.repo.playbooks.proof(userId, row.id, row.version, rules.id);
-    if (proof === null) return fail(appError("conflict", `validate this version on ${rules.name} first`, { path: "playbook", fix: "run_validation" }));
-    if (!proof.passed) return fail(appError("conflict", "this version did not pass validation", { path: "playbook", fix: "change the playbook, then validate the new version" }));
+    if (proof?.passed !== true) return fail(appError("conflict", `it passed validation on ${row.stageProgram ?? "another account"}, and this account is ${rules.name}`, { path: "connection", fix: "connect an account of that kind, or save a new version and validate it on this one" }));
     if (proof.policyJson !== policyJson(policy)) return fail(appError("conflict", "these are not the guardrails it was validated with", { path: "policy", fix: "leave policy out to use the validated ones" }));
     if (!(await this.forward(userId, row, proof)).passed) return fail(appError("conflict", "it has not finished a forward paper run since it was validated", { path: "playbook", fix: "start it on paper; get_readiness shows what is left" }));
     if (connection === null || this.d.vault === null) return fail(notFound("connection", "connect a Garuda key first"));

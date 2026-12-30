@@ -5,7 +5,7 @@ import { StrategyLogDao } from "../dao/strategy-log.js";
 import { newPlaybookDao, type PlaybookDao } from "../dao/playbooks.js";
 
 export type { ConnectionRow, DeploymentRow, DeploymentStatus, EventRow, Mode, NewDeployment, OrderRow, PointRow } from "../dao/execution.js";
-export type { PlaybookRow, ProofRow } from "../dao/playbooks.js";
+export type { NewTest, PlaybookRow, ProofRow, Stage, TestHeadRow } from "../dao/playbooks.js";
 
 // Venue execution's units of work. A worker's step is one D1 batch: the order, the events, the
 // state and the release all apply, or none do (MN-EX-3).
@@ -55,7 +55,12 @@ export class ExecutionRepository {
 
   /** "busy": the venue account already has a running deployment (MN-EX-8). */
   async start(r: NewDeployment, maxRunning: number, event: EventRow): Promise<"started" | "busy" | "limit"> {
-    const [inserted] = await this.db.batch([this.dao.insertDeployment(r, maxRunning), this.dao.insertEvent(r.id, event, null)]);
+    const [inserted] = await this.db.batch([
+      this.dao.insertDeployment(r, maxRunning),
+      this.dao.insertEvent(r.id, event, null),
+      // The first live run and its version's stage are written together (MN-LP-1).
+      ...(r.mode === "live" ? [this.db.prepare("UPDATE playbooks SET stage = 'live' WHERE id = ? AND version = ? AND stage = 'paper' AND EXISTS (SELECT 1 FROM deployments WHERE id = ?)").bind(r.playbookId, r.playbookVersion, r.id)] : []),
+    ]);
     if (inserted?.meta.changes === 1) return "started";
     return r.venueAccount !== null && (await this.dao.busyAccount(r.venueAccount)) ? "busy" : "limit";
   }

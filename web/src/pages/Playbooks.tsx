@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Bot, Check, FlaskConical, Layers, LayoutGrid, Play, Plus, Save, ShieldCheck, Zap } from "lucide-react";
-import type { Guardrails, Match, Playbook, Program, Readiness } from "../api/schemas.js";
+import { Bot, Check, FlaskConical, Layers, LayoutGrid, Lock, PenLine, Play, Plus, Save, ShieldCheck, Zap } from "lucide-react";
+import type { Guardrails, Match, Playbook, Program, Readiness, Stage } from "../api/schemas.js";
 import { money, VERDICT } from "../components/backtest.js";
 import { Facts, Meter, PageHead, Problem, Segmented } from "../components/controls.js";
 import { GuardrailSliders } from "../components/guardrails.js";
@@ -9,10 +9,12 @@ import { TestResult } from "./TestResult.js";
 import { PumpRow, StrategyRow } from "./Desk.js";
 import { hunting } from "../components/hunt.js";
 import { VenueSwitch } from "../components/venue.js";
-import { firstProgram, newStrategy, strategyPath, venueIn, type Traded } from "../domain/venue.js";
+import { firstProgram, strategyPath, venueIn, type Traded } from "../domain/venue.js";
 import { ProofView } from "../components/proof.js";
 import { Link } from "../components/shell.js";
-import { Starters } from "./Starters.js";
+import { Starter } from "./Starters.js";
+import { HistoryPanel } from "./History.js";
+import { AskAgent } from "../components/agent.js";
 import { TokenLogo } from "../components/ui/TokenLogo.js";
 import { BuildStep } from "./Build.js";
 import { firstSetup, Optimise, type Setup } from "../components/optimise.js";
@@ -22,7 +24,7 @@ import { Badge, Button, cx, Failure, Loading, Signed } from "../components/ui.js
 import { Working } from "../components/working.js";
 import { controlsFor, fit, same } from "../domain/guardrails.js";
 import { bodyOf, fitParams, TIMEFRAMES, valueOf, withPlace, withTimeframe, withUniverse, withValues, type Draft } from "../domain/strategy-file.js";
-import { hoursOf, isStep, share, STEPS, timeLeft, type Step } from "../domain/steps.js";
+import { hoursOf, isStep, lockedWords, passed, share, STEPS, timeLeft, type Step } from "../domain/steps.js";
 import type { Test } from "../domain/sweep.js";
 import { navigate, proofKey, replaceUrl, useCheck, useLaunch, useMap, useOptimise, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
@@ -70,18 +72,15 @@ export function PlaybooksPage(): ReactNode {
           ))}
         </ul>
       )}
-      <section aria-labelledby="tpl-h">
-        <h2 id="tpl-h" className="section-h">
-          Start on Garuda
+      <AskAgent title={rows.length === 0 ? "Have your agent build one" : "Ask your agent for the next one"} />
+      <section aria-labelledby="own-h">
+        <h2 id="own-h" className="section-h">
+          Or change an example yourself
         </h2>
-        <Starters at="garuda" />
-        <p className="mt-3 text-note text-text-2">Places to start, not advice. Test one before you trust it.</p>
-      </section>
-      <section aria-labelledby="pump-h">
-        <h2 id="pump-h" className="section-h">
-          Start on Pump.fun
-        </h2>
-        <Starters at="pumpfun" />
+        <div className="grid gap-x-10 gap-y-2 md:grid-cols-2">
+          <Starter at="garuda" />
+          <Starter at="pumpfun" />
+        </div>
       </section>
     </div>
   );
@@ -117,7 +116,7 @@ export function NewPlaybookPage(props: { search: string }): ReactNode {
   if (lang.state === "loading") return <Loading label="Loading the editor" rows={8} />;
   if (lang.state === "error") return <Failure what="The editor" error={lang.error} retry={lang.retry} />;
   const first = lang.data.examples.find((e) => e.id === from) ?? lang.data.examples[0];
-  return first === undefined ? null : <Builder key={first.id} title={first.title} initial={{ source: market === null ? first.source : withUniverse(first.source, [market]), params: {} }} saved={null} older={false} at={venueIn(props.search)} tier={firstProgram(venueIn(props.search))} step="build" starters={lang.data.examples.map((e) => ({ id: e.id, title: e.title, on: e === first }))} />;
+  return first === undefined ? null : <Builder key={first.id} title={first.title} initial={{ source: market === null ? first.source : withUniverse(first.source, [market]), params: {} }} saved={null} older={false} at={venueIn(props.search)} tier={firstProgram(venueIn(props.search))} step="build" stage="test" />;
 }
 
 /** A saved version as a draft: markets passed to it are written into its text. */
@@ -131,7 +130,7 @@ export function PlaybookPage(props: { id: string; search: string }): ReactNode {
   if (p.state === "loading") return <Loading label="Loading the strategy" />;
   if (p.state === "error") return <Failure what="This strategy" error={p.error} retry={p.retry} />;
   const ref = `${p.data.id}@${String(p.data.version)}`;
-  return <Builder key={ref} title={p.data.name} initial={draftOf(p.data)} saved={ref} older={p.data.older} at={p.data.validated_on === "phoenix" ? "phoenix" : "garuda"} tier={p.data.validated_on} step={stepIn(props.search)} starters={[]} reload={p.refresh} />;
+  return <Builder key={ref} title={p.data.name} initial={draftOf(p.data)} saved={ref} older={p.data.older} at={p.data.validated_on === "phoenix" ? "phoenix" : "garuda"} tier={p.data.validated_on} step={stepIn(props.search)} stage={p.data.stage} past={props.id.includes("@")} reload={p.refresh} />;
 }
 
 /** Says when a newer version was saved, as an agent working on it does. What is being edited here is left alone. */
@@ -150,12 +149,7 @@ function Newer(props: { id: string; version: number; open: () => void }): ReactN
   );
 }
 
-interface Starter {
-  readonly id: string;
-  readonly title: string;
-  readonly on: boolean;
-}
-function Builder(props: { title: string; initial: Draft; saved: string | null; older: boolean; at: Traded; tier: string | null; step: Step; starters: readonly Starter[]; reload?: () => void }): ReactNode {
+function Builder(props: { title: string; initial: Draft; saved: string | null; older: boolean; at: Traded; tier: string | null; step: Step; stage: Stage; past?: boolean; reload?: () => void }): ReactNode {
   const id = useId();
   const [draft, setDraft] = useState<Draft>(props.initial);
   const [over, setOver] = useState<readonly string[]>([]);
@@ -174,13 +168,15 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
     if (file !== null) setDraft((d) => (sameValues(d.params, fitParams(d.params, file)) ? d : { ...d, params: fitParams(d.params, file) }));
   }, [file]);
   const programs = usePrograms("all");
-  const prove = useProve();
   const saved = useSavedPlaybook(props.saved === null ? null : { ref: props.saved, key: JSON.stringify(bodyOf(props.initial)) });
+  const prove = useProve(saved.save);
   const keep = useSaveStrategy(saved.save);
   const ref = saved.key === bodyKey ? saved.ref : null;
   const readiness = useReadiness(ref === null ? null : `${ref} ${tier}`);
-  usePolling(readiness, step === "paper", 15_000);
   const ready = ref !== null && readiness.state === "ready" ? readiness.data : null;
+  // The server keeps the stage; what is typed here and not saved is a new version, still at test.
+  const stage: Stage = ref === null ? "test" : (ready?.stage ?? (ref === props.saved ? props.stage : "test"));
+  usePolling(readiness, step === "paper" || stage === "validating", 15_000);
   const reload = readiness.state === "ready" ? readiness.refresh : null;
   // Validating saves first, which is when readiness begins to load: by the time it ends, the
   // function to reload it is a newer one than when the button was pressed.
@@ -191,7 +187,8 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
     useCallback(() => latest.current?.(), []),
   );
   const fresh = prove.proof !== null && prove.proof.key === proofKey(body, policy, period) && prove.proof.backtest.program.id === tier;
-  const map = useMap(prove.proof === null || prove.busy ? null : `${prove.proof.key} ${prove.proof.backtest.program.id}`, fresh ? body : null, tier, policy, period, over);
+  const locked = ref !== null && (stage !== "test" || validate.busy);
+  const map = useMap(prove.proof === null || prove.busy || locked ? null : `${prove.proof.key} ${prove.proof.backtest.program.id}`, fresh && !locked ? body : null, tier, policy, period, over);
   const profitable = fresh && prove.proof?.backtest.result.net_pnl.startsWith("-") === false && prove.proof.backtest.result.trades > 0;
   const go = (s: Step): void => {
     setStep(s);
@@ -219,15 +216,15 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
     setDraft(d);
     test(d);
   };
-  const passed = ready?.validation?.result.passed === true;
-  const done = STEPS.filter((s) => (s === "build" && ref !== null) || (s === "test" && (profitable || passed)) || (s === "validate" && passed) || (s === "paper" && ready?.paper?.passed === true));
+  const past = passed(stage);
+  const done = STEPS.filter((s) => (s === "build" && ref !== null) || (s === "test" && (profitable || stage !== "test")) || (s === "validate" && past) || (s === "paper" && ready?.paper?.passed === true) || (s === "live" && stage === "live"));
   const broken = check.at?.valid === false;
 
   // The version this page last loaded or saved itself: anything above it came from somewhere else.
   const own = /^(play_[a-z0-9]+)@(\d+)$/.exec(saved.ref ?? "");
   return (
     <div className="screen !gap-6">
-      {own === null ? null : <Newer id={own[1] ?? ""} version={Number(own[2])} open={props.reload ?? (() => navigate(strategyPath(own[1] ?? "")))} />}
+      {own === null || (props.past === true && saved.ref === props.saved) ? null : <Newer id={own[1] ?? ""} version={Number(own[2])} open={props.reload ?? (() => navigate(strategyPath(own[1] ?? "")))} />}
       {props.saved === null && saved.ref === null && step === "build" ? <VenueSwitch at={props.at} /> : null}
       <PageHead
         title={good?.name ?? props.title}
@@ -239,7 +236,7 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
               </Button>
             )}
             <Button kind="ghost" icon={ref === null ? Save : Check} busy={keep.busy} disabled={ref !== null || broken} onClick={() => void keep.run(body)}>
-              {ref === null ? "Save" : "Saved"}
+              {ref === null ? "Save" : `Version ${own?.[2] ?? ""} saved`}
             </Button>
           </>
         }
@@ -248,14 +245,18 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
         {props.older && ref !== null ? <span className="mt-1 block text-note">Made with the old rules. This file trades the same way; saving a change keeps it as a file.</span> : null}
         <Problem error={keep.error} />
       </PageHead>
-      {props.starters.length > 0 && step === "build" && saved.ref === null ? (
-        <nav aria-label="Start from" className="flex flex-wrap gap-1.5">
-          {props.starters.map((s) => (
-            <Link key={s.id} to={newStrategy(props.at, s.id)} current={s.on} className="chip chip-link">
-              {s.title}
-            </Link>
-          ))}
-        </nav>
+      {locked && (step === "build" || step === "test") ? (
+        <div className="lock-note">
+          <Lock aria-hidden size={18} />
+          <p className="mr-auto">
+            <b>Version {own?.[2]} is locked.</b> {lockedWords(validate.busy ? "validating" : stage)}
+          </p>
+          {step === "build" ? null : (
+            <Button kind="secondary" icon={PenLine} onClick={() => go("build")}>
+              Make a new version
+            </Button>
+          )}
+        </div>
       ) : null}
       <StepTabs id={id} value={step} done={done} change={go} />
       <div role="tabpanel" key={step} className="tab-page" id={`${id}-panel`} aria-labelledby={`${id}-${step}`}>
@@ -264,20 +265,26 @@ function Builder(props: { title: string; initial: Draft; saved: string | null; o
             draft={draft}
             check={check}
             busy={prove.busy}
+            locked={locked}
             change={setDraft}
             test={() => test()}
             guards={
-              <>
+              locked ? null : <>
                 <Guards programs={all} program={program} policy={policy} move={move} change={setPolicy} />
                 {programs.state === "error" ? <Failure what="The accounts" error={programs.error} retry={programs.retry} /> : null}
               </>
             }
           />
         ) : null}
-        {step === "test" ? <TestStep draft={draft} check={check} tier={tier} policy={policy} prove={prove} map={map} over={over} setOver={setOver} fresh={fresh} test={() => test()} move={move} next={() => go("validate")} use={use} adopt={adopt} change={setDraft} period={period} setPeriod={setPeriod} /> : null}
-        {step === "validate" ? <ValidateStep ready={ready} program={broken ? null : program} busy={validate.busy} run={() => void validate.run(body, tier, policy)} next={() => go("paper")} error={<Problem error={validate.error} />} /> : null}
-        {step === "paper" ? <PaperStep spec={body} ready={ready} program={program} policy={policy} save={saved.save} back={() => go("validate")} next={() => go("live")} /> : null}
-        {step === "live" ? <LiveStep spec={body} ready={ready} save={saved.save} go={go} /> : null}
+        {step === "test" && !locked ? <TestStep draft={draft} check={check} tier={tier} policy={policy} prove={prove} map={map} over={over} setOver={setOver} fresh={fresh} test={() => test()} move={move} next={() => go("validate")} use={use} adopt={adopt} change={setDraft} period={period} setPeriod={setPeriod} /> : null}
+        {step !== "test" || own === null ? null : (
+          <div className={locked ? undefined : "mt-12"}>
+            <HistoryPanel id={own[1] ?? ""} version={Number(own[2])} stamp={`${saved.ref ?? ""} ${prove.proof?.key ?? ""} ${prove.proof?.backtest.program.id ?? ""}`} />
+          </div>
+        )}
+        {step === "validate" ? <ValidateStep stage={stage} ready={ready} program={broken ? null : program} busy={validate.busy} run={() => void validate.run(body, tier, policy)} change={() => go("build")} next={() => go("paper")} error={<Problem error={validate.error} />} /> : null}
+        {step === "paper" ? <PaperStep spec={body} stage={stage} ready={ready} program={all.find((p) => p.id === ready?.program) ?? program} save={saved.save} back={() => go("validate")} next={() => go("live")} /> : null}
+        {step === "live" ? <LiveStep spec={body} stage={stage} ready={ready} save={saved.save} go={go} /> : null}
       </div>
     </div>
   );
@@ -503,33 +510,39 @@ function Compare(props: { body: unknown; universe: readonly string[]; timeframe:
   );
 }
 
-function ValidateStep(props: { ready: Readiness | null; program: Program | null; busy: boolean; run: () => void; next: () => void; error: ReactNode }): ReactNode {
+function ValidateStep(props: { stage: Stage; ready: Readiness | null; program: Program | null; busy: boolean; run: () => void; change: () => void; next: () => void; error: ReactNode }): ReactNode {
   const v = props.ready?.validation ?? null;
   if (props.busy) return <Working title="Testing on data it has not seen" steps={[{ label: "Three rounds, then the sealed last fifth", state: "now" }]} />;
-  if (v === null)
+  if (v === null || props.stage === "validating")
     return (
       <div className="grid justify-items-start gap-4 py-8">
-        <p className="display max-w-xl text-big leading-7">A backtest can flatter a file you tuned to it. This one plays it on data it never saw.</p>
+        <p className="display max-w-xl text-big leading-7">{props.stage === "validating" ? "This validation has not finished. If it was cut off, run it again." : "A backtest can flatter a file you tuned to it. This one plays it on data it never saw."}</p>
+        {props.stage === "test" ? <p className="text-text-2">This locks the version. To change it after, you make a new one.</p> : null}
         <Button kind="primary" size="large" icon={ShieldCheck} disabled={props.program === null} onClick={props.run}>
           Validate on {props.program?.name ?? "this account"}
         </Button>
         {props.error}
       </div>
     );
-  const passed = v.result.passed;
   return (
     <div className="grid gap-6">
       <ProofView validation={v} />
       {props.error}
       <div className="flex flex-wrap gap-2">
-        {passed ? (
+        {passed(props.stage) ? (
           <Button kind="primary" size="large" onClick={props.next}>
             Next: 12 hours on paper
           </Button>
-        ) : null}
-        <Button kind={passed ? "ghost" : "secondary"} size="large" onClick={props.run}>
-          Validate again
-        </Button>
+        ) : (
+          <>
+            <Button kind="primary" size="large" icon={PenLine} onClick={props.change}>
+              Make a new version
+            </Button>
+            <Button kind="ghost" size="large" disabled={props.program === null} onClick={props.run}>
+              Validate again
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -540,17 +553,24 @@ function Using(props: { program: Program; policy: Guardrails }): ReactNode {
   return <Facts items={controlsFor(props.program).map((c) => ({ label: c.label, value: c.show(props.policy[c.key]) }))} />;
 }
 
-function PaperStep(props: { spec: unknown; ready: Readiness | null; program: Program | null; policy: Guardrails | null; save: ReturnType<typeof useSavedPlaybook>["save"]; back: () => void; next: () => void }): ReactNode {
+function PaperStep(props: { spec: unknown; stage: Stage; ready: Readiness | null; program: Program | null; save: ReturnType<typeof useSavedPlaybook>["save"]; back: () => void; next: () => void }): ReactNode {
   const { ready, program } = props;
   const launch = useLaunch(props.save);
   const connections = useConnections("all");
   const boxes = connections.state === "ready" ? connections.data.connections.filter((c) => c.mode === "sandbox") : [];
-  const passed = ready?.validation?.result.passed === true;
-  const paper = passed ? ready.paper : null;
+  const paper = ready?.paper ?? null;
   const running = paper?.runs.filter((r) => r.status === "active") ?? [];
-  if (program === null) return <Loading label="Loading" rows={3} />;
+  if (!passed(props.stage))
+    return (
+      <div className="grid justify-items-start gap-4 py-8">
+        <p className="display max-w-xl text-big leading-7">Paper opens once this version passes validation.</p>
+        <Button kind="primary" size="large" icon={ShieldCheck} onClick={props.back}>
+          Validate it
+        </Button>
+      </div>
+    );
+  if (program === null || ready === null) return <Loading label="Loading" rows={3} />;
   const start = (how: Launch): void => void launch.run(props.spec, how);
-  const go: Launch = { mode: "paper", program: program.id, ...(passed || props.policy === null ? {} : { policy: props.policy }) };
   return (
     <div className="grid gap-7">
       {paper === null || paper.runs.length === 0 ? null : (
@@ -581,18 +601,13 @@ function PaperStep(props: { spec: unknown; ready: Readiness | null; program: Pro
         <section className="panel grid gap-5" aria-labelledby="pap-h">
           <div>
             <h2 id="pap-h" className="display text-sum leading-7">
-              {passed ? "Run it for 12 hours on live prices" : "Practice run"}
+              Run it for 12 hours on live prices
             </h2>
-            <p className="mt-1 text-text-2">{passed ? "It must also close a trade and not lose money. Nothing is sent anywhere." : "Not validated, so this run will not count towards going live."}</p>
+            <p className="mt-1 text-text-2">It must also close a trade and not lose money. Nothing is sent anywhere.</p>
           </div>
-          <Using program={program} policy={passed ? ready.validation?.policy ?? program.guardrails : props.policy ?? program.guardrails} />
+          <Using program={program} policy={ready.validation?.policy ?? program.guardrails} />
           <div className="flex flex-wrap gap-2">
-            {passed ? null : (
-              <Button kind="primary" size="large" icon={ShieldCheck} onClick={props.back}>
-                Validate first
-              </Button>
-            )}
-            <Button kind={passed ? "primary" : "secondary"} size="large" icon={Play} busy={launch.busy} onClick={() => start(go)}>
+            <Button kind="primary" size="large" icon={Play} busy={launch.busy} onClick={() => start({ mode: "paper" })}>
               Start on paper
             </Button>
             {boxes.map((c) => (
@@ -608,7 +623,7 @@ function PaperStep(props: { spec: unknown; ready: Readiness | null; program: Pro
   );
 }
 
-function LiveStep(props: { spec: unknown; ready: Readiness | null; save: ReturnType<typeof useSavedPlaybook>["save"]; go: (s: Step) => void }): ReactNode {
+function LiveStep(props: { spec: unknown; stage: Stage; ready: Readiness | null; save: ReturnType<typeof useSavedPlaybook>["save"]; go: (s: Step) => void }): ReactNode {
   const { ready } = props;
   const connections = useConnections("all");
   const launch = useLaunch(props.save);
@@ -618,7 +633,7 @@ function LiveStep(props: { spec: unknown; ready: Readiness | null; save: ReturnT
   if (tier === "phoenix") return <p className="panel max-w-2xl text-text-2">Phoenix is paper only for now. To trade this for real, validate it on a Garuda account under Test.</p>;
   const mine = connections.state === "ready" ? connections.data.connections.filter((c) => c.mode === "live" && c.tier === tier) : [];
   const account = mine.find((c) => c.id === where) ?? mine[0] ?? null;
-  const validated = ready?.validation?.result.passed === true;
+  const validated = passed(props.stage);
   const checks: { label: string; ok: boolean; fix: ReactNode }[] = [
     { label: "Validated on unseen data", ok: validated, fix: <Button onClick={() => props.go("validate")}>Validate</Button> },
     { label: "Passed 12 hours on paper", ok: ready?.paper?.passed === true, fix: validated ? <Button onClick={() => props.go("paper")}>Open paper</Button> : null },

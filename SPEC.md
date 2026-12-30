@@ -589,10 +589,10 @@ on an account the user owns at the venue. It never holds funds.
   running, one closed trade, and no loss after fees. (Twelve hours: owner, 2026-12-26.)
 - MN-VAL-1: No round, size or decision before the seal depends on a sealed bar. Backtests and
   tier matches stop before the seal too.
+- MN-VAL-5: A version that passed is never validated again (section "Locked phases").
 - MN-VAL-2: Paper time counts only between equity points, at most 15 minutes a gap, and only for
-  runs started after the validation with its exact guardrails. Validating the same version,
-  program and guardrails again and passing again keeps the paper time served since the first of
-  those passes; a miss, or a pass with other guardrails, starts it over.
+  runs started after the validation with its exact guardrails. Where a version was validated more
+  than once before 2026-12-30, the time counts from the first pass of its last unbroken row of passes.
 - MN-VAL-3: Sizing never raises risk above the playbook's or the guardrails' own cap.
 - MN-VAL-4: The sealed piece is not played after a failed test, its trades and curve are never
   returned, and every play is counted and shown.
@@ -1132,6 +1132,47 @@ bps. No money is computed from them.
 **Out of scope:** issuing a product, pooling anyone's money, options.
 
 **Confirmed by owner:** not yet
+
+## Locked phases
+
+Asked for by the owner on 2026-12-30: "stages and phases of the strategies are locked in", kept in the database, with the
+history of versions and backtests to read, replay and work on from.
+
+**Must**
+- Keep where each saved version of a Garuda or Phoenix strategy stands in the database: `test`, `validating`, `failed`, `paper`
+  or `live`. It moves one way: test, validating, then paper or failed, then live. A failed version can be validated again.
+- Once validation of a version begins, refuse any further backtest, sweep, optimisation or tier match of it, by the web app or
+  an agent. To change anything, save a new version, which starts at test.
+- Keep every backtest of a saved version: its result as it was shown, when, on which account, and the record to run it again.
+- Show the versions of a strategy with their stage, tests and validations. Open a past test, replay it on the same prices, or
+  start a new version from the version it tested. This works at every stage.
+- Say why something is refused and what to do instead.
+- Offer one file to start from at each venue. The main way to make a strategy is the user's own agent.
+
+**Must never** (invariants)
+- MN-LP-1: A version's stage never moves back or skips a step, whatever is sent and however many requests race. The database
+  itself refuses it.
+- MN-LP-2: No run starts, on paper, sandbox or live, alone, in a basket or again, on a version that has not passed validation.
+- MN-LP-3: No new backtest is run on, or added to, a version once its validation has begun. A draft with the same text, values and
+  markets as a locked version counts as that version.
+- MN-LP-4: Replaying a test never changes it, its version or its stage, and never adds a test.
+- MN-LP-5: Someone's tests and records are never shown to another user.
+
+**Representation decisions**
+- A version trades the account it passed on. Another account needs a new version.
+- The newest 100 tests of a version are kept. The same test run twice is one entry with a count. A record over 900,000
+  characters is not kept, and that test says it cannot be replayed.
+- A validation cut off half way leaves the version `validating`; it can then only be validated.
+- Runs that were going when this began carry on. Versions keep the stage their validations had earned.
+- Known limit: changing one letter of a locked file makes it a new draft. That is a new version, with its own validation.
+
+**Out of scope**
+- Pump.fun strategies: new tokens have no past prices, so they go from file to paper trial to live (section "Pump.fun").
+- Market scenarios on a locked version stay open: they prove nothing and unlock nothing (MN-MS-5).
+- Testing a basket of saved versions stays open: it changes none of them, and starting one needs every part passed (MN-LP-2).
+- Keeping sweeps and optimisations: they are searches, not results of a saved version.
+
+**Confirmed by owner:** 2026-12-30 (full lock; a failed version may be validated again; history can be read, replayed and reused).
 
 ## Agents over a whole strategy
 

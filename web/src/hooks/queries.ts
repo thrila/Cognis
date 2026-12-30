@@ -48,6 +48,8 @@ export const useReadiness = resource((key, signal) => {
   const [ref = "", program = ""] = key.split(" ");
   return api.readiness(ref, program, signal);
 });
+export const useHistory = resource((id, signal) => api.history(id, signal));
+export const useTest = resource((id, signal) => api.test(id, signal));
 export const useDeployments = resource((_k, signal) => api.deployments(signal));
 export const useDeployment = resource((id, signal) => api.deployment(id, signal));
 /** Keyed "SOL 1h 300" or "SOL 1h 300 1790000000000": bars, and where they end. */

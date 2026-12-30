@@ -258,21 +258,23 @@ export const proofKey = (draft: unknown, policy: Guardrails | null, period: Peri
 /** What a test is doing now, for the screen that waits on it. */
 export type Phase = "tiers" | "full";
 
-/** Test a draft on every tier, then in full on one: the suggested tier, or the one asked for. */
-export function useProve(): Action<[unknown, string | null, Guardrails | null, Period]> & { proof: Proof | null; phase: Phase } {
+/** Save a draft, test it on every tier, then in full on one: that test is kept with the version. */
+export function useProve(save: Save): Action<[unknown, string | null, Guardrails | null, Period]> & { proof: Proof | null; phase: Phase } {
   const [proof, setProof] = useState<Proof | null>(null);
   const [phase, setPhase] = useState<Phase>("tiers");
   const action = useAction(
     useCallback(async (draft: unknown, program: string | null, policy: Guardrails | null, period: Period) => {
       setPhase("tiers");
-      const match = await api.match({ draft }, periodBody(period));
+      const s = await save(draft);
+      if (!s.ok) return s.error;
+      const match = await api.match({ playbook: s.ref }, periodBody(period));
       if (!match.ok) return match.error;
       setPhase("full");
-      const backtest = await api.backtest({ draft }, program ?? match.data.suggested ?? "squire", policy, periodBody(period));
+      const backtest = await api.backtest({ playbook: s.ref }, program ?? match.data.suggested ?? "squire", policy, periodBody(period));
       if (!backtest.ok) return backtest.error;
       setProof({ key: proofKey(draft, policy, period), match: match.data, backtest: backtest.data });
       return null;
-    }, []),
+    }, [save]),
   );
   return { ...action, proof, phase };
 }
@@ -401,6 +403,21 @@ export function useCheckRecord(): Action<[unknown]> & { result: RecordCheck | nu
       const r = await api.checkRecord(record);
       if (!r.ok) return r.error;
       setResult(r.data);
+      return null;
+    }, []),
+  );
+  return { ...action, result };
+}
+
+/** Plays a kept test again from its own record. */
+export function useReplay(): Action<[string]> & { result: RecordCheck | null } {
+  const [result, setResult] = useState<RecordCheck | null>(null);
+  const action = useAction(
+    useCallback(async (test: string) => {
+      setResult(null);
+      const r = await api.replay(test);
+      if (!r.ok) return r.error;
+      setResult(r.data.replay);
       return null;
     }, []),
   );
@@ -573,7 +590,7 @@ export const useSaveStrategy = (save: Save): Action<[unknown]> =>
 /** Keeps the open step in the address, so a reload or a shared link comes back to it. */
 export const replaceUrl = (step: string): void => router.note(`${window.location.pathname}?${new URLSearchParams([...new URLSearchParams(window.location.search)].filter(([k]) => k !== "step").concat([["step", step]])).toString()}`);
 
-export type Launch = { mode: "paper"; program: string; policy?: Guardrails } | { mode: "sandbox"; connection: string } | { mode: "live"; connection: string; program: string; confirm: string };
+export type Launch = { mode: "paper" } | { mode: "sandbox"; connection: string } | { mode: "live"; connection: string; program: string; confirm: string };
 
 /** Save if needed, then run the validation loop on that exact version. */
 export const useValidate = (save: Save, then: () => void): Action<[unknown, string, Guardrails | null]> =>

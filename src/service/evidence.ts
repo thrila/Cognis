@@ -33,7 +33,7 @@ export const CheckRecordInput = z.strictObject({ record: BacktestRecord });
 
 export class EvidenceService {
   constructor(
-    private readonly execution: Pick<ExecutionService, "bench" | "sealAt">,
+    private readonly execution: Pick<ExecutionService, "bench" | "sealAt" | "closedTo">,
     private readonly store: Pick<MarketStore, "range">,
   ) {}
 
@@ -42,6 +42,8 @@ export class EvidenceService {
     const { over, tests, part, min_trades, ...what } = i;
     const b = await this.execution.bench(userId, what);
     if (!b.ok) return b;
+    const closed = await this.execution.closedTo(userId, what.playbook, b.value.input);
+    if (closed !== null) return fail(closed);
     const { playbook, file, rules, policy, markets, from } = b.value;
     if (playbook.kind !== "script" || file === null) return fail(appError("invalid_input", "only a strategy file has variables to optimise", { path: "over", fix: "get_playbook shows an older one as a file" }));
     const ranged = playbook.script.params.filter((p) => p.range !== null);

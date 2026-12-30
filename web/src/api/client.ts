@@ -2,7 +2,7 @@ import { z } from "zod";
 import { apiKey, keyStore, type KeyStorage } from "./key.js";
 import type { periodBody } from "../domain/period.js";
 import { InboxItem, MarketAlert, NotifyChannel, PatternLook, PushState, type Severity, TelegramCode } from "./schemas.js";
-import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, OptimisePart, Playbook, Pool, Programs, Readiness, RecordCheck, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio, PublicProfile, Curves, type Visibility } from "./schemas.js";
+import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, OptimisePart, Playbook, Pool, Programs, Readiness, History, OpenedTest, Replayed, RecordCheck, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio, PublicProfile, Curves, type Visibility } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -113,6 +113,9 @@ export const api = {
   match: (body: { playbook: string } | { draft: unknown }, period?: PeriodBody) => call("/tools/match_programs", Match, { method: "POST", body: { ...body, ...(period === undefined ? {} : { period }) } }),
   optimise: (body: { draft: unknown; program: string; over: readonly unknown[]; tests: number; min_trades: number; part: number }, policy: Guardrails | null, period?: PeriodBody) =>
     call("/tools/optimize_playbook", OptimisePart, { method: "POST", body: { ...body, ...(policy === null ? {} : { policy }), ...(period === undefined ? {} : { period }) } }),
+  history: (playbook: string, signal?: AbortSignal) => call("/tools/list_backtests", History, { method: "POST", body: { playbook }, ...(signal === undefined ? {} : { signal }) }),
+  test: (test: string, signal?: AbortSignal) => call("/tools/get_backtest", OpenedTest, { method: "POST", body: { test }, ...(signal === undefined ? {} : { signal }) }),
+  replay: (test: string) => call("/tools/get_backtest", Replayed, { method: "POST", body: { test, replay: true } }),
   checkRecord: (record: unknown) => call("/tools/check_backtest", RecordCheck, { method: "POST", body: { record } }),
   validate: (playbook: string, program: string, policy: Guardrails | null) => call("/tools/run_validation", Validation, { method: "POST", body: { playbook, program, ...(policy === null ? {} : { policy }) } }),
   readiness: (playbook: string, program: string, signal?: AbortSignal) => call("/tools/get_readiness", Readiness, { method: "POST", body: { playbook, program }, ...(signal === undefined ? {} : { signal }) }),

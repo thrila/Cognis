@@ -12,11 +12,11 @@ const phases = (now: string, runs: object[] = []) => ({ playbook: P, phases: ["b
 describe("what a card offers to ask", () => {
   it("is the strategy's next step", () => {
     expect(labels("phases", phases("test"))).toEqual(["Backtest it", "Tweak its variables", "Validate it"]);
-    expect(labels("phases", phases("paper"))).toEqual(["Start on paper", "Tweak its variables"]);
-    expect(labels("phases", phases("paper", [{ id: D, status: "stopped", mode: "paper" }]))).toEqual(["Run it again", "Tweak its variables"]);
+    expect(labels("phases", phases("paper"))).toEqual(["Start on paper", "Make a new version"]);
+    expect(labels("phases", phases("paper", [{ id: D, status: "stopped", mode: "paper" }]))).toEqual(["Run it again", "Make a new version"]);
     expect(labels("phases", phases("paper", [{ id: D, status: "active", mode: "paper" }]))).toEqual(["How is it doing?", "Stop it"]);
     expect(labels("validation", { playbook: P, result: { passed: true } })).toEqual(["Start on paper"]);
-    expect(labels("validation", { playbook: P, result: { passed: false } })).toEqual(["Tweak its variables"]);
+    expect(labels("validation", { playbook: P, result: { passed: false } })).toEqual(["Make a new version"]);
     expect(labels("variables", { saved: { playbook: P } })).toEqual(["Backtest it", "Tweak its variables"]);
     expect(labels("variables", { saved: null })).toEqual([]);
     expect(asksFor("deployment", { id: D, status: "stopped", mode: "paper" })).toEqual([{ label: "Run it again", text: `Run ${D} again.` }]);
@@ -27,14 +27,15 @@ describe("what a card offers to ask", () => {
   it("says exactly this", () => {
     const says = (kind: string, data: unknown): string[] => asksFor(kind, data).map((a) => `${a.label}: ${a.text}`);
     const tune = `Tweak its variables: Optimise the variables of ${P} and show me which versions are not noise.`;
+    const next = `Make a new version: Change the variables of ${P} in a new version and backtest that.`;
     const seen = { look: `How is it doing?: Show me ${D}.`, stop: `Stop it: Stop ${D}.`, again: `Run it again: Run ${D} again.` };
     expect(says("backtest", { playbook: P })).toEqual([tune, `Validate it: Validate ${P}.`, `Try a crash: Run ${P} through a flash crash.`]);
     expect(says("started", { deployment: D })).toEqual([seen.look, seen.stop]);
     expect(says("stopped", { deployment: D })).toEqual([seen.look, seen.again]);
     for (const status of ["active", "stopping"]) for (const mode of ["paper", "live"]) expect(says("deployment", { id: D, status, mode })).toEqual([seen.stop]);
-    expect(says("phases", phases("validate"))).toEqual([tune, `Backtest it: Backtest ${P}.`]);
-    expect(says("phases", phases("none"))).toEqual([tune, `Backtest it: Backtest ${P}.`]);
-    expect(says("phases", phases("paper", [{ id: D, status: "stopped", mode: "live" }]))).toEqual([`Start on paper: Start ${P} on paper.`, tune]);
+    expect(says("phases", phases("validate"))).toEqual([next]);
+    expect(says("phases", phases("none"))).toEqual([next]);
+    expect(says("phases", phases("paper", [{ id: D, status: "stopped", mode: "live" }]))).toEqual([`Start on paper: Start ${P} on paper.`, next]);
     expect(says("pattern", { symbol: "SOL", timeframe: "15m" })).toEqual(["Alert me: Alert me when that comes up on SOL, 15m bars.", "Build a strategy on it: Write a strategy file on that pattern and backtest it."]);
   });
   // An id, market or timeframe is taken whole or not at all: words before or after it are refused.

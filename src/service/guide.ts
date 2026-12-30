@@ -87,12 +87,15 @@ It cannot play the book, says so in not_tested, and only a paper run shows what 
    list_venue_markets: what can be traded.
 2. create_playbook, then match_programs: every tier's verdict and the cheapest it fits.
    backtest_playbook gives one tier in detail; pass params or universe to try others without a new
-   version. sweep_playbook tries many values of two variables. Use draft to test without saving. Both stop
+   version. sweep_playbook tries many values of two variables. Save first and test the saved version:
+   its backtests are kept (list_backtests, get_backtest); a draft's are not. All stop
    before the last fifth of the tape, which stays sealed.
-3. run_validation on the saved version: three rounds that size on earlier bars and test on
+3. run_validation on the saved version. This closes its tests for good: no more backtests, sweeps or
+   optimising on it. To change anything, save a new version, which starts at step 2. It plays three rounds that size on earlier bars and test on
    later ones, then one play of the sealed piece. Judge the playbook by this, not by step 2.
    Each play of the sealed piece is counted; changing rules until it passes proves nothing.
-4. start_deployment with mode paper. After a passed validation it uses the sized guardrails.
+4. start_deployment with mode paper: only a version that passed can run, on the account it passed on, with the
+   sized guardrails.
    get_readiness shows what is left: enough time, a closed trade, and no loss after fees.
    get_deployment shows equity, floors, orders and why the last step did what it did.
    stop_deployment ends it and closes its trade.
@@ -111,6 +114,10 @@ It cannot play the book, says so in not_tested, and only a paper run shows what 
    record anyone can run again with check_backtest.
    tighten_guardrails makes a running deployment stricter; nothing can loosen one.
 The paper run in step 4 needs at least twelve hours.
+
+The database keeps each version's stage (test, validating, failed, paper, live) and moves it one way. A failed version
+can be validated again, never tested again. list_backtests shows every version and its kept backtests at any stage;
+get_backtest opens one, and replays it on the same prices. Read that before you test an idea twice.
 
 You have every phase of a strategy but one. get_strategy_phases says where it stands (build, test, validate, paper,
 live), its variables, its runs and which tools move it on: start there when you pick one up. set_variables changes a
