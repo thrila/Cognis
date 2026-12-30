@@ -55,8 +55,8 @@ X counts "Pump.fun" as a 23-character link, and crops wide pictures beside a vid
 
 > We built a momentum strategy with limit orders, stops and targets.
 >
-> On the history we tuned on: +$515 on $5,000.
-> On the part it had never seen: about −1%.
+> On the history we tuned on: +$273 on $5,000.
+> On the part it had never seen: −1.2%.
 >
 > Cognis failed it. That's the product.
 >
