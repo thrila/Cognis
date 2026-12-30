@@ -31,6 +31,8 @@ export interface Script {
   /** Bars before the one being judged that it reads. */
   readonly need: number;
   readonly sides: readonly ("long" | "short")[];
+  /** Whether any of its orders can rest at a limit, or ask for the order book. */
+  readonly uses: { readonly limit: boolean; readonly book: boolean };
   /** What the file does at bar `i`. */
   readonly judge: (tape: Tape, i: number, symbol: string, position: Position | null) => Act;
   /** The same, with what it saw and said on the way: the signals that were true and its notes. */
@@ -667,6 +669,7 @@ function build(source: string, passed: Passed): Script {
     params: r.params,
     need,
     sides: [...r.budget.sides].sort(),
+    uses: { limit: r.budget.uses.has("limit"), book: r.budget.uses.has("book") },
     read,
     judge: (tape, i, symbol, position) => read(tape, i, symbol, position).act,
     look: (tape, from, to, symbol) => {

@@ -1,6 +1,7 @@
-import { closedCandles, type Playbook } from "../core/playbook.js";
-import { booked, decide, heldSymbol, opened, type Action, type MarketView, type Memory } from "../core/decide.js";
+import { closedCandles, usesOf, type Playbook } from "../core/playbook.js";
+import { booked, decide, heldSymbol, opened, signalOf, type Action, type MarketView, type Memory } from "../core/decide.js";
 import { decodeState, encodeState, type ExecState } from "../core/exec-state.js";
+import type { BookView } from "../core/book.js";
 import { applyLimits, paperClose, paperOpen, rollDay, viewPaper } from "../core/paper.js";
 import type { Policy } from "../core/guardrails.js";
 import { step as logged, threadOf } from "../core/step-log.js";
@@ -28,7 +29,8 @@ const POINT_MS = 300_000;
 const MAX_REJECTIONS = 3;
 const TELL_AFTER_FAILURES = 5;
 
-export type ExecutorDeps = Omit<ExecutionDeps, "wake" | "refCode" | "reads" | "pumpLive"> & { token: () => string };
+export type ExecutorDeps = Omit<ExecutionDeps, "wake" | "refCode" | "reads" | "pumpLive"> & { token: () => string; /** A market's order book, for files that ask for it. */ depth?: (symbol: string) => Promise<BookView> };
+type Seen = MarketView & { readonly book: BookView | null };
 
 type Tell = { severity: "info" | "notable" | "urgent"; title: string; body: string };
 interface Ctx {
@@ -140,7 +142,7 @@ export class Executor {
   });
 
   /** A stopping deployment comes straight back, to finish; the rest wait for prices to move. */
-  private nextAt = (c: Ctx, m: Memory): number => this.x.clock.now() + (c.d.status === "stopping" ? 0 : m.open === null ? FLAT_MS : IN_TRADE_MS);
+  private nextAt = (c: Ctx, m: Memory): number => this.x.clock.now() + (c.d.status === "stopping" ? 0 : m.open === null && m.resting === null ? FLAT_MS : IN_TRADE_MS);
 
   /**
    * The part both kinds of account share: decide on this account, and do everything except
@@ -198,18 +200,22 @@ export class Executor {
    * The markets this step needs: the open trade's, or the whole universe when flat. A market that
    * cannot be read is left out while another can; with none, the step fails and is tried again.
    */
-  private async markets(c: Ctx, state: ExecState): Promise<MarketView[]> {
+  private async markets(c: Ctx, state: ExecState): Promise<Seen[]> {
     const { playbook } = c;
     const held = heldSymbol(playbook, state.memory);
     const listed = await this.x.data.markets();
     const wanted = held === null ? playbook.universe : [held];
     const read = await Promise.allSettled(
-      wanted.map(async (symbol): Promise<MarketView> => {
+      wanted.map(async (symbol): Promise<Seen> => {
         const candles = await this.x.data.live(symbol, playbook.timeframe, playbook.lookback);
         const market = listed.find((m) => m.symbol === symbol);
         const last = candles.at(-1);
         if (last === undefined || market === undefined) throw new VenueError(502, `Garuda has no ${symbol} prices`);
-        return { symbol, maxLeverage: market.maxLeverage, tradable: market.tradable, closed: closedCandles(candles, playbook.timeframe, this.x.clock.now()), price: last.close };
+        const closed = closedCandles(candles, playbook.timeframe, this.x.clock.now());
+        // Asked only when a bar is about to be judged. Not asked is null, which refuses a trade (MN-LO-5).
+        const due = held === null && usesOf(playbook).book && (closed.at(-1)?.time ?? -1) > (state.memory.judged[symbol] ?? -1);
+        const book = due ? await this.book(symbol) : null;
+        return { symbol, maxLeverage: market.maxLeverage, tradable: market.tradable, closed, price: last.close, book };
       }),
     );
     const got = read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
@@ -217,6 +223,8 @@ export class Executor {
     if (got.length === 0 && failed !== undefined) throw failed.reason;
     return got;
   }
+
+  private book = async (symbol: string): Promise<BookView | null> => (this.x.depth === undefined ? null : this.x.depth(symbol).catch(() => null));
 
   private orderRow(c: Ctx, state: ExecState, act: Opening | Closing, account: AccountView, bar: number, status: OrderRow["status"], extra: Partial<Pick<OrderRow, "price" | "pnl">> = {}): OrderRow {
     const now = this.x.clock.now();
@@ -250,14 +258,14 @@ export class Executor {
       const symbol = state.memory.asked?.symbol ?? playbook.symbol;
       const own = f.account.positions.find((p) => p.symbol === symbol);
       const memory = opened(state.memory, playbook, { size: own?.size ?? 0n, entry: f.price }, bar, balanceBefore, now);
-      c.log.push(logged("fill", "opened", `Opened a ${memory.open?.side ?? "trade"} at ${at}.`, { symbol, bar, thread: threadOf(symbol, bar), signals: memory.open?.because ?? [], values: { ...filledAt, size: Number(own?.size ?? 0n) / 1e6 } }));
+      c.log.push(logged("fill", "opened", `Opened a ${memory.open?.side ?? "trade"} at ${at}.`, { symbol, bar, thread: threadOf(symbol, memory.open === null ? bar : signalOf(memory.open)), signals: memory.open?.because ?? [], values: { ...filledAt, size: Number(own?.size ?? 0n) / 1e6 } }));
       return { state: this.seen({ ...state, memory, rejections: 0, lastPoint: now }, f.account, f.price, why), event: this.event("opened", `Opened a ${memory.open?.side ?? "trade"} on ${symbol} at ${at}. ${why}`), tell: { severity: "info", title: `${playbook.name}: opened ${symbol} ${memory.open?.side ?? ""}`, body: `At ${at}. ${why}` }, price: f.price.toString(), pnl: null };
     }
     const symbol = heldSymbol(playbook, state.memory) ?? playbook.symbol;
     const done = booked(state.memory, playbook, f.account.balance, bar, now);
     const pnl = done?.pnl ?? 0n;
     const was = state.memory.open;
-    c.log.push(logged("fill", "closed", `Closed at ${at}: ${signed(pnl)}.`, { symbol, bar, thread: was === null ? null : threadOf(symbol, was.bar), signals: was?.because ?? [], values: { ...filledAt, pnl: Number(pnl) / 1e6 } }));
+    c.log.push(logged("fill", "closed", `Closed at ${at}: ${signed(pnl)}.`, { symbol, bar, thread: was === null ? null : threadOf(symbol, signalOf(was)), signals: was?.because ?? [], values: { ...filledAt, pnl: Number(pnl) / 1e6 } }));
     return {
       state: this.seen({ ...state, memory: done?.memory ?? state.memory, rejections: 0, lastPoint: now }, f.account, f.price, why),
       event: this.event("closed", `Closed at ${at}: ${signed(pnl)}. ${why}`),
@@ -278,7 +286,7 @@ export class Executor {
     const j = await this.judge(c, { ...state, paper: book }, account, markets);
     if (j === null) return;
     // On paper the fill is Cognis's own, so the order and its result are one write.
-    const r = j.act.kind === "open" ? paperOpen(book, j.act, j.price, now) : paperClose(book, mark, now);
+    const r = j.act.kind === "open" ? (j.act.limit === undefined ? paperOpen(book, j.act, j.price, now) : paperOpen(book, j.act, j.act.limit, now, 0)) : paperClose(book, mark, now);
     if (r === null) {
       await this.write(c, j.state, { events: j.events, release: this.nextAt(c, j.state.memory) });
       return;

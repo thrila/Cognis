@@ -229,6 +229,71 @@ def on_bar():
         go_short(stop=stop, target=stop * reward, hold=20, score=-moved)
 `,
   },
+  {
+    id: "momentum-book",
+    title: "Momentum with the order book",
+    idea: "Follows strong moves: a burst at market, a steady trend at a limit, and only if the order book agrees.",
+    source: `"""Trades with strong momentum when the order book agrees. A sudden burst goes in at market; a steady
+trend waits at a limit for a small dip. Every trade has a stop, a target and a trailing stop."""
+
+name = "Momentum with the book"
+universe = ["BTC", "ETH", "SOL", "HYPE", "ZEC", "SUI"]
+timeframe = "1h"
+
+fast_len = param(24, min=8, max=60, step=4, label="Fast trend")
+slow_len = param(96, min=40, max=160, step=8, label="Slow trend")
+push = param(2.0, min=0.5, max=8, step=0.5, label="Momentum needed, in ATRs")
+strength = param(20, min=0, max=40, step=5, label="Trend strength needed")
+burst = param(1.5, min=0.8, max=3, step=0.1, label="A burst: this bar, in ATRs")
+dip = param(1, min=0, max=2, step=0.1, label="Limit distance, in ATRs")
+patience = param(6, min=1, max=24, label="Bars a limit waits")
+stop_atr = param(2.5, min=1, max=6, step=0.25, label="Stop, in ATRs")
+reward = param(3, min=1, max=6, step=0.5, label="Target, in stops")
+lean = param(0, min=0, max=0.5, step=0.05, label="Order-book lean needed")
+shorts = param(True, label="Trade falling markets too")
+
+risk_per_trade = 0.5
+max_leverage = 3
+cooldown = 3
+
+fast = ema(close, fast_len)
+slow = ema(close, slow_len)
+travel = atr(24)
+plot(fast, label="Fast trend")
+plot(slow, label="Slow trend")
+
+
+def on_bar():
+    moved = (close - close[24]) / travel
+    this_bar = (close - close[1]) / travel
+    trending = signal("strong trend", adx(14) > strength)
+    up = signal("rising", close > fast and fast > slow and moved > push)
+    down = signal("falling", close < fast and fast < slow and moved < -push)
+
+    if position.open:
+        # The trend that gave the trade has turned
+        if position.side > 0 and fast < slow:
+            go_flat()
+        if position.side < 0 and fast > slow:
+            go_flat()
+        return
+    if not trending:
+        # Takes back a limit order that is still waiting
+        go_flat()
+        return
+
+    stop = max(0.5, min(15, pct(stop_atr * travel)))
+    rushing = signal("burst", abs(this_bar) > burst)
+    # 0 is a market order; anything more rests at a limit
+    away = 0 if rushing else min(8, pct(dip * travel))
+    if up:
+        go_long(stop=stop, target=stop * reward, trail=stop, hold=120, limit=away, wait=patience, book=lean, score=moved)
+    elif down and shorts:
+        go_short(stop=stop, target=min(90, stop * reward), trail=stop, hold=120, limit=away, wait=patience, book=lean, score=-moved)
+    else:
+        go_flat()
+`,
+  },
 ];
 
 /** The language in one read, for agents and the editor's help. Every name in it is tested to exist. */
@@ -252,8 +317,13 @@ def on_bar():                       called for each market when its bar closes
                                     hold is bars, the highest score wins between markets
   trail=2                           the stop follows each close at 2%, never back
   size=0.5                          0.1 to 1: a share of risk_per_trade, never more
+  limit=0.3, wait=4                 rest an order 0.3% better than this close for 4 bars, instead of a market
+                                    order. It fills only if price trades past it. limit=0 is a market order, so
+                                    limit=0 if fast else 0.3 chooses. go_flat() cancels it. Paper only
+  book=0.1                          on paper and live, open only if the order book leans 0.1 or more towards the
+                                    trade (0 to 0.9), with no wall against it and a tight spread. Tests skip it
   go_flat()                         leave the trade. The other side's order leaves it too
-Orders fill at the next open. One trade is open at a time. The last order on a bar counts.
+Market orders fill at the next open. One trade is open at a time. The last order on a bar counts.
 
 Prices: open, high, low, close, hl2, hlc3. close[1] is one bar earlier.
 Lines: sma(x, n) ema(x, n) rsi(x, n) stdev(x, n) zscore(x, n) highest(x, n) lowest(x, n)

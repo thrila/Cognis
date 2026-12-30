@@ -1,5 +1,5 @@
 import { bpsOf } from "../model/fixed.js";
-import { decide, NEW_MEMORY, opened, type CloseReason, type Memory } from "./decide.js";
+import { decide, isPast, NEW_MEMORY, opened, signalOf, type CloseReason, type Memory } from "./decide.js";
 import { floorsOf, type Policy, type ProgramRules } from "./guardrails.js";
 import { applyLimits, bestDayShareBps, hasPassed, openPaper, paperClose, paperEquity, paperOpen, rollDay, viewPaper, type PaperAccount } from "./paper.js";
 import { BAR_MS, type Candle, type Playbook } from "./playbook.js";
@@ -171,6 +171,26 @@ export function runBacktest(input: BacktestInput): BacktestResult {
       pending = null;
     }
 
+    // A resting order fills at its limit when the bar trades past it (MN-LO-1).
+    const { resting } = memory;
+    const there = resting === null ? undefined : now.find((n) => n.market.symbol === resting.plan.symbol);
+    let justFilled = false;
+    if (resting !== null && there !== undefined && account.position === null && time > resting.bar && time < resting.until && isPast(resting, resting.plan.side === "long" ? there.c.low : there.c.high)) {
+      const { plan } = resting;
+      const before = account.balance;
+      const r = paperOpen(account, { symbol: plan.symbol, side: plan.side, size: resting.size }, resting.price, time, 0);
+      if (r !== null) {
+        account = r.account;
+        openedAt = time;
+        stopBps = plan.stopBps;
+        ({ because } = resting);
+        justFilled = true;
+        memory = opened({ ...memory, asked: plan, askedFor: because }, playbook, { size: r.fill.size, entry: r.fill.price }, there.market.candles[there.at - 1]?.time ?? time - barMs, before, time);
+        signalBar = memory.open === null ? time : signalOf(memory.open);
+        log?.(time, logged("fill", "opened", `Opened a ${plan.side} on ${plan.symbol} at its limit.`, { symbol: plan.symbol, bar: time, thread: threadOf(plan.symbol, signalBar), signals: because, values: { price: Number(r.fill.price) / 1e8, size: Number(r.fill.size) / 1e6 } }));
+      }
+    }
+
     // Inside the bar: the stop first, then the target. A bar that opens past the stop fills there.
     const t = memory.open;
     const own = now.find((n) => n.market.symbol === account.position?.symbol);
@@ -178,7 +198,8 @@ export function runBacktest(input: BacktestInput): BacktestResult {
       const { c } = own;
       const long = account.position.side === "long";
       const stopped = long ? c.low <= t.stop : c.high >= t.stop;
-      const took = t.take !== null && (long ? c.high >= t.take : c.low <= t.take);
+      // The bar cannot say whether its best price came before a limit filled (MN-LO-2).
+      const took = !justFilled && t.take !== null && (long ? c.high >= t.take : c.low <= t.take);
       const worst = long ? c.low : c.high;
       const gapped = long ? c.open < t.stop : c.open > t.stop;
       const low = stopped ? (gapped ? c.open : t.stop) : worst;
@@ -212,6 +233,8 @@ export function runBacktest(input: BacktestInput): BacktestResult {
     if (step.paused !== null) pauses += 1;
     switch (step.action.kind) {
       case "open":
+        // A resting order fills inside a bar, above: never at the next open.
+        if (step.action.limit !== undefined) break;
         pending = { kind: "open", symbol: step.action.symbol, side: step.action.side, size: step.action.size, stopBps: step.action.stopBps, because: step.action.because, bar: now.find((n) => n.market.symbol === memory.asked?.symbol)?.c.time ?? time };
         break;
       case "close":

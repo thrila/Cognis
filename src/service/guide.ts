@@ -79,6 +79,8 @@ puts up to 4 strategies through up to 4 scenarios.
 Name your reasons with signal("..."): every trade then says which were true. inspect_playbook shows a file on
 real bars before you test it. get_order_book shows how one-sided a market is right now: form an idea from it,
 or from news you read yourself, then test the idea on prices. Never trade on either untested.
+An order can rest at a limit (limit=, wait=) and ask for the order book (book=). A test plays the limit bar by bar.
+It cannot play the book, says so in not_tested, and only a paper run shows what the book check does.
 0. list_venues: where it can trade. If your user has no account, give them its sign-up link with
    the disclosure as written. get_venue_accounts reads the accounts they have connected.
 1. list_programs: the tiers, their limits and the guardrails Cognis starts with.

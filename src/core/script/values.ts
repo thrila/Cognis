@@ -30,6 +30,10 @@ export interface Said {
   readonly text: string;
   readonly value: number | null;
 }
+export interface Limit {
+  readonly bps: number;
+  readonly bars: number;
+}
 export interface Ask {
   readonly side: "long" | "short";
   readonly stopBps: number;
@@ -39,6 +43,10 @@ export interface Ask {
   readonly trailBps: number | null;
   /** Percent of the file's risk to take, 10 to 100. */
   readonly sizePct: number;
+  /** Rest an order this much better than the close for so many bars. Left out: a market order. */
+  readonly limit?: Limit;
+  /** How far the order book must lean towards the trade. Left out: it is not asked. */
+  readonly book?: number;
   readonly score: number;
   /** The signals that were true. */
   readonly because: readonly string[];
@@ -97,6 +105,8 @@ export class Budget {
   private readonly known = new Set<string>();
   readonly sides = new Set<"long" | "short">();
   readonly signals: string[] = [];
+  /** What its orders use beyond a market order. */
+  readonly uses = new Set<"limit" | "book">();
 
   /** The bit of a signal, by name: used twice, or in a loop, it is the same one. */
   signal(at: At, name: string): number {

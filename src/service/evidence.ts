@@ -2,7 +2,7 @@ import { z } from "zod";
 import { runBacktest, type Market } from "../core/backtest.js";
 import { policyIssues } from "../core/guardrails.js";
 import { axisWithin, judge, MIN_TESTS, MOST_AXES, MOST_TESTS, PART_TESTS, planOf } from "../core/optimise.js";
-import { parseFile, parsePlaybook } from "../core/playbook.js";
+import { parseFile, parsePlaybook, untested } from "../core/playbook.js";
 import { BacktestRecord, csvOf, ENGINE, MAX_RECORD_BARS, resultOf } from "../core/record.js";
 import { canonicalJson } from "../core/report.js";
 import { edgeOf, rMultiples } from "../core/sizing.js";
@@ -77,6 +77,7 @@ export class EvidenceService {
     });
     return ok({
       label: "Simulated",
+      ...untested(playbook),
       name: playbook.name,
       program: { id: rules.id, name: rules.name },
       universe: playbook.universe,

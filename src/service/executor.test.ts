@@ -983,3 +983,111 @@ describe("a strategy file through the service", () => {
     expect(asked).toEqual([400, 1_202]);
   });
 });
+
+describe("limit orders and the order book on paper", () => {
+  const fileOf = (args: string) => ({ source: `name = "L"\nuniverse = ["SOL"]\ntimeframe = "1h"\n\ndef on_bar():\n    go_long(stop=1, target=2, ${args})\n` });
+  const RESTING = fileOf("limit=0.5, wait=2");
+  const HELD = z.object({ memory: z.object({ resting: z.object({ price: z.string() }).nullable() }) });
+  const resting = async (id: string) => HELD.parse(JSON.parse(z.object({ state_json: z.string() }).parse(await db.prepare("SELECT state_json FROM deployments WHERE id = ?").bind(id).first()).state_json)).memory.resting;
+  const begin = async (spec: unknown, over: Partial<ConstructorParameters<typeof Executor>[0]> = {}) => {
+    const d = { ...deps(), ...over };
+    const s = new ExecutionService(d);
+    const id = Value(Started, await s.start(U, { playbook: await save(s, spec), mode: "paper", program: "squire" })).deployment;
+    return { s, id, x: new Executor(d) };
+  };
+
+  it("MN-LO-1: rests, ignores a touch, and fills at exactly its limit, whichever worker looks", async () => {
+    const { s, id, x } = await begin(RESTING);
+    await step(x, id);
+    expect(await resting(id)).toEqual({ price: "9950000000" });
+    expect((await look(s, id)).orders).toEqual([]);
+    garuda.price = 9_950_000_000n;
+    await step(new Executor(deps()), id, 15_000);
+    expect((await look(s, id)).orders).toEqual([]);
+    garuda.price = 9_940_000_000n;
+    await step(new Executor(deps()), id, 15_000);
+    const row = z.object({ price: z.string(), stop: z.string(), take: z.string() }).parse(await db.prepare("SELECT price, stop, take FROM execution_orders").first());
+    expect(row).toEqual({ price: "9950000000", stop: "9850500000", take: "10149000000" });
+    expect([(await look(s, id)).position?.side, await resting(id)]).toEqual(["long", null]);
+    expect(garuda.received).toEqual([]);
+  });
+
+  it("looks every 15 seconds while an order rests, and stops with nothing left behind", async () => {
+    const { s, id, x } = await begin(RESTING);
+    await step(x, id);
+    const next = async () => z.object({ lease_until: z.number() }).parse(await db.prepare("SELECT lease_until FROM deployments WHERE id = ?").bind(id).first()).lease_until - clock.now();
+    expect(await next()).toBe(15_000);
+    expect(await s.stop(U, id)).toMatchObject({ ok: true });
+    garuda.price = 9_900_000_000n;
+    await step(x, id, 0);
+    expect(await look(s, id)).toMatchObject({ status: "stopped", position: null, orders: [] });
+  });
+
+  it("a crash at any database call leaves the order resting or filled once, never both", async () => {
+    let crashes = 0;
+    for (const after of [false, true])
+      for (let at = 1; at <= 6; at += 1) {
+        db.close();
+        db = sqliteDb();
+        await db.prepare("INSERT INTO users (id, created_at) VALUES (?, 0)").bind(U).run();
+        garuda = new FakeGaruda(clock);
+        const { s, id, x } = await begin(RESTING);
+        await step(x, id);
+        garuda.price = 9_940_000_000n;
+        clock.advance(15_000);
+        const bad = dying(db, at, after);
+        await new Executor(deps(bad)).tick(id).catch(() => undefined);
+        if (bad.died()) crashes += 1;
+        const whole = async (): Promise<number> => {
+          const v = await look(s, id);
+          expect([v.orders.length, v.position !== null, (await resting(id)) === null], `at ${String(at)} after ${String(after)}`).toEqual(v.orders.length === 0 ? [0, false, false] : [1, true, true]);
+          return v.orders.length;
+        };
+        await whole();
+        await step(new Executor(deps()), id, LEASE_MS + 1);
+        expect(await whole()).toBe(1);
+      }
+    expect(crashes).toBeGreaterThanOrEqual(4);
+  });
+
+  it("MN-LO-7: never starts on a connected account", async () => {
+    const s = new ExecutionService(deps());
+    garuda.mode = "sandbox";
+    const connection = await connect(s);
+    expect(await s.start(U, { playbook: await save(s, RESTING), mode: "sandbox", connection })).toMatchObject({ ok: false, error: { code: "conflict", message: "a strategy with limit orders runs on paper only" } });
+    expect(await s.start(U, { playbook: await save(s), mode: "sandbox", connection })).toMatchObject({ ok: true });
+  });
+
+  it("MN-LO-5: opens nothing without a book, and asks for one only when a bar is judged", async () => {
+    const good = { spreadBps: 1, bands: [{ bps: 10, bidUsd: 900_000, askUsd: 300_000 }] };
+    const asks: string[] = [];
+    const depth = (reply: () => Promise<typeof good>) => (symbol: string) => (asks.push(symbol), reply());
+    for (const over of [{}, { depth: depth(() => Promise.reject(new Error("down"))) }, { depth: depth(() => Promise.resolve({ ...good, bands: [] })) }]) {
+      const { s, id, x } = await begin(fileOf("book=0.1"), over);
+      await step(x, id);
+      expect((await look(s, id)).orders).toEqual([]);
+      await s.stop(U, id);
+      await step(x, id, 0);
+    }
+    asks.length = 0;
+    const { s, id, x } = await begin(fileOf("book=0.1"), { depth: depth(() => Promise.resolve(good)) });
+    await step(x, id);
+    await step(x, id, 15_000);
+    expect((await look(s, id)).orders).toHaveLength(1);
+    expect(asks).toEqual(["SOL"]);
+    asks.length = 0;
+    const plain = await begin(ALWAYS, { depth: depth(() => Promise.resolve(good)) });
+    await step(plain.x, plain.id);
+    expect(asks).toEqual([]);
+  });
+
+  it("MN-LO-6: says with a test that the book was not part of it", async () => {
+    const s = new ExecutionService(deps());
+    const Said = z.object({ not_tested: z.string().optional() });
+    const of = async (spec: unknown) => Value(Said, await s.backtest(U, { draft: spec, program: "squire" })).not_tested;
+    expect(await of(fileOf("book=0.1"))).toMatch(/not part of this test/);
+    expect(await of(RESTING)).toBeUndefined();
+    const p = await save(s, fileOf("book=0.1"));
+    expect(Value(Said, await s.prove(U, { playbook: p, program: "squire" })).not_tested).toMatch(/not part of this test/);
+  });
+});

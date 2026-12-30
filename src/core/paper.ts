@@ -61,10 +61,10 @@ export interface PaperFill {
   readonly pnl: bigint | null;
 }
 
-export function paperOpen(a: PaperAccount, o: { symbol: string; side: "long" | "short"; size: bigint }, price: bigint, now: number): { account: PaperAccount; fill: PaperFill } | null {
+export function paperOpen(a: PaperAccount, o: { symbol: string; side: "long" | "short"; size: bigint }, price: bigint, now: number, slipBps = SLIP_BPS): { account: PaperAccount; fill: PaperFill } | null {
   const at = rollDay(a, now);
   if (at.position !== null || at.breached || at.lockedDay === at.day || o.size <= 0n) return null;
-  const filled = shift(price, SLIP_BPS, o.side === "long");
+  const filled = shift(price, slipBps, o.side === "long");
   const fee = feeOn(notional(o.size, filled));
   return {
     account: { ...at, balance: at.balance - fee, days: book(at, at.day, -fee), position: { symbol: o.symbol, side: o.side, size: o.size, entry: filled } },

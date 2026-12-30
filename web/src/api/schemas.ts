@@ -299,6 +299,7 @@ export const RecordCheck = z.object({ same: z.boolean(), record_whole: z.boolean
 export type RecordCheck = z.infer<typeof RecordCheck>;
 
 export const Backtest = z.object({
+  not_tested: z.string().optional(),
   playbook: z.string().nullable(),
   fingerprint: z.string().optional(),
   record: BacktestRecord.optional(),

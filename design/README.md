@@ -32,5 +32,5 @@
   of the live site: check that list before sending it on.
 
   ```
-  node design/paper/build.mjs design/paper/cognis-lite-paper.pdf
+  node design/paper/build.mjs web/public/cognis-lite-paper.pdf
   ```

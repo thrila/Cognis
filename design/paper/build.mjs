@@ -1,5 +1,5 @@
 // The lite paper: writes litepaper.html, then prints it to a PDF with headless Chrome.
-//   node design/paper/build.mjs <out.pdf>
+//   node design/paper/build.mjs web/public/cognis-lite-paper.pdf  (the site serves it; its text is also in web/src/data/paper.ts)
 // The landscape on page 5 is drawn from the same 144 tests as the front page (web/src/data/map-run.ts).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
