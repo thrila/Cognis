@@ -46,7 +46,7 @@
   --band-3: #6fa800;
   --band-4: #9ff010;
   --band-5: #e9e2c8;
-  --logo-mark: url("/brand/cognis-mark-dark.png");
+  --logo-mark: url("/brand/cognis-mark-dark.webp");
   color-scheme: light;
 }
 
@@ -85,7 +85,7 @@
   --band-3: #6fa81c;
   --band-4: #3a5c12;
   --band-5: #1b2a0c;
-    --logo-mark: url("/brand/cognis-mark-light.png");
+    --logo-mark: url("/brand/cognis-mark-light.webp");
     color-scheme: dark;
   }
 }
@@ -125,7 +125,7 @@
   --band-3: #6fa81c;
   --band-4: #3a5c12;
   --band-5: #1b2a0c;
-  --logo-mark: url("/brand/cognis-mark-light.png");
+  --logo-mark: url("/brand/cognis-mark-light.webp");
   color-scheme: dark;
 }
 

@@ -1,6 +1,6 @@
 import { ArrowRight, Play } from 'lucide-react';
 import { useMemo, useSyncExternalStore } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
 import { AgentMark } from '@/components/agent';
 import { InstallApp } from '@/components/install-app';
 import { Landscape, signedPct, type Place } from '@/components/landscape';
@@ -24,10 +24,11 @@ const COUNT = [
 /** The same tests as a ticker tape: stop, target, return. One in three, or the tape never ends. */
 const TAPE = MAP_STOPS.flatMap((down, r) => MAP_TAKES.map((along, c) => ({ down, along, value: MAP_RETURNS[r]?.[c] ?? 0 }))).filter((_, i) => i % 3 === 0);
 
-const query = window.matchMedia('(min-width: 900px)');
+/** For what is drawn by script. What the page is laid out with is in stage.css, so it holds before any script runs. */
 const WIDE = {
-  is: () => query.matches,
+  is: () => window.matchMedia('(min-width: 900px)').matches,
   on: (f: () => void) => {
+    const query = window.matchMedia('(min-width: 900px)');
     query.addEventListener('change', f);
     return () => query.removeEventListener('change', f);
   },
@@ -43,7 +44,7 @@ export function Hero() {
       ),
     [],
   );
-  const wide = useSyncExternalStore(WIDE.on, WIDE.is);
+  const wide = useSyncExternalStore(WIDE.on, WIDE.is, () => false);
   return (
     <section className="front" aria-labelledby="hero-title">
       <Stripes wide={wide} />
@@ -55,17 +56,23 @@ export function Hero() {
         </h1>
         <p className="front-lead text-muted">Your agent writes the strategy. Cognis tests every version. Only survivors trade, on paper first.</p>
         <div className="front-acts">
-          <Link to="/app/connect" className={buttonClass('primary', wide ? 'lg' : 'md')}>
+          <Link to="/app/connect" className={buttonClass('primary', 'md')}>
             Connect your agent
             <ArrowRight aria-hidden="true" className="h-4 w-4" />
           </Link>
-          <Link to="/film" className={buttonClass('secondary', wide ? 'lg' : 'md')}>
+          <Link to="/film" className={buttonClass('secondary', 'md')}>
             <Play aria-hidden="true" className="h-4 w-4" />
-            {wide ? 'Watch it work' : 'Watch'}
+            <span>
+              Watch<span className="front-wide"> it work</span>
+            </span>
           </Link>
-          {wide ? <InstallApp variant="ghost" /> : null}
+          <span className="front-wide">
+            <InstallApp variant="ghost" size="md" />
+          </span>
         </div>
-        {wide ? <WorksWith /> : null}
+        <div className="front-wide">
+          <WorksWith />
+        </div>
       </div>
       <div className="front-land">
         <Landscape places={places} height={wide ? 620 : 380} axes={AXES} name={(p) => `Stop ${String(p.down)}%, target ${String(p.along)}%`} mine="As written" label="Returns of 144 versions of one starter strategy, by stop and target" />
@@ -86,12 +93,10 @@ export function Hero() {
         <p className="front-note container-page text-muted">
           Our own ETH starter, {day(MAP_FROM)} to {day(MAP_TO)}, on Garuda&rsquo;s hourly prices. Simulated.
         </p>
-        {wide ? null : (
-          <div className="front-foot container-page">
-            <WorksWith />
-            <InstallApp variant="ghost" size="md" />
-          </div>
-        )}
+        <div className="front-foot container-page">
+          <WorksWith />
+          <InstallApp variant="ghost" size="md" />
+        </div>
         <div className="tape" aria-hidden="true">
           <div>
             {[0, 1].map((k) => (

@@ -23,8 +23,9 @@ export function Wordmark({ tone = 'auto', height = 26, className }: WordmarkProp
   const img = (t: 'light' | 'dark', extra?: string) => (
     <img
       key={t}
-      src={`/brand/cognis-wordmark-${t}.png`}
+      src={`/brand/cognis-wordmark-${t}.webp`}
       alt="Cognis"
+      width={Math.round((height * 476) / 144)}
       height={height}
       style={{ height }}
       className={cn('w-auto select-none', extra, className)}
@@ -45,7 +46,7 @@ export function Mark({ tone = 'auto', size = 28, className, alt = '' }: MarkProp
   const img = (t: 'light' | 'dark', extra?: string) => (
     <img
       key={t}
-      src={`/brand/cognis-mark-${t}.png`}
+      src={`/brand/cognis-mark-${t}.webp`}
       alt={alt}
       width={size}
       height={size}

@@ -1,6 +1,5 @@
 import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router-dom";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { install } from "./platform/install.js";
 import { spotlight } from "./platform/spotlight.js";
@@ -13,7 +12,18 @@ applyTheme(loadTheme());
 install.listen();
 spotlight();
 // The service worker only in a build: in development it would keep files that are still changing.
-if (import.meta.env.PROD && "serviceWorker" in navigator) window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => undefined));
+// A drawn page starts this script after its load event, so the event may be over already.
+const keepOffline = async (): Promise<void> => {
+  const first = navigator.serviceWorker.controller === null;
+  await navigator.serviceWorker.register("/sw.js");
+  // This page came before there was a worker to keep it. Its files are in the browser already.
+  if (first) (await navigator.serviceWorker.ready).active?.postMessage({ keep: window.location.pathname });
+};
+const offline = (): void => void keepOffline().catch(() => undefined);
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  if (document.readyState === "complete") offline();
+  else window.addEventListener("load", offline);
+}
 
 // After a deploy, an open tab may ask for a script that is gone. Reload once to get the new
 // ones; if that was tried in the last minute, leave the error alone rather than loop.
@@ -30,10 +40,11 @@ window.addEventListener("vite:preloadError", () => {
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root element");
-createRoot(root).render(
+const app = (
   <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
-  </StrictMode>,
+    <App />
+  </StrictMode>
 );
+// A page drawn at build time (src/draw) is taken over as it stands, but only the page it was drawn for.
+if (root.dataset["drawn"] === window.location.pathname) hydrateRoot(root, app);
+else createRoot(root).render(app);

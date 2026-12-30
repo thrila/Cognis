@@ -1,6 +1,6 @@
 import { ArrowRight, CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
 import { EquityChart } from '@/components/charts/EquityChart';
 import { Badge } from '@/components/ui/Badge';
 import { buttonClass } from '@/components/ui/Button';

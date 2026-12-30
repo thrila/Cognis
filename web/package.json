@@ -6,7 +6,7 @@
   "description": "Cognis public site and workspace SPA, served by the Cognis Worker.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p tsconfig.json && vite build && vite build -c vite.card.config.ts",
+    "build": "tsc -p tsconfig.json && vite build && vite build -c vite.card.config.ts && vite build -c vite.draw.config.ts && node node_modules/.draw/build.js dist",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "cd .. && oxlint --type-aware --deny-warnings web/src",
@@ -31,8 +31,6 @@
     "react": "19.3.1",
     "react-chartjs-2": "5.3.0",
     "react-dom": "19.3.1",
-    "react-router-dom": "7.18.7",
-    "tailwind-merge": "2.6.2",
     "uqr": "0.1.3",
     "zod": "4.6.7"
   },
@@ -42,6 +40,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "fast-check": "4.11.0",
+    "lightningcss": "1.33.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vite": "8.4.2",

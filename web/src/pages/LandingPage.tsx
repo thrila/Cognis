@@ -7,8 +7,13 @@ import { Twelve } from '@/components/landing/Twelve';
 import { TwoWorlds } from '@/components/landing/TwoWorlds';
 import { Venues } from '@/components/landing/Venues';
 import { usePageTitle } from '@/components/layout/ScrollManager';
-import { LivePrograms } from '@/pages/ProgramsPage';
-import { PromoCallouts } from '@/pages/PromoCallouts';
+import { Near } from '@/components/near';
+import { Loading } from '@/components/ui';
+import { lazy } from 'react';
+
+// What asks the API is a script of its own: the page is read long before anyone scrolls to it.
+const LivePrograms = lazy(async () => ({ default: (await import('@/pages/ProgramsPage')).LivePrograms })); // oxlint-disable-line house/no-dynamic-import -- fixed path, keeps the API client off the front page
+const PromoCallouts = lazy(async () => ({ default: (await import('@/pages/PromoCallouts')).PromoCallouts })); // oxlint-disable-line house/no-dynamic-import -- fixed path, keeps the API client off the front page
 
 export function LandingPage() {
   usePageTitle('Break it before the market does');
@@ -18,7 +23,7 @@ export function LandingPage() {
       <HowItWorks />
       <Twelve />
       <Gauntlet />
-      <Venues promo={<PromoCallouts />} />
+      <Venues promo={<Near wait={null}><PromoCallouts /></Near>} />
       <Firms />
       <section id="limits" className="py-20 sm:py-28" aria-labelledby="limits-title">
         <div className="container-page">
@@ -26,7 +31,9 @@ export function LandingPage() {
             Every challenge, with our stop drawn inside theirs.
           </h2>
           <div className="mt-8">
-            <LivePrograms />
+            <Near wait={<Loading label="Loading the challenges" rows={8} />}>
+              <LivePrograms />
+            </Near>
           </div>
         </div>
       </section>

@@ -1,5 +1,5 @@
 import { ArrowUpRight, Bell, Check, Droplets, Fingerprint, Terminal, Zap } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
 import { SectionHeading } from '@/components/layout/Page';
 import { Badge } from '@/components/ui/Badge';
 import { PairLogo, usePoolLogos } from '@/components/ui/TokenLogo';

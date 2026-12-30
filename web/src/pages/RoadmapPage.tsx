@@ -1,5 +1,5 @@
 import { Check, Lock } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
 import { Page } from '@/components/layout/Page';
 import { usePageTitle } from '@/components/layout/ScrollManager';
 import { buttonClass } from '@/components/ui/Button';

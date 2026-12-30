@@ -11,7 +11,7 @@ const HOW: Readonly<Record<Exclude<InstallWay, "done" | "ask">, string>> = {
 
 /** The button that puts Cognis on this phone or computer. Where the browser cannot ask by itself, it says how. */
 export function InstallApp(props: { size?: "md" | "lg"; variant?: "secondary" | "ghost"; className?: string }): ReactNode {
-  const way = useSyncExternalStore(install.subscribe, install.way);
+  const way = useSyncExternalStore(install.subscribe, install.way, () => "menu" as const);
   const [told, setTold] = useState(false);
   if (way === "done") return null;
   return (

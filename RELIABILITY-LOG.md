@@ -42,6 +42,89 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-30 — caching: built files kept for a year, public pages open from what is kept
+- **Type:** feature
+- **Spec:** "Web app" (caching, drawn sign-in page, MN-WEB-9, MN-WEB-10), "Phone and desktop app" (public pages open from what is kept);
+  owner confirmed: asked for the caching, the two new "must never" rules not yet
+- **What changed:** an address that is not a file now goes to the Worker (`src/platform/pages.ts`): 404 and not kept for a missing file, the app's
+  shell otherwise. That removes the reason the entry below gave for not keeping `/assets/*`, which browsers now keep for a year; pictures
+  for a day. `/programs` and `/auth/providers` may be shown a little out of date while the newest is fetched. The service worker opens the nine public pages
+  from what it kept, only when all their files are kept too. The sign-in page is drawn at build time. The tab icon is 3 KB (was 23 KB).
+- **Measured** (same local server with 250 ms added to each answer, headless Chrome, phone: 412 px, 1.6 Mbit/s, 150 ms, processor slowed 4 times; two runs of
+  each, both shown; "before" is the build from before today's two speed changes):
+  | Page and visit | LCP before | after | Requests before | after |
+  | --- | --- | --- | --- | --- |
+  | Front, first | 3,964 / 3,792 ms | 1,068 / 1,004 ms | 44 | 47 |
+  | Front, second | 3,144 / 3,832 ms | 476 / 540 ms | 51 | 2 |
+  | Front, third | 2,952 / 2,052 ms | 360 / 436 ms | 44 | 2 |
+  | Sign-in, first | 4,140 / 4,152 ms | 828 / 860 ms | 55 | 39 |
+  | Sign-in, second | 3,828 / 3,408 ms | 1,400 / 1,668 ms | 57 | 6 |
+  | Sign-in, third | 1,516 / 1,612 ms | 1,232 / 1,412 ms | 9 | 6 |
+  Requests were counted in the first run only. Earlier runs, with the machine at a load of 130 to 180, were too uneven to use and are left out.
+  Worse: sign-in now moves a little as its buttons arrive (layout shift 0.023, and 0.074 on the full local server; it was 0).
+  Its second visit is slower than its first, and why was not looked into.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | Cloudflare's own `Response` type is not the web's: the Worker now hands over a plain one |
+  | oxlint | yes | 1 | `house(layers)`: a page may not import a stylesheet |
+  | zod parse at boundary | yes | 0 | no new input |
+  | property tests (fast-check) | yes | 0 | any path under a file folder is a 404 nobody keeps; any under the server's is left alone |
+  | reference model | yes | 1 | random visits, releases and lost connections against a simple model of what is kept. The fault was in the test's own waiting. Not `fc.commands`: a loop over random steps |
+  | race test (fc.scheduler) | no | | two pages kept at the same moment by the service worker were not tried |
+  | crash / fault tests | yes | 0 | files lost or gone while a page is being kept |
+  | Stryker | yes | test gaps | `src/platform/pages.ts` 86.49 %. Three survivors were loose address patterns; cases were added for them, Stryker was not run again |
+  | npm audit | yes | 0 | one low advisory, hono |
+  | Timing repeat visits | yes | 1 | asking for each kept file one by one held a kept page back; the names are now read in one go |
+- **Shown to fail on a planted bug:** four planted in `sw.js` by hand. Three turned a test red at once. The fourth (keeping any page under a public address) did not, so a
+  test was added, which it then turned red.
+- **Rules bent or disabled:** Blood Browser has no Intel build, so one headless Chrome was used. `sw.js` is plain JavaScript and is not in Stryker.
+- **Not verified:** the live site; that Cloudflare honours `_headers`, `_redirects` and the Worker fallback there as `wrangler dev` does; Safari, Firefox, a real phone;
+  `/programs` with a good answer in the browser (Garuda could not be reached from here, so only its tests cover it).
+- **To know:** after a release, someone who has been before sees the previous public page once more, then the new one. App addresses now each use a Worker request.
+- **Seen, not changed:** on a 412 px phone the big sign-in button is about 15 px wider than its column.
+- **Time:** not measured
+- **Proposed spec changes:** none
+
+### 2026-12-30 — the site loads faster: drawn pages, less script, small pictures
+- **Type:** feature
+- **Spec:** "Web app": public pages drawn at build time, MN-WEB-8, one script per app screen; owner confirmed: asked for the speed, MN-WEB-8 not yet
+- **What changed:** the nine public pages are drawn into HTML by the last build step (`web/src/draw`) with only the styles they use; their
+  scripts start after the page has been shown. `react-router-dom` and `tailwind-merge` are gone. zod and the API client are off the front
+  page. Each app screen is its own script, fetched ahead once the first has settled. The logo and Pump.fun mark have small WebP copies.
+- **Measured** (same local server, headless Chrome, medians of 3; phone is a 412 px screen, 1.6 Mbit/s, 150 ms, processor slowed 4 times):
+  | Page | LCP before | after | Script before | after | All bytes before | after | Layout shift before | after |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Front page, phone | 3,284 ms | 916 ms | 188 KB | 125 KB | 619 KB | 377 KB | 0.161 | 0 |
+  | Front page, desktop | 952 ms | 328 ms | 188 KB | 125 KB | 661 KB | 385 KB | 0.186 | 0 |
+  | Sign-in, phone | 3,532 ms | 2,352 ms | 297 KB | 151 KB | 474 KB | 316 KB | 0 | 0 |
+  Worse: the spinner on sign-in comes at 1,780 ms, before at 1,316 ms, because the scripts now load beside the styles.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 5 | `house(layers)`: the key store was put in `platform`, which `api` may not import (now `api/key.ts`); an unbound method; two unused imports; a useless `void` |
+  | zod parse at boundary | yes | 0 | the build manifest is parsed; no new input at runtime |
+  | property tests (fast-check) | yes | 1 | a fault in the test itself (seed -899275834, " "): its function returned the assertion's result |
+  | reference model (fc.commands) | no | | no new stateful logic beyond the address store |
+  | race test (fc.scheduler) | no | | |
+  | crash / fault tests | no | | nothing durable is written |
+  | Stryker | yes | test gaps | first 71.16 %: nothing ran the page's start-up script. With more tests 87.39 %: `draw/page.ts` 83.84 %, `draw/used-css.ts` 88.50 %, `match` in `router.ts` 96.15 % |
+  | npm audit | yes | 0 | one low advisory, hono |
+  | Looking at the pages | yes | 5 | React left the long part of a page for a script to move; the fonts were fetched twice; a missing script is answered 200 with HTML; a placeholder left in the CSS (also caught by its new test); a screen that shares a file is listed under another name |
+- **Not done on purpose:** a year-long cache on `/assets/*`. The host answers a missing script with the shell and 200, so a visitor caught
+  mid-deploy could keep that answer for a year. The service worker already keeps these files and checks them first.
+- **Also fixed:** `/u/%` threw while the address was decoded in the workspace's matcher; it is now a page that is not there.
+- **Removed test:** "keeps a size when a colour follows it" tested `tailwind-merge`, which is gone.
+- **New development dependency:** `lightningcss` 1.33.0, already installed by Vite and Tailwind; it reads the stylesheet at build time.
+- **Shown to fail on a planted bug:** the draw, styles and router tests by Stryker; the hero height test failed on the placeholder.
+  By hand: a symbol taken off the list, long parts left to a script, and a page drawn signed in each turned its test red.
+- **Rules bent or disabled:** `house/no-dynamic-import` on each new fixed-path import: the app's screens and `NEXT` in `Workspace.tsx`, two in
+  `LandingPage.tsx`, one in `TokenLogo.tsx`. One headless Chrome instead of Blood Browser, which has no Intel Mac build (section 15.2).
+- **Not verified:** the live site (not deployed), Safari and Firefox, a real phone. `_redirects` was checked in `wrangler dev` only; if the live
+  host ignored it, `/` would load as it did before, from the shell. Clicks before the scripts start: links work, the menu button does not.
+- **Proposed spec changes:** none
+
 ### 2026-12-30 — limit entries and an order-book check for strategy files, a momentum starter, and the lite paper and roadmap on the site
 - **Type:** feature
 - **Spec:** SPEC.md "Limit entries and the order-book check" (MN-LO-1 to 8, new), "Strategy files", "Web app". Owner confirmed: asked for all of it on 2026-12-30; the MN-LO "must never" list is **not yet confirmed**.

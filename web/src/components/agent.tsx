@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { ArrowRight, Check, Copy } from "lucide-react";
 import { MARKS, type MarkName } from "../domain/agent-marks.js";
 import { ASKS, askFor } from "../domain/agents.js";
-import { Link } from "./shell.js";
+import { Link } from "./link.js";
 import { Button, cx } from "./ui.js";
 
 // An agent's mark, and the box for telling one what to do. Cognis has no chat of its own: the

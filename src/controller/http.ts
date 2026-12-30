@@ -94,6 +94,8 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   };
   api.get("/auth/providers", async (c) => {
     const s = (await servicesFor(c.env, backgroundOf(c))).oauth;
+    // The same for everyone, and changed only by a deploy.
+    c.header("cache-control", "public, max-age=300, stale-while-revalidate=3600");
     return c.json({ ok: true, data: { providers: s.enabled(), privy_app_id: s.privyApp() } });
   });
   const PrivyToken = z.strictObject({ token: z.string().min(20).max(4_096) });
@@ -135,7 +137,7 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     const r = await (await servicesFor(c.env, backgroundOf(c))).execution.programs();
     // Only a good, current answer may be kept by browsers: a kept failure outlives its cause.
     const current = r.ok && z.object({ current: z.literal(true) }).safeParse(r.value).success;
-    c.header("cache-control", current ? "public, max-age=300" : "no-store");
+    c.header("cache-control", current ? "public, max-age=300, stale-while-revalidate=600" : "no-store");
     return reply(c, r);
   });
 

@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowRight, BookOpen, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
+import { useOrigin } from '@/hooks/origin';
 import { Page } from '@/components/layout/Page';
 import { usePageTitle } from '@/components/layout/ScrollManager';
 import { KEY_PLACEHOLDER, mcpUrl, urlConfig } from '@/domain/agents';
@@ -8,8 +9,6 @@ import { CopyButton } from '@/components/ui/CopyButton';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { apiText } from '@/lib/api';
-
-const MCP = urlConfig(mcpUrl(window.location.origin), KEY_PLACEHOLDER);
 
 const SHOCKS = [
   ['Rug pull', "Takes 98% of the pool's quote reserve and keeps it gone until the tape ends. Selling out costs almost everything."],
@@ -20,6 +19,7 @@ const SHOCKS = [
 ] as const;
 
 export function DocsPage() {
+  const MCP = urlConfig(mcpUrl(useOrigin()), KEY_PLACEHOLDER);
   usePageTitle('Docs');
   const [guide, setGuide] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);

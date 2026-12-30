@@ -1,6 +1,6 @@
 import { AlertTriangle, ArrowRight, ArrowUpRight, RefreshCw } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
 import { useApiKey } from '@/hooks/data';
 import { Page } from '@/components/layout/Page';
 import { usePageTitle } from '@/components/layout/ScrollManager';

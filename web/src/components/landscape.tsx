@@ -33,6 +33,9 @@ const NOTHING: readonly never[] = [];
 /** Flat ground for the first moment, before the server has said which pairs it will test. */
 const BLANK = Array.from({ length: 24 }, (_, i) => ({ down: 1 + Math.floor(i / 2), along: 1 + (i % 2) }));
 
+/** How tall the drawn ground is, its lowest point and a little room under it. */
+export const tallOf = (ridges: ReturnType<typeof ridgesOf<Place>>, height: number): number => Math.min(height, Math.ceil(Math.max(0, ...ridges.flatMap((r) => r.points.map((p) => p.y)))) + 26);
+
 export function Landscape(props: LandscapeProps): ReactNode {
   const { places, height } = props;
   const plan = props.plan ?? NOTHING;
@@ -59,8 +62,7 @@ export function Landscape(props: LandscapeProps): ReactNode {
   const whole = places.length > 0 && ridges.every((r) => r.known);
 
   // Ground no version fell to is left out once every height is known.
-  const lowest = Math.max(0, ...ridges.flatMap((r) => r.points.map((p) => p.y)));
-  const tall = whole ? Math.min(height, Math.ceil(lowest) + 26) : height;
+  const tall = useMemo(() => (whole ? tallOf(ridges.length === 0 ? ridgesOf(grid, 800, height) : ridges, height) : height), [whole, ridges, grid, height]);
 
   const point = (e: PointerEvent<HTMLDivElement>): Dot<Place> | null => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -82,7 +84,8 @@ export function Landscape(props: LandscapeProps): ReactNode {
       <div
         ref={box}
         className="land-plot"
-        style={{ height: tall }}
+        // Until the width is known (or a script runs at all) the page's CSS may know the height better.
+        style={{ height: w === 0 ? `var(--land-h, ${String(tall)}px)` : tall }}
         role="group"
         aria-label={props.label}
         aria-describedby={`${id}-how`}
@@ -102,7 +105,7 @@ export function Landscape(props: LandscapeProps): ReactNode {
         }}
       >
         {best === null ? null : <div aria-hidden className="land-glow" style={{ left: best.x, top: best.y }} />}
-        <svg aria-hidden width="100%" height={tall}>
+        <svg aria-hidden width="100%" height={w === 0 ? "100%" : tall}>
           <defs>
             {ridges.map((r) => {
               const rise = Math.max(1, r.foot - r.top);

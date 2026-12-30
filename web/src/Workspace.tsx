@@ -3,24 +3,30 @@ import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Loading } from "./components/ui.js";
 import { navigate } from "./hooks/actions.js";
 import { useApiKey, useLocation, usePrivyOffer } from "./hooks/data.js";
-import { DeploymentPage, DeskPage } from "./pages/Desk.js";
-import { MarketPage } from "./pages/Market.js";
-import { MarketsPage } from "./pages/Markets.js";
-import { ScenariosPage } from "./pages/Scenarios.js";
-import { BasketsPage } from "./pages/Baskets.js";
-import { HuntPage, NewHuntPage } from "./pages/Hunts.js";
-import { VenuesPage } from "./pages/Venues.js";
-import { PortfolioPage } from "./pages/Portfolio.js";
-import { LeaderboardPage } from "./pages/Leaderboard.js";
-import { NewPlaybookPage, PlaybookPage, PlaybooksPage } from "./pages/Playbooks.js";
-import { AlertsPage } from "./pages/Alerts.js";
-import { CheckPage } from "./pages/Check.js";
-import { AgentsPage } from "./pages/Connect.js";
-import { StartPage } from "./pages/Start.js";
-import { SignInPage } from "./pages/SignIn.js";
 import { isToken, movedTo, onPumpfun, venueIn } from "./domain/venue.js";
 import { match } from "./platform/router.js";
 import { Screen, useTitle } from "./Screen.js";
+
+// Each screen is a script of its own, so opening one does not wait for the rest.
+const DeploymentPage = lazy(async () => ({ default: (await import("./pages/Desk.js")).DeploymentPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const DeskPage = lazy(async () => ({ default: (await import("./pages/Desk.js")).DeskPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const MarketPage = lazy(async () => ({ default: (await import("./pages/Market.js")).MarketPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const MarketsPage = lazy(async () => ({ default: (await import("./pages/Markets.js")).MarketsPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const ScenariosPage = lazy(async () => ({ default: (await import("./pages/Scenarios.js")).ScenariosPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const BasketsPage = lazy(async () => ({ default: (await import("./pages/Baskets.js")).BasketsPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const HuntPage = lazy(async () => ({ default: (await import("./pages/Hunts.js")).HuntPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const NewHuntPage = lazy(async () => ({ default: (await import("./pages/Hunts.js")).NewHuntPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const VenuesPage = lazy(async () => ({ default: (await import("./pages/Venues.js")).VenuesPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const PortfolioPage = lazy(async () => ({ default: (await import("./pages/Portfolio.js")).PortfolioPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const LeaderboardPage = lazy(async () => ({ default: (await import("./pages/Leaderboard.js")).LeaderboardPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const NewPlaybookPage = lazy(async () => ({ default: (await import("./pages/Playbooks.js")).NewPlaybookPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const PlaybookPage = lazy(async () => ({ default: (await import("./pages/Playbooks.js")).PlaybookPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const PlaybooksPage = lazy(async () => ({ default: (await import("./pages/Playbooks.js")).PlaybooksPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const AlertsPage = lazy(async () => ({ default: (await import("./pages/Alerts.js")).AlertsPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const CheckPage = lazy(async () => ({ default: (await import("./pages/Check.js")).CheckPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const AgentsPage = lazy(async () => ({ default: (await import("./pages/Connect.js")).AgentsPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const StartPage = lazy(async () => ({ default: (await import("./pages/Start.js")).StartPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const SignInPage = lazy(async () => ({ default: (await import("./pages/SignIn.js")).SignInPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
 
 const Lab = lazy(() => import("./Lab.js")); // oxlint-disable-line house/no-dynamic-import -- fixed path, keeps the lab's charts out of the desk
 
@@ -28,14 +34,47 @@ const PrivyHost = lazy(() => import("./components/privy.js")); // oxlint-disable
 
 const Kit = lazy(() => import("./pages/Kit.js")); // oxlint-disable-line house/no-dynamic-import -- fixed path, a page for whoever is changing the look
 
-// The workspace (/app): needs a key and sits in the shell. The trading screens are here; the
-// stress lab is a script of its own (Lab.tsx).
+/** The screens people open next, fetched one after another once the first one has settled. */
+const NEXT: readonly (() => Promise<unknown>)[] = [
+  () => import("./pages/Desk.js"), // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+  () => import("./pages/Playbooks.js"), // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+  () => import("./pages/Markets.js"), // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+  () => import("./pages/Market.js"), // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+  () => import("./pages/Scenarios.js"), // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+  () => import("./pages/Venues.js"), // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+  () => import("./pages/Connect.js"), // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+  () => import("./pages/Alerts.js"), // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+  () => import("./pages/Leaderboard.js"), // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+  () => import("./pages/Portfolio.js"), // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+];
+function useScreensAhead(signedIn: boolean): void {
+  useEffect(() => {
+    const thrifty = "connection" in navigator && typeof navigator.connection === "object" && navigator.connection !== null && "saveData" in navigator.connection && navigator.connection.saveData === true;
+    if (!signedIn || thrifty) return undefined;
+    let stop = false;
+    const fetchAll = async (): Promise<void> => {
+      for (const load of NEXT) {
+        if (stop) return;
+        await load();
+      }
+    };
+    // A screen that did not come is asked for again when it is opened, and that says what went wrong.
+    const id = window.setTimeout(() => void fetchAll().catch(() => undefined), 3_000);
+    return () => {
+      stop = true;
+      window.clearTimeout(id);
+    };
+  }, [signedIn]);
+}
+
+// The workspace (/app): needs a key and sits in the shell.
 
 export default function WorkspaceApp(): ReactNode {
   const { path, search } = useLocation();
   const signedIn = useApiKey() !== null;
   const { wanted: privyApp } = usePrivyOffer();
   const wantsSignIn = path === "/app/sign-in";
+  useScreensAhead(signedIn);
 
   useEffect(() => {
     // On the way out to a public page this store moves first; that is not a reason to bounce.

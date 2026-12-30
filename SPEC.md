@@ -1202,6 +1202,8 @@ in"). The "must never" list: not yet.
   iPhone say how.
 - Open without a connection to a page that says so, with the parts already loaded. Prices, runs and results
   always come from the server.
+- Open a public page someone has seen before from what the browser kept, at once, and fetch the newest behind it for the next visit.
+  After a release such a visitor sees the page before it once more. The app itself always asks the network first.
 - Push a notification to every device the user turned it on for, through the same outbox as Telegram and
   webhooks, encrypted for that device (RFC 8291) and signed (RFC 8292). Off when the server has no key pair.
 - Forget a device its push service says is gone.
@@ -1315,6 +1317,11 @@ in"). The "must never" list: not yet.
 - A tile that could not load says so, with a way to try again; it never keeps showing that it is loading.
 - Say the server is busy, and to wait and try again, when the host in front of Cognis answers for it (a
   5xx that is not in Cognis's own shape). Only an answer from Cognis itself is called a mismatch.
+- Show a public page's words before any script has loaded: they are drawn into the HTML when the site is built, with only the
+  styles that page uses. Scripts start once the page has been shown, and take it over as it stands. Each app screen is a script
+  of its own (owner, 2026-12-30: "cut load time, js bundle size, lcp"). The sign-in page is drawn too.
+- Let a browser keep a built file for a year, a picture for a day, and Garuda's published programs and the ways of signing in for
+  five minutes. A page is always asked about again. A file that is not there is a 404 (owner, 2026-12-30: "we need caching").
 - Meet `docs/ui-spec.md` for layout, states, keyboard access and `prefers-reduced-motion`.
 
 **Must never** (invariants)
@@ -1331,12 +1338,19 @@ in"). The "must never" list: not yet.
   When the map and the result beside it were tested on different bars, the screen says so.
 - MN-WEB-7: What the site gives a person to paste to their agent never asks it to trade for real: it asks
   for a test, a validation, and paper.
+- MN-WEB-8: A page drawn at build time never holds anyone's data or a figure from the API, and never says someone is signed in.
+  It is taken over only at the address it was drawn for. A page that could not be drawn whole stops the build.
+  (Confirmed by owner: not yet)
+- MN-WEB-9: Nothing is ever answered with a page, or may be kept, at the address of a built file that is not there.
+  (Confirmed by owner: not yet)
+- MN-WEB-10: An answer that needs a key, names a person, or is a failure is never marked as one that shared caches may keep.
+  (Confirmed by owner: not yet)
 
 **Out of scope**
 - Wallet signing of swaps, funds and on-chain trading, except a hunt's own trades (section
   "Pump.fun (token hunts)").
 - Teams and shared workspaces.
-- Server-side rendering.
+- Server-side rendering, page by page as people ask. The public pages are drawn once, at build time.
 
 **Representation decisions**
 - Amounts arrive as decimal strings of minor units and are formatted with `bigint`; floats

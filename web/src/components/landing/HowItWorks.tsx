@@ -1,6 +1,7 @@
 import { ArrowRight, Bot, CheckCircle2, Code2, GitCompare, Play } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
+import { useOrigin } from '@/hooks/origin';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { buttonClass } from '@/components/ui/Button';
 import { KEY_PLACEHOLDER, mcpUrl, urlConfig } from '@/domain/agents';
@@ -69,14 +70,11 @@ cannot   see your keys`,
   },
 ];
 
-const ORIGIN = window.location.origin;
-const MCP_ENDPOINT = mcpUrl(ORIGIN);
-const CLAUDE_SNIPPET = urlConfig(MCP_ENDPOINT, KEY_PLACEHOLDER);
-const CURSOR_SNIPPET = JSON.stringify(
+const cursorSnippet = (origin: string): string => JSON.stringify(
   {
     mcpServers: {
       cognis: {
-        url: MCP_ENDPOINT,
+        url: mcpUrl(origin),
         headers: { Authorization: `Bearer ${KEY_PLACEHOLDER}` },
       },
     },
@@ -84,25 +82,25 @@ const CURSOR_SNIPPET = JSON.stringify(
   null,
   2,
 );
-const CURL_SNIPPET = `curl -sS ${ORIGIN}/api/v1/tools/browse_assets \\
+const curlSnippet = (origin: string): string => `curl -sS ${origin}/api/v1/tools/browse_assets \\
   -H "Authorization: Bearer ${KEY_PLACEHOLDER}" \\
   -H "Content-Type: application/json" \\
   -d '{"kind":"perp","query":"nvidia"}'`;
 
-const CLIENT_SNIPPETS: Readonly<Record<ClientTab, { label: string; code: string; hint: string }>> = {
+const CLIENTS: Readonly<Record<ClientTab, { label: string; code: (origin: string) => string; hint: string }>> = {
   claude: {
     label: 'Claude Desktop',
-    code: CLAUDE_SNIPPET,
+    code: (origin) => urlConfig(mcpUrl(origin), KEY_PLACEHOLDER),
     hint: 'Paste into your Claude Desktop / Claude Code MCP config.',
   },
   cursor: {
     label: 'Cursor / Windsurf',
-    code: CURSOR_SNIPPET,
+    code: cursorSnippet,
     hint: 'Paste into .cursor/mcp.json to give your editor\u2019s agent every tool.',
   },
   curl: {
     label: 'HTTP / curl',
-    code: CURL_SNIPPET,
+    code: curlSnippet,
     hint: 'Every MCP tool is also a typed JSON endpoint under /api/v1/tools/<name>.',
   },
 };
@@ -112,7 +110,8 @@ export function HowItWorks() {
   const [clientTab, setClientTab] = useState<ClientTab>('claude');
 
   const step = STEPS.find((s) => s.id === activeStep) ?? STEPS[0];
-  const client = CLIENT_SNIPPETS[clientTab];
+  const origin = useOrigin();
+  const client = CLIENTS[clientTab];
 
   return (
     <section id="agents" className="py-20 sm:py-28" aria-labelledby="how-title">
@@ -215,15 +214,15 @@ export function HowItWorks() {
                       clientTab === tab ? 'bg-accent text-accent-ink' : 'text-muted hover:text-text'
                     }`}
                   >
-                    {CLIENT_SNIPPETS[tab].label}
+                    {CLIENTS[tab].label}
                   </button>
                 ))}
               </div>
-              <CopyButton value={client.code} label="Copy snippet" />
+              <CopyButton value={client.code(origin)} label="Copy snippet" />
             </div>
           </div>
           <pre className="overflow-x-auto bg-bg p-5 font-mono text-xs leading-6 text-muted">
-            <code>{client.code}</code>
+            <code>{client.code(origin)}</code>
           </pre>
         </div>
       </div>

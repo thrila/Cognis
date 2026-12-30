@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
 import { InstallApp } from '@/components/install-app';
 import { buttonClass } from '@/components/ui/Button';
 import { Texture } from './Texture';
