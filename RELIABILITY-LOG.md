@@ -42,6 +42,44 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-30 — strategy language: looking back, statistics and maths; charts and a skill for agents
+- **Type:** feature
+- **Spec:** "Strategy files" and "Cards in agent chat" (added to), "Wider strategy language" (new, not built); owner confirmed: asked for on
+  2026-12-30; the "must never" lists: not yet. Nothing in the new section is built, because its list needs the owner's yes first.
+- **What changed:**
+  - 23 functions: `count`, `since`, `value_when`, `sum`, `wma`, `median`, `quantile`, `efficiency`, `since_high`, `since_low`, `corr`, `beta`,
+    `pressure`, `range_vol`, `exp`, `sign`, `floor`, `ceil`, `round`, `sin`, `cos`, `tanh`, `clip`. All read only a stated number of closed
+    bars, so MN-SF-2, 3 and 5 hold as they were. A saved file that uses one of these names for something else keeps its own.
+  - Why no chart was seen in chat: no Claude app on this Mac had Cognis connected, by its config files; the app told Claude Desktop users to use a local
+    bridge, which is reported not to draw cards; and terminals are not documented to draw any. The connect page now gives the connector steps, every
+    result carries the address of its page, and results are kept under the size above which Claude draws nothing.
+  - `plugins/cognis`: a skill for agents. Its language page is checked against the guide's own text.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a name used twice in a test |
+  | oxlint | yes | 1 | an `any` in a test |
+  | zod parse at boundary | yes | 0 | prices and references are parsed before a page address is made |
+  | property tests (fast-check) | yes | 1 | the card test never made prices long enough to be thinned: its own guard said so |
+  | reference model | yes | 0 | looking back on a test against asking it at each earlier bar, over ten kinds of test |
+  | Stryker | yes | 1 gap that mattered | 82.40% over the changed lines: tape.ts 97.74, values.ts 100, builtins.ts 81.55, script.ts 69.46, cards.ts 76.14, with a tenth of the property runs and without the API tests. A chain such as `50 < close < 90` could have lost its second half unnoticed; tests of it, of uneven bars and of a flat line were added after, and shown to fail. The score was not taken again |
+  | whole suite | yes | 0 | 1,083 tests in 141 files, before the two tests that the Stryker run led to |
+  | npm audit | yes | 0 high | no dependency changed |
+- **Shown to fail on a planted bug:** 23 planted; 21 caught at first. Two that made a function say it needs fewer bars than it does went unnoticed;
+  a table of exact bar counts now catches both.
+- **A demo, told as it went:** six strategies from known ideas, on BTC, ETH and SOL at 4 hours, 3,000 bars to 2026-12-30, with the engine and the validation of
+  the app run outside it. Before the seal the best was month momentum: 74 trades, +4.10% after fees at 0.25% risk a trade. It was validated once and **failed**: on
+  the sealed bars from 2026-09-21 it made 19 trades and lost 0.07%. On January to August 2025, not looked at before, it made 2.88% on 31 trades. None of
+  the six was changed or tried again on the sealed bars. No strategy has been shown to win.
+- **Rules bent or disabled:** none
+- **Not verified:** that Claude's chat draws the cards with the new connector steps: that needs the owner's account. The plugin was not checked with
+  `claude plugin validate`: the command is not on this machine.
+- **Trouble:** stopping the planted-bug run left one planted bug in the file it was changing. It was seen, put back, and the source compared with a clean copy.
+- **Found:** Garuda and Phoenix both send volume, which the spec said they did not. Phoenix marks its 4-hour bars up to 2025-11-17 as coming from
+  Binance, with a volume of 0, so 0 there means unknown.
+- **Time:** about 1 hour
+- **Proposed spec changes:** the owner's yes or changes to MN-WL-1 to 6
+
 ### 2026-12-30 — locked phases: a version's stage kept in the database, and a history of its backtests
 - **Type:** feature
 - **Spec:** "Locked phases" (new, MN-LP-1 to 5), MN-VAL-2 and MN-VAL-5; owner confirmed: yes, 2026-12-30 (full lock; a failed version may be

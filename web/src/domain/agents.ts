@@ -9,6 +9,9 @@ export const mcpUrl = (origin: string): string => `${origin.replace(/\/+$/, "")}
 /** For clients that take an address in a JSON file. */
 export const urlConfig = (url: string, key: string): string => JSON.stringify({ mcpServers: { cognis: { url, headers: { Authorization: `Bearer ${key}` } } } }, null, 2);
 
+/** What Claude's "Add custom connector" asks for. */
+export const connectorText = (url: string, key: string): string => `Name       Cognis\nAddress    ${url}\nSign-in    API key\nHeader     Authorization\nValue      Bearer ${key}`;
+
 export interface Agent {
   readonly id: string;
   readonly name: string;
@@ -22,10 +25,11 @@ export const AGENTS: readonly Agent[] = [
   { id: "claude-code", name: "Claude Code", mark: "claude", where: "Run this in a terminal", text: (url, key) => `claude mcp add --transport http cognis ${url} --header "Authorization: Bearer ${key}"` },
   {
     id: "claude",
-    name: "Claude Desktop",
+    name: "Claude chat",
     mark: "claude",
-    where: "Add this to claude_desktop_config.json, then restart Claude",
-    text: (url, key) => JSON.stringify({ mcpServers: { cognis: { command: "npx", args: ["mcp-remote", url, "--header", `Authorization: Bearer ${key}`] } } }, null, 2),
+    // A connector, not a local bridge: charts are only sure to be drawn in the chat this way.
+    where: "In Claude: Settings, Connectors, Add custom connector",
+    text: connectorText,
   },
   { id: "codex", name: "Codex", mark: "codex", where: "Add this to ~/.codex/config.toml", text: (url, key) => `[mcp_servers.cognis]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${key}" }` },
   { id: "cursor", name: "Cursor", mark: "cursor", where: "Add this to ~/.cursor/mcp.json", text: urlConfig },

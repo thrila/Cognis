@@ -1,0 +1,5 @@
+{
+  "name": "cognis",
+  "owner": { "name": "Cognis" },
+  "plugins": [{ "name": "cognis", "source": "./plugins/cognis", "description": "How to write, test and run trading strategies with Cognis" }]
+}

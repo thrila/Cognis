@@ -402,9 +402,15 @@ assets and token logos. A strategy file is what a playbook is now; the older JSO
 - Show any file on real bars before it is saved: its lines, where each signal was true, where it would have asked
   for a trade when flat, and every value at a bar that is clicked. Agents get the same from `inspect_playbook`.
 - Show an older playbook as a file that asks for the same trades.
+- Look back without keeping anything (owner, 2026-12-30): `count(test, n)`, `since(test, n)` and
+  `value_when(test, x, n, other)` answer from the last n bars, for a test made only from prices and lines. A bar
+  whose value is missing gives no answer, never a no.
+- Statistics and maths: sums, weighted averages, medians, quantiles, correlation and beta of two lines of one market,
+  how straight a move was, bars since a high or low, rounding, bounds and curves. The shape of bars: where closes land
+  in them and how wide they are. The guide says these come from prices, not from orders.
 
-**Numbers.** Signals are ratios, so they are computed in double precision with only + - * / and
-square root and logarithm. Stops and targets are rounded once, to the nearest whole basis point, when a
+**Numbers.** Signals are ratios, so they are computed in double precision with + - * /, square root, logarithm,
+exponent, sine, cosine and hyperbolic tangent. Stops and targets are rounded once, to the nearest whole basis point, when a
 trade is asked for. Money, sizes and prices stay integers, as in "Execution".
 
 **Must never** (invariants)
@@ -428,8 +434,40 @@ trade is asked for. Money, sizes and prices stay integers, as in "Execution".
 - Moving the stop order held at the venue: a trailing stop is Cognis's own, checked while it runs. The stop placed with
   the order stays where it was, further out.
 - Running any Python library, keeping state between bars, order-book values inside a file (an order can only
-  ask for the check in "Limit entries and the order-book check"), volume (Garuda sends none),
+  ask for the check in "Limit entries and the order-book check"), volume (see "Wider strategy language"),
   reading one market while trading another, more than one open trade.
+
+**Confirmed by owner:** not yet
+
+## Wider strategy language
+
+Asked for by the owner on 2026-12-30: market microstructure, copy trading, more maths, agents that can stream data.
+The maths and the looking back are in "Strategy files". This section is the rest. **None of it is built.** Each part
+brings a new way to be wrong, so its "must never" list needs the owner's yes first.
+
+**Must**
+- Volume: read the volume both venues send with each bar (checked 2026-12-30: Garuda and Phoenix both do), keep it, and
+  offer `volume`, `vwap(n)` and money flow in tests and live alike. History already stored has none, so it is fetched again.
+- Live market facts: spread, depth, order-book lean, funding and open interest, as a last check before an order.
+  The venues give no order-book history that Cognis keeps, so a backtest cannot use them.
+- Other markets: read one market's prices while trading another, as in `market("BTC", close)`.
+- Copying, on paper only: follow another Cognis strategy whose author allows it, or the public trades of a wallet on
+  Phoenix or Pump.fun, inside the follower's own guardrails.
+- Streaming: an agent opens one connection and gets each step, fill and price of its own strategies as they happen, and
+  can pick up where it left off.
+
+**Must never** (invariants)
+- MN-WL-1: A file that uses volume is never tested over bars that have none. The test is refused, and says which bars.
+- MN-WL-2: A live fact can only stop a trade, never start or enlarge one. A test says it left the fact out.
+- MN-WL-3: A bar of another market is never read before it has closed.
+- MN-WL-4: Copying never places an order on a connected account. Garuda does not allow copying a third party.
+- MN-WL-5: A copy never enters more than a stated delay or price away from the trade it follows, and never takes more risk
+  than its own guardrails allow.
+- MN-WL-6: A stream never shows one user another's data, and never says less than the log it follows: a gap is filled or named.
+
+**Out of scope**
+- Choosing whom to copy, or ranking wallets as if past results said what comes next.
+- Order-by-order history in backtests. Phoenix publishes archives of it; using them is a project of its own.
 
 **Confirmed by owner:** not yet
 
@@ -1271,6 +1309,12 @@ in"). The "must never" list: not yet.
   full text result; chart prices go only to the card.
 - While a tool runs, show moving bars, what is being done and the seconds so far. The words come
   from the tool's name; a tool the card does not know gets plain ones.
+- With each of these results, give the address of the app page that shows it, for chats that draw no card. Claude's chat
+  on the web and desktop draws them when Cognis is added there as a connector; terminals are not known to.
+- Keep a result under 130,000 characters: above about 150,000 Claude files it away and draws nothing. Prices are thinned
+  to fit by joining neighbouring bars, which keeps every high and low, or are left out.
+- Offer agents a skill, `plugins/cognis`, that says how to use the system and the language. Its language page is the
+  guide's own text, checked by a test.
 - Cards exist for backtests, sweeps, validation, readiness, deployments, candles, the leaderboard,
   products, a token hunt, the list of hunts and a hunt preview, and for every phase in "Agents over a
   whole strategy".

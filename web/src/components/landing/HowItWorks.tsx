@@ -4,7 +4,7 @@ import { Link } from '@/components/link';
 import { useOrigin } from '@/hooks/origin';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { buttonClass } from '@/components/ui/Button';
-import { KEY_PLACEHOLDER, mcpUrl, urlConfig } from '@/domain/agents';
+import { KEY_PLACEHOLDER, mcpUrl, connectorText, urlConfig } from '@/domain/agents';
 
 type StepId = 'write' | 'stress' | 'promote';
 type ClientTab = 'claude' | 'cursor' | 'curl';
@@ -89,9 +89,9 @@ const curlSnippet = (origin: string): string => `curl -sS ${origin}/api/v1/tools
 
 const CLIENTS: Readonly<Record<ClientTab, { label: string; code: (origin: string) => string; hint: string }>> = {
   claude: {
-    label: 'Claude Desktop',
-    code: (origin) => urlConfig(mcpUrl(origin), KEY_PLACEHOLDER),
-    hint: 'Paste into your Claude Desktop / Claude Code MCP config.',
+    label: 'Claude',
+    code: (origin) => connectorText(mcpUrl(origin), KEY_PLACEHOLDER),
+    hint: 'In Claude: Settings, Connectors, Add custom connector. Results then come with charts.',
   },
   cursor: {
     label: 'Cursor / Windsurf',

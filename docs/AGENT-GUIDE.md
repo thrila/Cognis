@@ -74,6 +74,12 @@ OpenClaw or Hermes' current docs name them differently.
   notification throttles). A scheduled loop should treat `rate_limited` and `quota` replies
   as "wait for the next tick", not as an error to retry in a hot loop.
 
+- To see charts in Claude's own chat, add Cognis there as a connector: Settings, Connectors, Add custom connector,
+  the address above, sign-in by API key, header `Authorization`, value `Bearer` and the key. Terminals are not known
+  to draw them; every result carries `page`, the address of the app screen that shows the same thing.
+- In Claude Code, `/plugin marketplace add thrila/Cognis` then `/plugin install cognis@cognis` adds the skill: how to
+  use Cognis, and the whole strategy language.
+
 ## 3. System prompt that keeps an always-on agent honest
 
 Give the agent rules in its own instructions, not just in a scheduled message:

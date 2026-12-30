@@ -610,6 +610,13 @@ describe("venue execution over HTTP and MCP", () => {
     expect(r._meta[CARD_META]?.kind).toBe("backtest");
     expect(r._meta[CARD_META]?.prices.candles.length).toBeGreaterThan(9);
     expect(r.content.map((c) => c.text).join("")).not.toContain("candles");
+    // A chat that draws nothing still gets the address of the page that does; a draft has no page.
+    const shown = (content: readonly { text: string }[]): unknown => content.map((c): unknown => JSON.parse(c.text)).find((c) => z.object({ page: z.string() }).safeParse(c).success) ?? null;
+    expect(shown(r.content)).toBeNull();
+    const made = Rpc(z.object({ content: z.array(z.object({ text: z.string() })) })).parse(await send(4, "tools/call", { name: "create_playbook", arguments: { playbook: EXAMPLE_PLAYBOOK } })).result;
+    const saved = z.object({ playbook: z.string() }).parse(JSON.parse(made.content[0]?.text ?? "null")).playbook;
+    const again = Called.parse(await send(5, "tools/call", { name: "backtest_playbook", arguments: { playbook: saved } })).result;
+    expect(JSON.stringify(shown(again.content))).toMatch(new RegExp(`/app/playbooks/${saved.split("@")[0] ?? ""}"}$`));
   });
 
   it("serves stored bars as a CSV file, to signed-in people only", async () => {

@@ -58,14 +58,31 @@ const STUDIES: ReadonlyMap<string, Study> = new Map<string, Study>([
   ["change", { least: 1, need: (n) => n, at: T.change }],
   ["slope", { least: 2, need: (n) => n - 1, at: T.slope }],
   ["rank", { least: 2, need: (n) => n, at: T.rank }],
+  ["sum", { least: 1, need: (n) => n - 1, at: T.total }],
+  ["wma", { least: 1, need: (n) => n - 1, at: T.wma }],
+  ["median", { least: 1, need: (n) => n - 1, at: T.median }],
+  ["efficiency", { least: 2, need: (n) => n, at: T.efficiency }],
+  ["since_high", { least: 2, need: (n) => n - 1, at: T.sinceHigh }],
+  ["since_low", { least: 2, need: (n) => n - 1, at: T.sinceLow }],
 ]);
 
 /** Added after files were first saved: a file that already uses one of these names keeps its own. */
-export const LATER: ReadonlySet<string> = new Set(["rank", "stoch", "adx", "macd", "upper_band", "lower_band", "signal", "plot", "note"]);
+export const LATER: ReadonlySet<string> = new Set(["rank", "stoch", "adx", "macd", "upper_band", "lower_band", "signal", "plot", "note",
+  "sum", "wma", "median", "quantile", "efficiency", "since_high", "since_low", "corr", "beta", "pressure", "range_vol", "count", "since", "value_when", "exp", "sign", "floor", "ceil", "round", "sin", "cos", "tanh", "clip"]);
+/** Python's round: a half goes to the even neighbour. */
+const even = (v: number): number => (Math.abs(v % 1) === 0.5 ? 2 * Math.round(v / 2) : Math.round(v));
 const EACH: ReadonlyMap<string, { readonly args: 1 | 2; readonly of: (a: number, b: number) => number }> = new Map([
   ["abs", { args: 1, of: (a: number) => Math.abs(a) }],
   ["sqrt", { args: 1, of: (a: number) => Math.sqrt(a) }],
   ["log", { args: 1, of: (a: number) => Math.log(a) }],
+  ["exp", { args: 1, of: (a: number) => Math.exp(a) }],
+  ["sign", { args: 1, of: (a: number) => Math.sign(a) }],
+  ["floor", { args: 1, of: (a: number) => Math.floor(a) }],
+  ["ceil", { args: 1, of: (a: number) => Math.ceil(a) }],
+  ["round", { args: 1, of: even }],
+  ["sin", { args: 1, of: (a: number) => Math.sin(a) }],
+  ["cos", { args: 1, of: (a: number) => Math.cos(a) }],
+  ["tanh", { args: 1, of: (a: number) => Math.tanh(a) }],
   ["min", { args: 2, of: (a: number, b: number) => Math.min(a, b) }],
   ["max", { args: 2, of: (a: number, b: number) => Math.max(a, b) }],
 ] as const);
@@ -93,6 +110,18 @@ export function combine(b: Budget, at: At, key: string, x: Val, y: Val, of: (a: 
       return v;
     },
   };
+}
+
+/** Two values compared at every bar, as 1 and 0. A value that is missing gives no answer rather than a no. */
+export function wasOf(b: Budget, at: At, key: string, x: Val, y: Val, of: (a: number, b: number) => boolean): Line {
+  const [p, q] = [b.asLine(x, at), b.asLine(y, at)];
+  return b.line(at, `${key}(${p.key},${q.key})`, Math.max(p.need, q.need), 1, (t) => {
+    const [u, v] = [p.values(t), q.values(t)];
+    return (i) => {
+      const [m, n] = [T.at(u, i), T.at(v, i)];
+      return Number.isFinite(m) && Number.isFinite(n) ? Number(of(m, n)) : NaN;
+    };
+  });
 }
 
 /** The line `back` bars earlier. */
@@ -168,6 +197,7 @@ function order(b: Budget, g: Given, side: "long" | "short"): Val {
 }
 
 export type Call = (b: Budget, g: Given) => Val;
+const NOT: Val = { kind: "none" };
 const cross =
   (name: string, of: (a: number, b: number) => boolean): Call =>
   (b, g) => {
@@ -176,7 +206,40 @@ const cross =
     const gap = combine(b, g.at, "sub", x, y, (p, q) => p - q);
     const now = reader(b.number(gap, g.at));
     const before = reader(b.number(earlier(b, g.at, gap, { kind: "const", value: 1 }), g.at));
-    return { kind: "bool", read: (r) => of(before(r), now(r)) };
+    return { kind: "bool", read: (r) => of(before(r), now(r)), was: () => wasOf(b, g.at, name, gap, earlier(b, g.at, gap, { kind: "const", value: 1 }), (p, q) => of(q, p)) };
+  };
+
+/** One line about two others over n bars. */
+const pair =
+  (name: string, of: (x: T.Values, y: T.Values, i: number, n: number) => number): Call =>
+  (b, g) => {
+    only(g, name, `two lines and a length, as in ${name}(change(close, 1), change(open, 1), 50)`, g.args.length === 3);
+    const [x, y] = [b.asLine(g.args[0] ?? NOT, g.at), b.asLine(g.args[1] ?? NOT, g.at)];
+    const n = whole(g, g.args[2], 3);
+    return b.line(g.at, `${name}(${x.key},${y.key},${String(n)})`, Math.max(x.need, y.need) + n - 1, n * 2, (t) => {
+      const [u, v] = [x.values(t), y.values(t)];
+      return (i) => of(u, v, i, n);
+    });
+  };
+/** One line about whole bars, over n of them. */
+const barsOver =
+  (name: string, of: (t: T.Tape, i: number, n: number) => number): Call =>
+  (b, g) => {
+    only(g, name, `a length, as in ${name}(14)`, g.args.length === 1);
+    const n = whole(g, g.args[0], 1);
+    return b.line(g.at, `${name}(${String(n)})`, n - 1, n * 2, (t) => (i) => of(t, i, n));
+  };
+/** A line about how a test went over n bars. */
+const lookBack =
+  (name: string, of: (v: T.Values, i: number, n: number) => number): Call =>
+  (b, g) => {
+    only(g, name, `a test and a length, as in ${name}(close > open, 10)`, g.args.length === 2);
+    const test = b.asked(g.args[0] ?? NOT, g.at);
+    const n = whole(g, g.args[1], 1);
+    return b.line(g.at, `${name}(${test.key},${String(n)})`, test.need + n - 1, n, (t) => {
+      const v = test.values(t);
+      return (i) => of(v, i, n);
+    });
   };
 
 /** The average of n values, plus or minus some of their standard deviations. */
@@ -264,7 +327,8 @@ export const CALLS: ReadonlyMap<string, Call> = new Map<string, Call>([
       const [name, test] = g.args;
       const said = name?.kind === "text" ? name.value.trim() : "";
       if (said === "" || said.length > 40) throw new ScriptError(g.at, 'a signal starts with its name, 1 to 40 letters: signal("dip", ...)');
-      const ask = asker(b.bool(test ?? { kind: "none" }, g.at));
+      const asked = b.bool(test ?? { kind: "none" }, g.at);
+      const ask = asker(asked);
       const bit = b.signal(g.at, said);
       return {
         kind: "bool",
@@ -273,6 +337,8 @@ export const CALLS: ReadonlyMap<string, Call> = new Map<string, Call>([
           if (yes) r.signs |= bit;
           return yes;
         },
+        // Looking back on it names no reason: it was true then, not now.
+        ...(asked.kind === "bool" && asked.was !== undefined ? { was: asked.was } : {}),
       };
     },
   ],
@@ -312,6 +378,51 @@ export const CALLS: ReadonlyMap<string, Call> = new Map<string, Call>([
     (b, g) => {
       only(g, "pct", "one amount of price, as in pct(2 * atr(14))", g.args.length === 1);
       return combine(b, g.at, "pct", g.args[0] ?? { kind: "none" }, NAMES.get("close") ?? { kind: "none" }, (a, c) => (a / c) * 100);
+    },
+  ],
+  ["corr", pair("corr", T.corr)],
+  ["beta", pair("beta", T.beta)],
+  ["pressure", barsOver("pressure", T.pressure)],
+  ["range_vol", barsOver("range_vol", T.rangeVol)],
+  ["count", lookBack("count", T.total)],
+  ["since", lookBack("since", T.since)],
+  [
+    "value_when",
+    (b, g) => {
+      only(g, "value_when", "a test, a line, a length and a value for when it never held, as in value_when(close > open, low, 20, low)", g.args.length === 4);
+      const [test, x, other] = [b.asked(g.args[0] ?? NOT, g.at), b.asLine(g.args[1] ?? NOT, g.at), b.asLine(g.args[3] ?? NOT, g.at)];
+      const n = whole(g, g.args[2], 1);
+      return b.line(g.at, `value_when(${test.key},${x.key},${String(n)},${other.key})`, Math.max(Math.max(test.need, x.need) + n - 1, other.need), n, (t) => {
+        const [v, u, o] = [test.values(t), x.values(t), other.values(t)];
+        return (i) => {
+          const back = T.since(v, i, n);
+          return back === n ? T.at(o, i) : T.at(u, i - back);
+        };
+      });
+    },
+  ],
+  [
+    "quantile",
+    (b, g) => {
+      only(g, "quantile", "a line, a length and a percent, as in quantile(close, 50, 90)", g.args.length === 3);
+      const line = b.asLine(g.args[0] ?? NOT, g.at);
+      const n = whole(g, g.args[1], 2);
+      const share = g.args[2];
+      if (share?.kind !== "const" || !(share.value >= 0 && share.value <= 100)) throw new ScriptError(g.at, "the percent is a number from 0 to 100, known before the file runs");
+      const q = share.value;
+      return b.line(g.at, `quantile(${line.key},${String(n)},${String(q)})`, line.need + n - 1, n * 3, (t) => {
+        const v = line.values(t);
+        return (i) => T.quantile(v, i, n, q);
+      });
+    },
+  ],
+  // Kept inside two bounds.
+  [
+    "clip",
+    (b, g) => {
+      only(g, "clip", "a value, the least and the most, as in clip(x, -1, 1)", g.args.length === 3);
+      const [x, low, high] = [g.args[0] ?? NOT, g.args[1] ?? NOT, g.args[2] ?? NOT];
+      return combine(b, g.at, "min", combine(b, g.at, "max", x, low, (p, q) => Math.max(p, q)), high, (p, q) => Math.min(p, q));
     },
   ],
   ["crossed_above", cross("crossed_above", (before, now) => before <= 0 && now > 0)],

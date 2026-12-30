@@ -74,9 +74,58 @@ async function pricesFor(ctx: OpContext, tool: string, value: unknown): Promise<
   return null;
 }
 
+/** Claude puts a result of over about 150,000 characters in a file, and then draws no card at all. */
+export const MOST_CHARS = 130_000;
+/** The columns of a price row after its time. */
+const PriceRows = z.looseObject({ candles: z.array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()])) });
+
+/** The same stretch in half as many bars: two become one, with the highest high and the lowest low of both. */
+export function halved<T extends z.output<typeof PriceRows>>(prices: T): T {
+  const candles = prices.candles.flatMap((a, i): (typeof prices.candles)[number][] => {
+    if (i % 2 === 1) return [];
+    const b = prices.candles[i + 1] ?? a;
+    return [[a[0], a[1], Math.max(a[2], b[2]), Math.min(a[3], b[3]), b[4]]];
+  });
+  return { ...prices, candles };
+}
+/** Prices that leave the whole answer small enough to draw. The card is told what it was given, so it can say so. */
+export function fitted(prices: unknown, room: number): unknown {
+  const read = PriceRows.safeParse(prices);
+  if (!read.success) return prices;
+  let kept = read.data;
+  while (JSON.stringify(kept).length > room) {
+    if (kept.candles.length < 20) return null;
+    kept = halved(kept);
+  }
+  return kept;
+}
+
+const Ref = z.string().regex(/^[A-Za-z0-9_-]{1,80}(@\d{1,9})?$/);
+const Shown = z.object({ playbook: Ref.optional().catch(undefined), deployment: Ref.optional().catch(undefined), id: Ref.optional().catch(undefined), symbol: Ref.optional().catch(undefined) });
+const RUNS: ReadonlySet<string> = new Set(["get_deployment", "start_deployment", "restart_deployment", "stop_deployment"]);
+const LOOKS: ReadonlySet<string> = new Set(["get_candles", "check_pattern"]);
+const PAGES: Readonly<Record<string, string>> = { get_portfolio: "/app/portfolio", get_leaderboard: "/app/leaderboard", list_deployments: "/app/desk", list_alerts: "/app/alerts", test_product: "/app/baskets" };
+
+/** The page of the app that shows a result, for people whose chat draws no card. Null when it has none. */
+export function pageFor(home: string, tool: string, value: unknown): string | null {
+  if (!hasCard(tool)) return null;
+  const at = Shown.safeParse(value);
+  const seen = at.success ? at.data : {};
+  const bare = (ref: string): string => ref.split("@")[0] ?? ref;
+  const run = seen.deployment ?? seen.id;
+  if (RUNS.has(tool)) return run === undefined ? null : `${home}/app/desk/${run}`;
+  if (LOOKS.has(tool)) return seen.symbol === undefined ? null : `${home}/app/markets/${bare(seen.symbol)}`;
+  const page = PAGES[tool];
+  if (page !== undefined) return `${home}${page}`;
+  return seen.playbook === undefined ? null : `${home}/app/playbooks/${bare(seen.playbook)}`;
+}
+
 export async function cardMeta(ctx: OpContext, tool: string, value: unknown): Promise<Record<string, unknown>> {
   if (!hasCard(tool)) return {};
   // A card without its price chart is still a card; the text result never depends on it.
   const prices = await pricesFor(ctx, tool, value).catch(() => null);
-  return { _meta: { [CARD_META]: { kind: CARDS[tool], home: ctx.services.home, data: jsonSafe(value), prices: jsonSafe(prices) } } };
+  const data = jsonSafe(value);
+  // The data goes out twice: as text for the model, and here for the card.
+  const room = MOST_CHARS - 2 * JSON.stringify(data).length;
+  return { _meta: { [CARD_META]: { kind: CARDS[tool], home: ctx.services.home, data, prices: fitted(jsonSafe(prices), room) } } };
 }

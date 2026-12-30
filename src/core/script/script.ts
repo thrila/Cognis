@@ -1,9 +1,9 @@
 import { TIMEFRAMES, type Timeframe } from "../../model/venue.js";
-import { CALLS, combine, earlier, LATER, NAMES, POSITION, type Call } from "./builtins.js";
+import { CALLS, combine, earlier, LATER, NAMES, POSITION, wasOf, type Call } from "./builtins.js";
 import { ScriptError, type Issue } from "./lexer.js";
 import { parse, type Arith, type At, type Compare, type Expr, type Stmt } from "./parser.js";
 import { Tape } from "./tape.js";
-import { asker, Budget, reader, SAID, type Act, type Line, type Run, type Said, type Val } from "./values.js";
+import { asker, Budget, reader, SAID, type Act, type Line, type Run, type Said, type Val, type Was } from "./values.js";
 
 // A strategy file, SPEC.md "Strategy files": read once into plain functions, then worked out bar
 // by bar. Loops are unrolled and functions written out where they are called while it is read, so
@@ -105,6 +105,8 @@ interface Frame {
   readonly loops: Set<string>;
   returns: { readonly at: number; readonly bool: boolean } | null;
   readonly gives: boolean;
+  /** Named tests that can be looked back on: set once, and made only from lines. */
+  readonly tests: Map<string, Was>;
 }
 /** What is known at one point in it. Copied for each side of an `if`. */
 interface Scope {
@@ -171,7 +173,7 @@ export class Reader {
 
   /** The settings, variables and functions above and around on_bar(). */
   file(body: readonly Stmt[]): void {
-    const frame: Frame = { sets: new Map(), slots: new Map(), loops: new Set(), returns: null, gives: false };
+    const frame: Frame = { sets: new Map(), slots: new Map(), loops: new Set(), returns: null, gives: false, tests: new Map() };
     for (const [i, s] of body.entries()) {
       if (s.kind === "pass" || (i === 0 && s.kind === "do" && s.value.kind === "text")) continue;
       if (s.kind === "def") {
@@ -209,7 +211,7 @@ export class Reader {
 
   private param(name: string, e: Extract<Expr, { kind: "call" }>): Val {
     const scope: Scope = { known: new Map(), sure: new Set() };
-    const frame: Frame = { sets: new Map(), slots: new Map(), loops: new Set(), returns: null, gives: false };
+    const frame: Frame = { sets: new Map(), slots: new Map(), loops: new Set(), returns: null, gives: false, tests: new Map() };
     const names = ["default", "min", "max", "step"];
     const given = new Map<string, Val>();
     e.args.forEach((a, i) => given.set(names[i] ?? "", this.expr(a, frame, scope)));
@@ -260,7 +262,7 @@ export class Reader {
     const f = this.functions.get(this.d.main);
     if (f === undefined) throw new ScriptError({ line: 1, column: 1 }, `the file needs an ${this.d.main}() function: it says what to do ${this.d.when}`);
     if (f.args.length > 0) throw new ScriptError(f, `${this.d.main} takes no arguments: ${this.d.given}`);
-    const frame: Frame = { sets: countSets(f.body), slots: new Map(), loops: new Set(), returns: null, gives: false };
+    const frame: Frame = { sets: countSets(f.body), slots: new Map(), loops: new Set(), returns: null, gives: false, tests: new Map() };
     this.calling.push(this.d.main);
     return this.block(f.body, frame, { known: new Map(), sure: new Set() }, false).steps;
   }
@@ -275,6 +277,10 @@ export class Reader {
     this.budget.slots += 1;
     frame.slots.set(name, { at: n, bool });
     return n;
+  }
+  private remember(frame: Frame, name: string, v: Val | null): void {
+    if (v?.kind === "bool" && v.was !== undefined) frame.tests.set(name, v.was);
+    else frame.tests.delete(name);
   }
   /** A step that keeps a value worked out each bar. */
   private keep(slot: number, v: Val, at: At): Step {
@@ -409,6 +415,7 @@ export class Reader {
     if (v.kind !== "const" && v.kind !== "flag" && v.kind !== "num" && v.kind !== "bool") throw new ScriptError(s, `\`${s.name}\` cannot hold ${SAID[v.kind]}`);
     if (scope.known.has(s.name)) throw new ScriptError(s, `\`${s.name}\` was a line of values above and is a number here: use two names`);
     const step = this.keep(this.slot(frame, s.name, v.kind === "flag" || v.kind === "bool", s), v, s);
+    this.remember(frame, s.name, once ? v : null);
     scope.sure.add(s.name);
     return step;
   }
@@ -420,7 +427,8 @@ export class Reader {
       const slot = frame.slots.get(name);
       if (slot !== undefined) {
         const n = slot.at;
-        return slot.bool ? { kind: "bool", read: (r) => r.slots[n] === 1 } : { kind: "num", read: (r) => r.slots[n] ?? NaN };
+        const was = frame.tests.get(name);
+        return slot.bool ? { kind: "bool", read: (r) => r.slots[n] === 1, ...(was === undefined ? {} : { was }) } : { kind: "num", read: (r) => r.slots[n] ?? NaN };
       }
     }
     if (frame.sets.has(name)) throw new ScriptError(at, `\`${name}\` may have no value here: set it first, on every path`);
@@ -455,7 +463,9 @@ export class Reader {
       case "unary": {
         if (e.op === "not") {
           const v = this.budget.bool(of(e.value), e.value);
-          return v.kind === "flag" ? { kind: "flag", value: !v.value } : { kind: "bool", read: (r) => !v.read(r) };
+          if (v.kind === "flag") return { kind: "flag", value: !v.value };
+          const { was } = v;
+          return { kind: "bool", read: (r) => !v.read(r), ...(was === undefined ? {} : { was: () => wasOf(this.budget, e, "not", was(), was(), (x) => x === 0) }) };
         }
         return combine(this.budget, e, e.op, { kind: "const", value: 0 }, of(e.value), ARITH[e.op]);
       }
@@ -467,7 +477,9 @@ export class Reader {
         const [a, b] = [this.budget.bool(of(e.left), e.left), this.budget.bool(of(e.right), e.right)];
         if (a.kind === "flag" && b.kind === "flag") return { kind: "flag", value: e.op === "and" ? a.value && b.value : a.value || b.value };
         const [p, q] = [asker(a), asker(b)];
-        return { kind: "bool", read: e.op === "and" ? (r) => p(r) && q(r) : (r) => p(r) || q(r) };
+        const both = [a, b].every((v) => v.kind === "flag" || v.was !== undefined);
+        const was = (): Line => wasOf(this.budget, e, e.op, this.budget.asked(a, e.left), this.budget.asked(b, e.right), e.op === "and" ? (x, y) => x === 1 && y === 1 : (x, y) => x === 1 || y === 1);
+        return { kind: "bool", read: e.op === "and" ? (r) => p(r) && q(r) : (r) => p(r) || q(r), ...(both ? { was } : {}) };
       }
       case "choose": {
         const test = this.budget.bool(of(e.test), e.test);
@@ -501,12 +513,16 @@ export class Reader {
       const [p, q] = [this.budget.number(a, e), this.budget.number(b, e)];
       if (p.kind === "const" && q.kind === "const") return { kind: "flag", value: of(p.value, q.value) };
       const [x, y] = [reader(p), reader(q)];
-      return { kind: "bool", read: (run) => of(x(run), y(run)) };
+      const whole = [a, b].every((v) => v.kind === "line" || v.kind === "const");
+      return { kind: "bool", read: (run) => of(x(run), y(run)), ...(whole ? { was: () => wasOf(this.budget, e, r.op, a, b, of) } : {}) };
     });
     if (tests.every((t) => t.kind === "flag")) return { kind: "flag", value: tests.every((t) => t.kind === "flag" && t.value) };
     const all = tests.map(asker);
-    const only = all[0];
-    return { kind: "bool", read: all.length === 1 && only !== undefined ? only : (r) => all.every((t) => t(r)) };
+    const [only, one] = [all[0], tests[0]];
+    if (all.length === 1 && only !== undefined && one?.kind === "bool") return one;
+    const whole = tests.every((t) => t.kind === "flag" || t.was !== undefined);
+    const was = (): Line => tests.map((t) => this.budget.asked(t, e)).reduce((x, y) => wasOf(this.budget, e, "and", x, y, (p, q) => p === 1 && q === 1));
+    return { kind: "bool", read: (r) => all.every((t) => t(r)), ...(whole ? { was } : {}) };
   }
 
   private call(e: Extract<Expr, { kind: "call" }>, frame: Frame, scope: Scope): Val {
@@ -531,15 +547,17 @@ export class Reader {
     if (args.length > f.args.length) throw new ScriptError(e, `${f.name} takes ${String(f.args.length)} values`);
     for (const n of named.keys()) if (!f.args.includes(n) || f.args.indexOf(n) < args.length) throw new ScriptError(e, `${f.name} has no other \`${n}\` to give`);
     const sets = countSets(f.body);
-    const inner: Frame = { sets, slots: new Map(), loops: new Set(), returns: null, gives: givesValue(f.body) };
+    const inner: Frame = { sets, slots: new Map(), loops: new Set(), returns: null, gives: givesValue(f.body), tests: new Map() };
     const scope: Scope = { known: new Map(), sure: new Set(f.args) };
     const before: Step[] = [];
     f.args.forEach((name, i) => {
       this.taken(name, f);
       const v = args[i] ?? named.get(name);
       if (v === undefined) throw new ScriptError(e, `${f.name} needs a value for \`${name}\``);
-      if (v.kind === "num" || v.kind === "bool" || ((v.kind === "const" || v.kind === "flag") && sets.has(name))) before.push(this.keep(this.slot(inner, name, v.kind === "flag" || v.kind === "bool", e), v, e));
-      else scope.known.set(name, v);
+      if (v.kind === "num" || v.kind === "bool" || ((v.kind === "const" || v.kind === "flag") && sets.has(name))) {
+        before.push(this.keep(this.slot(inner, name, v.kind === "flag" || v.kind === "bool", e), v, e));
+        this.remember(inner, name, sets.has(name) ? null : v);
+      } else scope.known.set(name, v);
     });
     const last = f.body.at(-1);
     const lead = f.body.slice(0, -1);

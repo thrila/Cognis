@@ -3,7 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/cfworker";
 import { GUIDE } from "../service/guide.js";
 import { jsonSafe } from "../service/views.js";
-import { CARD_MIME, CARD_URI, cardMeta, hasCard } from "./cards.js";
+import { CARD_MIME, CARD_URI, cardMeta, hasCard, pageFor } from "./cards.js";
 import { OPERATIONS, type OpContext } from "./operations.js";
 
 // MCP over Streamable HTTP, stateless: each request builds a server with every operation as a
@@ -19,7 +19,8 @@ export function newMcpServer(ctx: OpContext): McpServer {
       const agent = server.server.getClientVersion()?.name ?? ctx.agent;
       const r = await op.call({ ...ctx, agent }, args);
       const quota = text({ quota: await ctx.services.runs.quota(ctx.caller.keyId) });
-      return r.ok ? { content: [...text(jsonSafe(r.value)), ...quota], ...(await cardMeta(ctx, op.name, r.value)) } : { isError: true, content: [...text({ error: r.error }), ...quota] };
+      const page = r.ok ? pageFor(ctx.services.home, op.name, r.value) : null;
+      return r.ok ? { content: [...text(jsonSafe(r.value)), ...(page === null ? [] : text({ page })), ...quota], ...(await cardMeta(ctx, op.name, r.value)) } : { isError: true, content: [...text({ error: r.error }), ...quota] };
     });
   }
   server.registerResource("guide", "cognis://guide", { mimeType: "text/markdown", description: "How to use Cognis" }, (uri) =>

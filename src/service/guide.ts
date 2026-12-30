@@ -104,7 +104,9 @@ It cannot play the book, says so in not_tested, and only a paper run shows what 
 6. get_leaderboard shows strategies that passed validation, never their rules. follow_strategy
    runs one on paper once its author has given your user access.
 7. get_candles gives closed prices for any venue market. Many of these tools also draw a card
-   with a chart in chats that support it; you still get the full result as text.
+   with a chart in chats that support it: Claude on the web and its desktop chat do, terminals mostly do not.
+   You still get the full result as text, with the address of the app page that shows it as page. You cannot tell
+   whether the card was drawn, so give your user that address, and draw a chart yourself if you have a tool for it.
 8. mode sandbox runs on the user's own sandbox account, once they connect a key in the web
    app. A live evaluation can only be started by the user, in the web app. Do not ask for
    their venue key, and do not try to work around this.

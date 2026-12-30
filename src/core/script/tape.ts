@@ -149,3 +149,96 @@ export const zscore = (v: Values, i: number, n: number): number => {
   // Equal values still differ from their average by rounding: that is flat, not a move.
   return sd <= Math.abs(m) * 1e-12 ? 0 : (at(v, i) - m) / sd;
 };
+
+export const total = (v: Values, i: number, n: number): number => {
+  let sum = 0;
+  for (let k = i - n + 1; k <= i; k += 1) sum += at(v, k);
+  return sum;
+};
+/** The newest of n values weighs n, the oldest 1. */
+export const wma = (v: Values, i: number, n: number): number => {
+  let sum = 0;
+  for (let k = 1; k <= n; k += 1) sum += k * at(v, i - n + k);
+  return sum / ((n * (n + 1)) / 2);
+};
+/** The value that `share` percent of the n are at or below, drawn straight between the two nearest. */
+export const quantile = (v: Values, i: number, n: number, share: number): number => {
+  const sorted = new Float64Array(n);
+  for (let k = 0; k < n; k += 1) {
+    const x = at(v, i - k);
+    // A sort would hide it at the end.
+    if (!Number.isFinite(x)) return NaN;
+    sorted[k] = x;
+  }
+  sorted.sort();
+  const place = (share / 100) * (n - 1);
+  const below = Math.floor(place);
+  const low = at(sorted, below);
+  return place === below ? low : low + (place - below) * (at(sorted, below + 1) - low);
+};
+export const median = (v: Values, i: number, n: number): number => quantile(v, i, n, 50);
+/** How straight the way was: 100 when every step of n went one way, 0 when it ended where it began. */
+export const efficiency = (v: Values, i: number, n: number): number => {
+  let way = 0;
+  for (let k = i - n + 1; k <= i; k += 1) way += Math.abs(at(v, k) - at(v, k - 1));
+  return way === 0 ? 0 : (100 * Math.abs(at(v, i) - at(v, i - n))) / way;
+};
+/** Bars since the highest, or lowest, of n values; the later one when two are equal. */
+const ago = (v: Values, i: number, n: number, beats: (a: number, b: number) => boolean): number => {
+  let best = i;
+  for (let k = i; k > i - n; k -= 1) {
+    if (!Number.isFinite(at(v, k))) return NaN;
+    if (beats(at(v, k), at(v, best))) best = k;
+  }
+  return i - best;
+};
+export const sinceHigh = (v: Values, i: number, n: number): number => ago(v, i, n, (a, b) => a > b);
+export const sinceLow = (v: Values, i: number, n: number): number => ago(v, i, n, (a, b) => a < b);
+/** What two lines do together over n bars: the sums that correlation and beta are made of. */
+const together = (a: Values, b: Values, i: number, n: number): { ab: number; aa: number; bb: number } => {
+  const [p, q] = [mean(a, i, n), mean(b, i, n)];
+  let [ab, aa, bb] = [0, 0, 0];
+  for (let k = i - n + 1; k <= i; k += 1) {
+    const [x, y] = [at(a, k) - p, at(b, k) - q];
+    ab += x * y;
+    aa += x * x;
+    bb += y * y;
+  }
+  // Equal values still differ from their average by rounding: that is flat, not a move.
+  const flat = (sum: number, m: number): number => (sum <= n * (m * 1e-12) ** 2 ? 0 : sum);
+  return { ab, aa: flat(aa, p), bb: flat(bb, q) };
+};
+/** -1 to 1; 0 when either line is flat. */
+export const corr = (a: Values, b: Values, i: number, n: number): number => {
+  const { ab, aa, bb } = together(a, b, i, n);
+  return aa === 0 || bb === 0 ? 0 : Math.max(-1, Math.min(1, ab / Math.sqrt(aa * bb)));
+};
+/** How much the first moves for one of the second; 0 when the second is flat. */
+export const beta = (a: Values, b: Values, i: number, n: number): number => {
+  const { ab, bb } = together(a, b, i, n);
+  return bb === 0 ? 0 : ab / bb;
+};
+/** Where closes land in their bars, averaged over n: 100 at every high, -100 at every low. */
+export const pressure = (t: Tape, i: number, n: number): number => {
+  let sum = 0;
+  for (let k = i - n + 1; k <= i; k += 1) {
+    const [high, low] = [at(t.high, k), at(t.low, k)];
+    sum += high === low ? 0 : (2 * at(t.close, k) - high - low) / (high - low);
+  }
+  return (100 * sum) / n;
+};
+/** Parkinson's: how much price moves in a bar, percent, from how wide the bars are. */
+export const rangeVol = (t: Tape, i: number, n: number): number => {
+  let sum = 0;
+  for (let k = i - n + 1; k <= i; k += 1) sum += Math.log(at(t.high, k) / at(t.low, k)) ** 2;
+  return 100 * Math.sqrt(sum / n / (4 * Math.LN2));
+};
+/** Bars since a 1 in a line of 1 and 0, looking at n of them; n when there is none. */
+export const since = (v: Values, i: number, n: number): number => {
+  for (let k = 0; k < n; k += 1) {
+    const x = at(v, i - k);
+    if (!Number.isFinite(x)) return NaN;
+    if (x === 1) return k;
+  }
+  return n;
+};
