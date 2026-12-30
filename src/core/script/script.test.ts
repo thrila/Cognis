@@ -612,6 +612,21 @@ describe("statistics, bar shape and memory", () => {
     );
   });
 
+  // The model above asks the same words twice, so a chain that dropped its second half would agree with itself.
+  it("holds a chain of comparisons to every part of it", () => {
+    const c = closes([1, 5, 9, 5]);
+    expect([holds("50 < close < 90"), holds("50 < close < 150"), holds("150 < close < 200"), holds("50 < close < 150 < 120")]).toEqual([false, true, false, false]);
+    expect([value("count(2 < close < 8, 4)", c), value("count(2 < close < 10, 4)", c), value("count(6 < close < 8, 4)", c), value("since(2 < close < 8 > 7, 4)", c)]).toEqual([2, 3, 0, 0]);
+    expect(issue(file("x = count(1 < position.bars < close, 5)\ngo_long(stop=1)"))).toContain("only a test made from prices and lines");
+    expect(issue(file("x = count(1 < close < position.bars, 5)\ngo_long(stop=1)"))).toContain("only a test made from prices and lines");
+  });
+  it("averages the width of bars, and calls either flat line unrelated", () => {
+    // One bar of four times its low, one with no width: half the squares.
+    expect(value("range_vol(2)", [bar(1, 4, 1, 1, 0), bar(1, 1, 1, 1, 1)])).toBeCloseTo(100 * Math.sqrt(Math.LN2 / 2), 9);
+    const c = closes([4, 1, 3, 2, 7]);
+    expect([value("corr(open * 0 + 0.1, close, 5)", c), value("corr(close, open * 0 + 0.1, 5)", c)]).toEqual([0, 0]);
+  });
+
   it("lets a test be named first, and passed to a function", () => {
     const c = closes([1, 2, 3, 2, 3]);
     const at = (body: string, top = ""): unknown => {
