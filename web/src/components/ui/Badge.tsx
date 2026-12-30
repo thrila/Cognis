@@ -12,7 +12,7 @@ const TONES: Record<Tone, string> = {
 };
 
 export function Badge({ children, tone = 'neutral', className }: { readonly children: ReactNode; readonly tone?: Tone; readonly className?: string | undefined }) {
-  return <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-caption font-medium', TONES[tone], className)}>{children}</span>;
+  return <span className={cn('inline-flex items-center gap-1.5 rounded-mark border px-1.5 font-mono py-0.5 text-caption font-medium', TONES[tone], className)}>{children}</span>;
 }
 
 /** Every illustrative series uses this label; MN-WEB-3. */

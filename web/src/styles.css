@@ -12,4 +12,6 @@
 @import "./styles/stage.css";
 @import "./styles/profile.css";
 @import "./styles/editor.css";
+@import "./styles/alerts.css";
+@import "./styles/terminal.css";
 @import "./styles/film.css";

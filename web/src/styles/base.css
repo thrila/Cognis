@@ -89,36 +89,88 @@ body {
   }
 
   /* One button for the public site and the workspace (components/ui/recipe.ts names the kinds). */
+  /* A button is a key: a solid face with a lit top edge and a darker foot, that goes down when
+     pressed. --face is its colour; the edges are made from it, so every kind is the same key. */
   .btn {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-button font-medium transition-[filter,background-color,color] duration-(--dur-fast) disabled:cursor-not-allowed disabled:opacity-50;
+    --face: var(--surface-2);
+    --foot: color-mix(in srgb, var(--face) 62%, black);
+    --rim: var(--control-border);
+    @apply relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-button font-semibold;
+    color: var(--text);
+    background: linear-gradient(180deg, color-mix(in srgb, white 9%, var(--face)), var(--face));
+    box-shadow: inset 0 0 0 1px var(--rim), inset 0 -3px 0 var(--foot);
+    padding-bottom: 2px;
+    transition: transform 70ms, box-shadow 70ms, background-color var(--dur-fast), filter var(--dur-fast);
+  }
+
+  .btn:hover {
+    filter: brightness(1.1);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: inset 0 0 0 1px var(--rim), inset 0 -1px 0 var(--foot);
+    padding-bottom: 0;
+  }
+
+  .btn:disabled {
+    cursor: not-allowed;
+    filter: none;
+    opacity: 0.45;
+    box-shadow: inset 0 0 0 1px var(--rim);
+    padding-bottom: 0;
+  }
+
+  .btn[aria-busy="true"] {
+    cursor: progress;
+    opacity: 0.8;
   }
 
   .btn-primary {
-    @apply bg-accent text-accent-ink hover:bg-accent-strong active:brightness-95;
+    --face: var(--accent);
+    --foot: color-mix(in srgb, var(--accent) 58%, black);
+    --rim: color-mix(in srgb, var(--accent) 72%, black);
+    color: var(--accent-ink);
+    background: linear-gradient(180deg, color-mix(in srgb, white 34%, var(--accent)), var(--accent) 46%);
   }
 
   .btn-outline {
-    @apply border border-accent-line text-accent-text hover:bg-accent/10 active:bg-accent/20;
+    --face: var(--surface-2);
   }
 
   .btn-quiet {
-    @apply border border-border bg-surface text-text hover:bg-surface-2;
-  }
-
-  .btn-ghost {
-    @apply text-text hover:bg-text/8 active:bg-text/12;
+    --face: var(--surface);
   }
 
   .btn-danger {
-    @apply text-loss hover:bg-loss/10 active:bg-loss/15;
+    --face: color-mix(in srgb, var(--loss) 15%, var(--surface));
+    --rim: var(--loss);
+    --foot: color-mix(in srgb, var(--loss) 55%, var(--surface));
+    color: var(--loss);
+  }
+
+  /* The one kind that is not a key: for what sits beside a key and matters less. */
+  .btn-ghost {
+    background: none;
+  }
+
+  .btn-ghost,
+  .btn-ghost:active:not(:disabled),
+  .btn-ghost:disabled {
+    box-shadow: none;
+    padding-bottom: 0;
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--text) 10%, transparent);
   }
 
   .btn-sm {
-    @apply h-8 px-3 text-small;
+    @apply h-8 px-3 text-note;
   }
 
   .btn-app {
-    @apply h-8 min-w-8 px-4 text-body;
+    @apply h-9 min-w-9 px-3.5 text-body;
   }
 
   .btn-md {
@@ -126,11 +178,19 @@ body {
   }
 
   .btn-lg {
-    @apply h-11 px-5 text-body;
+    @apply h-12 px-5 text-lead;
   }
 
   .btn-hero {
-    @apply h-11 px-6 text-large;
+    @apply h-12 px-6 text-large;
+  }
+
+  @media (pointer: coarse) {
+    .btn-sm,
+    .btn-app,
+    .btn-md {
+      min-height: 44px;
+    }
   }
 
   .nums {

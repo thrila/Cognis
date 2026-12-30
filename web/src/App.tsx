@@ -1,3 +1,4 @@
+import { AsciiGround } from "./components/ascii.js";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Footer } from "./components/layout/Footer";
@@ -12,11 +13,14 @@ const WorkspaceApp = lazy(() => import("./Workspace.js")); // oxlint-disable-lin
 // react-router routes in the site's header and footer. Everything under /app is the workspace
 // (Workspace.tsx), routed by platform/router.ts, which react-router drives.
 
-/** The same bars index.html shows, so the two waits read as one. */
+/** The same logo and bars index.html shows, so the two waits read as one. */
 function Boot() {
   return (
     <div className="boot" role="status" aria-label="Loading">
-      <i /><i /><i /><i /><i />
+      <b />
+      <span>
+        <i /><i /><i /><i /><i />
+      </span>
     </div>
   );
 }
@@ -48,6 +52,7 @@ export function App(): ReactNode {
       </a>
       <Header />
       <main id="main" className="site-main focus:outline-none" tabIndex={-1}>
+        <AsciiGround />
         <Suspense fallback={<Boot />}>
           <AppRoutes />
         </Suspense>

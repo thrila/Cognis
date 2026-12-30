@@ -13,7 +13,8 @@ const MIGRATIONS = join(import.meta.dirname, "..", "migrations");
 const FILES = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
 const SQL = new Map(FILES.map((f) => [f, readFileSync(join(MIGRATIONS, f), "utf8")]));
 const LAST_BEFORE_UPGRADE = "0014_hunts.sql";
-const LAST = "0019_public_profiles.sql";
+const PUBLIC_PROFILES = "0019_public_profiles.sql";
+const LAST = "0020_alerts_push.sql";
 
 function sqlOf(file: string): string {
   const text = SQL.get(file);
@@ -57,7 +58,7 @@ describe("database migrations", () => {
     db.close();
   });
 
-  it("upgrades a populated 0014 database through 0019 without losing sign-in rows", () => {
+  it("upgrades a populated 0014 database through 0020 without losing sign-in rows", () => {
     const db = freshDb();
     apply(
       db,
@@ -197,16 +198,49 @@ describe("database migrations", () => {
   // public profile with no handle and a handle held twice.
   it("keeps every profile private through 0019", () => {
     const db = freshDb();
-    apply(db, FILES.filter((file) => file < LAST));
+    apply(db, FILES.filter((file) => file < PUBLIC_PROFILES));
     db.exec("INSERT INTO users (id, wallet_pubkey, created_at) VALUES ('u1', NULL, 1), ('u2', NULL, 1)");
     for (const u of ["u1", "u2"]) db.exec(`INSERT INTO profiles (user_id, display_name, timezone, risk_posture, default_program, created_at, updated_at) VALUES ('${u}', 'Ada', 'UTC', 'balanced', 'squire', 20, 20)`);
-    apply(db, [LAST]);
+    apply(db, FILES.filter((file) => file >= PUBLIC_PROFILES));
     const Shown = z.object({ handle: z.null(), bio: z.literal(""), visibility: z.literal("private"), display_name: z.literal("Ada") });
     expect(z.array(Shown).parse(db.prepare("SELECT handle, bio, visibility, display_name FROM profiles").all())).toHaveLength(2);
     expect(() => db.exec("UPDATE profiles SET visibility = 'public' WHERE user_id = 'u1'")).toThrow();
     db.exec("UPDATE profiles SET handle = 'ada', visibility = 'public' WHERE user_id = 'u1'");
     expect(() => db.exec("UPDATE profiles SET handle = NULL WHERE user_id = 'u1'")).toThrow();
     expect(() => db.exec("UPDATE profiles SET handle = 'ada' WHERE user_id = 'u2'")).toThrow();
+    db.close();
+  });
+
+  // Invariant: 0020 copies every delivery and channel as it was, with its state, and only then lets
+  // push in. A delivery marked sent must not come back as pending (MN-NT-2).
+  it("keeps every delivery and channel through 0020, and takes push after it", () => {
+    const text = fc.string({ minLength: 1, maxLength: 60 });
+    const delivery = fc.record({ channel: fc.constantFrom("telegram", "webhook"), status: fc.constantFrom("pending", "claimed", "sending", "sent", "failed"), attempts: fc.nat(6), token: fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }), lease: fc.option(fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }), { nil: null }), next: fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }), error: fc.option(text, { nil: null }) });
+    const db = freshDb();
+    apply(db, FILES.filter((file) => file < LAST));
+    db.exec("INSERT INTO users (id, wallet_pubkey, created_at) VALUES ('u1', NULL, 1)");
+    db.exec("INSERT INTO notifications (id, user_id, source, severity, title, body, links_json, created_at) VALUES ('n1', 'u1', 'system', 'info', 't', 'b', '{}', 1), ('n2', 'u1', 'system', 'info', 't', 'b', '{}', 1)");
+    const all = (): unknown => [db.prepare("SELECT * FROM deliveries ORDER BY notification_id, channel").all(), db.prepare("SELECT * FROM channels ORDER BY user_id, kind").all()];
+    fc.assert(
+      fc.property(fc.array(delivery, { maxLength: 2 }), text, fc.option(text, { nil: null }), (rows, target, secret) => {
+        db.exec("BEGIN");
+        try {
+          rows.forEach((r, i) => db.prepare("INSERT INTO deliveries (notification_id, channel, status, attempts, token, holder, lease_until, next_at, last_error) VALUES (?, ?, ?, ?, ?, 'w', ?, ?, ?)").run(`n${String(i + 1)}`, r.channel, r.status, r.attempts, r.token, r.lease, r.next, r.error));
+          db.prepare("INSERT INTO channels (user_id, kind, target, secret, min_severity, created_at) VALUES ('u1', 'webhook', ?, ?, 'urgent', 7)").run(target, secret);
+          expect(() => db.exec("INSERT INTO channels (user_id, kind, target, min_severity, created_at) VALUES ('u1', 'push', 'x', 'info', 1)")).toThrow();
+          const before = all();
+          db.exec(sqlOf(LAST));
+          expect(all()).toEqual(before);
+          db.exec("INSERT INTO channels (user_id, kind, target, min_severity, created_at) VALUES ('u1', 'push', 'u1', 'info', 1)");
+          db.exec("INSERT INTO notifications (id, user_id, source, severity, title, body, links_json, created_at) VALUES ('n3', 'u1', 'system', 'info', 't', 'b', '{}', 1)");
+          db.exec("INSERT INTO deliveries (notification_id, channel, status, next_at) VALUES ('n3', 'push', 'pending', 1)");
+          expect(() => db.exec("INSERT INTO deliveries (notification_id, channel, status, next_at) VALUES ('none', 'push', 'pending', 1)")).toThrow();
+        } finally {
+          db.exec("ROLLBACK");
+        }
+      }),
+      { numRuns: 100 },
+    );
     db.close();
   });
 });

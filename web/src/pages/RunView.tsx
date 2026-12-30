@@ -309,7 +309,7 @@ function Toolbar(props: { playback: Playback; first: number; last: number; shock
       <IconButton icon={p.playing ? Pause : Play} label={p.playing ? "Pause" : "Play"} shortcut="Space" onClick={p.toggle} />
       <IconButton icon={SkipForward} label="Step one tick" shortcut="ArrowRight" onClick={p.step} />
       <IconButton icon={FastForward} label="Jump to next shock" shortcut="N" disabled={next === undefined} onClick={() => (next === undefined ? undefined : p.seek(next))} />
-      <div role="radiogroup" aria-label="Speed" className="mx-1 inline-flex h-8 items-center rounded-full bg-text/8 p-0.5">
+      <div role="radiogroup" aria-label="Speed" className="mx-1 inline-flex h-8 items-center rounded-button bg-text/8 p-0.5">
         {SPEEDS.map((s) => (
           <button
             key={s}
@@ -317,7 +317,7 @@ function Toolbar(props: { playback: Playback; first: number; last: number; shock
             role="radio"
             aria-checked={p.speed === s}
             onClick={() => p.setSpeed(s)}
-            className={cx("h-7 min-w-9 rounded-full px-2 text-small num", p.speed === s ? "bg-surface font-semibold shadow-sm" : "text-text-2 hover:text-text")}
+            className={cx("h-7 min-w-9 rounded-button px-2 text-small num", p.speed === s ? "bg-surface font-semibold shadow-sm" : "text-text-2 hover:text-text")}
           >
             {s}×
           </button>

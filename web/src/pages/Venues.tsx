@@ -386,7 +386,7 @@ function Open(props: { venue: Venue; signup: NonNullable<Venue["signup"]>; data:
         <li>Come back here with an API key.</li>
       </ol>
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
-        <a href={signup.url} target="_blank" rel={signup.affiliate ? "noreferrer sponsored" : "noreferrer"} className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-6 text-large font-medium text-accent-ink hover:bg-accent-strong">
+        <a href={signup.url} target="_blank" rel={signup.affiliate ? "noreferrer sponsored" : "noreferrer"} className="btn btn-primary btn-lg">
           Open {venue.name} <ExternalLink aria-hidden size={18} strokeWidth={1.75} />
         </a>
         <Button size="large" busy={state.busy} onClick={() => (confirm ? void state.run() : props.next())}>

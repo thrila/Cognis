@@ -1091,6 +1091,91 @@ bps. No money is computed from them.
 
 **Confirmed by owner:** not yet
 
+## Agents over a whole strategy
+
+**Must**
+- Let an agent take a strategy through every phase but the last with tools: write, see and change its
+  variables, look at it on real bars, test, optimise, validate, run on paper or sandbox, tighten, stop and
+  run again. `get_strategy_phases` says where one strategy stands in all five and which tool is next.
+- `set_variables` changes a file's variables: the value, the bounds, the step and the label. It saves the
+  next version, or returns the changed file without saving when `save` is false. Nothing else in the file
+  moves.
+- `restart_deployment` starts a finished paper or sandbox run again: same strategy version, account, limits
+  and guardrails, in a new run with its own record.
+- Draw every phase in chats that show cards: phases, variables, an inspection, an optimisation, a checked
+  backtest, a scenario, a started or stopped run and a market pattern. A card may offer buttons where the
+  chat takes messages; a press puts a sentence in the chat, and the agent acts on it.
+
+**Must never** (invariants)
+- MN-LC-1: No tool starts a live run or runs a live one again. That is a person's own act in the web app.
+- MN-LC-2: Running again never reopens, changes or adds to the run it came from, and never runs beside it on
+  the same account.
+- MN-LC-3: `set_variables` never changes a saved version, a variable it was not told to, or any text outside
+  the variables it was.
+- MN-LC-4: A button on a card never calls a tool. It only puts words in the chat, and only when pressed.
+
+**Out of scope**
+- Changing a run while it holds a trade, beyond tightening and stopping.
+
+**Confirmed by owner:** asked for 2026-12-29 ("agents should have full access to all phases of a strategy").
+The "must never" list: not yet.
+
+## Market pattern alerts
+
+**Must**
+- Watch a market at Garuda for one of seven patterns on closed bars: a breakout, a trend cross, a big move,
+  a squeeze, a stretched price (RSI), an engulfing bar, or a price level. Say so in the inbox and on the
+  channels the user picked, when it first becomes true.
+- Before an alert is made, and whenever asked, say how sure the pattern is: how often it came up in the
+  stored bars, how often price then went its way over the next bars, how often it does that anyway, and
+  whether the difference is more than luck. The words are "too few to say", "no better than usual",
+  "better than usual" and "worse than usual".
+- Check each alert once for every closed bar, a few markets a minute, inside Garuda's request limit. After
+  a gap of up to 12 bars, look at each bar missed; the newest hit is the one told.
+- At most 20 alerts a user. After firing, one stays quiet for its cooldown, in bars.
+
+**Must never** (invariants)
+- MN-AL-1: An alert never fires on a bar that has not closed, or on one that closed before it was made.
+- MN-AL-2: An alert never fires twice for one bar, or inside its cooldown, however many checks run at once.
+- MN-AL-3: A firing and its notification are written together or not at all.
+- MN-AL-4: What a pattern did before never counts bars of the sealed last fifth, or overlapping outcomes as
+  separate ones.
+- MN-AL-5: One market that cannot be read never stops the others from being checked, and its bars are looked
+  at when it can.
+- MN-AL-6: A pattern is never called a forecast, and an alert never places, sizes or closes a trade.
+
+**Out of scope**
+- Patterns on bars that are still forming, volume (Garuda gives none), and Pump.fun tokens.
+
+**Confirmed by owner:** asked for 2026-12-29 ("assuredness and market pattern alerts and notifications looped
+in"). The "must never" list: not yet.
+
+## Phone and desktop app (PWA) and push
+
+**Must**
+- Install from the browser on phones and desktops: a manifest with its own icons, a full-screen window, and
+  shortcuts to Home, Alerts and a new strategy. Offer it once, quietly, where the browser allows; on an
+  iPhone say how.
+- Open without a connection to a page that says so, with the parts already loaded. Prices, runs and results
+  always come from the server.
+- Push a notification to every device the user turned it on for, through the same outbox as Telegram and
+  webhooks, encrypted for that device (RFC 8291) and signed (RFC 8292). Off when the server has no key pair.
+- Forget a device its push service says is gone.
+
+**Must never** (invariants)
+- MN-PWA-1: The service worker never stores or answers from store anything under `/api`, `/mcp` or `/admin`,
+  or any request that is not a GET to this site.
+- MN-PWA-2: A new release is never mixed with an old one: a page and its scripts come from the same build, or
+  from the network.
+- MN-PH-1: A push is never sent to an address outside the known push services.
+- MN-PH-2: A push body never leaves unencrypted, and a device's address is never shown to another user.
+- MN-PH-3: Signing out on a device turns push off there.
+
+**Out of scope**
+- App Store and Play Store packages. Placing trades while offline.
+
+**Confirmed by owner:** asked for 2026-12-29 ("full PWA support and porting"). The "must never" list: not yet.
+
 ## Cards in agent chat
 
 **Must**
@@ -1100,10 +1185,12 @@ bps. No money is computed from them.
 - While a tool runs, show moving bars, what is being done and the seconds so far. The words come
   from the tool's name; a tool the card does not know gets plain ones.
 - Cards exist for backtests, sweeps, validation, readiness, deployments, candles, the leaderboard,
-  products, a token hunt, the list of hunts and a hunt preview.
+  products, a token hunt, the list of hunts and a hunt preview, and for every phase in "Agents over a
+  whole strategy".
 
 **Must never**
-- MN-CARD-1: A card never starts, stops or changes anything by itself, and never holds a key.
+- MN-CARD-1: A card never starts, stops or changes anything by itself, and never holds a key. The card of a
+  tool that does so shows what the tool has done.
 
 **Confirmed by owner:** not yet
 
@@ -1137,6 +1224,12 @@ bps. No money is computed from them.
   as the rest. "Hunt" is the API's word only.
 - Keep the workspace's main navigation at five places (Home, Agents, Strategies, Venues, Leaderboard), the
   rest under More; on a phone it is a bar at the bottom, with Leaderboard under More too.
+- Keep an inbox behind a bell in the top bar, with how many are unread, and one page (`/app/alerts`) for
+  what happened, what is being watched and where it is sent.
+- Beside a backtest's equity, show how far below its best the account was at every moment, what each trade
+  made, and what each day made, all from the same result.
+- Brighter surfaces, a woven texture taken from the logo behind stages and page tops, and the logo drawn
+  large enough to be seen: in the header, on the first load, and on every card (owner, 2026-12-29).
 - Put the user's own agent first (owner, 2026-12-26: "make it agent first"): the home page and the first
   screen open with a box for telling an agent what to do, and Agents connects one in a press and a paste.
   Cognis runs no model of its own: the box copies text for the user's agent, and says so.
@@ -1161,8 +1254,14 @@ bps. No money is computed from them.
 - Show a backtest's neighbours as a landscape: one ridge per stop, targets along it, height is the
   return, lime where it made money. Every tested pair is a dot that can be pointed at, reached with
   the arrow keys and tried. It fills in as the tests finish.
-- Home opens on the user's main run at full width: its price or equity, its open trade between the stop
-  and the target, and how much is left before it is stopped. What needs the user sits on top of it.
+- Home is a terminal of tiles around one run, the live one first: its price with the user's trades, its
+  equity, its room before it is stopped, and what each trade made; beside it every run, the markets that
+  moved most today and the inbox. Picking a run changes every tile. What needs the user sits on top.
+  Paper, sandbox and live money each have their own total and are never added together (owner,
+  2026-12-29: "better terminal dashboard layout, something unique with better data visualisations").
+- A moving ground of characters sits behind the page. It never makes the page wait, and stands still when
+  hidden or when less motion is asked for.
+- A tile that could not load says so, with a way to try again; it never keeps showing that it is loading.
 - Say the server is busy, and to wait and try again, when the host in front of Cognis answers for it (a
   5xx that is not in Cognis's own shape). Only an answer from Cognis itself is called a mismatch.
 - Meet `docs/ui-spec.md` for layout, states, keyboard access and `prefers-reduced-motion`.

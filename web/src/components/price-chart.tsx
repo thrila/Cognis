@@ -29,6 +29,8 @@ export interface PriceChartProps {
   readonly zones?: readonly { readonly from: number; readonly to: number; readonly text: string }[];
   /** "line" draws the close alone, for equity and recorded pools. */
   readonly look?: "candles" | "line";
+  /** Open on the newest bars when there are too many to show. */
+  readonly latest?: boolean;
   readonly format?: (v: number) => string;
   /** One line on what to look for. */
   readonly about?: string;
@@ -53,6 +55,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
   const zones = props.zones ?? NONE;
   const { pick, spotName } = props;
   const line = props.look === "line";
+  const latest = props.latest === true;
   const format = props.format ?? priceText;
   const [over, setOver] = useState<{ at: number; x: number; right: boolean } | null>(null);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
@@ -69,12 +72,12 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
     const border = token("--border");
     const chart = createChart(el, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: token("--text-2"), fontSize: 11, fontFamily: getComputedStyle(document.body).fontFamily },
-      grid: { vertLines: { visible: false }, horzLines: { color: border } },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: token("--text-2"), fontSize: 11, fontFamily: token("--font-mono") },
+      grid: { vertLines: { color: border, style: LineStyle.SparseDotted }, horzLines: { color: border, style: LineStyle.SparseDotted } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.14, bottom: 0.12 } },
-      timeScale: { borderColor: border, timeVisible: true, secondsVisible: false, rightOffset: 3, tickMarkFormatter: (t: Time, kind: TickMarkType) => (typeof t === "number" ? axisTime(t * 1_000, kind <= TickMarkType.DayOfMonth) : null) },
+      timeScale: { borderColor: border,  timeVisible: true, secondsVisible: false, rightOffset: 3, tickMarkFormatter: (t: Time, kind: TickMarkType) => (typeof t === "number" ? axisTime(t * 1_000, kind <= TickMarkType.DayOfMonth) : null) },
       localization: { timeFormatter: (t: Time) => (typeof t === "number" ? barTime(t * 1_000) : "") },
-      crosshair: { mode: CrosshairMode.Normal },
+      crosshair: { mode: CrosshairMode.Normal, vertLine: { color: token("--text-2"), labelBackgroundColor: token("--surface-2") }, horzLine: { color: token("--text-2"), labelBackgroundColor: token("--surface-2") } },
       // The page scrolls past the chart: the wheel moves the page, a drag moves the chart.
       handleScroll: { mouseWheel: false, vertTouchDrag: false, horzTouchDrag: true, pressedMouseMove: true },
       handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
@@ -129,15 +132,18 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
         if (!isTimestamp(at)) return [];
         // An arrow points the way the order went: a long goes in up and comes out down.
         const buy = (mark.side === "long") === (mark.kind === "in");
-        const color = mark.kind === "in" ? token("--accent-text") : token(mark.good === true ? "--gain" : "--loss");
+        const color = mark.kind === "in" ? token("--text") : token(mark.good === true ? "--gain" : "--loss");
         return [{ time: at, position: buy ? "belowBar" : "aboveBar", shape: buy ? "arrowUp" : "arrowDown", color, text: placed.length > 24 ? "" : mark.text }];
       });
     // The chart wants its marks in order of time.
     createSeriesMarkers(series, [...arrows, ...dots].sort((a, b) => Number(a.time) - Number(b.time)));
     for (const l of levels) series.createPriceLine({ price: l.value, color: token(TONE[l.tone]), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: l.name });
-    chart.timeScale().fitContent();
+    // Too many bars to tell apart: a chart being followed opens on the newest, the rest a drag away.
+    const fits = Math.floor(el.clientWidth / 4);
+    if (latest && bars.length > fits) chart.timeScale().setVisibleLogicalRange({ from: bars.length - fits, to: bars.length + 2 });
+    else chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [el, table, bars, marks, levels, lines, spots, pick, theme, zones, line, format, byTime]);
+  }, [el, table, bars, marks, levels, lines, spots, pick, theme, zones, line, latest, format, byTime]);
 
   const every = Math.max(1, Math.ceil(bars.length / 60));
   const [first, last] = [bars[0], bars.at(-1)];
@@ -155,7 +161,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
           </h3>
           {props.about === undefined ? null : <p className="text-note text-text-2">{props.about}</p>}
         </div>
-        <button type="button" className="rounded-full px-2 py-1 text-small text-text-2 hover:bg-text/8 hover:text-text" aria-expanded={table} onClick={() => setTable((v) => !v)}>
+        <button type="button" className="btn btn-ghost btn-sm shrink-0 text-text-2" aria-expanded={table} onClick={() => setTable((v) => !v)}>
           {table ? "Show chart" : "Show numbers"}
         </button>
       </div>
@@ -178,14 +184,14 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
           )}
           {sides.has("in") ? (
             <li>
-              <i aria-hidden className="dot" style={{ background: "var(--accent-text)" }} />
+              <i aria-hidden className="dot" style={{ background: "var(--text)" }} />
               Trade opened
             </li>
           ) : null}
           {sides.has("out") ? (
             <li>
               <i aria-hidden className="dot" style={{ background: "var(--gain)" }} />
-              Closed up
+              Closed up,
               <i aria-hidden className="dot ml-2" style={{ background: "var(--loss)" }} />
               down
             </li>

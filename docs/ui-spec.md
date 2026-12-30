@@ -6,7 +6,7 @@ Companion to `docs/mvp-spec.md`. Feature behaviour and invariants live in `SPEC.
 
 Cognis looks like Apple on the outside and works like Figma on the inside: a calm, product-first marketing page, then a canvas-first workspace where the market timeline is the canvas and everything else is a panel.
 
-- **From Apple:** restraint. Neutral surfaces, one accent colour, big confident headlines, short copy, pill buttons, translucent bars, and the same pattern repeated until it feels obvious.
+- **From Apple:** restraint. Neutral surfaces, one accent colour, big confident headlines, short copy, and the same pattern repeated until it feels obvious.
 - **From Figma:** the workspace model. The work sits in the centre, navigation on the left, properties of the selected thing on the right, tools in a floating bottom bar, and a one-key way to hide the panels.
 - **Ours:** trading data needs density and honesty. Numbers use tabular figures, gains and losses never rely on colour alone, and every simulated result is labelled "Simulated".
 - **Icons:** Feather, everywhere, at one stroke weight.
@@ -50,24 +50,28 @@ Every value is a token in `web/src/styles/tokens.css`, the only file that may ho
 **The look (approved 2026-12-26).** Dark first: a new visitor gets dark, and light and "system" are there to pick. The market is grey (`--bar-up`, `--bar-down`); colour is kept for the user's own trades, limits and results. One big picture per screen with its figure on top, glass cards (`.glass-card`) under it, little text.
 
 - **Landscape** (`components/landscape.tsx`): a strategy's 144 tested neighbours. One ridge per stop, targets along it, height is the return, lime where it made money. Every test is a dot to hover, tap or reach with the arrow keys. Ridges rise from the back as they fill in; untested ground is flat and dim. It never draws higher or lower than the tests on either side (MN-WEB-6).
-- **Stage** (`components/stage-chart.tsx`): Home's main run at full width. The open trade is filled between its entry and the price, its stop and target are dashed with a tag at the edge, and the line under it says how much is left before we stop it.
+- **Terminal** (`pages/Terminal.tsx`): Home. See the component table below.
 - **Rail**: 92 px of icon and label on the left from 1024 px up, tabs along the bottom below that.
 
 **Colour tokens**
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--bg` | #F5F5F7 | #08090A | Page and canvas background |
-| `--surface` | #FFFFFF | #0F1112 | Panels, cards, tables |
-| `--surface-2` | #ECECEF | #16191B | Bands and wells inside a panel |
-| `--border` | #D9D9DE | #262B2D | 1 px dividers and panel edges |
-| `--text` | #1D1D1F | #F3F5F4 | Primary text |
-| `--text-2` | #65656A | #A0A8A5 | Secondary text, labels |
+| `--bg` | #F1F3F0 | #050707 | Page and canvas background |
+| `--surface` | #FFFFFF | #0C1011 | Panels, cards, tables |
+| `--surface-2` | #E4E8E3 | #1A2123 | Bands and wells inside a panel |
+| `--border` | #C9CFC8 | #2D383A | 1 px dividers and panel edges |
+| `--text` | #080A09 | #FFFFFF | Primary text |
+| `--text-2` | #505653 | #B6C1BD | Secondary text, labels |
 | `--accent` | #AEF244 | #AEF244 | The logo's lime: a fill, never text on light |
 | `--accent-text` / `--accent-line` | #4F7000 / #5F8A00 | #C9F77A / #AEF244 | The accent as words / as a drawn line |
 | `--gain` | #187030 | #AEF244 | Positive P&L (always with + sign and ↑) |
 | `--loss` | #C4261D | #FF7264 | Negative P&L (always with − sign and ↓) |
-| `--warn` | #9A5B00 | #FF9F0A | Warnings, "Live" |
+| `--warn` | #8A5000 | #FF9F0A | Warnings, "Live" |
+
+**The ground** is a price surface seen from above, its contour lines written in characters and drifting (`domain/ascii.ts`, `components/ascii.tsx`), with its crests in the accent. `--ascii` and `--ascii-lit` are its two inks. It sits behind the page and never behind words in a panel, and is strongest where a page is emptiest: low and to the right in the app, away from the actions at the top, and beside the headline on the site. It refreshes like an old terminal, every eighth row at a time, eight times a second, and stands still when the page is hidden or the person asked for less motion. The logo stands 36 px tall in the app's header, 34 px on the site's and 48 px in its footer.
+
+**Corners are square-ish:** 2 px marks, 4 px inputs, 6 px buttons and items, 8 px cards, 10 to 12 px panels. Only dots are round.
 
 Every word colour is at least 4.5:1 on all three surfaces, and every line that identifies a control at least 3:1, in both themes. A test measures them.
 
@@ -156,17 +160,20 @@ Fifteen components build every screen; each has default, hover, focus, active, d
 
 | Component | Spec |
 | --- | --- |
-| Button | Pill, 32 px tall in the app, 44 px on Home. One recipe for the whole product (`components/ui/recipe.ts`). Primary: `--accent` fill, `--accent-ink` text. Secondary: 1 px `--accent-line` outline. Ghost: no border, for toolbars. Destructive: `--loss` text, confirm on click |
-| Icon button | 28 px square, 16 px Feather icon, tooltip with name and shortcut after 400 ms |
+| Button | A key: a solid face with a lit top edge and a darker foot, that goes down 1 px when pressed. One recipe for the whole product (`components/ui/recipe.ts`), 32 to 48 px tall, at least 44 px on touch. Primary: `--accent` face, `--accent-ink` words. Secondary: `--surface-2` face, `--control-border` rim. Destructive: `--loss` rim and words on a tinted face. Ghost is the one kind that is not a key |
+| Icon button | 36 px square, 16 px icon, tooltip with name and shortcut after 400 ms |
 | Input / Select | 32 px, 6 px radius, 1 px `--border`, focus ring 2 px `--accent` at 40%; inline error text under the field |
-| Segmented control | Apple-style pill track; used for Replay / Live, Light / Dark, chart ranges |
+| Segmented control | A recessed slot with the chosen option filled in the text colour; used for Replay / Live, Light / Dark, chart ranges |
 | Checkbox / Toggle | Checkbox for settings in panels; toggle only for on/off that applies instantly |
 | Panel section | Figma-style: 12 px label header in sentence case with a collapse chevron and optional "+" action; 12 px padding |
 | Data table | Sticky header, sortable columns, tabular numbers right-aligned, 32 px rows, row hover, selection syncs with the inspector |
 | Metric tile | Label (12 px), value (20 px JetBrains Mono, one line), delta with sign and arrow; used in reports |
-| Timeline chart | TradingView Lightweight Charts; shock windows as coloured bands with their icon at the top edge; fills as ▲ / ▼ markers; crosshair shows tick, price, equity |
+| Timeline chart | TradingView Lightweight Charts; shock windows as coloured bands with their icon at the top edge; fills as ▲ / ▼ markers; crosshair shows tick, price, equity. A chart being followed opens on its newest bars. Entries are marked in the text colour, exits in gain or loss |
+| Bars | Chart.js (`components/bar-plot.tsx`): dollars or percent on the right, days along the foot, bars built of 5 px cells cut from a bar drawn to its exact value; gains go up, losses down; pointing or the arrow keys read each one |
+| Slider / Switch / Meter | A fader with a notch / a square switch / a row of 5 px cells |
+| Home | A terminal: tiles that share 1 px edges. A status strip (runs, a total for each kind of money, the clock), the runs, one run up close, how much room it has left, what each trade made, what moved most today, the inbox. Picking a run changes every tile. One column on a phone |
 | Shock chip | Coloured chip with Feather icon and name; draggable along the timeline; resize handles set duration |
-| Badge | Small pill: "Simulated", "Approximate", severity (info, notable, urgent), track status |
+| Badge | A 2 px-cornered tag in the monospaced face with a rim in its tone: "Simulated", "Approximate", severity (info, notable, urgent), track status |
 | JSON editor | CodeMirror 6 with validation errors from the same zod schema the server uses; errors underlined and listed in the inspector |
 | Inbox item | Icon by source, title, one-line body, time, unread dot; click opens its run or pool |
 | Command palette | ⌘K / Ctrl K: jump to any pool, run or strategy, or run an action ("Start run", "Add rug pull") |

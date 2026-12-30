@@ -2,11 +2,14 @@
 <html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="Test a trading strategy against a prop firm's rules, run it on paper with live prices, then trade a prop-firm challenge inside tighter limits. Works with any AI agent." />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#08090A" />
+    <meta name="theme-color" content="#050707" />
     <link rel="icon" href="/brand/apple-touch-icon.png" type="image/png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="Cognis" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
     <link rel="canonical" href="https://cognis.thrila.dev/" />
     <meta property="og:type" content="website" />
@@ -26,8 +29,11 @@
     <title>Cognis: trade the one that holds up</title>
     <style>
       /* Shown until the app's code has loaded. Waits a beat, so a fast load never flashes it. */
-      .boot { min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 5px; color: #8a9a6a; opacity: 0; animation: boot-in 200ms 250ms forwards; }
-      .boot i { width: 5px; height: 28px; border-radius: 2px; background: currentColor; transform: scaleY(0.35); animation: boot-bar 1s ease-in-out infinite; }
+      html[data-theme="dark"] { background: #050707; }
+      .boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 22px; color: #aef244; opacity: 0; animation: boot-in 200ms 250ms forwards; }
+      .boot b { width: 88px; height: 88px; background: var(--logo-mark, url("/brand/cognis-mark-light.png")) center / contain no-repeat; }
+      .boot span { display: flex; gap: 5px; }
+      .boot i { width: 5px; height: 22px; border-radius: 2px; background: currentColor; transform: scaleY(0.35); animation: boot-bar 1s ease-in-out infinite; }
       .boot i:nth-child(2) { animation-delay: 120ms; }
       .boot i:nth-child(3) { animation-delay: 240ms; }
       .boot i:nth-child(4) { animation-delay: 360ms; }
@@ -38,7 +44,7 @@
     </style>
   </head>
   <body>
-    <div id="root"><div class="boot" role="status" aria-label="Loading"><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div id="root"><div class="boot" role="status" aria-label="Loading"><b></b><span><i></i><i></i><i></i><i></i><i></i></span></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

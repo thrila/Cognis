@@ -189,6 +189,7 @@ export const StartDeploymentInput = z.strictObject({
   connection: idSchema("conn").optional(),
   policy: PolicyArg,
 });
+const StartedReply = z.looseObject({ deployment: z.string() });
 const Symbol = z.string().regex(/^[A-Z0-9]{1,16}$/, "a market symbol, such as SOL");
 export const CandlesInput = z.strictObject({ symbol: Symbol, timeframe: z.enum(TIMEFRAMES).default("1h"), bars: z.number().int().min(10).max(1_000).default(300), to: z.number().int().min(0).optional() });
 export const InspectInput = z.strictObject({ ...DraftOrRef, symbol: Symbol.optional(), bars: z.number().int().min(20).max(500).default(200) });
@@ -235,7 +236,7 @@ interface Picked {
   /** What was sent or saved, with the values and markets passed for this test. */
   input: unknown;
 }
-const parsedFile = (saved: unknown): FileInput | null => {
+export const parsedFile = (saved: unknown): FileInput | null => {
   const r = FileInput.safeParse(saved);
   return r.success ? r.data : null;
 };
@@ -1120,6 +1121,16 @@ export class ExecutionService {
   async start(userId: string, i: z.output<typeof StartDeploymentInput>): Promise<Result<unknown>> {
     const r = await this.ready(userId, i.playbook, i.connection, i.mode, i.policy, i.program);
     return r.ok ? this.launch(userId, r.value.row, i.mode, r.value.connection, r.value.rules, r.value.policy) : r;
+  }
+
+  /** The same strategy version, account, limits and guardrails in a new run (MN-LC-1, MN-LC-2). */
+  async restart(userId: string, id: string): Promise<Result<unknown>> {
+    const d = await this.d.repo.deployment(userId, id);
+    if (d === null) return fail(notFound("deployment", "list_deployments shows yours"));
+    if (d.mode === "live") return fail(appError("conflict", "a live run can only be started by the user, in the web app", { path: "deployment" }));
+    if (d.endedAt === null) return fail(appError("conflict", "it has not ended yet", { path: "deployment", fix: "stop_deployment, wait until it has closed its trade, then run it again" }));
+    const again = await this.start(userId, { playbook: { id: d.playbookId, version: d.playbookVersion }, mode: d.mode, program: d.mode === "paper" ? programOf(d).id : undefined, connection: d.connectionId ?? undefined, policy: PolicyInput.parse(JSON.parse(d.policyJson)) });
+    return again.ok ? ok({ ...StartedReply.parse(again.value), again_from: id }) : again;
   }
 
   /** MN-EX-7. Reached only from the web app's own route, never from the tool table. */

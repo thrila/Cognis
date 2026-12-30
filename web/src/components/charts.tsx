@@ -175,7 +175,7 @@ export function TimeChart(props: {
         <h3 id={`${id}-t`} className="truncate text-note font-semibold">
           {props.title}
         </h3>
-        <button type="button" className="h-7 shrink-0 rounded-full px-2 text-small text-accent-text hover:bg-accent/10" aria-expanded={table} aria-controls={`${id}-d`} onClick={() => setTable((v) => !v)}>
+        <button type="button" className="h-7 shrink-0 rounded-button px-2 text-small text-accent-text hover:bg-accent/10" aria-expanded={table} aria-controls={`${id}-d`} onClick={() => setTable((v) => !v)}>
           {table ? "Show chart" : "Show data table"}
         </button>
       </div>

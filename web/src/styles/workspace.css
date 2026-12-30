@@ -320,7 +320,7 @@ button.board-row[aria-pressed="true"] {
 .panel {
   border: 1px solid var(--border);
   border-radius: var(--r-panel);
-  background: var(--surface);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 5%, transparent), transparent 160px), var(--surface);
   padding: clamp(18px, 2.4vw, 30px);
 }
 .steps {
@@ -416,7 +416,7 @@ button.board-row[aria-pressed="true"] {
   gap: 6px;
   min-height: 44px;
   padding: 0 18px;
-  border-radius: 999px;
+  border-radius: var(--r-button);
   background: var(--accent);
   color: var(--accent-ink);
   font-size: var(--fs-small);

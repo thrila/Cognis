@@ -3,12 +3,12 @@
    --accent is the logo's lime: a fill, never text on a light page. Text in the accent colour
    uses --accent-text, and text on an accent fill uses --accent-ink (both pass 4.5:1). */
 :root {
-  --bg: #f5f5f7;
+  --bg: #f1f3f0;
   --surface: #ffffff;
-  --surface-2: #ececef;
-  --border: #d9d9de;
-  --text: #1d1d1f;
-  --text-2: #65656a;
+  --surface-2: #e4e8e3;
+  --border: #c9cfc8;
+  --text: #080a09;
+  --text-2: #505653;
   --accent: #aef244;
   --accent-strong: #98df26;
   --accent-text: #4f7000;
@@ -18,11 +18,11 @@
   --accent-line: #5f8a00;
   --gain: #187030;
   --loss: #c4261d;
-  --warn: #9a5b00;
+  --warn: #8a5000;
   /* Claude's own colour, for its mark. */
   --agent-claude: #c6613f;
   /* Outlines that identify a control (inputs, checkboxes) need 3:1 (WCAG 1.4.11). */
-  --control-border: #86868b;
+  --control-border: #737a76;
   /* Chart series, one per compared run: each at least 3.5:1 on this theme's surface. */
   --zone: rgb(255 159 10 / 0.14);
   --series-1: #0a84ff;
@@ -33,30 +33,33 @@
   /* Prices are drawn in grey: colour is kept for the user's own trades. */
   --bar-up: #7d8587;
   --bar-down: #b9bfc1;
-  --glass: rgb(255 255 255 / 0.78);
+  --glass: rgb(255 255 255 / 0.92);
   --edge: rgb(0 0 0 / 0.08);
   --glow: rgb(174 242 68 / 0.28);
+  /* The ground's characters (domain/ascii.ts), and its crests. */
+  --ascii: rgb(0 0 0 / 0.13);
+  --ascii-lit: rgb(79 112 0 / 0.5);
   --logo-mark: url("/brand/cognis-mark-dark.png");
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #08090a;
-    --surface: #0f1112;
-    --surface-2: #16191b;
-    --border: #262b2d;
-    --text: #f3f5f4;
-    --text-2: #a0a8a5;
+    --bg: #050707;
+    --surface: #0c1011;
+    --surface-2: #1a2123;
+    --border: #2d383a;
+    --text: #ffffff;
+    --text-2: #b6c1bd;
     --accent-strong: #c9ff70;
     --accent-text: #c9f77a;
-    --accent-soft: #1d2910;
+    --accent-soft: #2a3b16;
     --accent-line: #aef244;
     --gain: #aef244;
     --loss: #ff7264;
     --warn: #ff9f0a;
   --agent-claude: #d97757;
-    --control-border: #6b7371;
+    --control-border: #7f8d89;
     --zone: rgb(255 159 10 / 0.14);
     --series-1: #0a84ff;
     --series-2: #ff9f0a;
@@ -65,9 +68,11 @@
     --shadow: 0 8px 32px rgb(0 0 0 / 0.5);
   --bar-up: #d5dad8;
   --bar-down: #5b6462;
-  --glass: rgb(26 30 32 / 0.72);
-  --edge: rgb(255 255 255 / 0.1);
-  --glow: rgb(174 242 68 / 0.17);
+  --glass: rgb(12 16 17 / 0.9);
+  --edge: rgb(255 255 255 / 0.18);
+  --glow: rgb(174 242 68 / 0.26);
+  --ascii: rgb(255 255 255 / 0.15);
+  --ascii-lit: rgb(174 242 68 / 0.6);
     --logo-mark: url("/brand/cognis-mark-light.png");
     color-scheme: dark;
   }
@@ -75,21 +80,21 @@
 
 :root[data-theme="dark"],
 .ink {
-  --bg: #08090a;
-  --surface: #0f1112;
-  --surface-2: #16191b;
-  --border: #262b2d;
-  --text: #f3f5f4;
-  --text-2: #a0a8a5;
+  --bg: #050707;
+  --surface: #0c1011;
+  --surface-2: #1a2123;
+  --border: #2d383a;
+  --text: #ffffff;
+  --text-2: #b6c1bd;
   --accent-strong: #c9ff70;
   --accent-text: #c9f77a;
-  --accent-soft: #1d2910;
+  --accent-soft: #2a3b16;
   --accent-line: #aef244;
   --gain: #aef244;
   --loss: #ff7264;
   --warn: #ff9f0a;
   --agent-claude: #d97757;
-  --control-border: #6b7371;
+  --control-border: #7f8d89;
   --zone: rgb(255 159 10 / 0.14);
   --series-1: #0a84ff;
   --series-2: #ff9f0a;
@@ -98,9 +103,11 @@
   --shadow: 0 8px 32px rgb(0 0 0 / 0.5);
   --bar-up: #d5dad8;
   --bar-down: #5b6462;
-  --glass: rgb(26 30 32 / 0.72);
-  --edge: rgb(255 255 255 / 0.1);
-  --glow: rgb(174 242 68 / 0.17);
+  --glass: rgb(12 16 17 / 0.9);
+  --edge: rgb(255 255 255 / 0.18);
+  --glow: rgb(174 242 68 / 0.26);
+  --ascii: rgb(255 255 255 / 0.15);
+  --ascii-lit: rgb(174 242 68 / 0.6);
   --logo-mark: url("/brand/cognis-mark-light.png");
   color-scheme: dark;
 }
@@ -118,6 +125,8 @@
   --shock-fake_volume: #ffcc00;
   --shock-stale_feed: #8e8e93;
   --header: 64px;
+  /* The workspace's top bar, below a phone's notch when installed. */
+  --app-head: calc(60px + env(safe-area-inset-top));
   --page: 1200px;
 }
 
@@ -136,14 +145,14 @@
   --fs-big: 24px;
   --fs-figure: 28px;
   --fs-giant: 32px;
-  --r-mark: 4px;
-  --r-input: 6px;
-  --r-item: 8px;
-  --r-card: 10px;
-  --r-tile: 14px;
-  --r-panel: 18px;
-  --r-stage: 28px;
-  --r-button: 999px;
+  --r-mark: 2px;
+  --r-input: 4px;
+  --r-item: 6px;
+  --r-card: 8px;
+  --r-tile: 8px;
+  --r-panel: 10px;
+  --r-stage: 12px;
+  --r-button: 6px;
   --r-film: 36px; /* The launch film is drawn at 1920 wide, so its corners are larger. */
   --dur-fast: 150ms;
   --dur-slow: 600ms;

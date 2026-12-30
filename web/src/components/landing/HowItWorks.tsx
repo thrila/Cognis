@@ -151,7 +151,7 @@ export function HowItWorks() {
                   }`}
                 >
                   <span
-                    className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border font-mono text-xs font-semibold nums ${
+                    className={`grid h-9 w-9 shrink-0 place-items-center rounded-button border font-mono text-xs font-semibold nums ${
                       selected
                         ? 'border-accent bg-accent text-accent-ink'
                         : 'border-border bg-bg text-accent-text'

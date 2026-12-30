@@ -5,6 +5,7 @@ import { newKeyLimits } from "../do/key-limits.js";
 import type { Result } from "../model/errors.js";
 import { fixedClock } from "../platform/clock.js";
 import { newAccountRepository } from "../repository/accounts.js";
+import { AlertRepository } from "../repository/alerts.js";
 import { newWatchRepository } from "../repository/watches.js";
 import { newNotificationRepository, type NotificationRepository } from "../repository/notifications.js";
 import { newAuthService, type AuthService } from "./auth.js";
@@ -54,7 +55,7 @@ beforeEach(() => {
       return Promise.resolve();
     },
   };
-  notify = newNotifyService({ notifications: repo, watches: newWatchRepository(db), gate, queue, clock, random, ownHost: HOST, telegramSecret: SECRET });
+  notify = newNotifyService({ notifications: repo, watches: newWatchRepository(db), alerts: new AlertRepository(db), gate, queue, clock, random, ownHost: HOST, telegramSecret: SECRET });
 });
 afterEach(() => db.close());
 

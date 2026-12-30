@@ -8,7 +8,7 @@ here asks you to paste a key into a prompt.
 ## What a persistent agent can do
 
 Cognis exposes the same operations over Streamable HTTP MCP (`/mcp`) and over HTTP
-(`POST /api/v1/tools/<name>`): 81 tools, authenticated by a Cognis API key in the
+(`POST /api/v1/tools/<name>`): 88 tools, authenticated by a Cognis API key in the
 `Authorization: Bearer <key>` header. They cover:
 
 - **Discovery:** `get_guide`, `list_venues`, `list_venue_markets`, `list_programs`,
@@ -22,12 +22,16 @@ Cognis exposes the same operations over Streamable HTTP MCP (`/mcp`) and over HT
 - **Strategy work:** `get_playbook_schema`, `validate_playbook`, `create_playbook`,
   `list_playbooks`, `get_playbook`, `backtest_playbook`, `sweep_playbook`, `optimize_playbook`, `check_backtest`,
   `match_programs`, `get_readiness`, `start_deployment`, `tighten_guardrails`,
-  `stop_deployment`.
+  `stop_deployment`, `restart_deployment`.
+- **A whole strategy:** `get_strategy_phases` says where a strategy stands and which tools move it on;
+  `set_variables` changes its variables and their ranges and saves the next version. No tool starts a live run.
 - **Pump.fun token hunts:** `preview_token_hunt`, `start_token_hunt`, `list_token_hunts`,
   `get_token_hunt`, `stop_token_hunt`.
 - **Experiments and evidence:** `get_strategy_schema`, `create_strategy`,
   `diff_strategies`, `get_scenario_schema`, `run_scenario`, `compare_playbooks`,
   `get_strategy_log`, `log_step`, `create_study`, `run_study_test`, `publish_findings`.
+- **Market pattern alerts:** `check_pattern` (how sure a pattern is), `create_alert`, `list_alerts`,
+  `delete_alert`.
 - **Alerts:** `create_watch`, `list_watches`, `delete_watch`, `list_notifications`,
   `notify_user`.
 

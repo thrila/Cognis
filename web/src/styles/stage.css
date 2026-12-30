@@ -266,10 +266,10 @@ a.glass-card:hover {
   }
   .rail-in {
     position: sticky;
-    top: 48px;
+    top: var(--app-head);
     display: grid;
     gap: 6px;
-    height: calc(100dvh - 48px);
+    height: calc(100dvh - var(--app-head));
     align-content: start;
     padding: 14px 8px;
   }
@@ -279,7 +279,7 @@ a.glass-card:hover {
   justify-items: center;
   align-content: center;
   gap: 5px;
-  min-height: 58px;
+  min-height: 54px;
   border-radius: var(--r-tile);
   color: var(--text-2);
   font-size: var(--fs-micro);
@@ -300,32 +300,6 @@ a.glass-card:hover {
   color: var(--accent-text);
 }
 
-.home-stage {
-  overflow: hidden;
-  padding-bottom: 20px;
-}
-.home-stage::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  right: -10%;
-  top: 0;
-  width: 70%;
-  height: 100%;
-  background: radial-gradient(closest-side, var(--glow), transparent);
-  opacity: 0.6;
-}
-.home-words {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 20px;
-  padding: 24px clamp(14px, 2.6vw, 40px) 0;
-}
-.home-chart {
-  margin-top: -190px;
-}
 .home-need {
   width: min(100%, 380px);
 }
@@ -335,106 +309,6 @@ a.glass-card:hover {
   justify-content: space-between;
   gap: 16px;
 }
-.home-room {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  gap: 8px;
-  max-width: 520px;
-  padding: 0 clamp(14px, 2.6vw, 40px);
-  color: var(--text-2);
-}
-.home-room b {
-  font-weight: 500;
-  color: var(--text);
-}
-.home-room > [role="progressbar"] {
-  height: 4px;
-  border-radius: var(--r-button);
-  background: color-mix(in srgb, var(--text) 12%, transparent);
-}
-.home-room > [role="progressbar"] i {
-  display: block;
-  height: 100%;
-  border-radius: var(--r-button);
-  background: var(--accent-line);
-}
-.home-room > [data-low] i {
-  background: var(--loss);
-}
-.run-glass {
-  display: grid;
-  gap: 18px;
-  height: 100%;
-}
-.stage-chart {
-  position: relative;
-}
-.stage-chart > svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%);
-  mask-image: linear-gradient(90deg, transparent, #000 14%);
-}
-.stage-dot {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  margin: -5px;
-  border-radius: 50%;
-  background: var(--text);
-}
-.stage-dot[data-tone="gain"] {
-  background: var(--accent-line);
-}
-.stage-dot[data-tone="loss"] {
-  background: var(--loss);
-}
-.stage-dot::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: inherit;
-  opacity: 0;
-}
-.stage-pill {
-  position: absolute;
-  right: 14px;
-  transform: translateY(-50%);
-  border-radius: var(--r-item);
-  background: var(--surface-2);
-  color: var(--text);
-  padding: 3px 9px;
-  font-size: var(--fs-note);
-  line-height: 20px;
-  white-space: nowrap;
-}
-.stage-pill[data-tone="gain"] {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.stage-pill[data-tone="loss"] {
-  color: var(--loss);
-  box-shadow: inset 0 0 0 1px var(--loss);
-}
-@media (max-width: 899px) {
-  .home-chart {
-    margin-top: -150px;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .stage-dot::after {
-    animation: stage-pulse 2.4s ease-out infinite;
-  }
-}
-@keyframes stage-pulse {
-  from { opacity: 0.6; transform: scale(1); }
-  to { opacity: 0; transform: scale(4.5); }
-}
-
 .front {
   position: relative;
   overflow: hidden;

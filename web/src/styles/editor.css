@@ -237,8 +237,7 @@
   .tab-page {
     animation: page-in 320ms var(--ease-out) backwards;
   }
-  .screen,
-  .stage-wide.home-stage {
+  .screen {
     animation: page-in 320ms var(--ease-out) backwards;
   }
   ::view-transition-old(root) {

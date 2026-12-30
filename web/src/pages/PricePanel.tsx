@@ -32,6 +32,7 @@ export function PricePanel(props: { title: string; symbol: string; timeframe: st
       {...(props.marks === undefined ? {} : { marks: props.marks })}
       {...(props.levels === undefined ? {} : { levels: props.levels })}
       {...(props.height === undefined ? {} : { height: props.height })}
+      latest={props.live === true}
       source={`Garuda, ${timeframe} bars.${hidden > 0 ? " Earlier trades are off the left edge." : ""} Drag to move, pinch or drag the axes to zoom.`}
       summary={first === undefined || last === undefined ? "No prices" : `${symbol} went from ${priceText(first[1])} to ${priceText(last[4])} over ${String(candles.length)} bars, with ${String(marks.filter((m) => m.kind === "in").length)} trades.`}
     />

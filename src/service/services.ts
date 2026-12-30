@@ -17,6 +17,9 @@ import type { EvidenceService } from "./evidence.js";
 import type { ScenarioService } from "./scenarios.js";
 import type { StrategyLogService } from "./strategy-log.js";
 import type { StudyService } from "./studies.js";
+import type { AlertService } from "./alerts.js";
+import type { LifecycleService } from "./lifecycle.js";
+import type { PushService } from "./push.js";
 import type { WatchService } from "./watches.js";
 
 /** Every service, built once by the wiring and handed to the controllers. */
@@ -29,6 +32,9 @@ export interface Services {
   studies: StudyService;
   notify: NotifyService;
   watches: WatchService;
+  alerts: AlertService;
+  push: PushService;
+  lifecycle: LifecycleService;
   execution: ExecutionService;
   listings: ListingService;
   hunts: HuntService;

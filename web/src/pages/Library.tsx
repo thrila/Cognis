@@ -159,7 +159,7 @@ function StrategyRules(props: { spec: StrategySpec; createdBy: string | undefine
       )}
       <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
         <span className="text-small text-text-2">{createdByText(props.createdBy)}</span>
-        <button type="button" aria-pressed={json} onClick={() => setJson((v) => !v)} className="h-8 rounded-full px-3 text-note text-accent-text hover:bg-accent/10">
+        <button type="button" aria-pressed={json} onClick={() => setJson((v) => !v)} className="h-8 rounded-button px-3 text-note text-accent-text hover:bg-accent/10">
           {json ? "Show rules" : "Show JSON"}
         </button>
       </div>

@@ -205,7 +205,7 @@ export function FeatureTiles() {
                 <p className="mt-1.5 text-xs leading-5 text-muted">
                   Holdout schedules stay sealed until the final test run closes — zero peeking.
                 </p>
-                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 font-mono text-micro text-accent-text">
+                <div className="mt-3 inline-flex items-center gap-1.5 rounded-button border border-border bg-surface px-2.5 py-1 font-mono text-micro text-accent-text">
                   <Check aria-hidden="true" className="h-3 w-3" />
                   sha256:9f4a81d2…c81e
                 </div>

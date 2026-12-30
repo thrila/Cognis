@@ -7,7 +7,6 @@ import { GuardrailSliders } from "../components/guardrails.js";
 import { HuntBadges, hunting, Sol } from "../components/hunt.js";
 import { AskAgent } from "../components/agent.js";
 import { PumpTrack, StepTrack } from "../components/path.js";
-import { Runway } from "../components/runway.js";
 import { Link } from "../components/shell.js";
 import { Badge, Button, cx, Failure, Loading, Signed, Skeleton, Stale } from "../components/ui.js";
 import { ago } from "../domain/format.js";
@@ -18,9 +17,9 @@ import { pumpStanding, pumpWords, strategyPath } from "../domain/venue.js";
 import { useStopDeployment, useTighten } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
 import { barMs, priceText } from "../domain/prices.js";
-import { HuntStage, mainRun, RunStage } from "./HomeStage.js";
 import { LogoStack } from "../components/ui/TokenLogo.js";
 import { StartPage } from "./Start.js";
+import { Terminal } from "./Terminal.js";
 import { LogPanel } from "./LogPanel.js";
 import { PricePanel } from "./PricePanel.js";
 import { useDeployment, useDeployments, useHunts, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
@@ -42,62 +41,42 @@ export function DeskPage(): ReactNode {
   const on = list.data.filter(running);
   const huntsOn = hunts.data.filter(hunting);
   const over = [...list.data.filter((d) => !running(d)).map((d) => ({ at: d.ended_at ?? d.created_at, id: d.id, node: <OverRun d={d} /> })), ...hunts.data.filter((h) => !hunting(h)).map((h) => ({ at: h.ended_at ?? h.created_at, id: h.id, node: <OverHunt h={h} /> }))].sort((a, b) => b.at - a.at);
-  const main = mainRun(on);
-  const mainHunt = main === null ? (huntsOn[0] ?? null) : null;
-  const rest = on.filter((d) => d !== main);
-  const restHunts = huntsOn.filter((h) => h !== mainHunt);
+  const ended = list.data.filter((d) => !running(d));
+  const any = list.data.length + huntsOn.length > 0;
   const needs = <NeedsYou hunts={hunts.data} />;
   return (
     <>
-    {main === null ? null : <RunStage key={main.id} d={main} side={needs} />}
-    {mainHunt === null ? null : <HuntStage key={mainHunt.id} h={mainHunt} side={needs} trial={<div className="home-room"><TrialMeter h={mainHunt} /></div>} />}
-    <div className={cx("screen", (main !== null || mainHunt !== null) && "home-below")}>
-      {main === null && mainHunt === null ? (
-        <>
-          <PageHead
-            title="Nothing is running"
-            actions={
-              <Button kind="primary" icon={Plus} href="/app/playbooks/new">
-                New strategy
-              </Button>
-            }
-          >
-            Take a strategy to its next step.
-          </PageHead>
-          <AskAgent title="Ask your agent" />
-          {needs}
-        </>
-      ) : null}
-      <Stale error={list.stale ?? hunts.stale} />
-      {rest.length + restHunts.length === 0 ? null : <section aria-labelledby="run-h">
-        <h2 id="run-h" className="section-h">
-          Also running
-        </h2>
-        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {rest.map((d) => (
-            <li key={d.id}>
-              <RunCard d={d} />
-            </li>
-          ))}
-          {restHunts.map((h) => (
-            <li key={h.id}>
-              <HuntCard h={h} />
-            </li>
-          ))}
-        </ul>
-      </section>}
-      {books.data.length + hunts.data.length === 0 ? null : <Strategies books={books.data} hunts={hunts.data} runs={list.data} />}
-      {over.length === 0 ? null : (
-        <details className="group">
-          <summary className="section-h cursor-pointer">Finished ({over.length})</summary>
-          <ul className="divide-y divide-border border-y border-border">
-            {over.map((o) => (
-              <li key={o.id}>{o.node}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
+      {any ? <Terminal runs={on} hunts={huntsOn} over={ended} needs={needs} trial={(h) => <TrialMeter h={h} />} /> : null}
+      <div className={cx("screen", any && "home-below")}>
+        {any ? null : (
+          <>
+            <PageHead
+              title="Nothing is running"
+              actions={
+                <Button kind="primary" icon={Plus} href="/app/playbooks/new">
+                  New strategy
+                </Button>
+              }
+            >
+              Take a strategy to its next step.
+            </PageHead>
+            {needs}
+          </>
+        )}
+        <Stale error={list.stale ?? hunts.stale} />
+        <AskAgent title="Ask your agent" />
+        {books.data.length + hunts.data.length === 0 ? null : <Strategies books={books.data} hunts={hunts.data} runs={list.data} />}
+        {over.length === 0 ? null : (
+          <details className="group">
+            <summary className="section-h cursor-pointer">Finished ({over.length})</summary>
+            <ul className="divide-y divide-border border-y border-border">
+              {over.map((o) => (
+                <li key={o.id}>{o.node}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
     </>
   );
 }
@@ -121,7 +100,7 @@ function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
   const ready = props.hunts.filter((h) => h.trial?.passed === true && h.live_open && h.status === "active");
   if (asks.length + ready.length === 0) return null;
   return (
-    <section aria-labelledby="need-h" className="glass-card home-need">
+    <section aria-labelledby="need-h" className="home-need">
       <h2 id="need-h" className="section-h">
         Needs you
       </h2>
@@ -157,54 +136,7 @@ function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
 /** The market it holds, or all it watches. */
 const marketsOf = (d: Deployment): readonly string[] => (d.position === null && d.universe.length > 0 ? d.universe : [d.symbol]);
 
-function RunCard(props: { d: Deployment }): ReactNode {
-  const { d } = props;
-  return (
-    <Link to={`/app/desk/${d.id}`} className="glass-card run-glass">
-      <span className="block min-w-0">
-        <span className="block truncate text-large font-semibold">{d.name}</span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-2 text-text-2">
-          <ModeBadge mode={d.mode} />
-          <LogoStack symbols={marketsOf(d)} size={20} />
-          {marketsOf(d).join(", ")} · {d.program}
-        </span>
-        <span className="mt-3 flex items-baseline gap-3">
-          <span className="display text-figure leading-none">{money(d.equity)}</span>
-          <PnlOf d={d} />
-        </span>
-      </span>
-      <span className="block min-w-0">
-        <Runway end={Number(d.floors.program_drawdown)} stop={Number(d.floors.drawdown)} start={Number(d.starting)} target={Number(d.floors.target)} equity={Number(d.equity)} />
-        <span className="mt-2 block text-note text-text-2">{d.last?.why ?? "Waiting for the first price."}</span>
-      </span>
-    </Link>
-  );
-}
-
 const TrialMeter = ({ h }: { h: Hunt }): ReactNode => (h.trial === null ? null : <Meter label="Trial time" live value={share(h.trial.ran_ms, h.trial.needs_ms)} done={h.trial.passed} left={trialWords(h.trial)} right={timeLeft(h.trial.ran_ms, h.trial.needs_ms)} />);
-
-function HuntCard(props: { h: Hunt }): ReactNode {
-  const { h } = props;
-  return (
-    <Link to={strategyPath(h.id)} className="glass-card run-glass">
-      <span className="block min-w-0">
-        <span className="block truncate text-large font-semibold">{h.name}</span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-2 text-text-2">
-          <HuntBadges h={h} />
-          Pump.fun
-        </span>
-        <span className="mt-3 flex items-baseline gap-3">
-          <span className="display text-figure leading-none">{h.equity_sol} SOL</span>
-          <Sol value={h.pnl_sol} />
-        </span>
-      </span>
-      <span className="block min-w-0">
-        <TrialMeter h={h} />
-        <span className="mt-2 block text-note text-text-2">{h.why ?? "Starting."}</span>
-      </span>
-    </Link>
-  );
-}
 
 const SHOWN = 5;
 function Strategies(props: { books: readonly Playbook[]; hunts: readonly Hunt[]; runs: readonly Deployment[] }): ReactNode {
@@ -377,7 +309,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
         title={d.name}
         actions={
           live ? (
-            <button type="button" disabled={stop.busy || d.status === "stopping"} onClick={() => void stop.run(d.id)} className="inline-flex h-10 items-center gap-2 rounded-full border border-loss px-5 font-medium text-loss hover:bg-loss/10 disabled:opacity-50">
+            <button type="button" disabled={stop.busy || d.status === "stopping"} onClick={() => void stop.run(d.id)} className="btn btn-danger btn-md">
               <OctagonX aria-hidden size={18} strokeWidth={1.75} />
               {d.status === "stopping" ? "Stopping" : "Stop and close"}
             </button>

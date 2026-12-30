@@ -1,6 +1,6 @@
 import { strategyPath } from "../domain/venue.js";
 import { venueWallet } from "../platform/venue-wallet.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "../api/client.js";
 import type { Access, ApiError, Backtest, Basket, BasketStarted, Comparison, Guardrails, HuntPreview, Match, OptimisePart, ProfilePatch, RecordCheck, ScenarioRun, Sweep, Visibility } from "../api/schemas.js";
 import { base58Encode } from "../domain/base58.js";
@@ -11,7 +11,12 @@ import { squarePicture } from "../platform/picture.js";
 import { saveFile } from "../platform/files.js";
 import { sentTrades } from "../platform/sent.js";
 import { privy } from "../platform/privy.js";
+import { push } from "../platform/push.js";
 import { connectWallet, type Account } from "../platform/wallet.js";
+import { install, type InstallOffer } from "../platform/install.js";
+import type { PushHere } from "../platform/push.js";
+import type { TelegramCode } from "../api/schemas.js";
+import { inboxChanged } from "./queries.js";
 import { session } from "./data.js";
 import { BacktestRecord, type Checked } from "../api/schemas.js";
 
@@ -772,10 +777,117 @@ export function useKeys(): { add: Action<[string]>; revoke: Action<[string]>; is
   return { add, revoke, issued, revoked };
 }
 
-export const signOut = (): void => {
+export const signOut = async (): Promise<void> => {
   void privy.logout().catch(() => undefined);
+  // The server is told to forget this device while there is still a key to tell it with.
+  // session.set turns push off here whether or not that arrives (MN-PH-3).
+  const device = await push.current();
+  if (device !== null) void api.dropDevice(device.endpoint);
   session.set(null);
   router.go("/app");
 };
 
 export const navigate = (to: string): void => router.go(to);
+
+// Alerts, the inbox and where notifications go (SPEC.md "Market pattern alerts").
+export const useAddAlert = (then: () => void): Action<[unknown]> => useSimple(api.addAlert, then);
+export const useDropAlert = (then: () => void): Action<[string]> => useSimple(api.dropAlert, then);
+export const useDropChannel = (then: () => void): Action<["telegram" | "webhook" | "push"]> => useSimple(api.dropChannel, then);
+export const useMarkRead = (): Action<[readonly string[]]> =>
+  useAction(
+    useCallback(async (ids: readonly string[]) => {
+      const all = await Promise.all(ids.map((id) => api.markRead(id)));
+      inboxChanged();
+      return all.find((r) => !r.ok)?.error ?? null;
+    }, []),
+  );
+export function useTelegram(): Action<[]> & { code: TelegramCode | null } {
+  const [code, setCode] = useState<TelegramCode | null>(null);
+  const act = useAction(
+    useCallback(async () => {
+      const r = await api.telegramCode();
+      if (!r.ok) return r.error;
+      setCode(r.data);
+      return null;
+    }, []),
+  );
+  return { ...act, code };
+}
+/** The signing secret is given once, here. */
+export function useWebhook(then: () => void): Action<[string]> & { secret: string | null } {
+  const [secret, setSecret] = useState<string | null>(null);
+  const act = useAction(
+    useCallback(
+      async (url: string) => {
+        const r = await api.setWebhook(url.trim(), "notable");
+        if (!r.ok) return r.error;
+        setSecret(r.data.secret);
+        then();
+        return null;
+      },
+      [then],
+    ),
+  );
+  return { ...act, secret };
+}
+
+/** Push on this device: whether it can, whether it is on, and turning it on and off. */
+export function usePushHere(key: string | null, then: () => void): { here: PushHere | null; on: Action<[]>; off: Action<[]> } {
+  const [here, setHere] = useState<PushHere | null>(null);
+  useEffect(() => {
+    let open = true;
+    void push.state().then((s) => {
+      if (open) setHere(s);
+    });
+    return () => {
+      open = false;
+    };
+  }, []);
+  const on = useAction(
+    useCallback(async () => {
+      if (key === null) return { code: "push", message: "Push is not set up on this server yet." };
+      const r = await push.on(key);
+      if (!r.ok) {
+        setHere(await push.state());
+        return { code: "push", message: r.message };
+      }
+      const added = await api.addDevice(r.device);
+      if (!added.ok) {
+        await push.off();
+        return added.error;
+      }
+      setHere("on");
+      then();
+      return null;
+    }, [key, then]),
+  );
+  const off = useAction(
+    useCallback(async () => {
+      const device = await push.current();
+      const r = device === null ? null : await api.dropDevice(device.endpoint);
+      await push.off();
+      setHere("off");
+      then();
+      return r === null || r.ok ? null : r.error;
+    }, [then]),
+  );
+  return { here, on, off };
+}
+
+/** Whether the browser can install Cognis, and doing it. */
+export function useInstall(): { offer: InstallOffer; install: () => void; dismiss: () => void } {
+  return { offer: useSyncExternalStore(install.subscribe, install.get), install: () => void install.ask(), dismiss: install.dismiss };
+}
+/** Whether there is a connection, as the browser knows it. */
+export const useOnline = (): boolean =>
+  useSyncExternalStore(
+    (f) => {
+      window.addEventListener("online", f);
+      window.addEventListener("offline", f);
+      return () => {
+        window.removeEventListener("online", f);
+        window.removeEventListener("offline", f);
+      };
+    },
+    () => navigator.onLine,
+  );

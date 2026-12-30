@@ -1,3 +1,4 @@
+import { AsciiGround } from "./components/ascii.js";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Loading } from "./components/ui.js";
 import { navigate } from "./hooks/actions.js";
@@ -12,6 +13,7 @@ import { VenuesPage } from "./pages/Venues.js";
 import { PortfolioPage } from "./pages/Portfolio.js";
 import { LeaderboardPage } from "./pages/Leaderboard.js";
 import { NewPlaybookPage, PlaybookPage, PlaybooksPage } from "./pages/Playbooks.js";
+import { AlertsPage } from "./pages/Alerts.js";
 import { CheckPage } from "./pages/Check.js";
 import { AgentsPage } from "./pages/Connect.js";
 import { StartPage } from "./pages/Start.js";
@@ -47,6 +49,7 @@ export default function WorkspaceApp(): ReactNode {
 
   return (
     <div className="workspace">
+      <AsciiGround />
       {wantsSignIn || !signedIn ? <SignIn /> : <Pages path={path} search={search} />}
       {privyApp === null ? null : (
         <Suspense fallback={null}>
@@ -105,6 +108,7 @@ function Pages(props: { path: string; search: string }): ReactNode {
     "/app/venues": ["Venues", () => <VenuesPage key={search} search={search} />],
     "/app/connect": ["Agents", () => <AgentsPage />],
     "/app/start": ["Set up", () => <StartPage key={search} venue={search.includes("venue=") ? venueIn(search) : null} />],
+    "/app/alerts": ["Alerts", () => <AlertsPage search={search} />],
     "/app/check": ["Check a backtest", () => <CheckPage />],
     "/app/baskets": ["Baskets", () => <BasketsPage />],
     "/app/leaderboard": ["Leaderboard", () => <LeaderboardPage />],

@@ -16,6 +16,7 @@ const STROKE: Record<LineTone, { color: string; dash?: string }> = {
   program: { color: "var(--loss)" },
 };
 const LABEL_GAP = 19;
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 const dollars = (v: number): string => `$${v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 const cents = (v: number): string => `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -153,9 +154,18 @@ export function Corridor(props: CorridorProps): ReactNode {
           }
         >
           {day.length === 0 ? null : <path d={pathOf(day, true)} fill="none" stroke="var(--warn)" strokeWidth="1.25" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
+          {/* Filled to where it started: above is made, below is lost. */}
+          {equity.length < 2 ? null : <path d={`${pathOf(equity)}L${String(equity.at(-1)?.x ?? 100)},${String(equity[0]?.y ?? 0)}Z`} fill={(last?.equity ?? 0) < (points[0]?.equity ?? 0) ? "var(--loss)" : "var(--accent)"} opacity="0.16" />}
           <path d={pathOf(equity)} fill="none" stroke="var(--accent-line)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         </CorridorFrame>
       </div>
+      {points.length < 2 ? null : (
+        <div aria-hidden="true" className="corridor-days num">
+          {[0, 0.25, 0.5, 0.75, 1].map((p) => (
+            <span key={p}>{DAY.format(from + (to - from) * p)}</span>
+          ))}
+        </div>
+      )}
     </figure>
   );
 }

@@ -1,10 +1,10 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { Bot, CandlestickChart, Ellipsis, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, UserRound, Zap } from "lucide-react";
+import { Bell, Bot, CandlestickChart, Ellipsis, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, UserRound, WifiOff, Zap } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
 import { router } from "../platform/router.js";
 import { Button, cx, IconButton } from "./ui.js";
 
-// The workspace shell (docs/ui-spec.md "App shell and navigation"): a 48 px top bar, the
+// The workspace shell (docs/ui-spec.md "App shell and navigation"): a 60 px top bar, the
 // navigation on the left (along the bottom on a phone), the canvas in the middle, the inspector on the right. Shift + \
 // hides both side panels. Every page ends with the CoinGecko credit.
 
@@ -27,13 +27,14 @@ interface Place {
   readonly label: string;
   readonly icon: LucideIcon;
 }
-/** Everywhere there is to go, in the order it is used. On a phone the last three are behind "More". */
+/** Everywhere there is to go, in the order it is used. On a phone the rest are behind "More". */
 export const NAV: readonly Place[] = [
   { to: "/app/desk", label: "Home", icon: House },
   { to: "/app/playbooks", label: "Strategies", icon: Route },
   { to: "/app/markets", label: "Markets", icon: CandlestickChart },
   { to: "/app/scenarios", label: "Scenarios", icon: Zap },
   { to: "/app/connect", label: "Agents", icon: Bot },
+  { to: "/app/alerts", label: "Alerts", icon: Bell },
   { to: "/app/venues", label: "Venues", icon: Landmark },
   { to: "/app/leaderboard", label: "Leaderboard", icon: Trophy },
   { to: "/app/portfolio", label: "Profile", icon: UserRound },
@@ -103,6 +104,9 @@ function TabBar(props: { path: string }): ReactNode {
             </li>
           ))}
         </ul>
+        <div className="mt-2 border-t border-border px-2.5 pt-3 pb-1 sm:hidden">
+          <ThemeSwitch />
+        </div>
       </div>
     </>
   );
@@ -110,10 +114,10 @@ function TabBar(props: { path: string }): ReactNode {
 
 export function Logo(props: { to?: string }): ReactNode {
   return (
-    <Link to={props.to ?? "/"} className="inline-flex items-center gap-2 rounded-input font-semibold tracking-tight" label="Cognis home">
+    <Link to={props.to ?? "/"} className="logo" label="Cognis home">
       {/* The mark follows the theme: --logo-mark in styles.css (web/scripts/brand.py makes both). */}
-      <span aria-hidden className="inline-block size-[22px] bg-contain bg-center bg-no-repeat" style={{ backgroundImage: "var(--logo-mark)" }} />
-      <span className="display text-large">Cognis</span>
+      <span aria-hidden className="logo-mark" />
+      <span className="logo-word">Cognis</span>
     </Link>
   );
 }
@@ -129,7 +133,7 @@ export function ThemeSwitch(): ReactNode {
   const [choice, setChoice] = useState<ThemeChoice>(loadTheme);
   useEffect(() => applyTheme(choice), [choice]);
   return (
-    <div role="radiogroup" aria-label="Appearance" className="inline-flex h-8 items-center rounded-full bg-text/8 p-0.5">
+    <div role="radiogroup" aria-label="Appearance" className="inline-flex h-8 items-center rounded-button bg-text/8 p-0.5">
       {THEMES.map((t) => {
         const Icon = t.icon;
         const on = choice === t.value;
@@ -142,7 +146,7 @@ export function ThemeSwitch(): ReactNode {
             aria-label={t.label}
             title={t.label}
             onClick={() => setChoice(t.value)}
-            className={cx("inline-flex h-7 w-8 items-center justify-center rounded-full transition-colors duration-(--dur-fast)", on ? "bg-surface text-text shadow-sm" : "text-text-2 hover:text-text")}
+            className={cx("inline-flex h-7 w-8 items-center justify-center rounded-button transition-colors duration-(--dur-fast)", on ? "bg-surface text-text shadow-sm" : "text-text-2 hover:text-text")}
           >
             <Icon aria-hidden size={15} strokeWidth={1.75} />
           </button>
@@ -168,7 +172,7 @@ export function Footer(props: { wide?: boolean }): ReactNode {
   );
 }
 
-export function Shell(props: { path: string; crumbs: readonly string[]; inspector?: ReactNode; toolbar?: ReactNode; children: ReactNode; onSignOut: () => void }): ReactNode {
+export function Shell(props: { path: string; crumbs: readonly string[]; inspector?: ReactNode; toolbar?: ReactNode; children: ReactNode; unread: number; online: boolean; onSignOut: () => void }): ReactNode {
   const [minimized, setMinimized] = useState(false);
 
   useEffect(() => {
@@ -189,7 +193,7 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
       <a className="skip-link" href="#canvas">
         Skip to content
       </a>
-      <header className="glass sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-border px-3 shadow-none">
+      <header className="glass app-head">
         <Logo to="/app/desk" />
         <nav aria-label="Breadcrumb" className="hidden min-w-0 flex-1 md:block">
           <ol className="flex min-w-0 items-center gap-1.5 text-note text-text-2">
@@ -209,12 +213,23 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
               Connect agent
             </Button>
           </span>
-          <ThemeSwitch />
+          <Link to="/app/alerts" current={here(props.path, "/app/alerts")} className="bell" label={props.unread === 0 ? "Alerts" : `Alerts, ${String(props.unread)} unread`}>
+            <Bell aria-hidden size={19} strokeWidth={1.75} />
+            {props.unread === 0 ? null : <b className="num">{props.unread > 99 ? "99+" : props.unread}</b>}
+          </Link>
+          <span className="hidden sm:inline-flex">
+            <ThemeSwitch />
+          </span>
           {props.inspector === undefined ? null : <IconButton icon={Sidebar} label={minimized ? "Show panels" : "Hide panels"} shortcut="Shift+\" pressed={minimized} onClick={() => setMinimized((m) => !m)} />}
           <IconButton icon={LogOut} label="Sign out" onClick={props.onSignOut} />
         </div>
       </header>
 
+      {props.online ? null : (
+        <p role="status" className="offline-bar">
+          <WifiOff aria-hidden size={16} /> You are offline. What you see is from before; nothing here is live.
+        </p>
+      )}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {minimized && props.inspector !== undefined ? null : <SideNav path={props.path} />}
 

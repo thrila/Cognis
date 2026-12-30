@@ -75,7 +75,7 @@ export function IconButton(props: { icon: LucideIcon; label: string; shortcut?: 
       disabled={props.disabled}
       onClick={props.onClick}
       className={cx(
-        "inline-flex size-7 items-center justify-center rounded-input text-text transition-colors duration-(--dur-fast) hover:bg-text/8 active:bg-text/12 disabled:opacity-40",
+        "inline-flex size-9 items-center justify-center rounded-button text-text transition-colors duration-(--dur-fast) hover:bg-text/8 active:bg-text/12 disabled:opacity-40",
         props.pressed === true && "bg-accent/15 text-accent-text",
       )}
     >
@@ -86,16 +86,16 @@ export function IconButton(props: { icon: LucideIcon; label: string; shortcut?: 
 
 export type BadgeTone = "neutral" | "accent" | "gain" | "loss" | "warn";
 const BADGE: Record<BadgeTone, string> = {
-  neutral: "bg-text/8 text-text-2",
-  accent: "bg-accent/12 text-accent-text",
-  gain: "bg-gain/12 text-gain",
-  loss: "bg-loss/12 text-loss",
-  warn: "bg-warn/12 text-warn",
+  neutral: "border-control-border text-text-2",
+  accent: "border-accent-line bg-accent/12 text-accent-text",
+  gain: "border-gain bg-gain/12 text-gain",
+  loss: "border-loss bg-loss/12 text-loss",
+  warn: "border-warn bg-warn/12 text-warn",
 };
 
 export function Badge(props: { tone?: BadgeTone; children: ReactNode; title?: string }): ReactNode {
   return (
-    <span title={props.title} className={cx("inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-full px-2 text-micro font-medium leading-none", BADGE[props.tone ?? "neutral"])}>
+    <span title={props.title} className={cx("inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-mark border px-1.5 font-mono text-micro font-medium leading-none", BADGE[props.tone ?? "neutral"])}>
       {props.children}
     </span>
   );
@@ -161,9 +161,9 @@ export function Empty(props: { icon: LucideIcon; title: string; children?: React
 /** An error inline where it happened, with the reason, the fix and a retry. */
 export function Failure(props: { error: ApiError; retry?: () => void; what?: string }): ReactNode {
   return (
-    <div role="alert" className="m-3 flex items-start gap-3 rounded-card border border-loss/40 bg-loss/6 p-3">
+    <div role="alert" className="m-3 flex flex-wrap items-start gap-3 rounded-card border border-loss/40 bg-loss/6 p-3">
       <AlertTriangle aria-hidden size={18} strokeWidth={1.75} className="mt-0.5 shrink-0 text-loss" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-36 flex-1">
         <p className="font-medium">{props.what === undefined ? "This did not load." : `${props.what} did not load.`}</p>
         <p className="text-text-2">{props.error.message}</p>
         {props.error.fix === undefined ? null : <p className="text-text-2">{props.error.fix}</p>}
@@ -215,7 +215,7 @@ export const SHOCK_ICON: Readonly<Record<ShockKind, LucideIcon>> = {
 export function ShockChip(props: { kind: ShockKind; suffix?: string }): ReactNode {
   const Icon = SHOCK_ICON[props.kind];
   return (
-    <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-surface px-2 text-small font-medium">
+    <span className="inline-flex h-6 items-center gap-1.5 rounded-mark border border-border bg-surface px-2 text-small font-medium">
       <span aria-hidden className="inline-flex size-4 items-center justify-center rounded-full" style={{ background: `var(--shock-${props.kind})` }}>
         <Icon size={11} strokeWidth={2.25} color="#000" />
       </span>

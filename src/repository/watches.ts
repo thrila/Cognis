@@ -69,9 +69,9 @@ class Watches implements WatchRepository {
   ): Promise<boolean> {
     const [claim] = await this.db.batch([
       this.watches.claimFire(watchId, tape, tick, n.createdAt, n.id),
-      this.notifications.insertForWatch(n, watchId),
+      this.notifications.insertForFiring(n, { table: "watches", id: watchId }),
       ...channels.map((c) =>
-        this.deliveries.insertForWatch(n.id, c, n.createdAt, watchId),
+        this.deliveries.insertForFiring(n.id, c, n.createdAt, { table: "watches", id: watchId }),
       ),
     ]);
     return claim?.meta.changes === 1;

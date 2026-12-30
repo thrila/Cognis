@@ -4,7 +4,7 @@ import { parseOptionalRow, parseRows } from "./rows.js";
 
 export interface ChannelRow {
   userId: string;
-  kind: "telegram" | "webhook";
+  kind: "telegram" | "webhook" | "push";
   target: string;
   secret: string | null;
   minSeverity: "info" | "notable" | "urgent";
@@ -14,7 +14,7 @@ export interface ChannelRow {
 const Row = z
   .object({
     user_id: z.string(),
-    kind: z.enum(["telegram", "webhook"]),
+    kind: z.enum(["telegram", "webhook", "push"]),
     target: z.string(),
     secret: z.string().nullable(),
     min_severity: z.enum(["info", "notable", "urgent"]),

@@ -138,7 +138,7 @@ export function HuntPage(props: { id: string }): ReactNode {
         title={h.name}
         actions={
           on ? (
-            <button type="button" disabled={stop.busy || h.status === "stopping"} onClick={() => void stop.run(h.id)} className="inline-flex h-10 items-center gap-2 rounded-full border border-loss px-5 font-medium text-loss hover:bg-loss/10 disabled:opacity-50">
+            <button type="button" disabled={stop.busy || h.status === "stopping"} onClick={() => void stop.run(h.id)} className="btn btn-danger btn-md">
               <OctagonX aria-hidden size={18} strokeWidth={1.75} />
               {h.status === "stopping" ? "Stopping" : "Stop and sell"}
             </button>

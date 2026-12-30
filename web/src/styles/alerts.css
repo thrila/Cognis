@@ -1,0 +1,421 @@
+/* A strategy's phases and variables, how sure a pattern is, the inbox, and a backtest's columns. */
+.phases {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.phases li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px 84px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  min-height: 46px;
+}
+.phases li + li::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: -10px;
+  height: 18px;
+  width: 2px;
+  background: var(--border);
+}
+.phases li:is([data-state="done"], [data-state="now"], [data-state="yours"]) + li:not([data-state="waiting"])::before,
+.phases li[data-state="done"]::before {
+  background: var(--accent-line);
+}
+.phases i {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-input);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.phases b {
+  font-weight: 600;
+}
+.phases [data-state="done"] i {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.phases [data-state="now"] i,
+.phases [data-state="yours"] i {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.phases [data-state="failed"] i {
+  background: color-mix(in srgb, var(--loss) 20%, transparent);
+  color: var(--loss);
+}
+.phase-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.phase-says {
+  color: var(--text-2);
+}
+
+.vars {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vars li {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(120px, 2fr) auto auto;
+  align-items: center;
+  gap: 4px 14px;
+}
+.vars-name {
+  overflow-wrap: anywhere;
+}
+.vars-track {
+  display: grid;
+  grid-template-columns: 34px minmax(40px, 1fr) 34px;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+}
+.vars-track small:first-child {
+  text-align: right;
+}
+.vars li > .num {
+  min-width: 34px;
+  text-align: right;
+}
+.vars-track i {
+  position: relative;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+.vars-track b {
+  position: absolute;
+  top: -5px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+.vars .is-changed .vars-track b {
+  background: var(--accent-line);
+}
+
+.sure {
+  position: relative;
+  height: 14px;
+  margin: 24px 0 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.sure-range {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-line) 42%, transparent);
+}
+.sure-dot {
+  position: absolute;
+  top: -3px;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  border-radius: 50%;
+  background: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+.sure-usual {
+  position: absolute;
+  inset-block: -6px;
+  width: 2px;
+  background: var(--text);
+}
+.sure-usual small {
+  position: absolute;
+  bottom: 100%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: var(--fs-small);
+  color: var(--text-2);
+}
+
+.result-charts {
+  display: grid;
+  gap: 24px 32px;
+  margin-top: 28px;
+}
+@media (min-width: 860px) {
+  .result-charts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.bar-plot {
+  min-width: 0;
+  margin: 0;
+}
+.bar-plot figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-bottom: 10px;
+}
+.bar-plot-in {
+  position: relative;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.space-maps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 18px 26px;
+}
+.space-maps figure {
+  min-width: 0;
+  margin: 0;
+}
+.space-plot {
+  position: relative;
+  height: 130px;
+  margin: 12px 6px;
+}
+.space-zero {
+  position: absolute;
+  inset-inline: -6px;
+  height: 1px;
+  background: var(--text-2);
+}
+.space-plot i,
+.space-key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent-line);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.space-plot i {
+  position: absolute;
+  margin: 0 0 -5px -5px;
+}
+.space-plot [data-noise],
+.space-key [data-noise] {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--control-border);
+}
+.space-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.asks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+/* The workspace's top bar, its logo and its bell. */
+.app-head {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--app-head);
+  padding: env(safe-area-inset-top) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--border);
+}
+.logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 11px;
+  border-radius: var(--r-item);
+}
+.logo-mark {
+  width: 36px;
+  height: 36px;
+  background: var(--logo-mark) center / contain no-repeat;
+}
+.logo-word {
+  font-family: var(--font-display);
+  font-size: var(--fs-sum);
+  font-weight: 680;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+.bell {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-button);
+  color: var(--text-2);
+}
+.bell:hover,
+.bell[aria-current="page"] {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.bell b {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  border-radius: var(--r-mark);
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 0 5px;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.offline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: color-mix(in srgb, var(--warn) 18%, var(--bg));
+  color: var(--text);
+  padding: 8px 14px;
+}
+
+.inbox {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.inbox li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
+  padding: 16px 4px;
+}
+.inbox i,
+.place > i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.inbox [data-unread] i,
+.place > i[data-on] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.inbox [data-unread] i::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--accent-line);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.inbox [data-unread][data-severity="urgent"] i {
+  background: color-mix(in srgb, var(--loss) 20%, transparent);
+  color: var(--loss);
+}
+
+.alert-new {
+  display: grid;
+  align-items: start;
+  gap: 32px 40px;
+}
+@media (min-width: 960px) {
+  .alert-new {
+    grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  }
+}
+.place {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 16px;
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+  padding: 16px 18px;
+}
+@media (min-width: 720px) {
+  .place {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+}
+@media (max-width: 719px) {
+  .place > :last-child:not(:empty) {
+    grid-column: 2;
+  }
+  .place > :last-child:empty {
+    display: none;
+  }
+}
+.install {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+  margin-top: 28px;
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+  padding: 18px 20px;
+}
+.install img {
+  border-radius: var(--r-tile);
+}
+
+/* The ground: characters drifting behind the page, strongest where a page is emptiest: low in the app, up beside the headline on the site. */
+.ascii {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.workspace > .ascii {
+  position: fixed;
+  -webkit-mask-image: radial-gradient(95% 85% at 100% 100%, #000, rgb(0 0 0 / 0.4) 55%, rgb(0 0 0 / 0.12));
+  mask-image: radial-gradient(95% 85% at 100% 100%, #000, rgb(0 0 0 / 0.4) 55%, rgb(0 0 0 / 0.12));
+}
+/* Charts are read, so the ground stops at their edge. */
+.workspace .screen figure {
+  background: var(--bg);
+  box-shadow: 0 0 0 10px var(--bg);
+}
+.site-main > .ascii {
+  height: min(100%, 1000px);
+  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent), linear-gradient(90deg, rgb(0 0 0 / 0.12) 30%, #000 75%);
+  mask-image: linear-gradient(180deg, #000 55%, transparent), linear-gradient(90deg, rgb(0 0 0 / 0.12) 30%, #000 75%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}

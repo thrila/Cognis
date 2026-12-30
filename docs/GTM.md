@@ -125,7 +125,7 @@ safe by construction.
 - The landing page, `/film` launch film and `design/launch/` recording.
 - `/venues` (Garuda referral link and disclosure once configured), `/docs`, `README.md`,
   `docs/AGENT-GUIDE.md` for OpenClaw/Hermes, and `web/public/og.png` for link previews.
-- The public `/leaderboard`, `/tapes`, `/app/portfolio` and the 81-tool MCP surface.
+- The public `/leaderboard`, `/tapes`, `/app/portfolio` and the 88-tool MCP surface.
 - Launch drafts still to write (for review, never auto-posted): an X thread with the film
   and one honest paper example, an agent-builder walkthrough, and a Garuda
   "test the rules on paper before paying a challenge fee" walkthrough (plain Garuda link
