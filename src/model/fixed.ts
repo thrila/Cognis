@@ -37,3 +37,17 @@ export const bpsOf = (value: bigint, bps: number): bigint => (value * BigInt(bps
 export const shift = (value: bigint, bps: number, up: boolean): bigint => divRound(value * (up ? BPS + BigInt(bps) : BPS - BigInt(bps)), BPS);
 
 export const ratio = (num: bigint, den: bigint): Fraction => (den < 0n ? { num: -num, den: -den } : { num, den });
+
+/** A fixed-point integer as decimal text, without trailing zeros past two places. */
+export function text(value: bigint, scale: bigint): string {
+  const digits = scale.toString().length - 1;
+  const abs = (value < 0n ? -value : value).toString().padStart(digits + 1, "0");
+  const frac = abs.slice(-digits).replace(/0+$/, "").padEnd(2, "0");
+  return `${value < 0n ? "-" : ""}${abs.slice(0, -digits)}.${frac}`;
+}
+/** Prices and sizes as they are, and money cut to the cent. */
+export const usd = (v: bigint): string => text((v / 10_000n) * 10_000n, MICRO_USD);
+export const price = (v: bigint): string => text(v, PRICE_SCALE);
+export const size = (v: bigint): string => text(v, SIZE_SCALE);
+/** Money to its last place, so a column of it adds up. */
+export const exactUsd = (v: bigint): string => text(v, MICRO_USD);

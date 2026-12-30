@@ -42,6 +42,35 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-29 — custom test periods, optimisation runs with the noise marked, and backtests anyone can check
+- **Type:** feature
+- **Spec:** "Execution": "Which bars a test runs on" (MN-PE-1), "Optimisation" (MN-OP-1 to 3), "Backtests anyone can check" (MN-VF-1 to 3). Owner confirmed: not yet. The owner asked for the features; the "must never" lists were built on before they were confirmed.
+- **What it adds:** a period for every kind of test; `optimize_playbook` (18 to 144 tests over up to four variables, nine a call); a fingerprint and a record for every backtest; `check_backtest`, which runs a record again; and the screens for them, with a page at `/app/check` for a record someone sent. No migration.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes, both projects | 3 | an implicit `any`, a fake without the new fields, missing imports |
+  | oxlint | yes | 4 | two `as`, and a component that reached into the hooks and API layers |
+  | zod parse at boundary | yes | 0 | a record from anyone is parsed strictly: account rules, symbols, sizes and lengths have limits |
+  | property tests (fast-check) | yes | 0 | period, plan, noise, seal, prices as text, ranking. No counterexample to keep |
+  | reference model (fc.commands) | no | | nothing here keeps state |
+  | race test (fc.scheduler) | no | | nothing here writes; no check-then-act |
+  | crash / fault tests | yes | 0 | the venue down while a record is checked |
+  | Stryker | yes | test gaps | `core/period.ts` 95.1%; `core/optimise.ts` 91.8%, then 88.8% with more tests (fewer mutants counted as timed out); `core/record.ts` 82.1%, then 93.6%. The gaps: thirds of a period that does not start at zero, the limits on an account's rules, and the joining of CSV lines. |
+  | npm audit | yes | 0 | passes at `high`; 1 low |
+  | looking at the page | yes | 3 | versions left out with no reason given, range fields that wrapped badly on a phone, values that ran together in a card |
+- **Shown to fail on a planted bug:** ten broken by hand in a copy, each seen going red: the seal check looking at the wrong end, a check that ignores the bars, one that ignores the result, a period cut before the seal, luck judged on one part, parts that overlap, a range that trusts a store that does not reach it, luck judged on the tests in so far, the neighbour rule turned round, and the last day of a period dropped. The rest by the mutants they kill.
+- **Seen by hand, once, on real Garuda prices in a local copy:** a record run again gave the same result; the CSV downloaded for SOL (2,400 bars) had the SHA-256 in the record; a record with a changed profit was called not the same; a version the optimiser found gave the same profit when tested alone.
+- **Rules bent or disabled:** none disabled. Section 0 was bent: the "must never" lists were not confirmed before building. Pages were looked at in the app's built-in browser, as this Mac is an Intel one.
+- **Known limits:**
+  - A record says what this strategy did on these prices. It does not say the prices are right, or that it was the only version tried.
+  - If older prices arrive for a market, its sealed fifth starts earlier. A record made just before can then be refused until those bars are older.
+  - The CSV holds stored bars only. A market not stored yet has a shorter download than its record.
+  - The engine's number is raised by hand. The pinned result in `evidence.test.ts` fails when it is forgotten, but only for what that one strategy exercises.
+- **Not verified:** nothing here has run on the live site, where larger requests have hit Cloudflare's limits (error 1102). Nine tests a call was chosen for that and has not been measured there. The screens have no automated test. Safari and Firefox were not tried.
+- **Time:** about an hour, of which about 20 minutes was mutation testing.
+- **Proposed spec changes:** none.
+
 ### 2026-12-29 — escape: screens that misled or squeezed people, found by using the live site
 - **Type:** escape
 - **Found by:** in use: a walk through cognis.thrila.dev, signed in, on a desktop and a phone width.

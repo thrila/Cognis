@@ -3,6 +3,10 @@ import { tapeOf } from "../core/script/tape.js";
 import { parseTokenFile } from "../core/token-file.js";
 import { z } from "zod";
 import { headroomBps, runBacktest, type BacktestResult, type Market as Priced } from "../core/backtest.js";
+import { MIN_PERIOD_BARS, within, type Period } from "../core/period.js";
+import { BacktestRecord, csvOf, ENGINE, FORMAT, rangeOf, RecordBody, resultOf } from "../core/record.js";
+import { canonicalJson } from "../core/report.js";
+import { sha256Hex } from "../platform/hash.js";
 import { decodeState, encodeState, newState, type ExecState } from "../core/exec-state.js";
 import type { DeploymentFigure } from "../core/portfolio.js";
 import { defaultPolicy, feeOn, floorsOf, PolicyInput, policyIssues, tighter, type Policy } from "../core/guardrails.js";
@@ -16,7 +20,7 @@ import { beforeSeal, MIN_SEALED_TRADES, MIN_TEST_TRADES, prove, type Proof, type
 import type { Random } from "../core/random.js";
 import { edgeOf, rMultiples, sizeByEdge, type Edge, type Sizing } from "../core/sizing.js";
 import { appError, fail, ok, type AppError, type Result } from "../model/errors.js";
-import { MICRO_USD, notional, PRICE_SCALE, SIZE_SCALE } from "../model/fixed.js";
+import { notional, price, size, text, usd } from "../model/fixed.js";
 import { idSchema, newId, versionedRef } from "../model/ids.js";
 import { BAR_MS, TIMEFRAMES, ProgramJson, programJson, type Candle, type Market, type ProgramRules, type Timeframe, type VenueAccount } from "../model/venue.js";
 import { GARUDA, isPaperOnly, PHOENIX, VENUES, type VenueInfo } from "../model/venues.js";
@@ -47,16 +51,7 @@ const DAY_MS = 86_400_000;
 /** How far back each timeframe is tested: about as much as Garuda serves in one reply. */
 const WINDOW_DAYS: Record<Timeframe, number> = { "5m": 3, "15m": 10, "1h": 90, "4h": 180 };
 
-/** A fixed-point integer as decimal text, without trailing zeros past two places. */
-export function text(value: bigint, scale: bigint): string {
-  const digits = scale.toString().length - 1;
-  const abs = (value < 0n ? -value : value).toString().padStart(digits + 1, "0");
-  const frac = abs.slice(-digits).replace(/0+$/, "").padEnd(2, "0");
-  return `${value < 0n ? "-" : ""}${abs.slice(0, -digits)}.${frac}`;
-}
-export const usd = (v: bigint): string => text((v / 10_000n) * 10_000n, MICRO_USD);
-export const price = (v: bigint): string => text(v, PRICE_SCALE);
-const size = (v: bigint): string => text(v, SIZE_SCALE);
+export { price, text, usd };
 
 /** One spelling of a policy, so equal guardrails compare equal. */
 const policyJson = (p: Policy): string => JSON.stringify(PolicyInput.parse({ ...p }));
@@ -175,8 +170,15 @@ const DraftOrRef = {
   params: FileInput.shape.params,
   universe: FileInput.shape.universe,
 };
-export const BacktestPlaybookInput = z.strictObject({ ...DraftOrRef, program: z.string().min(1).max(40).default("squire"), policy: PolicyArg });
-export const MatchInput = z.strictObject(DraftOrRef);
+const Moment = z.number().int().min(0).max(8_640_000_000_000_000);
+/** Which bars to trade on, inside what is not sealed (MN-PE-1). */
+export const PeriodInput = z
+  .strictObject({ from: Moment.optional(), to: Moment.optional(), bars: z.number().int().min(MIN_PERIOD_BARS).max(3_000).optional() })
+  .refine((p) => p.bars === undefined || p.from === undefined, { path: ["bars"], message: "give a start or a number of bars, not both" })
+  .refine((p) => p.from === undefined || p.to === undefined || p.from < p.to, { path: ["to"], message: "it must end after it starts" })
+  .optional();
+export const BacktestPlaybookInput = z.strictObject({ ...DraftOrRef, program: z.string().min(1).max(40).default("squire"), policy: PolicyArg, period: PeriodInput, record: z.boolean().optional() });
+export const MatchInput = z.strictObject({ ...DraftOrRef, period: PeriodInput });
 export const ProveInput = z.strictObject({ playbook: versionedRef("play"), program: z.string().min(1).max(40).default("squire"), policy: PolicyArg });
 export const ReadinessInput = z.strictObject({ playbook: versionedRef("play"), program: z.string().min(1).max(40).default("squire") });
 export const StartDeploymentInput = z.strictObject({
@@ -199,6 +201,7 @@ export const SweepInput = z.strictObject({
   over: z.array(z.string().max(60)).min(1).max(2).optional(),
   /** One part of the 144-test map of one market, instead of the nine pairs. */
   map_part: z.number().int().min(0).max(MAP_PARTS - 1).optional(),
+  period: PeriodInput,
   program: z.string().min(1).max(40).default("squire"),
   policy: PolicyArg,
 });
@@ -229,6 +232,8 @@ interface Picked {
   playbook: Playbook;
   row: PlaybookRow | null;
   file: FileInput | null;
+  /** What was sent or saved, with the values and markets passed for this test. */
+  input: unknown;
 }
 const parsedFile = (saved: unknown): FileInput | null => {
   const r = FileInput.safeParse(saved);
@@ -256,7 +261,12 @@ export interface Bench {
   readonly ref: string | null;
   readonly rules: ProgramRules;
   readonly policy: Policy;
+  /** Bars before the seal, up to the end of the period. */
   readonly markets: readonly Priced[];
+  /** Trades start here; earlier bars only feed the indicators. */
+  readonly from: number;
+  readonly file: FileInput | null;
+  readonly input: unknown;
 }
 
 export interface ExecutionDeps {
@@ -340,7 +350,12 @@ export const resultView = (r: BacktestResult, rules: ProgramRules, detail: boole
   };
 };
 
-const round = (v: number, places: number): number => Number(v.toFixed(places));
+/** Equity as at most about forty points, bps from the start. */
+export const curveOf = (r: BacktestResult, rules: ProgramRules): number[] => {
+  const every = Math.max(1, Math.ceil(r.curve.length / 40));
+  return r.curve.filter((_, n) => n % every === 0 || n === r.curve.length - 1).map((c) => Math.round(Number(((c.equity - rules.accountSize) * 10_000n) / rules.accountSize)));
+};
+export const round = (v: number, places: number): number => Number(v.toFixed(places));
 const edgeView = (e: Edge) => ({ trades: e.trades, wins: e.wins, expectancy_r: round(e.expectancy, 3), sharpe_per_trade: round(e.sharpe, 3) });
 const sizingView = (s: Sizing) => ({ basis: s.basis, full_kelly_bps: s.kellyBps, confidence_bps: s.confidenceBps, risk_per_trade_bps: s.riskBps });
 
@@ -505,7 +520,7 @@ export class ExecutionService {
     const kept = parsedFile(input);
     const file = kept === null || !passed ? kept : { source: kept.source, params: { ...kept.params, ...i.params }, universe: i.universe ?? kept.universe };
     const r = parsePlaybook(file ?? input);
-    if (r.ok) return ok({ playbook: r.playbook, row: passed ? null : row, file });
+    if (r.ok) return ok({ playbook: r.playbook, row: passed ? null : row, file, input: file ?? input });
     const issue = r.issues[0];
     return fail(appError("invalid_input", issue?.message ?? "invalid playbook", { path: `draft.${issue?.path ?? ""}`, fix: whereIn(issue) ?? "send playbook (a saved id) or draft (a playbook object)" }));
   }
@@ -545,20 +560,53 @@ export class ExecutionService {
     if (rules === undefined) return fail(notFound(`program ${i.program}`, "list_programs shows the ids"));
     const policy = this.policy(i.policy, rules);
     if (!policy.ok) return policy;
-    const h = await this.history(playbook);
-    return h.ok ? ok({ playbook, ref: row === null ? null : `${row.id}@${String(row.version)}`, rules, policy: policy.value, markets: beforeSeal(h.value) }) : h;
+    const h = await this.seen(playbook, i.period);
+    return h.ok ? ok({ playbook, ref: row === null ? null : `${row.id}@${String(row.version)}`, rules, policy: policy.value, markets: h.value.markets, from: h.value.from, file: picked.value.file, input: picked.value.input }) : h;
+  }
+
+  /** The bars a test may read: the seal first, on everything, and then the period (MN-PE-1). */
+  private async seen(p: Pick<Playbook, "universe" | "timeframe">, period: Period | undefined): Promise<Result<{ markets: Priced[]; from: number }>> {
+    const h = await this.history(p);
+    if (!h.ok) return h;
+    const open = beforeSeal(h.value);
+    const span = within(open, period, p.timeframe);
+    if (period === undefined || span.bars >= MIN_PERIOD_BARS) return ok(span);
+    const all = within(open, undefined, p.timeframe);
+    const day = (at: number): string => new Date(at).toISOString().slice(0, 10);
+    return fail(appError("invalid_input", `that period has ${String(span.bars)} ${p.timeframe} bars; a test needs ${String(MIN_PERIOD_BARS)}`, { path: "period", fix: `there are bars from ${day(all.from)} to ${day(all.markets.reduce((m, x) => Math.max(m, x.candles.at(-1)?.time ?? 0), 0))}; newer ones are kept back for validation` }));
+  }
+
+  /** When the sealed bars of these markets start: a check never plays from here on (MN-VF-2). */
+  async sealAt(p: Pick<Playbook, "universe" | "timeframe">): Promise<Result<number>> {
+    const h = await this.history(p);
+    return h.ok ? ok(beforeSeal(h.value).reduce((m, x) => Math.max(m, (x.candles.at(-1)?.time ?? 0) + BAR_MS[p.timeframe]), 0)) : h;
+  }
+
+  /** What it takes to run this backtest again, and the fingerprint of all of it. */
+  private async recordOf(b: Bench, r: BacktestResult): Promise<z.output<typeof BacktestRecord>> {
+    const { timeframe } = b.playbook;
+    const bars = await Promise.all(
+      b.markets.flatMap((m) => {
+        const range = rangeOf(m.candles, timeframe);
+        return range === null ? [] : [sha256Hex(csvOf(m.candles)).then((sha256) => ({ symbol: m.symbol, max_leverage: m.maxLeverage, ...range, sha256 }))];
+      }),
+    );
+    const body: RecordBody = { format: FORMAT, engine: ENGINE, strategy: b.input, timeframe, program: b.rules, policy: b.policy, period: { from: r.from, to: r.to }, bars, result: resultOf(r) };
+    return { ...body, fingerprint: await sha256Hex(canonicalJson(body)) };
   }
 
   async backtest(userId: string, i: z.output<typeof BacktestPlaybookInput>): Promise<Result<unknown>> {
     const b = await this.bench(userId, i);
     if (!b.ok) return b;
-    const { playbook, rules, policy, markets: seen, ref } = b.value;
-    const r = runBacktest({ playbook, rules, policy, markets: seen });
+    const { playbook, rules, policy, markets: seen, ref, from } = b.value;
+    const r = runBacktest({ playbook, rules, policy, markets: seen, from });
+    const record = await this.recordOf(b.value, r);
+    const covers = (m: Priced) => coverage(m.candles.filter((c) => c.time >= from), playbook.timeframe);
     const scores = rMultiples(r.trades);
     const { timeframe } = playbook;
     const each = seen.map((m) => {
       const trades = r.trades.filter((t) => t.symbol === m.symbol);
-      return { view: { symbol: m.symbol, ...coverage(m.candles, timeframe), trades: trades.length, wins: trades.filter((t) => t.pnl > 0n).length, pnl: usd(trades.reduce((sum, t) => sum + t.pnl, 0n)) }, regimes: byRegime(trades, m.candles, timeframe) };
+      return { view: { symbol: m.symbol, ...covers(m), trades: trades.length, wins: trades.filter((t) => t.pnl > 0n).length, pnl: usd(trades.reduce((sum, t) => sum + t.pnl, 0n)) }, regimes: byRegime(trades, m.candles, timeframe) };
     });
     // The market to draw when only one is drawn.
     const busiest = each.reduce<{ symbol: string; trades: number }>((a, e) => (e.view.trades > a.trades ? e.view : a), { symbol: playbook.symbol, trades: 0 }).symbol;
@@ -566,7 +614,7 @@ export class ExecutionService {
       const mine = each.flatMap((e) => e.regimes.filter((g) => g.regime === regime));
       return { regime, trades: mine.reduce((n, g) => n + g.trades, 0), wins: mine.reduce((n, g) => n + g.wins, 0), pnl: usd(mine.reduce((sum, g) => sum + g.pnl, 0n)) };
     });
-    return ok({ label: "Simulated", playbook: ref, symbol: busiest, universe: playbook.universe, timeframe, program: programView(rules, this.refUrl()), policy, result: resultView(r, rules, true), markets: each.map((e) => e.view), data: coverage(seen[0]?.candles ?? [], timeframe), regimes, edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.risk_per_trade_bps))) });
+    return ok({ label: "Simulated", playbook: ref, symbol: busiest, universe: playbook.universe, timeframe, program: programView(rules, this.refUrl()), policy, result: resultView(r, rules, true), markets: each.map((e) => e.view), data: seen[0] === undefined ? coverage([], timeframe) : covers(seen[0]), fingerprint: record.fingerprint, ...(i.record === true ? { record: z.unknown().parse(JSON.parse(canonicalJson(record))) } : {}), regimes, edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.risk_per_trade_bps))) });
   }
 
   /**
@@ -600,22 +648,21 @@ export class ExecutionService {
     for (const universe of universes)
       for (const timeframe of timeframes) {
         const symbol = universe.join(", ");
-        const h = await this.history({ universe, timeframe });
+        const h = await this.seen({ universe, timeframe }, i.period);
         if (!h.ok) {
           skipped.push({ symbol, timeframe, why: h.error.message });
           continue;
         }
-        const seen = beforeSeal(h.value);
-        for (const m of seen) markets.push({ symbol: m.symbol, timeframe, ...coverage(m.candles, timeframe) });
+        const { markets: seen, from } = h.value;
+        for (const m of seen) markets.push({ symbol: m.symbol, timeframe, ...coverage(m.candles.filter((c) => c.time >= from), timeframe) });
         for (const v of tries) {
           const p: Playbook = { ...v.playbook, symbol: universe[0] ?? "", universe, timeframe };
-          const r = runBacktest({ playbook: p, rules, policy: policy.value, markets: seen });
+          const r = runBacktest({ playbook: p, rules, policy: policy.value, markets: seen, from });
           const e = edgeOf(rMultiples(r.trades));
           const ranked = e.trades >= MIN_RANKED_TRADES;
-          const every = Math.max(1, Math.ceil(r.curve.length / 40));
           tests.push({
             score: ranked ? tOf(e) : -Infinity,
-            view: { symbol, timeframe, x: v.x, y: v.y, ...(playbook.kind === "rules" ? { stop_loss_pct: v.x, take_profit_pct: v.y } : {}), own: v.x === own.x && v.y === own.y && symbol === playbook.universe.join(", ") && timeframe === playbook.timeframe, verdict: r.verdict, net_pnl: usd(r.netPnl), trades: e.trades, wins: r.wins, worst_drawdown_bps: r.worstDrawdownBps, expectancy_r: round(e.expectancy, 3), t: ranked ? round(tOf(e), 2) : null, curve: r.curve.filter((_, n) => n % every === 0 || n === r.curve.length - 1).map((c) => Math.round(Number(((c.equity - rules.accountSize) * 10_000n) / rules.accountSize))) },
+            view: { symbol, timeframe, x: v.x, y: v.y, ...(playbook.kind === "rules" ? { stop_loss_pct: v.x, take_profit_pct: v.y } : {}), own: v.x === own.x && v.y === own.y && symbol === playbook.universe.join(", ") && timeframe === playbook.timeframe, verdict: r.verdict, net_pnl: usd(r.netPnl), trades: e.trades, wins: r.wins, worst_drawdown_bps: r.worstDrawdownBps, expectancy_r: round(e.expectancy, 3), t: ranked ? round(tOf(e), 2) : null, curve: curveOf(r, rules) },
           });
         }
       }
@@ -829,7 +876,7 @@ export class ExecutionService {
     const picked = await this.pick(userId, i);
     if (!picked.ok) return picked;
     const { playbook, row } = picked.value;
-    const h = await this.history(playbook);
+    const h = await this.seen(playbook, i.period);
     if (!h.ok) return h;
     let programs: ProgramRules[];
     try {
@@ -838,10 +885,10 @@ export class ExecutionService {
     } catch (e) {
       return fail(unreachable(e));
     }
-    const seen = beforeSeal(h.value);
+    const { markets: seen, from } = h.value;
     const out = programs.map((rules) => {
       const policy = defaultPolicy(rules);
-      return { rules, policy, r: runBacktest({ playbook, rules, policy, markets: seen }) };
+      return { rules, policy, r: runBacktest({ playbook, rules, policy, markets: seen, from }) };
     });
     const fits = out.filter((o) => {
       const room = headroomBps(o.r, o.rules);

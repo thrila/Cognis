@@ -441,6 +441,45 @@ button.sweep-cell:hover {
   border-color: var(--accent-line);
   background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
+.sweep-cell.is-noise {
+  border-style: dashed;
+}
+.sweep-cell.is-noise .mini {
+  opacity: 0.5;
+}
+.check-outcome {
+  margin-top: 16px;
+  border: 1px solid var(--warn);
+  border-radius: var(--r-tile);
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--warn) 7%, transparent);
+}
+.check-outcome.is-same {
+  border-color: var(--accent-line);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.drop-file {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  border: 1px dashed var(--control-border);
+  border-radius: var(--r-tile);
+  padding: 40px 20px;
+  text-align: center;
+  cursor: pointer;
+}
+.drop-file:hover,
+.drop-file:focus-within {
+  border-color: var(--accent-line);
+}
+/* Over the whole box, so a file can be dropped anywhere on it. */
+.drop-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
 .sweep-cell.is-waiting {
   min-height: 144px;
   align-content: center;

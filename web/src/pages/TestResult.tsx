@@ -2,6 +2,7 @@ import { hasTarget } from "../domain/runway.js";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Backtest } from "../api/schemas.js";
 import { BacktestView, marksOf, money, VERDICT } from "../components/backtest.js";
+import { RecordPanel } from "./Record.js";
 import { Problem } from "../components/controls.js";
 import { Figure } from "../components/figure.js";
 import { Fan, Landscape } from "../components/landscape.js";
@@ -131,6 +132,7 @@ export function TestResult(props: { backtest: Backtest; map: MapRun & { retry: (
       <BacktestView backtest={backtest} brief>
         <PricePanel title={`${symbol}, where it traded`} symbol={symbol} timeframe={timeframe} from={result.from} to={result.to} marks={marks} />
       </BacktestView>
+      <RecordPanel key={backtest.fingerprint} backtest={backtest} />
     </div>
   );
 }

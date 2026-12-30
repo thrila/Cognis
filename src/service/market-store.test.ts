@@ -250,3 +250,23 @@ describe("reading", () => {
     expect(sent).toBe(1);
   });
 });
+
+describe("the bars of a range again", () => {
+  // Invariant: a range gives the same bars as the venue has for it, whether or not they are stored yet.
+  it("are the same from the store and from the venue", async () => {
+    const [from, to] = [START + 2_000 * HOUR, START + 2_400 * HOUR];
+    const asked: number[] = [];
+    const venue = { candles: (s: string, t: Timeframe, a: number, b: number) => (asked.push(a), source.candles(s, t, a, b)) };
+    expect(await storeOn(venue, db, () => false).range("SOL", "1h", from, to)).toEqual(history(from, to));
+    const s = storeOn(venue);
+    for (let i = 0; i < 12; i += 1) await s.fillOne("SOL", "1h");
+    asked.length = 0;
+    expect(await s.range("SOL", "1h", from, to)).toEqual(history(from, to));
+    // Stored: no request at all.
+    expect(asked).toEqual([]);
+    // The newest bars are not in the store yet.
+    clock.advance(20 * HOUR);
+    const late = START + 3_010 * HOUR;
+    expect(await s.range("SOL", "1h", from, late)).toEqual(history(from, late));
+  });
+});

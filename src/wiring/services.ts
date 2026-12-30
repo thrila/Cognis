@@ -19,6 +19,7 @@ import { newPrivyTokens, type PrivyTokens } from "../platform/privy.js";
 import { githubProvider, googleProvider, type Fetch } from "../platform/oauth.js";
 import { newCatalogService } from "../service/catalog.js";
 import { ScenarioService } from "../service/scenarios.js";
+import { EvidenceService } from "../service/evidence.js";
 import { StrategyLogService } from "../service/strategy-log.js";
 import { StrategyLogRepository } from "../repository/strategy-log.js";
 import { newMarketService } from "../service/market.js";
@@ -379,7 +380,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const profile = new ProfileService({ repo: new ProfileRepository(db), clock });
   const portfolio = new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, curves: new CurveRepository(db), clock });
   const people = new PeopleService({ profiles: profile, portfolio });
-  return { scenarios: new ScenarioService(execution, catalog), logs: new StrategyLogService(new StrategyLogRepository(db), clock), poolSignals, promos, profile, portfolio, people, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
+  return { scenarios: new ScenarioService(execution, catalog), evidence: new EvidenceService(execution, store), logs: new StrategyLogService(new StrategyLogRepository(db), clock), poolSignals, promos, profile, portfolio, people, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the

@@ -13,6 +13,7 @@ import type { PortfolioService } from "./portfolio.js";
 import type { ProfileService } from "./profile.js";
 import type { PromoService } from "./promos.js";
 import type { RunService } from "./runs.js";
+import type { EvidenceService } from "./evidence.js";
 import type { ScenarioService } from "./scenarios.js";
 import type { StrategyLogService } from "./strategy-log.js";
 import type { StudyService } from "./studies.js";
@@ -33,6 +34,7 @@ export interface Services {
   hunts: HuntService;
   assets: AssetService;
   scenarios: ScenarioService;
+  evidence: EvidenceService;
   logs: StrategyLogService;
   poolSignals: PoolSignalService;
   promos: PromoService;

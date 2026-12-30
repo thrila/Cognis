@@ -286,8 +286,22 @@ const BacktestSummary = z.object({
   room_left: z.object({ daily_bps: z.number(), drawdown_bps: z.number() }),
 });
 export type BacktestSummary = z.infer<typeof BacktestSummary>;
+/** What it takes to run a backtest again. Kept whole, unknown parts too: its fingerprint is of all of it. */
+export const BacktestRecord = z.looseObject({
+  format: z.string(),
+  fingerprint: z.string(),
+  bars: z.array(z.looseObject({ symbol: z.string(), from: z.number(), to: z.number(), sha256: z.string() })),
+  result: z.looseObject({ net_pnl: z.string(), trades: z.array(z.looseObject({ symbol: z.string(), side: z.string(), opened_at: z.number(), closed_at: z.number(), entry: z.string(), exit: z.string(), size: z.string(), pnl: z.string(), reason: z.string() })) }),
+});
+export type BacktestRecord = z.infer<typeof BacktestRecord>;
+const Told = z.object({ net_pnl: z.string(), trades: z.number() });
+export const RecordCheck = z.object({ same: z.boolean(), record_whole: z.boolean(), engine_same: z.boolean(), bars: z.array(z.object({ symbol: z.string(), same: z.boolean(), bars: z.number() })), result_same: z.boolean(), then: Told, now: Told, why: z.string() });
+export type RecordCheck = z.infer<typeof RecordCheck>;
+
 export const Backtest = z.object({
   playbook: z.string().nullable(),
+  fingerprint: z.string().optional(),
+  record: BacktestRecord.optional(),
   universe: z.array(z.string()),
   timeframe: z.string(),
   markets: z.array(z.object({ symbol: z.string(), from: z.number(), bars: z.number(), trades: z.number(), wins: z.number(), pnl: z.string() })),
@@ -334,6 +348,18 @@ export const Sweep = z.object({
   ),
 });
 export type Sweep = z.infer<typeof Sweep>;
+/** Nine or fewer tests of an optimisation; `parts` says how many calls make the whole. */
+export const OptimisePart = z.object({
+  part: z.number(),
+  parts: z.number(),
+  tests_planned: z.number(),
+  left_out: z.number(),
+  left_out_why: z.string().nullable(),
+  axes: z.array(z.object({ name: z.string(), label: z.string(), values: z.array(z.number()) })),
+  data: z.object({ from: z.number(), to: z.number(), bars: z.number() }),
+  tests: z.array(z.object({ n: z.number(), values: z.array(z.number()), own: z.boolean(), net_pnl: z.string(), trades: z.number(), wins: z.number(), worst_drawdown_bps: z.number(), t: z.number().nullable(), thirds: z.array(z.number().nullable()), noise: z.array(z.enum(["few_trades", "one_trade", "one_stretch"])), curve: z.array(z.number()) })),
+});
+export type OptimisePart = z.infer<typeof OptimisePart>;
 export const Match = z.object({ playbook: z.string().nullable(), suggested: z.string().nullable(), why: z.string(), tiers: z.array(z.object({ program: Program, result: BacktestSummary })), referral: Referral });
 export type Match = z.infer<typeof Match>;
 
