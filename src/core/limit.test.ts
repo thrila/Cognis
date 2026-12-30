@@ -120,6 +120,36 @@ describe("a limit order in a test", () => {
     const r = run(turn, bars([[100, 101, 100, 101], [101, 101, 100.1, 100.1], [100.1, 101.2, 98, 100.1]]));
     expect(r.trades.map((t) => [t.side, t.entry])).toEqual([["short", 10_110_100_000n]]);
   });
+  it("MN-LO-1: fills on its own market's price, never on another's", () => {
+    const eth = 'if symbol == "SOL" or close[1] == close or position.open:\n    return\ngo_long(stop=2, target=3, limit=1, wait=2)';
+    const two = strategy(eth, '["SOL", "ETH"]');
+    // SOL trades at a tenth of the price, far past ETH's limit, on every bar.
+    const sol: Market = { symbol: "SOL", maxLeverage: 20, candles: bars(Array.from({ length: 5 }, () => [10, 10, 10, 10] as const)) };
+    const of = (low: number) => run(two, [], { markets: [sol, { symbol: "ETH", maxLeverage: 20, candles: bars([...lead, [101, 101, low, 101], [101, 101, 101, 101], [101, 104, 101, 101]]) }] }).trades;
+    expect(of(100)).toEqual([]);
+    expect(of(99.98)).toMatchObject([{ symbol: "ETH", entry: 9_999_000_000n, closedAt: T0 + 4 * HOUR, reason: "take_profit" }]);
+    // The same, look by look.
+    const views = (sol: number, price: number) => [view(sol), view(price, { symbol: "ETH", closed: bars(lead) })];
+    const m = decide(input(two, views(10, 101), { now: T0 + 2 * HOUR })).memory;
+    expect(m.resting).toMatchObject({ price: 9_999_000_000n, plan: { symbol: "ETH" } });
+    expect(decide(input(two, views(10, 101), { memory: m, now: T0 + 2 * HOUR })).action.kind).toBe("hold");
+    expect(decide(input(two, views(10, 99), { memory: m, now: T0 + 2 * HOUR })).action).toMatchObject({ kind: "open", symbol: "ETH", limit: 9_999_000_000n });
+  });
+  it("says in the log and in the reason what was placed and where it filled", () => {
+    for (const [body, price, word] of [["go_long(stop=2, limit=1)", 99, "buy"], ["go_short(stop=2, limit=1)", 101, "sell"]] as const) {
+      const s = decide(input(strategy(body), [view(100)], { log: true }));
+      const said = `A limit order to ${word} SOL waits at ${String(price)}`;
+      expect(s.action).toEqual({ kind: "hold", why: `${said}, for up to 1 bars.` });
+      expect(s.log.find((l) => l.name === "limit placed")?.values).toEqual({ limit: price, size: Number(s.memory.resting?.size ?? 0n) / 1e6 });
+      expect(decide(input(strategy(body), [view(100)], { memory: s.memory })).action).toEqual({ kind: "hold", why: `${said}.` });
+      const filled = decide(input(strategy(body), [view(word === "buy" ? 98 : 102)], { memory: s.memory })).action;
+      expect(filled).toMatchObject({ kind: "open", why: `Price traded past the limit at ${String(price)}.` });
+    }
+    const steps: LogStep[] = [];
+    run(strategy(once), bars([...lead, [101, 101, 99, 101], [101, 101, 101, 101]]), { log: (_at, s) => void steps.push(s) });
+    const placed = steps.find((s) => s.name === "limit placed")?.values;
+    expect(steps.find((s) => s.name === "opened")?.values).toEqual({ price: 99.99, size: placed?.["size"] });
+  });
   it("writes each order it placed and took back in the log, in one thread with its trade", () => {
     const steps: LogStep[] = [];
     run(strategy(once), bars([...lead, [101, 101, 99, 101], [101, 105, 101, 105], [105, 105, 105, 104], [104, 104, 104, 104], [104, 104, 104, 104], [104, 104, 104, 104]]), { log: (_at, s) => void steps.push(s) });

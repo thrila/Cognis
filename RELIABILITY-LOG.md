@@ -42,6 +42,31 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-30 — limit entries and an order-book check for strategy files, a momentum starter, and the lite paper and roadmap on the site
+- **Type:** feature
+- **Spec:** SPEC.md "Limit entries and the order-book check" (MN-LO-1 to 8, new), "Strategy files", "Web app". Owner confirmed: asked for all of it on 2026-12-30; the MN-LO "must never" list is **not yet confirmed**.
+- **What changed:** a file can say `limit=`, `wait=` and `book=` beside its stop and target. A limit order rests, expires, is taken back when the setup goes, and fills only when price trades past it. The book check refuses a trade on a missing book, a wide spread, a wall against it, too little lean, or a market order too big for what waits nearest. `/paper` and `/roadmap` are new pages; the PDF moved to `web/public`.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 2 | a wrong argument shape in a new test; a button kind the public site does not have |
+  | oxlint | yes | 3 | unsafe `any` from `expect.stringContaining` in new tests |
+  | property and reference model | yes | 1 | seed -117166720: the model did not know that a bar which fills a limit and closes past the target leaves at the next open. The engine was right; SPEC, model and a fixed example now say so |
+  | reference model (fc.commands) | yes | 0 | look by look, through saved state |
+  | race test (fc.scheduler) | not needed | | one worker holds a deployment's lease at a time; nothing new is shared |
+  | crash tests | yes | 0 | a stop at every database call while an order rests or fills |
+  | full suite | yes, 1,028 tests | 1 | the new starter had an id already in use. That was seen in the related tests before the full run, which passed. Two tests were added after it and pass on their own |
+  | Stryker | yes | 1 | `book.ts` 93.7 % (104 of 111). The new order-handling lines of `decide.ts` and `backtest.ts`: 69 % (188 of 272), run against the limit, book and step-log tests only. Caught: every limit test used one market, so a fill on another market's price went unnoticed; a two-market test now covers it, and those mutants die |
+  | npm audit | yes | 0 | passes at `high`; 1 low, Hono on AWS Lambda, which is not used |
+- **Found by looking at real books:** tiny one-sided orders far from the price read as walls and strong leans. The lean is now weighted by dollars, and a wall has to hold a quarter of all the dollars in view.
+- **Looked at:** the two pages, built and drawn from disk by one headless Chrome at 390, 1024 and 1280 px, because the preview server was stopped by the owner.
+- **Shown to fail on a planted bug:** the limit and book tests, by the mutants they kill. The six executor tests and the three lite paper tests were not shown to fail.
+- **Rules bent or disabled:** two `house/no-dynamic-import` comments in `routes.tsx`, as for every other page: the path is fixed text and splits the page out. No TLA+ design: a resting order has one writer, the lease holder. **69 % is under the 80 % the rules ask for:** most of what survives is log and reason wording, checks made twice (a resting order expires in both files), and older lines that `universe` and `execution` tests cover but that were left out of this run. A run with those tests was stopped at 20 % because the machine was too busy.
+- **The starter's results (5,000 one-hour bars, Phoenix prices, costs included, simulated):** +$515 on $5,000 over 121 trades before the sealed part, t = 1.52 after about 63 versions were tried, so it does not beat luck. The same rules with market orders only lost $276. All three walk-forward rounds made money; the sealed fifth lost about 1 % over 36 trades, so **it does not pass validation**. It was not tuned against the sealed part.
+- **Not verified:** whether the book check helps, as no book history exists; real maker fees and queue position (a fill needs price to trade past the limit, which is stricter than a touch); limit orders on a live venue, which are refused; anything on the live site, as this is not deployed.
+- **Time:** about 4 hours, some 30 minutes of it waiting on a busy machine and an unreachable custom domain.
+- **Proposed spec changes:** none
+
 ### 2026-12-30 — the front page's hero again: stripes, split flaps, a ticker tape and a new headline; the offline page opens
 - **Type:** feature (interface), bug fix
 - **Spec:** `docs/ui-spec.md`, "Home" and "The ground". Owner confirmed: asked for a better hero, something nostalgic from our own parts, and a catchier headline on 2026-12-30; the headline "Break it before the market does" and the result are not yet confirmed.
