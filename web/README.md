@@ -2,7 +2,7 @@
 
 The public site and the workspace, served as a static SPA by the Cognis Worker
 (`wrangler.jsonc` points `assets.directory` at `web/dist`). `/api/*` and `/mcp*` go to the
-Worker first; every other path falls back to `index.html` for client-side routing.
+Worker first; any other path that is not a file gets `shell.html` from the Worker, for client-side routing.
 
 ## Run it
 
@@ -30,8 +30,10 @@ GitHub, Google, a Solana wallet, or a pasted API key. The key is kept in memory 
 
 - `src/pages/` — public pages (landing, sample tapes, docs, privacy, terms, not found) and the
   workspace screens (runs, run view, compare, library, scenario builder, connect, sign-in).
-- `src/App.tsx` — the public routes (react-router); `src/Workspace.tsx` — the `/app` shell,
-  routed by `src/platform/router.ts`, which react-router drives.
+- `src/App.tsx` — the public pages (`src/pages/routes.tsx`); `src/Workspace.tsx` — the `/app` shell, one script per
+  screen. Both are routed by `src/platform/router.ts`.
+- `src/draw` — the last step of the build: draws the public pages into `dist`, so they can be read before any script
+  loads. A new public page goes in `DRAWN_PAGES`. `public/_redirects` shows `front.html` at `/`.
 - `src/components/landing/` — hero, token rail, two-worlds chart, feature tiles, steps, close.
 - `src/components/charts/` — Chart.js equity chart plus its accessible data table.
 - `src/components/layout/` — header, fixed 50vh footer reveal, page scroll manager.

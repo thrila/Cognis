@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
 import { Mark, Wordmark } from '@/components/brand/Wordmark';
 
 const COLUMNS = [
@@ -60,8 +60,9 @@ export function Footer() {
   return (
     <footer ref={ref} className="site-footer border-t border-border bg-surface" aria-label="Cognis footer">
       <img
-        src="/brand/cognis-mark-light.png"
+        src="/brand/cognis-mark-light.webp"
         alt=""
+        loading="lazy"
         aria-hidden="true"
         className="pointer-events-none absolute -right-10 bottom-[-38%] h-[420px] w-auto opacity-[0.045]"
       />

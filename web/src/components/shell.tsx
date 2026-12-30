@@ -1,7 +1,7 @@
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Bell, Bot, CandlestickChart, Ellipsis, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, UserRound, WifiOff, Zap } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
-import { router } from "../platform/router.js";
+import { Link as PlainLink } from "./link.js";
 import { InstallApp } from "./install-app.js";
 import { Button, cx, IconButton } from "./ui.js";
 
@@ -11,15 +11,10 @@ import { Button, cx, IconButton } from "./ui.js";
 
 /** An in-app link: a real <a href> (so it opens in a new tab), routed without a reload. */
 export function Link(props: { to: string; className?: string; children: ReactNode; current?: boolean; label?: string }): ReactNode {
-  const onClick = (e: MouseEvent<HTMLAnchorElement>): void => {
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    router.go(props.to);
-  };
   return (
-    <a href={props.to} onClick={onClick} className={props.className} aria-current={props.current === true ? "page" : undefined} aria-label={props.label}>
+    <PlainLink to={props.to} className={props.className} aria-current={props.current === true ? "page" : undefined} aria-label={props.label}>
       {props.children}
-    </a>
+    </PlainLink>
   );
 }
 

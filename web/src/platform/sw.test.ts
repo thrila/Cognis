@@ -32,10 +32,13 @@ class Kept {
 
 /** Build n: a page that names its two files, each saying which build it is from. */
 const html = (n: number): string => `<html><script src="/assets/app-${String(n)}.js"></script><link href="/assets/app-${String(n)}.css"></html>`;
+/** A public page of build n, drawn when the site was built. */
+const drawn = (path: string, n: number): string => `<html><style>x{src:url(/assets/app-${String(n)}.css)}</style><div id="root" data-drawn="${path}"></div><script type="module">import("/assets/app-${String(n)}.js")</script></html>`;
+const PUBLIC = ["/", "/docs"];
 function world() {
   // files: what a script asked for just after its page gets: itself, nothing (the connection went),
   // or the front page (a new build went out in between).
-  const w: { build: number; online: boolean; files: "here" | "lost" | "gone" } = { build: 0, online: true, files: "here" };
+  const w: { build: number; online: boolean; files: "here" | "lost" | "gone"; swapped?: string } = { build: 0, online: true, files: "here" };
   const asked: string[] = [];
   const page = (body: string) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8" } });
   const server = (input: string | Request): Promise<Response> => {
@@ -48,6 +51,8 @@ function world() {
     if (file !== null && Number(file[1]) === w.build) return Promise.resolve(new Response(`build ${String(w.build)}`, { headers: { "content-type": "text/javascript" } }));
     if (path === "/offline.html") return Promise.resolve(sentOn(page("offline"), true));
     if (path.startsWith("/brand/")) return Promise.resolve(new Response("png"));
+    if (PUBLIC.includes(path) && w.swapped !== undefined) return Promise.resolve(page(w.swapped));
+    if (PUBLIC.includes(path)) return Promise.resolve(page(drawn(path, w.build)));
     return Promise.resolve(page(html(w.build))); // The front page, for anything there is not.
   };
   const stores = new Map<string, Kept>();
@@ -84,7 +89,8 @@ function world() {
     let answer: Promise<Response> | null = null;
     on.get(kind)?.({ ...extra, waitUntil: (p: Promise<unknown>) => waits.push(p), respondWith: (p: Promise<Response>) => (answer = p) });
     const got = await (answer ?? Promise.resolve(null));
-    await Promise.all(waits);
+    // Work that is waited for may ask for more to be.
+    for (let i = 0; i < waits.length; i += 1) await waits[i];
     return got;
   };
   const get = (path: string, mode = "cors", method = "GET", origin = SITE) => fire("fetch", { request: { url: `${origin}${path}`, method, mode } });
@@ -150,6 +156,68 @@ describe("the service worker", () => {
         for (const [k, v] of s.stores.get("cognis-files-1")?.items ?? []) expect(await v.clone().text(), k).toMatch(/^build /);
       }),
     );
+  });
+  // MN-PWA-2 for the public pages. The reference: what is shown is the last page of that address whose files all arrived, and
+  // the network's when there is none; seeing a page once with a connection is enough for the next visit to have that build.
+  it("opens a public page from what is kept, whole, and has the newest for the visit after", async () => {
+    const step = fc.oneof({ weight: 5, arbitrary: fc.constantFrom(...PUBLIC) }, { weight: 4, arbitrary: fc.constantFrom("deploy" as const, "drop" as const, "join" as const, "here" as const, "lost" as const, "gone" as const, "app" as const) });
+    await fc.assert(
+      fc.asyncProperty(fc.array(step, { minLength: 6, maxLength: 25, size: "max" }), async (steps) => {
+        const s = world();
+        await s.fire("install", {});
+        await s.fire("activate", {});
+        const last = new Map<string, number>();
+        // A build's two files, once some visit has brought them, stay for as long as a kept page names them.
+        const held = new Set<number>();
+        for (const x of steps) {
+          if (x === "deploy") s.w.build += 1;
+          else if (x === "drop") s.w.online = false;
+          else if (x === "join") s.w.online = true;
+          else if (x === "here" || x === "lost" || x === "gone") s.w.files = x;
+          else {
+            const at = x === "app" ? "/app/desk" : x;
+            const body = await (await s.visit(at))?.text();
+            const show = (n: number): string => (x === "app" ? html(n) : drawn(at, n));
+            const before = last.get(at);
+            if (x !== "app" && before !== undefined) expect(body).toBe(show(before));
+            else if (s.w.online) expect(body).toBe(show(s.w.build));
+            else expect(body).toBe(before !== undefined ? show(before) : last.has("/app/desk") ? html(last.get("/app/desk") ?? -1) : "offline");
+            if (s.w.online && (s.w.files === "here" || held.has(s.w.build))) last.set(at, s.w.build);
+            held.clear();
+            for (const n of last.values()) held.add(n);
+            // Whatever is kept can be opened: both its files are there, from its own build.
+            const { online } = s.w;
+            s.w.online = false;
+            for (const n of held) for (const ext of ["js", "css"]) expect(await (await s.get(`/assets/app-${String(n)}.${ext}`))?.text()).toBe(`build ${String(n)}`);
+            s.w.online = online;
+          }
+        }
+      }),
+    );
+  });
+  it("keeps the page that was open before the worker was, and nothing it is not asked to", async () => {
+    const s = world();
+    await s.fire("install", {});
+    await s.fire("message", { data: { keep: "/docs" } });
+    for (const keep of ["/app/desk", "/api/v1/runs", "https://elsewhere.test/", null, 7]) await s.fire("message", { data: { keep } });
+    await s.fire("message", { data: null });
+    expect([...(s.stores.get("cognis-pages-1")?.items.keys() ?? [])].filter((k) => !k.startsWith("/brand/"))).toEqual(["/offline.html", "/docs"]);
+    s.w.online = false;
+    expect(await (await s.visit("/docs"))?.text()).toBe(drawn("/docs", 0));
+  });
+  it("never keeps the app's shell or another page under a public page's address", async () => {
+    for (const other of [html(0), drawn("/", 0)]) {
+      const s = world();
+      await s.fire("install", {});
+      s.w.swapped = other;
+      expect(await (await s.visit("/docs"))?.text()).toBe(other);
+      s.w.online = false;
+      expect(await (await s.visit("/docs"))?.text()).toBe("offline");
+    }
+  });
+  it("knows the pages that are drawn, and leaves the app's to the network", () => {
+    const list = /const DRAWN = (\[[^\]]*\])/.exec(at("sw.js"))?.[1] ?? "[]";
+    expect(JSON.parse(list)).toEqual([...readFileSync(new URL("../draw/pages.tsx", import.meta.url), "utf8").matchAll(/\{ path: "([^"]+)"/g)].map((m) => m[1]).filter((p) => p?.startsWith("/app") !== true));
   });
   it("shows the offline page when a kept page has lost one of its files", async () => {
     const s = world();

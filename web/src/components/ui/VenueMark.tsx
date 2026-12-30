@@ -6,7 +6,7 @@ const GARUDA = "M671,1191C632,1122 574,1047 517,992C506,980 479,957 476,955C476,
 
 export function VenueMark(props: { venue: string; size?: number }): ReactNode {
   const { venue, size = 28 } = props;
-  if (venue === "pumpfun") return <img alt="" src="/venues/pumpfun.png" width={size} height={size} className="shrink-0" />;
+  if (venue === "pumpfun") return <img alt="" src="/venues/pumpfun.webp" width={size} height={size} className="shrink-0" />;
   if (venue === "phoenix") return <Flame aria-hidden size={size} strokeWidth={1.5} className="shrink-0" />;
   if (venue === "garuda") {
     return (

@@ -564,6 +564,8 @@ describe("venue execution over HTTP and MCP", () => {
     expect(byId.get("epicentral")).toMatchObject({ status: "incoming", integration: "planned", paper_only: true });
     expect(byId.get("epicentral")?.capabilities).toContain("options");
     expect(byId.get("orca")).toMatchObject({ integration: "planned", paper_only: true });
+    // Which ways of signing in there are is the same for everyone, so it may be kept (MN-WEB-10).
+    expect((await app.request("/api/v1/auth/providers")).headers.get("cache-control")).toBe("public, max-age=300, stale-while-revalidate=3600");
     const promos = await app.request("/api/v1/promos");
     expect(promos.status).toBe(200);
     expect(promos.headers.get("cache-control")).toBe("no-store");
@@ -580,7 +582,7 @@ describe("venue execution over HTTP and MCP", () => {
     garuda.down = true;
     expect(await kept()).toEqual({ status: 500, cache: "no-store" });
     garuda.down = false;
-    expect(await kept()).toEqual({ status: 200, cache: "public, max-age=300" });
+    expect(await kept()).toEqual({ status: 200, cache: "public, max-age=300, stale-while-revalidate=600" });
     garuda.down = true;
     clock.advance(3_600_000);
     expect(await kept()).toEqual({ status: 200, cache: "no-store" });

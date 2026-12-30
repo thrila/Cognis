@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link } from "@/components/link";
 import { usePageTitle } from "../components/layout/ScrollManager.js";
 import { Film, H, W } from "../components/film/Film.js";
 import { LENGTH } from "../components/film/time.js";

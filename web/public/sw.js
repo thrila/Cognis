@@ -2,15 +2,18 @@
 // It does two things: show the notifications sent to this device, and open the app without a
 // connection. It never touches /api, /mcp or /admin (MN-PWA-1).
 //
-// MN-PWA-2, a page and its scripts from one build: a page always comes from the network when there
-// is one. The copy kept for later names its scripts, whose names are made from what is in them, so
-// a kept page can only ever be opened with its own. It is opened only when all of them are kept too.
+// MN-PWA-2, a page and its scripts from one build. A kept page names its scripts, whose names are made
+// from what is in them, so it can only ever be opened with its own. It is opened only when all of them
+// are kept too. The app (/app) always comes from the network when there is one. The public pages, which are
+// drawn when the site is built and say nothing about anyone, open from what is kept, and the newest is
+// fetched behind them for the next visit.
 
 const PAGES = "cognis-pages-1";
 const FILES = "cognis-files-1";
 const SHELL = "/__shell";
+const DRAWN = ["/", "/venues", "/leaderboard", "/tapes", "/docs", "/paper", "/roadmap", "/privacy", "/terms"];
 const OFFLINE = "/offline.html";
-const KEPT = [OFFLINE, "/brand/cognis-mark-light.png", "/brand/cognis-mark-dark.png", "/brand/icon-192.png"];
+const KEPT = [OFFLINE, "/brand/cognis-mark-light.webp", "/brand/cognis-mark-dark.webp", "/brand/icon-192.png"];
 const NEVER = /^\/(api|mcp|admin)(\/|$)/;
 
 self.addEventListener("install", (event) => {
@@ -27,20 +30,34 @@ self.addEventListener("activate", (event) => {
 });
 
 const isPage = (r) => r.ok && (r.headers.get("content-type") ?? "").includes("text/html");
-/** The scripts and styles a page asks for. */
-const partsOf = (html) => [...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"?#]+)"/g)].map((m) => m[1]))];
+/** The files a page asks for. A drawn page has them in its own small script and styles. */
+const partsOf = (html) => [...new Set([...html.matchAll(html.includes(" data-drawn=") ? /["(](\/assets\/[^"()?#]+)/g : /(?:src|href)="(\/assets\/[^"?#]+)"/g)].map((m) => m[1]))];
 
 /** Keep a page for later, once all its files are here: until then the page before it stays, whole. */
-async function keep(html) {
+async function keep(name, html) {
   const pages = await caches.open(PAGES);
-  const was = await pages.match(SHELL);
-  if (was !== undefined && (await was.text()) === html) return;
   const files = await caches.open(FILES);
+  const was = await (await pages.match(name))?.text();
   const parts = partsOf(html);
   await Promise.all(parts.map((p) => fileOf(p)));
-  if ((await Promise.all(parts.map((p) => files.match(p)))).some((x) => x === undefined)) return;
-  await pages.put(SHELL, new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } }));
-  await Promise.all((await files.keys()).filter((r) => !parts.includes(new URL(r.url).pathname)).map((r) => files.delete(r)));
+  if (was === html || (await Promise.all(parts.map((p) => files.match(p)))).some((x) => x === undefined)) return;
+  // Its files are named beside it, so opening it does not mean reading it through first.
+  await pages.put(name, new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "x-files": JSON.stringify(parts) } }));
+  if (was === undefined) return;
+  // A new build: only what some kept page still needs stays.
+  const kept = await Promise.all([SHELL, ...DRAWN].map(async (n) => (await (await pages.match(n))?.text()) ?? ""));
+  const needed = new Set(kept.flatMap(partsOf));
+  await Promise.all((await files.keys()).filter((r) => !needed.has(new URL(r.url).pathname)).map((r) => files.delete(r)));
+}
+
+/** A kept page with every one of its files, or nothing. */
+async function whole(name) {
+  const page = await (await caches.open(PAGES)).match(name);
+  if (page === undefined) return undefined;
+  const parts = JSON.parse(page.headers.get("x-files") ?? "[]");
+  // One look at everything there is: asking for each of forty files took most of a second on a slow phone.
+  const have = new Set((await (await caches.open(FILES)).keys()).map((r) => new URL(r.url).pathname));
+  return parts.length > 0 && parts.every((p) => have.has(p)) ? page : undefined;
 }
 
 /** A built file: its name says what is in it, so a kept one is never out of date. */
@@ -54,39 +71,50 @@ async function fileOf(path) {
   return r;
 }
 
-async function kept() {
-  const pages = await caches.open(PAGES);
-  const shell = await pages.match(SHELL);
-  if (shell !== undefined) {
-    const html = await shell.clone().text();
-    const files = await caches.open(FILES);
-    const parts = partsOf(html);
-    const have = await Promise.all(parts.map((p) => files.match(p)));
-    if (parts.length > 0 && have.every((x) => x !== undefined)) return shell;
-  }
+async function offline() {
   // The host sends /offline.html on to /offline, and a browser refuses to open a kept page that was sent on.
-  const offline = await pages.match(OFFLINE);
-  return offline === undefined ? Response.error() : new Response(await offline.blob(), { headers: offline.headers });
+  const r = await (await caches.open(PAGES)).match(OFFLINE);
+  return r === undefined ? Response.error() : new Response(await r.blob(), { headers: r.headers });
 }
 
-async function page(event) {
-  let r;
-  try {
-    r = await fetch(event.request);
-  } catch {
-    return kept();
-  }
-  const { pathname } = new URL(event.request.url);
-  if (isPage(r) && (pathname === "/app" || pathname.startsWith("/app/")))
+/** The page from the network, kept under a name when it is the one the name is for. */
+async function fresh(event, request, name, isIt) {
+  const r = await fetch(request);
+  if (isPage(r))
     event.waitUntil(
       r
         .clone()
         .text()
-        .then(keep)
+        .then((html) => (isIt(html) ? keep(name, html) : undefined))
         .catch(() => undefined),
     );
   return r;
 }
+const drawnFor = (path) => (html) => html.includes(` data-drawn="${path}"`);
+const isShell = (html) => !html.includes(" data-drawn=");
+
+async function page(event) {
+  const { pathname } = new URL(event.request.url);
+  if (DRAWN.includes(pathname)) {
+    const hit = await whole(pathname);
+    const next = fresh(event, event.request, pathname, drawnFor(pathname));
+    if (hit === undefined) return next.catch(async () => (await whole(SHELL)) ?? offline());
+    event.waitUntil(next.catch(() => undefined));
+    return hit;
+  }
+  const app = pathname === "/app" || pathname.startsWith("/app/");
+  try {
+    return await (app ? fresh(event, event.request, SHELL, isShell) : fetch(event.request));
+  } catch {
+    return (await whole(SHELL)) ?? offline();
+  }
+}
+
+/** The page that was open before this worker was: asked for again, so the next visit has it. */
+self.addEventListener("message", (event) => {
+  const path = event.data?.keep;
+  if (DRAWN.includes(path)) event.waitUntil(fresh(event, path, path, drawnFor(path)).catch(() => undefined));
+});
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;

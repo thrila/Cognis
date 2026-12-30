@@ -5,6 +5,16 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000
 
+# A built file's name says what is in it, so it never changes. A missing one is a 404 that is not kept (src/platform/pages.ts).
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/brand/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/venues/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/film/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /sw.js
   Cache-Control: no-cache
 /manifest.webmanifest

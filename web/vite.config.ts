@@ -15,6 +15,8 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    // Read by src/draw/build.ts, which then deletes it.
+    manifest: true,
     sourcemap: false,
     target: 'es2022',
   },

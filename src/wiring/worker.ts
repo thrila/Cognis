@@ -4,6 +4,7 @@ import { newHttpApp } from "../controller/http.js";
 import { idSchema } from "../model/ids.js";
 import { randomHex } from "../platform/entropy.js";
 import { sameSecret } from "../platform/hash.js";
+import { pageFor, type Files } from "../platform/pages.js";
 import { allowBy, tooMany } from "../platform/traffic.js";
 import { Bindings, checkAlerts, deliveryFor, marketStoreFor, servicesFor, wakeExecutor } from "./services.js";
 
@@ -43,10 +44,25 @@ async function refusal(request: Request, env: unknown): Promise<Response | null>
   return tooMany(request, allowBy(parsed.data.AUTH_LIMIT), allowBy(parsed.data.API_LIMIT));
 }
 
+/** The site's built files, as the plain web's Response rather than Cloudflare's own type of it. */
+function filesOf(env: unknown): Files | undefined {
+  const assets = Bindings.safeParse(env).data?.ASSETS;
+  if (assets === undefined) return undefined;
+  return {
+    fetch: async (url, init) => {
+      const r = await assets.fetch(url, init);
+      // "Not changed" (304) must have no body at all, not an empty one.
+      return new Response(r.body === null ? null : await r.arrayBuffer(), { status: r.status, headers: [...r.headers] });
+    },
+  };
+}
+
 const QueueJob = z.object({ notification_id: idSchema("ntf"), channel: z.enum(["telegram", "webhook", "push"]) });
 
 export default {
   async fetch(request: Request, env: unknown, ctx: ExecutionContext): Promise<Response> {
+    const page = await pageFor(request, filesOf(env));
+    if (page !== null) return page;
     if (new URL(request.url).pathname === ADMIN_PATH) return adminRecorder(request, env);
     return (await refusal(request, env)) ?? app.fetch(request, env, ctx);
   },

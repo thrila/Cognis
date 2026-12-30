@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
 import { BoardList } from '@/components/board';
 import { usePageTitle } from '@/components/layout/ScrollManager';
 import { Failure, Loading } from '@/components/ui';

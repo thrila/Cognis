@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { KeyRound, Mail, Wallet, Wrench } from "lucide-react";
 import { GitHubMark, GoogleMark } from "../components/brand.js";
 import { Footer, Logo } from "../components/shell.js";
@@ -9,7 +9,10 @@ import { PRIVY_WALLET } from "../platform/privy.js";
 import { onPhone, openInPhantom } from "../platform/wallet.js";
 
 /** Development keys exist only on a local server with DEV_SIGNUP set; elsewhere the button would only fail. */
-const LOCAL = import.meta.env.DEV || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+const isLocal = (): boolean => import.meta.env.DEV || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+const never = (): (() => void) => () => undefined;
+/** What this browser is. The page is drawn at build time without knowing. */
+const useHereIs = (ask: () => boolean): boolean => useSyncExternalStore(never, ask, () => false);
 
 // Sign in: with GitHub or Google (shown when the server has them set up), with a Solana wallet
 // (sign-in with Solana), by pasting an API key, or on a development server with a throwaway
@@ -37,6 +40,8 @@ function ProviderLink(props: { provider: string }): ReactNode {
 }
 
 export function SignInPage(): ReactNode {
+  const local = useHereIs(isLocal);
+  const phone = useHereIs(onPhone);
   const wallet = useWalletSignIn();
   const paste = usePasteKey();
   const dev = useDevSignIn();
@@ -83,6 +88,11 @@ export function SignInPage(): ReactNode {
           )}
 
           <div className="space-y-2">
+            {providers.state === "loading" ? (
+              <Button kind="primary" size="large" icon={Mail} busy>
+                Continue with email, Google or X
+              </Button>
+            ) : null}
             {offered ? (
               <span className="grid">
               <Button kind="primary" size="large" icon={Mail} busy={privy.busy} onClick={() => void privy.run()}>
@@ -113,7 +123,7 @@ export function SignInPage(): ReactNode {
             ))}
             {wallets.length > 0 ? (
               <p className="text-note text-text-2">{wallet.busy ? "Approve the message in your wallet. It is text, not a transaction." : "You sign a message. No transaction, no fee, no access to your funds."}</p>
-            ) : onPhone() ? (
+            ) : phone ? (
               <a href={openInPhantom()} className="btn btn-primary btn-lg w-full">
                 <Wallet aria-hidden size={18} strokeWidth={1.75} />
                 Open in Phantom
@@ -170,7 +180,7 @@ export function SignInPage(): ReactNode {
             </Button>
           </form>
 
-          {LOCAL ? (
+          {local ? (
             <div className="border-t border-border pt-4">
               <Button kind="ghost" icon={Wrench} busy={dev.busy} onClick={() => void dev.run()}>
                 Use a development key

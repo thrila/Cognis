@@ -1,5 +1,6 @@
-import { useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 import { Shell } from "./components/shell.js";
+import { Loading } from "./components/ui.js";
 import { signOut, useOnline } from "./hooks/actions.js";
 import { useInbox } from "./hooks/queries.js";
 
@@ -18,7 +19,7 @@ export function Screen(props: { path: string; crumbs: readonly string[]; inspect
   const unread = inbox.state === "ready" ? inbox.data.filter((n) => !n.read).length : 0;
   return (
     <Shell path={props.path} crumbs={props.crumbs} inspector={props.inspector} toolbar={props.toolbar} unread={unread} online={online} onSignOut={() => void signOut()}>
-      {props.children}
+      <Suspense fallback={<Loading label="Loading" />}>{props.children}</Suspense>
     </Shell>
   );
 }

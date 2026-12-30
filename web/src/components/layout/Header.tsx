@@ -1,7 +1,8 @@
 import { Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { useApiKey } from '@/hooks/data';
+import { Link } from '@/components/link';
+import { useApiKey } from '@/hooks/key';
+import { useHere } from '@/hooks/location';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
@@ -18,12 +19,12 @@ const LINKS = [
 
 export function Header() {
   const signedIn = useApiKey() !== null;
-  const location = useLocation();
+  const location = useHere();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     setOpen(false);
-  }, [location.pathname, location.hash]);
+  }, [location.path, location.hash]);
 
   useEffect(() => {
     if (!open) return undefined;

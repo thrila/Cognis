@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link } from "../components/link.js";
 import { usePageTitle } from "../components/layout/ScrollManager";
 import { Avatar, Books } from "../components/profile.js";
 import { Failure, Loading } from "../components/ui.js";
@@ -8,8 +8,7 @@ import { publicBooksOf, sinceText } from "../domain/profile.js";
 import { usePerson } from "../hooks/queries.js";
 
 /** Someone's public page (/u/<handle>). A private profile and a missing one read the same here. */
-export function PublicProfilePage(): ReactNode {
-  const handle = useParams()["handle"] ?? "";
+export function PublicProfilePage({ handle }: { readonly handle: string }): ReactNode {
   usePageTitle(`@${handle}`);
   const res = usePerson(handle);
   if (res.state === "loading") return <div className="container-page py-12"><Loading label="Loading the profile" rows={6} /></div>;

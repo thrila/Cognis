@@ -412,6 +412,22 @@ a.glass-card:hover {
   .front-land {
     margin-top: -330px;
   }
+  .front-land .land-plot {
+    --land-h: 489px;
+  }
+  .front-foot {
+    display: none;
+  }
+  .front-acts .btn {
+    --h: 48px;
+    --side: 20px;
+    @apply text-lead;
+  }
+}
+@media (max-width: 899px) {
+  .front-wide {
+    display: none;
+  }
 }
 @media (max-width: 1179px) {
   .front-land .land-flag[data-tone="own"] {

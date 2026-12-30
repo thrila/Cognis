@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
 import { usePageTitle } from '@/components/layout/ScrollManager';
 import { KeptRules, ProgramTable } from '@/components/programs';
 import { Failure, Loading } from '@/components/ui';

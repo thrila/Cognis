@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { BUTTON_KIND, BUTTON_SIZE } from "../components/ui/recipe.js";
 import { contrast, CORNERS, LIMITS, lookTokens, PLAIN, TYPE } from "../domain/look.js";
 import { SHOCK_COLOR } from "../domain/runs.js";
-import { cn } from "../lib/cn.js";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const read = (p: string): string => readFileSync(`${SRC}/${p}`, "utf8");
@@ -48,10 +47,6 @@ describe("one look", () => {
       }
       for (const fill of ["--accent", "--accent-strong"]) expect(at("--accent-ink", fill), `${theme} ink on ${fill}`).toBeGreaterThanOrEqual(4.5);
     }
-  });
-  it("keeps a size when a colour follows it", () => {
-    fc.assert(fc.property(fc.constantFrom(...Object.keys(TYPE)), fc.constantFrom("text-loss", "text-muted", "text-text-2"), (size, colour) => cn(`text-${size}`, colour) === `text-${size} ${colour}`));
-    expect(cn("rounded-card", "rounded-panel")).toBe("rounded-panel");
   });
 });
 

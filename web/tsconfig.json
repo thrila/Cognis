@@ -23,5 +23,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "vite.config.ts", "vite.card.config.ts", "vitest.config.ts"]
+  "include": ["src", "vite.config.ts", "vite.card.config.ts", "vite.draw.config.ts", "vitest.config.ts"]
 }

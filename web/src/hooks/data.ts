@@ -5,14 +5,16 @@ import { privy } from "../platform/privy.js";
 import { push } from "../platform/push.js";
 import { wallets, type WalletInfo } from "../platform/wallet.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { api, apiKey, type Outcome } from "../api/client.js";
+import { api, type Outcome } from "../api/client.js";
+import { apiKey, keyChanges } from "../api/key.js";
+export { useApiKey } from "./key.js";
 import type { ApiError } from "../api/schemas.js";
 import { router, type Location } from "../platform/router.js";
 
 // Orchestration: the only place screens get data and the address from. Render components take
 // what these return and never import the API.
 
-export const useLocation = (): Location => useSyncExternalStore(router.subscribe, router.get);
+export const useLocation = (): Location => useSyncExternalStore(router.subscribe, router.get, router.get);
 
 export type Resource<T> = { state: "loading" } | { state: "error"; error: ApiError; retry: () => void } | { state: "ready"; data: T; refresh: () => void; stale?: ApiError };
 
@@ -44,7 +46,7 @@ export function resource<T>(fetcher: (key: string, signal: AbortSignal) => Promi
         if (outcome.ok) cache.set(key, outcome.data);
         // A key that stops working (revoked, expired) signs the person out with the reason,
         // instead of every panel failing on its own.
-        else if (outcome.error.code === "unauthorized" && currentKey !== null) session.expire("Your key stopped working. It may have been revoked. Sign in again.");
+        else if (outcome.error.code === "unauthorized" && apiKey.get() !== null) session.expire("Your key stopped working. It may have been revoked. Sign in again.");
         setState({ key, outcome });
       });
       return () => ctrl.abort();
@@ -66,7 +68,7 @@ export function resource<T>(fetcher: (key: string, signal: AbortSignal) => Promi
 }
 
 /** Solana wallets in this browser, as they announce themselves. */
-export const useWallets = (): readonly WalletInfo[] => useSyncExternalStore(wallets.subscribe, wallets.get);
+export const useWallets = (): readonly WalletInfo[] => useSyncExternalStore(wallets.subscribe, wallets.get, wallets.get);
 
 /** The look being tried from /app/ui, and a way to change it. */
 let look: Look = PLAIN;
@@ -83,7 +85,7 @@ const hearLook = (f: () => void): (() => void) => {
 export const useLook = (): [Look, (l: Look) => void] => [useSyncExternalStore(hearLook, () => look), setLook];
 
 /** The wallet picked for Pump.fun in this tab. */
-export const useVenueWallet = (): VenueWallet | null => useSyncExternalStore(venueWallet.subscribe, venueWallet.get);
+export const useVenueWallet = (): VenueWallet | null => useSyncExternalStore(venueWallet.subscribe, venueWallet.get, venueWallet.get);
 
 /** The sign-in providers this server has set up ("github", "google"). */
 export const useProviders = resource((_key, signal) => api.providers(signal));
@@ -95,25 +97,20 @@ export function usePrivyOffer(): { offered: boolean; wanted: string | null } {
   useEffect(() => {
     if (id !== null) privy.offer(id);
   }, [id]);
-  return { offered: id !== null, wanted: useSyncExternalStore(privy.subscribe, privy.wanted) };
+  return { offered: id !== null, wanted: useSyncExternalStore(privy.subscribe, privy.wanted, privy.wanted) };
 }
 
 /** The API key, shared by every screen; changing it clears cached replies. */
-type KeyListener = () => void;
-const keyListeners = new Set<KeyListener>();
-let currentKey = apiKey.get();
-
 let signedOutBecause: string | null = null;
 
 export const session = {
   set(key: string | null): void {
     apiKey.set(key);
-    currentKey = key;
     if (key !== null) signedOutBecause = null;
     // MN-PH-3: however this device was signed out, it stops being told things.
     else void push.off();
     for (const c of caches) c.clear();
-    for (const l of keyListeners) l();
+    keyChanges.tell();
   },
   /** Sign out and remember why, for the sign-in screen to say. */
   expire(reason: string): void {
@@ -124,13 +121,7 @@ export const session = {
 
 /** Why the person was signed out, if it was not their choice. */
 export const useSignedOutBecause = (): string | null =>
-  useSyncExternalStore(
-    (l) => {
-      keyListeners.add(l);
-      return () => keyListeners.delete(l);
-    },
-    () => signedOutBecause,
-  );
+  useSyncExternalStore(keyChanges.subscribe, () => signedOutBecause, () => null);
 
 /** Re-fetch every `ms` while `active` (a run still running), keeping what is shown meanwhile. */
 export function usePolling(res: Resource<unknown>, active: boolean, ms = 3000): void {
@@ -141,12 +132,3 @@ export function usePolling(res: Resource<unknown>, active: boolean, ms = 3000): 
     return () => window.clearInterval(id);
   }, [active, refresh, ms]);
 }
-
-export const useApiKey = (): string | null =>
-  useSyncExternalStore(
-    (l) => {
-      keyListeners.add(l);
-      return () => keyListeners.delete(l);
-    },
-    () => currentKey,
-  );

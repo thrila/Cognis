@@ -1,32 +1,10 @@
-import { TokenBTC, TokenETH, TokenSOL, TokenHYPE, TokenZEC, TokenNEAR, TokenJUP, TokenUNI, TokenSUI, TokenDOGE, TokenTRX, TokenBNB, TokenLTC, TokenLINK, TokenXRP, TokenUSDC, TokenUSDT, TokenRAY, TokenPYTH } from '@web3icons/react';
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { signsOf } from '@/domain/asset';
 import { fetchPoolLogos, knownPoolLogos, knownSymbolLogo, type PoolLogos } from '@/platform/token-logos';
 
-type Web3TokenComponent = ComponentType<{ size?: number | string; variant?: 'branded' | 'mono' | 'background'; className?: string }>;
-
-const WEB3_TOKENS: Readonly<Record<string, Web3TokenComponent>> = {
-  BTC: TokenBTC,
-  ETH: TokenETH,
-  SOL: TokenSOL,
-  HYPE: TokenHYPE,
-  ZEC: TokenZEC,
-  NEAR: TokenNEAR,
-  JUP: TokenJUP,
-  UNI: TokenUNI,
-  SUI: TokenSUI,
-  DOGE: TokenDOGE,
-  TRX: TokenTRX,
-  BNB: TokenBNB,
-  LTC: TokenLTC,
-  LINK: TokenLINK,
-  XRP: TokenXRP,
-  USDC: TokenUSDC,
-  USDT: TokenUSDT,
-  RAY: TokenRAY,
-  PYTH: TokenPYTH,
-  WSOL: TokenSOL,
-};
+const TokenIcon = lazy(() => import('./token-icons')); // oxlint-disable-line house/no-dynamic-import -- fixed path, the drawings are large
+/** The symbols token-icons.tsx draws (TokenLogo.test.ts holds the two together). */
+export const DRAWN: ReadonlySet<string> = new Set(['BTC', 'ETH', 'SOL', 'HYPE', 'ZEC', 'NEAR', 'JUP', 'UNI', 'SUI', 'DOGE', 'TRX', 'BNB', 'LTC', 'LINK', 'XRP', 'USDC', 'USDT', 'RAY', 'PYTH', 'WSOL']);
 
 export interface TokenLogoProps {
   readonly symbol: string | null | undefined;
@@ -42,8 +20,8 @@ export interface TokenLogoProps {
 export function TokenLogo({ symbol, logoUrl, size = 24, className = '' }: TokenLogoProps): ReactNode {
   const [imgFailed, setImgFailed] = useState(false);
   const upper = symbol?.trim().toUpperCase() ?? '';
-  const Web3Icon = upper !== '' ? WEB3_TOKENS[upper] : undefined;
-  const resolvedUrl = logoUrl ?? (Web3Icon === undefined ? knownSymbolLogo(symbol) : null);
+  const drawn = DRAWN.has(upper);
+  const resolvedUrl = logoUrl ?? (!drawn ? knownSymbolLogo(symbol) : null);
 
   if (resolvedUrl !== null && !imgFailed) {
     return (
@@ -61,14 +39,16 @@ export function TokenLogo({ symbol, logoUrl, size = 24, className = '' }: TokenL
     );
   }
 
-  if (Web3Icon !== undefined) {
+  if (drawn) {
     return (
       <span
         style={{ width: size, height: size }}
         className={`inline-grid shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-surface-2 ${className}`}
         aria-hidden="true"
       >
-        <Web3Icon size={Math.round(size * 0.78)} variant="branded" />
+        <Suspense fallback={null}>
+          <TokenIcon symbol={upper} size={Math.round(size * 0.78)} />
+        </Suspense>
       </span>
     );
   }

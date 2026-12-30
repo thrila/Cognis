@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from '@/components/link';
 
 const FIRMS = [
   { name: 'Garuda', status: 'Live', text: 'Challenges on Phoenix perps, from a $10 fee. Your strategy trades it through your own key.' },
