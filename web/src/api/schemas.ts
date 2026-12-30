@@ -177,7 +177,10 @@ export const Checked = z.union([
 export type Checked = z.infer<typeof Checked>;
 export const Language = z.object({ language: z.string(), max_universe: z.number(), examples: z.array(z.object({ id: z.string(), title: z.string(), idea: z.string(), source: z.string() })), tokens: z.object({ language: z.string(), examples: z.array(z.object({ id: z.string(), title: z.string(), idea: z.string(), source: z.string() })) }) });
 export type Language = z.infer<typeof Language>;
-export const Playbook = z.object({ id: z.string(), version: z.number(), name: z.string(), symbol: z.string(), universe: z.array(z.string()), timeframe: z.string(), source: z.string(), params: z.record(z.string(), ParamValue), older: z.boolean(), file: FileInfo.nullable(), created_by: z.string(), created_at: z.number(), validated_on: z.string().nullable() });
+/** Where a saved version stands. The server keeps it and moves it one way. */
+export const Stage = z.enum(["test", "validating", "failed", "paper", "live"]);
+export type Stage = z.infer<typeof Stage>;
+export const Playbook = z.object({ stage: Stage, id: z.string(), version: z.number(), name: z.string(), symbol: z.string(), universe: z.array(z.string()), timeframe: z.string(), source: z.string(), params: z.record(z.string(), ParamValue), older: z.boolean(), file: FileInfo.nullable(), created_by: z.string(), created_at: z.number(), validated_on: z.string().nullable() });
 export type Playbook = z.infer<typeof Playbook>;
 
 export const Guardrails = z.object({
@@ -317,6 +320,14 @@ export const Backtest = z.object({
 });
 export type Backtest = z.infer<typeof Backtest>;
 
+/** One kept backtest, as a list shows it. */
+export const KeptTest = z.object({ id: z.string(), playbook: z.string(), program: z.string(), at: z.number(), times: z.number(), replayable: z.boolean(), net_pnl: z.string(), trades: z.number(), wins: z.number(), verdict: BacktestSummary.shape.verdict });
+export type KeptTest = z.infer<typeof KeptTest>;
+export const History = z.object({ versions: z.array(z.object({ version: z.number(), stage: Stage, created_at: z.number(), tests: z.array(KeptTest) })) });
+export type History = z.infer<typeof History>;
+export const OpenedTest = Backtest.extend({ test: KeptTest });
+export const Replayed = z.object({ replay: RecordCheck });
+
 /** Many backtests of one playbook, best evidence first. `curve` is equity in bps of the start. */
 export const Sweep = z.object({
   name: z.string(),
@@ -387,6 +398,8 @@ export const Validation = z.object({
 export type Validation = z.infer<typeof Validation>;
 export const Readiness = z.object({
   playbook: z.string(),
+  stage: Stage,
+  program: z.string(),
   validation: Validation.nullable(),
   paper: z
     .object({

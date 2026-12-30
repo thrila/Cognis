@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { FakeGaruda, HOUR, tier, TIERS, type Reply } from "../../test/fake-garuda.js";
+import { pass } from "../../test/stages.js";
 import { sqliteDb, type TestDb } from "../../test/sqlite-db.js";
 import { defaultPolicy } from "../core/guardrails.js";
 import { EXAMPLE_PLAYBOOK } from "../core/playbook.js";
@@ -74,6 +75,12 @@ const Started = z.object({ deployment: z.string() });
 const Detail = z.object({ status: z.string(), status_reason: z.string().nullable(), equity: z.string(), position: z.object({ side: z.string(), size: z.string() }).nullable(), orders: z.array(z.object({ kind: z.string(), status: z.string(), pnl: z.string().nullable() })), events: z.array(z.object({ kind: z.string(), text: z.string() })) });
 
 const save = async (s: ExecutionService, spec: unknown = ALWAYS, user = U) => ref(Value(Made, await s.create(user, spec, "test", null)).playbook);
+/** Saved, and past its validation. */
+const clear = async (s: ExecutionService, spec: unknown = ALWAYS, user = U) => {
+  const p = await save(s, spec, user);
+  await pass(db, p);
+  return p;
+};
 const connect = async (s: ExecutionService, user = U) => Value(z.object({ id: z.string() }), await s.connect(user, { label: "mine", key: KEY })).id;
 const Proved = z.object({ result: z.object({ passed: z.boolean(), reasons: z.array(z.string()), sealed: z.unknown() }), policy: z.object({ risk_per_trade_bps: z.number() }), times_sealed_piece_played: z.number() });
 const Ready = z.object({ tradable: z.boolean(), next: z.string(), paper: z.object({ needs_ms: z.number(), runs: z.array(z.object({ passed: z.boolean(), closed_trades: z.number(), net_pnl: z.string(), fees: z.string(), waiting_for: z.array(z.string()) })) }).nullable() });
@@ -97,9 +104,10 @@ const forward = async (s: ExecutionService, x: Executor, p: ReturnType<typeof re
 const twelveHours = async (x: Executor, id: string) => {
   for (let i = 0; i < 73; i += 1) await step(x, id, 600_000);
 };
-const cleared = async (s: ExecutionService, p: ReturnType<typeof ref>) => {
+const cleared = async (s: ExecutionService, p: ReturnType<typeof ref>, between: () => Promise<void> = () => Promise.resolve()) => {
   const x = new Executor(deps());
   expect((await validate(s, p)).result).toMatchObject({ passed: true });
+  await between();
   const id = await forward(s, x, p);
   Value(z.unknown(), await s.stop(U, id));
   await step(x, id);
@@ -124,7 +132,7 @@ describe("paper deployments", () => {
     const d = deps();
     const s = new ExecutionService(d);
     const x = new Executor(d);
-    const id = Value(Started, await s.start(U, { playbook: await save(s), mode: "paper", program: "squire" })).deployment;
+    const id = Value(Started, await s.start(U, { playbook: await clear(s), mode: "paper", program: "squire" })).deployment;
     await step(x, id);
     expect((await look(s, id)).position).toMatchObject({ side: "long" });
     garuda.price = 98n * 100_000_000n;
@@ -145,7 +153,7 @@ describe("paper deployments", () => {
     const d = deps();
     const s = new ExecutionService(d);
     const x = new Executor(d);
-    const id = Value(Started, await s.start(U, { playbook: await save(s), mode: "paper" })).deployment;
+    const id = Value(Started, await s.start(U, { playbook: await clear(s), mode: "paper" })).deployment;
     await step(x, id);
     expect(await s.stop(U, id)).toMatchObject({ ok: true, value: { status: "stopping" } });
     await step(x, id, 0);
@@ -159,7 +167,7 @@ describe("paper deployments", () => {
     const d = deps();
     const s = new ExecutionService(d);
     const x = new Executor(d);
-    const p = await save(s);
+    const p = await clear(s);
     const id = Value(Started, await s.start(U, { playbook: p, mode: "paper", program: "squire" })).deployment;
     // Before the first tick: no seen state yet, so starting and equity are the program's account size.
     expect(await s.deploymentFigures(U)).toEqual([{ id, name: "SOL dip buyer", mode: "paper", status: "active", createdAt: T0, symbol: "SOL", market: "SOL", own: true, starting: 5_000_000_000n, equity: 5_000_000_000n }]);
@@ -179,7 +187,7 @@ describe("paper deployments", () => {
 
   it("are capped at five a user", async () => {
     const s = new ExecutionService(deps());
-    const p = await save(s);
+    const p = await clear(s);
     for (let i = 0; i < 5; i += 1) expect((await s.start(U, { playbook: p, mode: "paper" })).ok).toBe(true);
     expect(await s.start(U, { playbook: p, mode: "paper" })).toMatchObject({ ok: false, error: { code: "limit_reached" } });
   });
@@ -207,11 +215,8 @@ describe("validation and the forward run", () => {
     const x = new Executor(d);
     const p = await save(s);
     const ready = async () => Value(Ready, await s.readiness(U, { playbook: p, program: "squire" }));
-    // A paper run from before the validation does not count.
-    const early = await forward(s, x, p);
-    await twelveHours(x, early);
-    Value(z.unknown(), await s.stop(U, early));
-    await step(x, early);
+    // MN-LP-2: no paper run from before the validation.
+    expect(await s.start(U, { playbook: p, mode: "paper" })).toMatchObject({ ok: false, error: { code: "conflict" } });
     expect(await ready()).toMatchObject({ tradable: false, next: "run_validation", paper: null });
     clock.advance(1);
     await validate(s, p);
@@ -226,21 +231,9 @@ describe("validation and the forward run", () => {
     expect((await ready()).tradable).toBe(false);
     await twelveHours(x, id);
     expect(await ready()).toMatchObject({ tradable: true });
-    // Passing again with the same guardrails does not throw the hours away.
-    await validate(s, p);
+    // MN-VAL-5: a pass is final, and asking again takes nothing away.
+    expect(await s.prove(U, { playbook: p, program: "knight" })).toMatchObject({ ok: false, error: { code: "conflict" } });
     expect(await ready()).toMatchObject({ tradable: true, paper: { runs: [{ passed: true, closed_trades: 1 }] } });
-    // A miss does, or a pass with other guardrails, even once it passes again.
-    const proof = await d.repo.playbooks.proof(U, p.id, p.version ?? 1, "squire");
-    if (proof === null) throw new Error("no proof");
-    for (const broken of [{ passed: false }, { policyJson: "{}" }]) {
-      clock.advance(1);
-      await d.repo.playbooks.saveProof({ ...proof, ...broken, id: `prf_${Object.keys(broken).join("")}`, createdAt: clock.now() });
-      clock.advance(1);
-      await validate(s, p);
-      expect(await ready()).toMatchObject({ tradable: false, paper: { runs: [] } });
-      await db.prepare("DELETE FROM playbook_proofs WHERE created_at >= ?").bind(clock.now() - 1).run();
-      expect(await ready()).toMatchObject({ tradable: true });
-    }
   });
 
   it("asks twelve hours of a fast playbook and six bars of a slow one", () => {
@@ -320,15 +313,17 @@ describe("live deployments", () => {
     const connection = await connect(s);
     const go = (confirm: string, playbook = p) => s.startLive(U, { playbook, connection, confirm });
     expect(await go("yes")).toMatchObject({ ok: false, error: { path: "confirm" } });
-    expect(await go(LIVE_CONFIRMATION)).toMatchObject({ ok: false, error: { fix: "run_validation" } });
-    await validate(s, p, "knight");
-    expect(await go(LIVE_CONFIRMATION)).toMatchObject({ ok: false, error: { fix: "run_validation" } });
+    expect(await go(LIVE_CONFIRMATION)).toMatchObject({ ok: false, error: { message: `${p.id}@1 has not been validated` } });
+    // Passed on another account's rules: not this one's.
+    const other = await save(s, { ...ALWAYS, name: "other" });
+    await validate(s, other, "knight");
+    expect(await go(LIVE_CONFIRMATION, other)).toMatchObject({ ok: false, error: { path: "connection" } });
     // Flat prices only cost fees: a failed validation does not open the door.
     Value(z.unknown(), await s.prove(U, { playbook: p, program: "squire" }));
-    expect(await go(LIVE_CONFIRMATION)).toMatchObject({ ok: false, error: { message: "this version did not pass validation" } });
-    await validate(s, p);
-    expect((await go(LIVE_CONFIRMATION))).toMatchObject({ ok: false, error: { fix: "start it on paper; get_readiness shows what is left" } });
-    await cleared(s, p);
+    expect(await go(LIVE_CONFIRMATION)).toMatchObject({ ok: false, error: { message: `${p.id}@1 did not pass validation` } });
+    await cleared(s, p, async () => {
+      expect(await go(LIVE_CONFIRMATION)).toMatchObject({ ok: false, error: { fix: "start it on paper; get_readiness shows what is left" } });
+    });
     // Looser guardrails than the validated ones are refused.
     expect(await s.startLive(U, { playbook: p, connection, confirm: LIVE_CONFIRMATION, policy: { ...defaultPolicy(TIERS[1] ?? tier("x", "x", 1n, 1n)), max_trades_per_day: 7 } })).toMatchObject({ ok: false, error: { path: "policy" } });
     // A new version has no validation of its own.
@@ -350,7 +345,7 @@ describe("live deployments", () => {
     garuda.mode = "sandbox";
     const starts: Promise<{ ok: boolean }>[] = [];
     for (const u of [U, "usr_bbbbbbbbbb"]) {
-      const playbook = await save(s, ALWAYS, u);
+      const playbook = await clear(s, ALWAYS, u);
       const connection = await connect(s, u);
       starts.push(s.start(u, { playbook, mode: "sandbox", connection }), s.start(u, { playbook, mode: "sandbox", connection }));
     }
@@ -361,9 +356,9 @@ describe("live deployments", () => {
   it("run only the caller's own playbook on the caller's own connection", async () => {
     const s = new ExecutionService(deps());
     garuda.mode = "sandbox";
-    const mine = await save(s);
+    const mine = await clear(s);
     const connection = await connect(s);
-    const theirs = await save(s, ALWAYS, "usr_bbbbbbbbbb");
+    const theirs = await clear(s, ALWAYS, "usr_bbbbbbbbbb");
     expect(await s.start("usr_bbbbbbbbbb", { playbook: mine, mode: "paper" })).toMatchObject({ ok: false, error: { code: "not_found" } });
     expect(await s.start("usr_bbbbbbbbbb", { playbook: theirs, mode: "sandbox", connection })).toMatchObject({ ok: false, error: { code: "not_found" } });
   });
@@ -534,7 +529,7 @@ describe("a stop or a failure in the middle of a step", () => {
     await step(x, id, 0);
     expect([(await look(s, id)).status, (await look(s, id)).orders]).toEqual(["stopped", []]);
 
-    const paper = Value(Started, await s.start(U, { playbook: await save(s), mode: "paper" })).deployment;
+    const paper = Value(Started, await s.start(U, { playbook: await clear(s, { ...ALWAYS, name: "paper" }), mode: "paper" })).deployment;
     const data = { ...d.data, markets: async () => (await s.stop(U, paper), garuda.markets()) };
     clock.advance(60_000);
     await new Executor({ ...d, data }).tick(paper);
@@ -568,7 +563,7 @@ describe("a stop or a failure in the middle of a step", () => {
       const d = deps();
       const s = new ExecutionService(d);
       const x = new Executor(d);
-      const id = await live(s);
+      const id = await live(s, { ...ALWAYS, name: reply });
       const before = garuda.received.length;
       await step(x, id);
       for (let i = 0; i < 5; i += 1) await step(x, id, SETTLE_MS * 4);
@@ -734,7 +729,7 @@ describe("a strategy file on a universe", () => {
   it("trades the best market on paper, at that market's price, and leaves by its own rule", async () => {
     const d = deps();
     const [s, x] = [new ExecutionService(d), new Executor(d)];
-    const id = Value(Started, await s.start(U, { playbook: await save(s, { source: FILE }), mode: "paper", program: "squire" })).deployment;
+    const id = Value(Started, await s.start(U, { playbook: await clear(s, { source: FILE }), mode: "paper", program: "squire" })).deployment;
     const see = async () => Value(At, await s.deployment(U, id));
     await step(x, id);
     // Filled 5 bps under the price asked for, with the stop 2% above the fill.
@@ -756,7 +751,7 @@ describe("a strategy file on a universe", () => {
   it("trades on while one market does not answer, and says so when none does", async () => {
     const d = deps();
     const [s, x] = [new ExecutionService(d), new Executor(d)];
-    const id = Value(Started, await s.start(U, { playbook: await save(s, { source: FILE }), mode: "paper", program: "squire" })).deployment;
+    const id = Value(Started, await s.start(U, { playbook: await clear(s, { source: FILE }), mode: "paper", program: "squire" })).deployment;
     garuda.mute.add("ETH").add("SOL");
     for (let i = 0; i < 6; i += 1) await step(x, id, 600_000);
     expect(told.at(-1)).toMatchObject({ severity: "urgent", title: "Two markets: cannot reach Garuda" });
@@ -770,7 +765,7 @@ describe("a strategy file on a universe", () => {
     const d = deps();
     const [s, x] = [new ExecutionService(d), new Executor(d)];
     const connection = await connect(s);
-    const id = Value(Started, await s.start(U, { playbook: await save(s, { source: FILE }), mode: "sandbox", connection })).deployment;
+    const id = Value(Started, await s.start(U, { playbook: await clear(s, { source: FILE }), mode: "sandbox", connection })).deployment;
     // The answer is lost although the order filled: the account says what happened.
     garuda.replies = ["fill_then_silent"];
     await step(x, id);
@@ -785,7 +780,7 @@ describe("a strategy file on a universe", () => {
   it("is not started on a market Garuda does not have", async () => {
     const s = new ExecutionService(deps());
     garuda.others.clear();
-    expect(await s.start(U, { playbook: await save(s, { source: FILE }), mode: "paper" })).toMatchObject({ ok: false, error: { message: "no such market ETH at Garuda" } });
+    expect(await s.start(U, { playbook: await clear(s, { source: FILE }), mode: "paper" })).toMatchObject({ ok: false, error: { message: "no such market ETH at Garuda" } });
     expect(await s.backtest(U, { draft: { source: FILE }, program: "squire" })).toMatchObject({ ok: false, error: { message: "no such market ETH at Garuda" } });
   });
 });
@@ -805,7 +800,7 @@ def on_bar():
   const Log = z.object({ steps: z.array(z.object({ id: z.number(), kind: z.string(), name: z.string(), thread: z.string().nullable(), signals: z.array(z.string()), by: z.string() })), signals: z.array(z.object({ name: z.string(), seen: z.number(), trades: z.number(), wins: z.number(), pnl: z.number() })), more: z.number().nullable() });
   const begin = async (over: SqlDb = db) => {
     const s = new ExecutionService(deps());
-    const id = Value(Started, await s.start(U, { playbook: await save(s, { source: NAMED }), mode: "paper", program: "squire" })).deployment;
+    const id = Value(Started, await s.start(U, { playbook: await clear(s, { source: NAMED }), mode: "paper", program: "squire" })).deployment;
     return { s, id, x: new Executor(deps(over)), logs: new StrategyLogService(new StrategyLogRepository(db), clock) };
   };
   const all = async (logs: StrategyLogService, run: string, user = U) => Value(Log, await logs.read(user, { run, limit: 500 }));
@@ -992,7 +987,7 @@ describe("limit orders and the order book on paper", () => {
   const begin = async (spec: unknown, over: Partial<ConstructorParameters<typeof Executor>[0]> = {}) => {
     const d = { ...deps(), ...over };
     const s = new ExecutionService(d);
-    const id = Value(Started, await s.start(U, { playbook: await save(s, spec), mode: "paper", program: "squire" })).deployment;
+    const id = Value(Started, await s.start(U, { playbook: await clear(s, spec), mode: "paper", program: "squire" })).deployment;
     return { s, id, x: new Executor(d) };
   };
 
@@ -1054,8 +1049,8 @@ describe("limit orders and the order book on paper", () => {
     const s = new ExecutionService(deps());
     garuda.mode = "sandbox";
     const connection = await connect(s);
-    expect(await s.start(U, { playbook: await save(s, RESTING), mode: "sandbox", connection })).toMatchObject({ ok: false, error: { code: "conflict", message: "a strategy with limit orders runs on paper only" } });
-    expect(await s.start(U, { playbook: await save(s), mode: "sandbox", connection })).toMatchObject({ ok: true });
+    expect(await s.start(U, { playbook: await clear(s, RESTING), mode: "sandbox", connection })).toMatchObject({ ok: false, error: { code: "conflict", message: "a strategy with limit orders runs on paper only" } });
+    expect(await s.start(U, { playbook: await clear(s), mode: "sandbox", connection })).toMatchObject({ ok: true });
   });
 
   it("MN-LO-5: opens nothing without a book, and asks for one only when a bar is judged", async () => {
@@ -1063,7 +1058,7 @@ describe("limit orders and the order book on paper", () => {
     const asks: string[] = [];
     const depth = (reply: () => Promise<typeof good>) => (symbol: string) => (asks.push(symbol), reply());
     for (const over of [{}, { depth: depth(() => Promise.reject(new Error("down"))) }, { depth: depth(() => Promise.resolve({ ...good, bands: [] })) }]) {
-      const { s, id, x } = await begin(fileOf("book=0.1"), over);
+      const { s, id, x } = await begin({ source: fileOf("book=0.1").source.replace(/name = "[^"]*"/, `name = "${String(asks.length)}${String(Object.keys(over).length)}"`) }, over);
       await step(x, id);
       expect((await look(s, id)).orders).toEqual([]);
       await s.stop(U, id);

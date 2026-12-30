@@ -20,8 +20,8 @@ export const VariablesInput = z.strictObject({
 });
 export const RestartInput = z.strictObject({ deployment: idSchema("dep") });
 
-const Saved = z.object({ id: z.string(), version: z.number(), name: z.string(), universe: z.array(z.string()), timeframe: z.string(), older: z.boolean(), spec: z.unknown() });
-const Ready = z.object({ validation: z.looseObject({}).nullable(), paper: z.looseObject({ passed: z.boolean() }).nullable(), tradable: z.boolean(), next: z.string() });
+const Saved = z.object({ id: z.string(), version: z.number(), name: z.string(), universe: z.array(z.string()), timeframe: z.string(), older: z.boolean(), spec: z.unknown(), stage: z.enum(["test", "validating", "failed", "paper", "live"]) });
+const Ready = z.object({ program: z.string(), validation: z.looseObject({}).nullable(), paper: z.looseObject({ passed: z.boolean() }).nullable(), tradable: z.boolean(), next: z.string() });
 const Run = z.object({ id: z.string(), playbook: z.string(), mode: z.enum(["paper", "sandbox", "live"]), status: z.string(), program: z.string(), starting: z.string(), equity: z.string(), created_at: z.number(), ended_at: z.number().nullable() });
 
 type State = "done" | "now" | "failed" | "waiting" | "yours";
@@ -34,29 +34,30 @@ export class LifecycleService {
     if (!got.ok) return got;
     const s = Saved.parse(got.value);
     const ref = `${s.id}@${String(s.version)}`;
-    const program = i.program ?? "squire";
-    const [ready, all] = await Promise.all([this.x.readiness(userId, { playbook: { id: s.id, version: s.version }, program }), this.x.deployments(userId)]);
+    const [ready, all] = await Promise.all([this.x.readiness(userId, { playbook: { id: s.id, version: s.version }, program: i.program }), this.x.deployments(userId)]);
     if (!ready.ok) return ready;
     const r = Ready.parse(ready.value);
+    const { program } = r;
     const runs = z.array(Run).parse(all).filter((d) => d.playbook === ref);
     const file = parsedFile(s.spec);
     const read = file === null ? null : parseFile(file);
     const script = read?.ok === true && read.playbook.kind === "script" ? read.playbook.script : null;
     const variables = (script?.params ?? []).map((p) => ({ name: p.name, label: p.label, value: p.value, ...(p.range ?? {}) }));
-    const passed = r.paper !== null; // Only a passed validation has a paper trial to count.
+    const open = s.stage === "test";
+    const passed = s.stage === "paper" || s.stage === "live";
     const active = runs.find((d) => d.mode !== "live" && (d.status === "active" || d.status === "stopping"));
     const live = runs.find((d) => d.mode === "live" && (d.status === "active" || d.status === "stopping"));
     const phase = (name: string, state: State, says: string, tools: readonly string[]) => ({ name, state, says, tools });
     const phases = [
       phase("build", "done", `Version ${String(s.version)}, ${String(variables.length)} ${variables.length === 1 ? "variable" : "variables"}, ${s.universe.join(", ")} on ${s.timeframe} bars`, ["get_playbook", "set_variables", "create_playbook", "inspect_playbook"]),
-      phase("test", r.validation === null ? "now" : "done", "Try it on past prices, then try other values. These tests are not kept.", ["backtest_playbook", "optimize_playbook", "sweep_playbook", "run_scenario", "match_programs"]),
-      phase("validate", r.validation === null ? "waiting" : passed ? "done" : "failed", r.validation === null ? "Not validated yet" : passed ? `Passed on ${program}` : `Did not pass on ${program}`, ["run_validation"]),
-      phase("paper", r.paper?.passed === true ? "done" : active !== undefined || passed ? "now" : "waiting", r.paper?.passed === true ? "Paper trial passed" : active !== undefined ? "Running" : passed ? "Ready to start its paper trial" : "Can run now; it counts once validated", active === undefined ? ["start_deployment", "restart_deployment"] : ["get_deployment", "get_strategy_log", "tighten_guardrails", "stop_deployment"]),
+      phase("test", open ? "now" : "done", open ? "Try it on past prices, then try other values. Each backtest is kept" : "Closed since validation began. Its tests can be read and replayed", open ? ["backtest_playbook", "optimize_playbook", "sweep_playbook", "match_programs", "run_scenario", "list_backtests"] : ["list_backtests", "get_backtest", "run_scenario", "set_variables"]),
+      phase("validate", passed ? "done" : s.stage === "failed" ? "failed" : open ? "waiting" : "now", passed ? `Passed on ${program}` : s.stage === "failed" ? `Did not pass on ${program}. Save a new version, or validate it again later` : open ? "Validating closes its tests for good" : "Being validated. If it was cut off, run it again", passed ? [] : ["run_validation"]),
+      phase("paper", r.paper?.passed === true ? "done" : active !== undefined || passed ? "now" : "waiting", r.paper?.passed === true ? "Paper trial passed" : active !== undefined ? "Running" : passed ? "Ready to start its paper trial" : "Opens after a passed validation", active === undefined ? (passed ? ["start_deployment", "restart_deployment"] : []) : ["get_deployment", "get_strategy_log", "tighten_guardrails", "stop_deployment"]),
       // MN-LC-1
       phase("live", live !== undefined ? "now" : r.tradable ? "yours" : "waiting", live !== undefined ? "Running" : r.tradable ? "Ready. Only the user can start it, in the web app" : "Opens after a passed validation and paper trial", live === undefined ? [] : ["get_deployment", "tighten_guardrails", "stop_deployment"]),
     ];
     const next = active !== undefined && r.paper?.passed !== true ? "get_deployment shows how the run is going" : r.next;
-    return ok({ playbook: ref, name: s.name, universe: s.universe, timeframe: s.timeframe, program, phases, variables, runs: runs.map(({ playbook: _own, ...d }) => d), next });
+    return ok({ playbook: ref, stage: s.stage, name: s.name, universe: s.universe, timeframe: s.timeframe, program, phases, variables, runs: runs.map(({ playbook: _own, ...d }) => d), next });
   }
 
   async setVariables(userId: string, agent: string, i: z.output<typeof VariablesInput>): Promise<Result<unknown>> {

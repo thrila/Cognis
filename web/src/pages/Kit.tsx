@@ -95,7 +95,7 @@ export default function Kit(): ReactNode {
         <Meter label="Closed trades" value={100} left="Closed trades" right="14 of 10" done />
       </Part>
       <Part name="Progress">
-        <StepTrack standing={{ validated: true, tradable: false, onPaper: true, live: false }} />
+        <StepTrack standing={{ stage: "paper", tradable: false, onPaper: true, live: false }} />
         <PumpTrack done={["build"]} next="paper" />
       </Part>
       <Part name="Waiting, empty and wrong">

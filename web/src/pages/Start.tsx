@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { AskAgent } from "../components/agent.js";
 import { VenueMark } from "../components/ui/VenueMark.js";
 import { PageHead } from "../components/controls.js";
-import { Starters } from "./Starters.js";
+import { Starter } from "./Starters.js";
 import { Badge, Button, cx, Failure, Loading } from "../components/ui.js";
 import { LogoStack } from "../components/ui/TokenLogo.js";
 import { ACCOUNTS_CLOSED, TRADED, VENUE_NAME, type Traded } from "../domain/venue.js";
@@ -36,7 +36,7 @@ export function StartPage(props: { venue: Traded | null }): ReactNode {
   const paperOnly = (v: Traded): boolean => venues.state === "ready" && venues.data.find((x) => x.id === v)?.paper_only === true;
   const mine = (v: Traded): boolean => (v === "pumpfun" ? wallet !== null : v === "phoenix" ? false : accounts.state === "ready" && accounts.data.connections.length > 0);
   const step = STEP[stage.at];
-  const title = stage.at === "venue" ? "Where do you want to trade?" : stage.at === "how" ? `How do you want to start on ${VENUE_NAME[stage.venue]}?` : stage.at === "account" ? `Your ${VENUE_NAME[stage.venue]} account` : "Pick something to start from";
+  const title = stage.at === "venue" ? "Where do you want to trade?" : stage.at === "how" ? `How do you want to start on ${VENUE_NAME[stage.venue]}?` : stage.at === "account" ? `Your ${VENUE_NAME[stage.venue]} account` : "What should it trade?";
   return (
     <div className="screen !gap-7">
       {stage.at !== "venue" ? null : (
@@ -111,7 +111,17 @@ export function StartPage(props: { venue: Traded | null }): ReactNode {
           </div>
         ) : null}
         {stage.at === "account" ? <Account stage={stage} venues={venues} accounts={accounts} next={() => go({ at: "strategy", venue: stage.venue })} /> : null}
-        {stage.at === "strategy" ? <Starters at={stage.venue} /> : null}
+        {stage.at === "strategy" ? (
+          <>
+            <AskAgent title="Have your agent write it" />
+            <section aria-labelledby="own-h">
+              <h2 id="own-h" className="section-h">
+                Or change an example yourself
+              </h2>
+              <Starter at={stage.venue} />
+            </section>
+          </>
+        ) : null}
       </div>
     </div>
   );

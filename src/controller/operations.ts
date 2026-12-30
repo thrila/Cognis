@@ -16,6 +16,7 @@ import { PoolEdgeInput, PoolEdgeWire } from "../service/pool-signals.js";
 import { ProfilePatch } from "../model/profile.js";
 import { ProfileWire } from "../service/profile.js";
 import { AlertInput, LookInput } from "../service/alerts.js";
+import { HistoryInput, OpenTestInput } from "../service/history.js";
 import { PhasesInput, RestartInput, VariablesInput } from "../service/lifecycle.js";
 import { WatchInput } from "../service/watches.js";
 import { BacktestPlaybookInput, CandlesInput, InspectInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
@@ -358,7 +359,7 @@ export const OPERATIONS: readonly Operation[] = [
   op("get_playbook", "A saved playbook version.", z.strictObject({ playbook: playbookRef }), z.strictObject({ playbook: versionedRef("play") }), (ctx, i) => ctx.services.execution.get(ctx.caller.userId, i.playbook)),
   op(
     "backtest_playbook",
-    "Replay a playbook on up to 3,000 of the venue's past candles, less the sealed last fifth, under one tier's limits and your guardrails. Simulated. Returns the verdict, the equity curve, recent trades and how much of each limit was left. The fingerprint names this exact test; ask for its record to let anyone run it again with check_backtest.",
+    "Only for a version still at test. Replay a playbook on up to 3,000 of the venue's past candles, less the sealed last fifth, under one tier's limits and your guardrails. Simulated. Returns the verdict, the equity curve, recent trades and how much of each limit was left. A saved version's backtests are kept: send playbook, not draft, to build its history. The fingerprint names this exact test; ask for its record to let anyone run it again with check_backtest.",
     z.strictObject({ ...testWire, program: z.string().optional().describe("tier id from list_programs (default squire)"), policy: policyWire, period: periodWire, record: z.boolean().optional().describe("true: also return the record: file, rules, every trade and the SHA-256 of the bars") }),
     BacktestPlaybookInput,
     (ctx, i) => ctx.services.execution.backtest(ctx.caller.userId, i),
@@ -390,6 +391,20 @@ export const OPERATIONS: readonly Operation[] = [
     (ctx, i) => ctx.services.evidence.optimise(ctx.caller.userId, i),
   ),
   op(
+    "list_backtests",
+    "The history of a playbook: every version with its stage (test, validating, failed, paper, live), the backtests kept for it and how each validation went. Works at any stage. Read it before testing again.",
+    z.strictObject({ playbook: z.string().describe('playbook id for every version, or one version: "play_ab12cd34ef@2"') }),
+    HistoryInput,
+    (ctx, i) => ctx.services.history.versions(ctx.caller.userId, i),
+  ),
+  op(
+    "get_backtest",
+    "One kept backtest, as it was shown when it ran. With replay true it is run again on the same prices and says whether every number is the same. Changes nothing, so it works on a locked version.",
+    z.strictObject({ test: z.string().describe("a test_ id from list_backtests"), replay: z.boolean().optional() }),
+    OpenTestInput,
+    (ctx, i) => ctx.services.history.open(ctx.caller.userId, i),
+  ),
+  op(
     "check_backtest",
     "Run a recorded backtest again and say whether it is the same: the record itself, the prices it used and every number of its result. Takes the record backtest_playbook gives with record: true, yours or anyone's.",
     z.strictObject({ record: z.unknown() }),
@@ -401,7 +416,7 @@ export const OPERATIONS: readonly Operation[] = [
   ),
   op(
     "run_validation",
-    "Validate a saved playbook on one tier: three rounds that size it on earlier bars and test it on later ones, then one play of a sealed last fifth of the tape. The sealed piece is played only if the tests made money, and only its headline is shown. Returns pass or fail with reasons, and the risk per trade its edge supports (quarter Kelly, cut by its Sharpe). Simulated.",
+    "Validate a saved playbook on one tier. This closes its tests for good: no more backtests, sweeps or optimising on this version, only on a new one. A version that passed is never validated again; one that failed can be. It runs three rounds that size it on earlier bars and test it on later ones, then one play of a sealed last fifth of the tape. The sealed piece is played only if the tests made money, and only its headline is shown. Returns pass or fail with reasons, and the risk per trade its edge supports (quarter Kelly, cut by its Sharpe). Simulated.",
     z.strictObject({ playbook: playbookRef, program: z.string().optional().describe("tier id from list_programs (default squire)"), policy: policyWire }),
     ProveInput,
     (ctx, i) => ctx.services.execution.prove(ctx.caller.userId, i),
@@ -415,8 +430,8 @@ export const OPERATIONS: readonly Operation[] = [
   ),
   op(
     "start_deployment",
-    "Run a playbook now, on paper (Cognis fills at the venue's prices) or on the user's own sandbox account there. Live evaluation accounts cannot be started here: only the user can, in the web app.",
-    z.strictObject({ playbook: playbookRef, mode: z.enum(["paper", "sandbox"]).optional(), program: z.string().optional().describe("paper only: whose limits to trade under (default squire)"), connection: z.string().optional().describe("sandbox only: a conn_ id from get_venue_accounts"), policy: policyWire }),
+    "Run a playbook that passed validation, on paper (Cognis fills at the venue's prices) or on the user's own sandbox account there. Live evaluation accounts cannot be started here: only the user can, in the web app.",
+    z.strictObject({ playbook: playbookRef, mode: z.enum(["paper", "sandbox"]).optional(), program: z.string().optional().describe("leave out: it runs on the account it passed on"), connection: z.string().optional().describe("sandbox only: a conn_ id from get_venue_accounts"), policy: policyWire }),
     StartDeploymentInput,
     (ctx, i) => ctx.services.execution.start(ctx.caller.userId, i),
   ),

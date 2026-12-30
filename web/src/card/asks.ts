@@ -19,6 +19,8 @@ const Look = z.object({ symbol: z.string().regex(/^[A-Z0-9]{1,16}$/), timeframe:
 
 const test = (p: string): Ask => ({ label: "Backtest it", text: `Backtest ${p}.` });
 const tune = (p: string): Ask => ({ label: "Tweak its variables", text: `Optimise the variables of ${p} and show me which versions are not noise.` });
+/** For a locked version: the same wish, on a new one. */
+const next = (p: string): Ask => ({ label: "Make a new version", text: `Change the variables of ${p} in a new version and backtest that.` });
 const prove = (p: string): Ask => ({ label: "Validate it", text: `Validate ${p}.` });
 const paper = (p: string): Ask => ({ label: "Start on paper", text: `Start ${p} on paper.` });
 const stop = (d: string): Ask => ({ label: "Stop it", text: `Stop ${d}.` });
@@ -36,8 +38,9 @@ export function asksFor(kind: string, data: unknown): readonly Ask[] {
       const on = runs.find((r) => RUNNING.has(r.status));
       if (on !== undefined) return [look(on.id), stop(on.id)];
       const over = runs.find((r) => r.mode !== "live");
-      if (now === "paper") return over === undefined ? [paper(playbook), tune(playbook)] : [again(over.id), tune(playbook)];
-      return now === "test" ? [test(playbook), tune(playbook), prove(playbook)] : [tune(playbook), test(playbook)];
+      if (now === "paper") return over === undefined ? [paper(playbook), next(playbook)] : [again(over.id), next(playbook)];
+      // Past test a version takes no more tests (MN-LP-3).
+      return now === "test" ? [test(playbook), tune(playbook), prove(playbook)] : [next(playbook)];
     }
     case "variables": {
       const p = Saved.safeParse(data);
@@ -49,7 +52,7 @@ export function asksFor(kind: string, data: unknown): readonly Ask[] {
     }
     case "validation": {
       const p = Proof.safeParse(data);
-      return p.success ? (p.data.result.passed ? [paper(p.data.playbook)] : [tune(p.data.playbook)]) : [];
+      return p.success ? (p.data.result.passed ? [paper(p.data.playbook)] : [next(p.data.playbook)]) : [];
     }
     case "started": {
       const p = Runs.safeParse(data);

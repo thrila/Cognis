@@ -149,54 +149,6 @@
   from { clip-path: inset(0 100% 0 0); }
 }
 
-/* A setup as a drawing (components/sketch.tsx). */
-.sketch {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.sketch path {
-  fill: none;
-  stroke: var(--control-border);
-  stroke-width: 1.4;
-}
-.sketch rect {
-  fill: var(--control-border);
-}
-.sketch g:not([data-up]) rect {
-  opacity: 0.55;
-}
-/* While the trade is open. */
-.sketch g[data-in] rect {
-  fill: var(--accent-line);
-  opacity: 1;
-}
-.sketch g[data-in] path {
-  stroke: var(--accent-line);
-}
-.sketch .sketch-line {
-  stroke: var(--text);
-  stroke-dasharray: 2 5;
-  stroke-linecap: round;
-}
-.sketch .sketch-mark {
-  fill: var(--text);
-  stroke: none;
-}
-.setup {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  border: 1px solid var(--border);
-  border-radius: var(--r-panel);
-  background: var(--surface);
-  padding: 18px;
-  transition: border-color 200ms, transform 200ms var(--ease-out);
-}
-.setup:hover {
-  border-color: var(--accent-line);
-  transform: translateY(-3px);
-}
 .rr {
   display: inline-grid;
   grid-template-columns: 116px 116px;

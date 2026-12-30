@@ -12,7 +12,7 @@ import { Button, cx, Failure, Loading, Signed, Skeleton, Stale } from "../compon
 import { ago } from "../domain/format.js";
 import { controlsFor, same } from "../domain/guardrails.js";
 import { trialWords } from "../domain/hunt.js";
-import { nextStep, nextWords, share, timeLeft, type Standing } from "../domain/steps.js";
+import { nextStep, nextWords, passed, share, timeLeft, type Standing } from "../domain/steps.js";
 import { pumpStanding, pumpWords, strategyPath } from "../domain/venue.js";
 import { useStopDeployment, useTighten } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
@@ -166,16 +166,18 @@ function Strategies(props: { books: readonly Playbook[]; hunts: readonly Hunt[];
 export function StrategyRow(props: { p: Playbook; runs: readonly Deployment[] }): ReactNode {
   const { p } = props;
   const ref = `${p.id}@${String(p.version)}`;
-  const res = useReadiness(p.validated_on === null ? null : `${ref} ${p.validated_on}`);
+  // Only a version that passed has anything more to be asked about.
+  const past = passed(p.stage);
+  const res = useReadiness(past && p.validated_on !== null ? `${ref} ${p.validated_on}` : null);
   const mine = props.runs.filter((r) => r.playbook === ref && running(r));
   const known = res.state === "ready" ? res.data : null;
   const at: Standing = {
-    validated: known?.validation?.result.passed === true,
+    stage: p.stage,
     tradable: known?.tradable === true,
     onPaper: mine.some((r) => r.mode === "paper"),
     live: mine.some((r) => r.mode === "live"),
   };
-  const loading = p.validated_on !== null && res.state === "loading";
+  const loading = past && p.validated_on !== null && res.state === "loading";
   return (
     <Link to={`/app/playbooks/${p.id}?step=${nextStep(at)}`} className="strategy-row">
       <span className="flex min-w-0 items-center gap-4">

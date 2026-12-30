@@ -1,23 +1,42 @@
 // The one path every strategy takes, and what to do next on it. The server enforces the order
-// (validation, then 12 hours on paper, then live); this only says where a strategy stands.
+// (validation, then 12 hours on paper, then live) and keeps each version's stage; this only says it.
+
+import type { Stage } from "../api/schemas.js";
 
 export const STEPS = ["build", "test", "validate", "paper", "live"] as const;
 export type Step = (typeof STEPS)[number];
 export const STEP_LABEL: Record<Step, string> = { build: "Build", test: "Test", validate: "Validate", paper: "Paper", live: "Live" };
 
 export interface Standing {
-  readonly validated: boolean;
+  readonly stage: Stage;
   readonly tradable: boolean;
   /** A paper run of this exact version is going now. */
   readonly onPaper: boolean;
   readonly live: boolean;
 }
 
-/** The step to do next. A saved strategy is built; its test runs again whenever it is opened. */
+export const STAGE_WORDS: Record<Stage, string> = { test: "Testing", validating: "Validating", failed: "Did not pass", paper: "Passed", live: "Passed" };
+export const passed = (s: Stage): boolean => s === "paper" || s === "live";
+/** Why a version takes no more tests, or null while it still does. */
+export function lockedWords(s: Stage): string | null {
+  switch (s) {
+    case "test":
+      return null;
+    case "validating":
+      return "It is being validated, so its tests are closed.";
+    case "failed":
+      return "It did not pass validation, and its tests are closed.";
+    case "paper":
+    case "live":
+      return "It passed validation, so its tests are closed.";
+  }
+}
+
+/** The step to do next. */
 export function nextStep(s: Standing): Step {
   if (s.live || s.tradable) return "live";
-  if (s.validated) return "paper";
-  return "test";
+  if (passed(s.stage)) return "paper";
+  return s.stage === "test" ? "test" : "validate";
 }
 
 /** The steps already behind it: everything before the next one, and live once it runs live. */
@@ -26,7 +45,9 @@ export const doneSteps = (s: Standing): readonly Step[] => (s.live ? STEPS : STE
 export function nextWords(s: Standing): string {
   if (s.live) return "Trading live";
   if (s.tradable) return "Take it live";
-  if (s.validated) return s.onPaper ? "On paper" : "Start on paper";
+  if (passed(s.stage)) return s.onPaper ? "On paper" : "Start on paper";
+  if (s.stage === "failed") return "Did not pass";
+  if (s.stage === "validating") return "Validating";
   return "Test and validate";
 }
 

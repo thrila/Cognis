@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { Guardrails, Sweep } from "../api/schemas.js";
 import { controlsFor, fit, same } from "./guardrails.js";
 import { age, filterWords, shortUsd, trialWords } from "./hunt.js";
-import { doneSteps, isStep, nextStep, nextWords, share, STEPS, timeLeft } from "./steps.js";
+import { doneSteps, isStep, lockedWords, nextStep, nextWords, passed, share, STEPS, timeLeft } from "./steps.js";
 import { join, luckBar } from "./sweep.js";
 
-const standing = fc.record({ validated: fc.boolean(), tradable: fc.boolean(), onPaper: fc.boolean(), live: fc.boolean() });
+const standing = fc.record({ stage: fc.constantFrom("test", "validating", "failed", "paper", "live"), tradable: fc.boolean(), onPaper: fc.boolean(), live: fc.boolean() });
 
 describe("the five steps", () => {
   // Invariant: live is offered only when the server says it may trade or it already does, and
@@ -16,7 +16,9 @@ describe("the five steps", () => {
       fc.property(standing, (s) => {
         const next = nextStep(s);
         if (next === "live") expect(s.tradable || s.live).toBe(true);
-        if (!s.validated && !s.tradable && !s.live) expect(next).toBe("test");
+        if (!s.tradable && !s.live) expect(next).toBe(s.stage === "test" ? "test" : passed(s.stage) ? "paper" : "validate");
+        // MN-LP-3: every stage past test says why its tests are closed.
+        expect(lockedWords(s.stage) === null).toBe(s.stage === "test");
         const done = doneSteps(s);
         expect(done).toEqual(STEPS.slice(0, done.length));
         expect(done.includes(next)).toBe(s.live);
@@ -24,8 +26,8 @@ describe("the five steps", () => {
     );
   });
   it("says what is next", () => {
-    const s = { validated: true, tradable: false, onPaper: false, live: false };
-    expect([nextWords({ ...s, validated: false }), nextWords(s), nextWords({ ...s, onPaper: true }), nextWords({ ...s, tradable: true }), nextWords({ ...s, live: true })]).toEqual(["Test and validate", "Start on paper", "On paper", "Take it live", "Trading live"]);
+    const s = { stage: "paper" as const, tradable: false, onPaper: false, live: false };
+    expect([nextWords({ ...s, stage: "test" }), nextWords(s), nextWords({ ...s, onPaper: true }), nextWords({ ...s, tradable: true }), nextWords({ ...s, live: true })]).toEqual(["Test and validate", "Start on paper", "On paper", "Take it live", "Trading live"]);
     expect([isStep("paper"), isStep("nope"), isStep(null)]).toEqual([true, false, false]);
   });
   it("time left and shares", () => {

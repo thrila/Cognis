@@ -14,7 +14,7 @@ const FILES = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
 const SQL = new Map(FILES.map((f) => [f, readFileSync(join(MIGRATIONS, f), "utf8")]));
 const LAST_BEFORE_UPGRADE = "0014_hunts.sql";
 const PUBLIC_PROFILES = "0019_public_profiles.sql";
-const LAST = "0020_alerts_push.sql";
+const LAST = "0021_stages.sql";
 
 function sqlOf(file: string): string {
   const text = SQL.get(file);
@@ -217,7 +217,7 @@ describe("database migrations", () => {
     const text = fc.string({ minLength: 1, maxLength: 60 });
     const delivery = fc.record({ channel: fc.constantFrom("telegram", "webhook"), status: fc.constantFrom("pending", "claimed", "sending", "sent", "failed"), attempts: fc.nat(6), token: fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }), lease: fc.option(fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }), { nil: null }), next: fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }), error: fc.option(text, { nil: null }) });
     const db = freshDb();
-    apply(db, FILES.filter((file) => file < LAST));
+    apply(db, FILES.filter((file) => file < "0020_alerts_push.sql"));
     db.exec("INSERT INTO users (id, wallet_pubkey, created_at) VALUES ('u1', NULL, 1)");
     db.exec("INSERT INTO notifications (id, user_id, source, severity, title, body, links_json, created_at) VALUES ('n1', 'u1', 'system', 'info', 't', 'b', '{}', 1), ('n2', 'u1', 'system', 'info', 't', 'b', '{}', 1)");
     const all = (): unknown => [db.prepare("SELECT * FROM deliveries ORDER BY notification_id, channel").all(), db.prepare("SELECT * FROM channels ORDER BY user_id, kind").all()];
@@ -229,7 +229,7 @@ describe("database migrations", () => {
           db.prepare("INSERT INTO channels (user_id, kind, target, secret, min_severity, created_at) VALUES ('u1', 'webhook', ?, ?, 'urgent', 7)").run(target, secret);
           expect(() => db.exec("INSERT INTO channels (user_id, kind, target, min_severity, created_at) VALUES ('u1', 'push', 'x', 'info', 1)")).toThrow();
           const before = all();
-          db.exec(sqlOf(LAST));
+          db.exec(sqlOf("0020_alerts_push.sql"));
           expect(all()).toEqual(before);
           db.exec("INSERT INTO channels (user_id, kind, target, min_severity, created_at) VALUES ('u1', 'push', 'u1', 'info', 1)");
           db.exec("INSERT INTO notifications (id, user_id, source, severity, title, body, links_json, created_at) VALUES ('n3', 'u1', 'system', 'info', 't', 'b', '{}', 1)");

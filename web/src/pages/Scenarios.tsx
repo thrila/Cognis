@@ -47,7 +47,7 @@ export function ScenariosPage(props: { search: string; building: boolean }): Rea
   if (scenarios.state === "error") return <Failure what="Scenarios" error={scenarios.error} retry={scenarios.retry} />;
   if (books.state === "error") return <Failure what="Your strategies" error={books.error} retry={books.retry} />;
   const mine: Subject[] = books.data.map((p) => ({ id: `${p.id}@${String(p.version)}`, name: p.name, body: { playbook: `${p.id}@${String(p.version)}` } }));
-  const starters: Subject[] = lang.state === "ready" ? lang.data.examples.map((e) => ({ id: `starter:${e.id}`, name: e.title, body: { draft: { source: e.source } } })) : [];
+  const starters: Subject[] = lang.state === "ready" ? lang.data.examples.slice(0, 1).map((e) => ({ id: `starter:${e.id}`, name: e.title, body: { draft: { source: e.source } } })) : [];
   const asked = new URLSearchParams(props.search).get("strategy");
   return (
     <div className="screen">
@@ -108,7 +108,7 @@ function PlayOne(props: { choices: readonly Choice[]; mine: readonly Subject[]; 
                 ))}
               </optgroup>
             )}
-            <optgroup label="Starters">
+            <optgroup label="Example">
               {props.starters.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}

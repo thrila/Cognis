@@ -14,6 +14,7 @@ import { Portfolio as WebPortfolio, Profile as WebProfile, PublicProfile, Run as
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { tapeArb } from "../../test/fixtures.js";
+import { pass } from "../../test/stages.js";
 import { sqliteDb, type TestDb } from "../../test/sqlite-db.js";
 import { seededRandom } from "../core/random.js";
 import { EXAMPLE_STRATEGY } from "../core/strategy.js";
@@ -30,6 +31,7 @@ import { newOAuthService, pkceChallenge, TICKET_TTL_MS } from "../service/oauth.
 import type { OAuthProvider } from "../platform/oauth.js";
 import { newCatalogService } from "../service/catalog.js";
 import { EvidenceService } from "../service/evidence.js";
+import { HistoryService } from "../service/history.js";
 import { ScenarioService } from "../service/scenarios.js";
 import { StrategyLogService } from "../service/strategy-log.js";
 import { PoolSignalService } from "../service/pool-signals.js";
@@ -143,6 +145,7 @@ beforeEach(async () => {
     execution,
     scenarios: new ScenarioService(execution, catalog),
     evidence: new EvidenceService(execution, { range: () => Promise.resolve([]) }),
+    history: new HistoryService(executionRepo.playbooks, new EvidenceService(execution, { range: () => Promise.resolve([]) })),
     logs: new StrategyLogService(new StrategyLogRepository(db), clock),
     poolSignals: new PoolSignalService({ adapters: [], clock }),
     promos: new PromoService({ clock, entries: [], configs: [] }),
@@ -326,6 +329,7 @@ describe("profile and portfolio over HTTP and MCP", () => {
 
     const made = await call("/api/v1/tools/create_playbook", { method: "POST", key, body: { playbook: EXAMPLE_PLAYBOOK } });
     const playbook = Data(z.object({ playbook: z.string() })).parse(made.json).data.playbook;
+    await pass(db, playbook, "knight");
     const started = await call("/api/v1/tools/start_deployment", { method: "POST", key, body: { playbook, program: "knight" } });
     const deployment = Data(z.object({ deployment: z.string() })).parse(started.json).data.deployment;
     const v1 = Portfolio.parse(Data(z.unknown()).parse((await call("/api/v1/portfolio", { key })).json).data);
@@ -377,6 +381,7 @@ describe("public profiles over HTTP", () => {
     const { key, userId } = await services.auth.createUser(null, "runs");
     const made = await call("/api/v1/tools/create_playbook", { method: "POST", key, body: { playbook: EXAMPLE_PLAYBOOK } });
     const playbook = Data(z.object({ playbook: z.string() })).parse(made.json).data.playbook;
+    await pass(db, playbook, "knight");
     const started = await call("/api/v1/tools/start_deployment", { method: "POST", key, body: { playbook, program: "knight" } });
     const id = Data(z.object({ deployment: z.string() })).parse(started.json).data.deployment;
     await call("/api/v1/profile", { method: "PUT", key, body: { handle: "runner", timezone: "Asia/Tokyo" } });
@@ -638,7 +643,9 @@ describe("venue execution over HTTP and MCP", () => {
     // The example never trades on flat prices, so its backtest does not clear it for live.
     const start = () => call("/api/v1/deployments/live", { method: "POST", key, body: { playbook, connection, confirm: LIVE_CONFIRMATION } });
     expect((await start()).status).toBe(409);
-    const paper = await tool(key, "start_deployment", { playbook, program: "knight" });
+    expect((await tool(key, "start_deployment", { playbook })).status).toBe(409);
+    await pass(db, playbook, "knight");
+    const paper = await tool(key, "start_deployment", { playbook });
     const deployment = Data(z.object({ deployment: z.string() })).parse(paper.json).data.deployment;
     expect(Data(z.object({ status: z.string(), label: z.string() })).parse((await call(`/api/v1/deployments/${deployment}`, { key })).json).data).toEqual({ status: "active", label: "Simulated" });
     // Another workspace sees none of it.

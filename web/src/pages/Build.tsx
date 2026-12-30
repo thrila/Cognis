@@ -15,7 +15,7 @@ import { useLanguage } from "../hooks/queries.js";
 
 const MAX_UNIVERSE = 6;
 
-export function BuildStep(props: { draft: Draft; check: ReturnType<typeof useCheck>; busy: boolean; change: (d: Draft) => void; test: () => void; guards: ReactNode }): ReactNode {
+export function BuildStep(props: { draft: Draft; check: ReturnType<typeof useCheck>; busy: boolean; change: (d: Draft) => void; test: () => void; locked: boolean; guards: ReactNode }): ReactNode {
   const { draft, check } = props;
   const good = check.good;
   const bad = check.at?.valid === false ? (check.at.issues[0] ?? null) : null;
@@ -41,9 +41,13 @@ export function BuildStep(props: { draft: Draft; check: ReturnType<typeof useChe
               <Segmented label="Bars" value={good?.timeframe ?? ""} options={TIMEFRAMES.map((t) => ({ value: t.value, label: t.value }))} change={(t) => source(withTimeframe(draft.source, t))} />
             </div>
             {info === null || info.params.length === 0 ? null : <Variables params={info.params} draft={draft} change={props.change} />}
-            <Button kind="primary" size="large" icon={FlaskConical} busy={props.busy} disabled={bad !== null} onClick={props.test}>
-              Run the backtest
-            </Button>
+            {props.locked ? (
+              <p className="text-text-2">Change anything to start the next version.</p>
+            ) : (
+              <Button kind="primary" size="large" icon={FlaskConical} busy={props.busy} disabled={bad !== null} onClick={props.test}>
+                Run the backtest
+              </Button>
+            )}
           </div>
         </aside>
       </div>
