@@ -5,7 +5,7 @@ import { idSchema } from "../model/ids.js";
 import { randomHex } from "../platform/entropy.js";
 import { sameSecret } from "../platform/hash.js";
 import { allowBy, tooMany } from "../platform/traffic.js";
-import { Bindings, deliveryFor, marketStoreFor, servicesFor, wakeExecutor } from "./services.js";
+import { Bindings, checkAlerts, deliveryFor, marketStoreFor, servicesFor, wakeExecutor } from "./services.js";
 
 // The Worker's entry points: HTTP (API, MCP, the recorder's admin route), the notification
 // queue and the delivery sweeper cron. Services are built in ./services.ts.
@@ -43,7 +43,7 @@ async function refusal(request: Request, env: unknown): Promise<Response | null>
   return tooMany(request, allowBy(parsed.data.AUTH_LIMIT), allowBy(parsed.data.API_LIMIT));
 }
 
-const QueueJob = z.object({ notification_id: idSchema("ntf"), channel: z.enum(["telegram", "webhook"]) });
+const QueueJob = z.object({ notification_id: idSchema("ntf"), channel: z.enum(["telegram", "webhook", "push"]) });
 
 export default {
   async fetch(request: Request, env: unknown, ctx: ExecutionContext): Promise<Response> {
@@ -77,6 +77,7 @@ export default {
     if (parsed.success) ctx.waitUntil(wakeExecutor(parsed.data).catch((e: unknown) => console.error("executor wake failed", e instanceof Error ? e.message : "")));
     // Six of the thirty requests a minute Garuda allows; the executor needs the others.
     if (parsed.success) ctx.waitUntil(marketStoreFor(parsed.data).fill(20).catch((e: unknown) => console.error("candle fill failed", e instanceof Error ? e.message : "")));
+    if (parsed.success) ctx.waitUntil(checkAlerts(parsed.data).catch((e: unknown) => console.error("alert check failed", e instanceof Error ? e.message : "")));
     return Promise.resolve();
   },
 };

@@ -2,12 +2,18 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App.js";
+import { install } from "./platform/install.js";
+import { spotlight } from "./platform/spotlight.js";
 import { applyTheme, loadTheme } from "./platform/theme.js";
-import "@fontsource-variable/geist";
+import "@fontsource-variable/onest";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
 
 applyTheme(loadTheme());
+install.listen();
+spotlight();
+// The service worker only in a build: in development it would keep files that are still changing.
+if (import.meta.env.PROD && "serviceWorker" in navigator) window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => undefined));
 
 // After a deploy, an open tab may ask for a script that is gone. Reload once to get the new
 // ones; if that was tried in the last minute, leave the error alone rather than loop.

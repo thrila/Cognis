@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { api } from "../api/client.js";
 import { scenarioLabel } from "../domain/runs.js";
-import { resource } from "./data.js";
+import { resource, type Resource } from "./data.js";
+import { useEffect } from "react";
+import type { InboxItem } from "../api/schemas.js";
 
 // Data hooks: each binds one endpoint to a cache key, and nothing else.
 
@@ -68,6 +70,39 @@ export const usePerson = resource((handle, signal) => api.person(handle, signal)
 export const usePortfolio = resource((_k, signal) => api.portfolio(signal));
 export const useVenueAccount = resource((id, signal) => api.venueAccount(id, signal));
 export const useConnections = resource((_k, signal) => api.connections(signal));
+
+export const useAlerts = resource((_k, signal) => api.alerts(signal));
+/** Keyed by the market, the bars and the pattern, as JSON. */
+export const usePatternLook = resource((key, signal) => api.lookFor(JSON.parse(key), signal));
+export const useChannels = resource((_k, signal) => api.channels(signal));
+export const usePushState = resource((_k, signal) => api.push(signal));
+
+const useInboxOnce = resource((_k, signal) => api.inbox(signal));
+const inboxHeard = new Set<() => void>();
+/** Something in the inbox changed here: every place that shows it asks again. */
+export const inboxChanged = (): void => {
+  for (const f of inboxHeard) f();
+};
+/** The inbox, asked for again twice a minute while the page can be seen. */
+export function useInbox(): Resource<InboxItem[]> {
+  const inbox = useInboxOnce("all");
+  const again = inbox.state === "ready" ? inbox.refresh : inbox.state === "error" ? inbox.retry : null;
+  useEffect(() => {
+    if (again === null) return;
+    const look = (): void => {
+      if (document.visibilityState === "visible") again();
+    };
+    const id = window.setInterval(look, 30_000);
+    document.addEventListener("visibilitychange", look);
+    inboxHeard.add(again);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", look);
+      inboxHeard.delete(again);
+    };
+  }, [again]);
+  return inbox;
+}
 
 export interface Names {
   /** "strat_x@2" -> "volume-breakout v2"; the reference itself until the list loads. */

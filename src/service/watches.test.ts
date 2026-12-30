@@ -39,6 +39,7 @@ const serviceOver = (w: Pick<WatchRepository, "fire">): WatchService => {
   const notify = newNotifyService({
     notifications: repo,
     watches: w,
+    alerts: { fire: () => Promise.reject(new Error("not used")) },
     gate: { admit: () => Promise.reject(new Error("not used")) },
     queue: { send: (j) => Promise.resolve(void jobs.push(...j)) },
     clock,

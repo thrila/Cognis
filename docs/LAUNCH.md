@@ -36,19 +36,24 @@ trial needs 12 hours.
 2. `npm run check`
 3. `npm run web:build`
 4. `npx wrangler d1 migrations list cognis --remote`: on the 2026-12-28 live database expect
-   `0015_privy.sql` through `0019_public_profiles.sql`; on an older database apply every pending file
-   through `0019_public_profiles.sql`. `0015_privy.sql` rebuilds the small `identities` table with the
+   `0015_privy.sql` through `0020_alerts_push.sql`; on an older database apply every pending file
+   through `0020_alerts_push.sql`. `0015_privy.sql` rebuilds the small `identities` table with the
    same rows and adds `privy` as a provider; `0016_assets.sql`, `0017_strategy_log.sql` and
    `0018_profiles.sql` add tables; `0019_public_profiles.sql` adds the handle, bio, visibility
-   and picture. Every existing profile stays private. `test/migrations.test.ts` upgrades a populated 0014 database
-   through 0019 in the normal test run.
+   and picture; `0020_alerts_push.sql` adds market alerts and push devices. Every existing profile stays private. `test/migrations.test.ts` upgrades a populated 0014 database
+   through 0020 in the normal test run.
 5. `npx wrangler d1 migrations apply cognis --remote`
+   For push notifications, make a key pair once with `node scripts/push-keys.mjs` and set `VAPID_PUBLIC_KEY`
+   and `VAPID_PRIVATE_KEY` with `npx wrangler secret put`. Without them the rest works and push says it is not set up.
 6. `npx wrangler deploy`
 7. `npx wrangler d1 migrations list cognis --remote` again and confirm nothing is pending.
 
 ## Straight after
 
-- [ ] The front page says "Trade the one that holds up".
+- [ ] On a phone: install Cognis from `/app/alerts`, turn on notifications there, and set an alert that is
+      about to come up. It reaches the phone, and opens the inbox.
+- [ ] Telegram: "Connect" on `/app/alerts`, tab "Where it goes", gives a code the bot accepts.
+- [ ] The front page says "Break it before the market does".
 - [ ] `/api/v1/venues` opens without signing in, and Garuda and Pump.fun both say `"paper_only": true`.
 - [ ] `/api/v1/guide` includes the "Profile and portfolio" section.
 - [ ] If `GARUDA_REF_CODE` is configured: `/api/v1/venues` and `/api/v1/programs` show the

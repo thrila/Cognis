@@ -1,3 +1,8 @@
+import { AlertService } from "../service/alerts.js";
+import { LifecycleService } from "../service/lifecycle.js";
+import { PushService } from "../service/push.js";
+import { AlertRepository } from "../repository/alerts.js";
+import { PushDeviceRepository } from "../repository/push-devices.js";
 import { AssetRepository } from "../repository/assets.js";
 import { AssetList, AssetService } from "../service/assets.js";
 import { FakeJupiter, token } from "../../test/fake-jupiter.js";
@@ -110,6 +115,7 @@ beforeEach(async () => {
   const notify = newNotifyService({
     notifications: newNotificationRepository(db),
     watches: newWatchRepository(db),
+    alerts: new AlertRepository(db),
     gate: { admit: (_k, id, dedupeKey, urgent) => limits.admitNotification(id, dedupeKey, urgent) },
     queue: null,
     clock,
@@ -131,6 +137,9 @@ beforeEach(async () => {
     studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random, notify: null }),
     notify,
     watches: newWatchService({ watches: newWatchRepository(db), notify, clock, random }),
+    alerts: new AlertService({ alerts: new AlertRepository(db), store: new MarketStore(new MarketStoreDao(db), data, garuda, clock), notify, clock, random }),
+    push: new PushService({ devices: new PushDeviceRepository(db), clock, publicKey: "test-key" }),
+    lifecycle: new LifecycleService(execution),
     execution,
     scenarios: new ScenarioService(execution, catalog),
     evidence: new EvidenceService(execution, { range: () => Promise.resolve([]) }),
@@ -585,8 +594,8 @@ describe("venue execution over HTTP and MCP", () => {
     const Tools = Rpc(z.object({ tools: z.array(z.object({ name: z.string(), _meta: z.object({ ui: z.object({ resourceUri: z.string() }) }).optional() })) }));
     const tools = Tools.parse(await send(1, "tools/list", {})).result.tools;
     expect(tools.find((t) => t.name === "backtest_playbook")?._meta?.ui.resourceUri).toBe(CARD_URI);
-    // MN-CARD-1: nothing that changes something draws a card.
-    for (const t of tools) if (/^(start|stop|create|delete|follow|publish)_/.test(t.name)) expect(t._meta, t.name).toBeUndefined();
+    // MN-CARD-1: a card shows what a tool did. Of the tools that change something, only these draw one.
+    expect(tools.filter((t) => t._meta !== undefined && /^(start|stop|restart|create|delete|set|follow|publish)_/.test(t.name)).map((t) => t.name).sort()).toEqual(["create_alert", "restart_deployment", "set_variables", "start_deployment", "stop_deployment"]);
     const page = Rpc(z.object({ contents: z.array(z.object({ mimeType: z.string(), text: z.string() })) })).parse(await send(2, "resources/read", { uri: CARD_URI })).result.contents[0];
     expect(page).toMatchObject({ mimeType: CARD_MIME });
     const Called = Rpc(z.object({ content: z.array(z.object({ text: z.string() })), _meta: z.object({ [CARD_META]: z.object({ kind: z.string(), data: z.unknown(), prices: z.object({ candles: z.array(z.unknown()) }) }) }) }));

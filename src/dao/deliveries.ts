@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { SqlDb, SqlStatement } from "./db.js";
+import type { Firing } from "./notifications.js";
 import { parseOptionalRow, parseRow, parseRows } from "./rows.js";
 
 // The delivery state machine of spec/tla/Outbox.tla (the Fenced design). Every transition is
@@ -7,7 +8,7 @@ import { parseOptionalRow, parseRow, parseRows } from "./rows.js";
 // recording sent both require that token, so a Worker whose lease was taken over can do
 // neither. Nothing ever moves a row out of 'sent' (MN-NT-2).
 
-export type Channel = "telegram" | "webhook";
+export type Channel = "telegram" | "webhook" | "push";
 export type DeliveryStatus = "pending" | "claimed" | "sending" | "sent" | "failed";
 
 export interface DeliveryRow {
@@ -25,7 +26,7 @@ export interface DeliveryRow {
 const Row = z
   .object({
     notification_id: z.string(),
-    channel: z.enum(["telegram", "webhook"]),
+    channel: z.enum(["telegram", "webhook", "push"]),
     status: z.enum(["pending", "claimed", "sending", "sent", "failed"]),
     attempts: z.number().int(),
     token: z.number().int(),
@@ -53,8 +54,8 @@ const Claimed = z.object({ token: z.number().int() });
 export interface DeliveryDao {
   /** A merge must not re-deliver: an existing row is left as it is. */
   insert(notificationId: string, channel: Channel, nextAt: number): SqlStatement;
-  /** Inserts only if the notification is the watch's current firing (see migrations/0005). */
-  insertForWatch(notificationId: string, channel: Channel, nextAt: number, watchId: string): SqlStatement;
+  /** Inserts only if the notification is the current firing of a watch or an alert (see migrations/0005). */
+  insertForFiring(notificationId: string, channel: Channel, nextAt: number, from: Firing): SqlStatement;
   get(notificationId: string, channel: Channel): Promise<DeliveryRow | null>;
   listFor(notificationId: string): Promise<DeliveryRow[]>;
   /** Pending rows that are due, and claims whose lease ran out. */
@@ -77,14 +78,14 @@ class Deliveries implements DeliveryDao {
       .bind(notificationId, channel, nextAt);
   }
 
-  insertForWatch(notificationId: string, channel: Channel, nextAt: number, watchId: string): SqlStatement {
+  insertForFiring(notificationId: string, channel: Channel, nextAt: number, from: Firing): SqlStatement {
     return this.db
       .prepare(
         `INSERT INTO deliveries (notification_id, channel, status, next_at)
-         SELECT ?, ?, 'pending', ? WHERE EXISTS (SELECT 1 FROM watches WHERE id = ? AND fire_id = ?)
+         SELECT ?, ?, 'pending', ? WHERE EXISTS (SELECT 1 FROM ${from.table} WHERE id = ? AND fire_id = ?)
          ON CONFLICT (notification_id, channel) DO NOTHING`,
       )
-      .bind(notificationId, channel, nextAt, watchId, notificationId);
+      .bind(notificationId, channel, nextAt, from.id, notificationId);
   }
 
   async get(notificationId: string, channel: Channel): Promise<DeliveryRow | null> {

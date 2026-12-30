@@ -6,6 +6,7 @@ import { idSchema, newId } from "../model/ids.js";
 import type { Clock } from "../platform/clock.js";
 import { randomHex } from "../platform/entropy.js";
 import type { Channel, ChannelRow, DeliveryRow, NotificationRepository, NotificationRow } from "../repository/notifications.js";
+import type { AlertRepository } from "../repository/alerts.js";
 import type { WatchRepository } from "../repository/watches.js";
 
 // notify_user and the user's notification settings (SPEC.md "Notifications and watches").
@@ -50,6 +51,11 @@ export const NotifyInput = z.strictObject({
         .string()
         .regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, "a pool address")
         .optional(),
+      /** A Garuda market, such as SOL. */
+      market: z
+        .string()
+        .regex(/^[A-Z0-9]{1,16}$/, "a market symbol")
+        .optional(),
     })
     .default({}),
   dedupe_key: z.string().min(1).max(200).optional(),
@@ -93,6 +99,8 @@ export interface NotifyService {
    * expired, deleted, or already fired on this tick by another evaluator).
    */
   fromWatch(w: { id: string; userId: string; severity: Severity }, tape: string, tick: number, n: { title: string; body: string; links: NotifyInput["links"] }): Promise<string | null>;
+  /** The same for a market pattern alert and the bar it is told of (MN-AL-2, MN-AL-3). `seen` is the newest bar judged. */
+  fromAlert(a: { id: string; userId: string; severity: Severity; cooldownMs: number }, bar: number, seen: number, n: { title: string; body: string; links: NotifyInput["links"] }): Promise<string | null>;
   /** list_notifications: what this key has sent, with delivery status. */
   sentBy(keyId: string, since: number, limit: number): Promise<NotificationView[]>;
   inbox(userId: string, since: number, limit: number): Promise<NotificationView[]>;
@@ -109,6 +117,7 @@ export interface NotifyService {
 export interface NotifyDeps {
   notifications: NotificationRepository;
   watches: Pick<WatchRepository, "fire">;
+  alerts: Pick<AlertRepository, "fire">;
   gate: NotifyGate;
   queue: DeliveryQueue | null;
   clock: Clock;
@@ -206,6 +215,16 @@ class Notify implements NotifyService {
     return id;
   }
 
+  async fromAlert(a: { id: string; userId: string; severity: Severity; cooldownMs: number }, bar: number, seen: number, n: { title: string; body: string; links: NotifyInput["links"] }): Promise<string | null> {
+    const id = newId("ntf", this.d.random());
+    const now = this.d.clock.now();
+    const channels = await this.route(a.userId, a.severity);
+    const row = { id, userId: a.userId, keyId: null, source: "watch" as const, agentName: null, severity: a.severity, title: n.title.slice(0, 80), body: n.body.slice(0, 500), linksJson: JSON.stringify(n.links), dedupeKey: null, createdAt: now };
+    if (!(await this.d.alerts.fire(a.id, bar, seen, a.cooldownMs, row, channels))) return null;
+    await this.handOff(id, channels);
+    return id;
+  }
+
   private view(n: NotificationRow, deliveries?: DeliveryRow[]): NotificationView {
     const links: unknown = JSON.parse(n.linksJson);
     return {
@@ -239,7 +258,7 @@ class Notify implements NotifyService {
   }
 
   async channels(userId: string) {
-    return (await this.d.notifications.channels(userId)).map((c) => ({ kind: c.kind, target: c.kind === "webhook" ? c.target : `chat ${c.target}`, min_severity: c.minSeverity }));
+    return (await this.d.notifications.channels(userId)).map((c) => ({ kind: c.kind, target: c.kind === "webhook" ? c.target : c.kind === "push" ? "your devices" : `chat ${c.target}`, min_severity: c.minSeverity }));
   }
 
   async setWebhook(userId: string, url: string, minSeverity: Severity): Promise<{ secret: string; header: string }> {

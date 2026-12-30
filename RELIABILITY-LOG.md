@@ -42,6 +42,97 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-30 — the front page's hero again: stripes, split flaps, a ticker tape and a new headline; the offline page opens
+- **Type:** feature (interface), bug fix
+- **Spec:** `docs/ui-spec.md`, "Home" and "The ground". Owner confirmed: asked for a better hero, something nostalgic from our own parts, and a catchier headline on 2026-12-30; the headline "Break it before the market does" and the result are not yet confirmed.
+- **Escape, found on the live site after the deploy below:** the page shown without a connection would not have opened. The live host sends `/offline.html` on to `/offline`, a kept answer remembers that it was sent on, and a browser refuses such an answer for a page. The service-worker test should have caught it, but its pretend server never sent anything on. The test now does, and it failed (1 of 6) before the fix.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a new file named `domain/sweep.ts` had replaced the optimiser's own file of that name; restored from git, no difference left, and the new one renamed `stripes.ts` |
+  | oxlint | yes | 0 | besides the errors from the same mistake |
+  | property tests (fast-check) | yes | 0 | stripes stay the same distance apart, climb at the slope asked for, and pass the headline where asked |
+  | full suite | yes, 995 tests | 0 | |
+  | Stryker | yes | 0 | `domain/stripes.ts` 100 %, 57 of 57 mutants killed |
+  | npm audit | yes | 0 | first run failed with its output not kept, the second passed at `high` (1 low, Hono on AWS Lambda) |
+- **Found by looking:** stripes ran under the headline's last letters on wide pages; a button covered the chart's flag on a phone; the site's menu was 20 px too wide between 768 and 1023 px (there before this change), so tablets now get the compact menu.
+- **Looked at:** built files drawn from disk by one headless Chrome at 320, 375, 820, 920, 1200, 1280 and 1920 px wide, because the preview server was stopped by the owner.
+- **On the live site after the deploy (version 31037ef0):** the new page on both addresses, all three venues paper only, and the offline page opened in a clean headless Chrome with the network cut.
+- **Removed:** the ground's gate and lights (`lightAt`), which only the front page used.
+- **Not verified:** no real phone; the drawing itself has no automated test; collectui.com's pictures did not load here, so it gave no ideas.
+- **Proposed spec changes:** none
+
+### 2026-12-30 — one set of parts across the app, the logo as the ground, charts that say something, an install button, and a new lite paper
+- **Type:** feature (interface), documents
+- **Spec:** "Web app": the ground, the spinner and chart headings; "Phone and desktop app (PWA) and push": the install button. Owner confirmed: asked for on 2026-12-30; has not confirmed the result.
+- **What it changes:** Onest replaces Geist; brighter lime and red; two-part buttons, flag badges, striped meters, one spinner in the shape of the logo; the ground of characters is replaced by the logo's own strokes, broad, ruled and dotted; result charts have a waterfall, a grid of days and headings worked out from the data; "Install app" on the front page and in the app. `design/paper/` makes the lite paper.
+- **Dependencies:** `@fontsource-variable/onest` 5.3.0 (OFL-1.1) in, `@fontsource-variable/geist` out.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes, both projects | 1 | a CSS variable that React's style type does not know |
+  | oxlint | yes | 0 | |
+  | property tests (fast-check) | yes | 1 | the first version of the `stops` test was itself wrong at 5e-324, where division rounds to nothing; the generator now starts at a millionth of a pixel |
+  | Stryker | yes | test gaps | first run: `domain/streams.ts` 79.17 %, `domain/results.ts` 94.35 %. After more tests: 96.97 % and 98.82 %. New `bands` and `stops`: 100 %. `wayOf` 88.89 %. `domain/prices.ts` from `legsOf` on: 73.81 % of what these tests cover, below the 80 % line; three uncovered functions there only format text |
+  | full suite | yes, 992 tests | 0 | before the last change, which is one CSS rule for phones |
+  | npm audit | yes | 0 | passes at `high` |
+- **Shown to fail on a planted bug:** by mutants killed in `streams`, `results`, `prices` and `wayOf`.
+- **Found by looking, not by a gate:** an endless loop. A page that was not on screen had no width, so the step between two points of a line was 0 and drawing never ended; the tab froze. The steps are now worked out in `stops`, with a test that they always end. Also: the gate stood on the words on a phone; lights in the app ran through words like a line struck through them; the install hint ran off a phone's edge; starter pictures still had the old hollow candles.
+- **Built wrong first:** the first version used the lab's defaults, not the parts the owner had set on the board. It was rebuilt.
+- **Paper runs in use:** on the local server with live prices, Garuda and Phoenix runs opened BTC and SOL longs with stops, and Pump.fun bought one token. None had closed when last read.
+- **Looked at:** in the built-in browser on this Intel Mac, dark and light, 1280 and 375 px: front page, Home with two runs, strategies, markets, venues, alerts, results, `/app/ui`. The ground runs with no long task in 4 seconds. The PDF was read page by page.
+- **Rules bent or disabled:** none new.
+- **Not verified:** the canvas drawing and the install button's press have no automated test; no real phone; the browser's own install window was not seen; the phone rule for the install hint was not looked at again after the fix. Statements in the lite paper about what comes next are plans.
+- **Time:** about 3 hours, some 20 minutes of it on a frozen tab and on Stryker copying the local database while the server was using it.
+- **Proposed spec changes:** none
+
+### 2026-12-30 — a terminal Home, new small parts, bars on Chart.js, and a ground of moving characters
+- **Type:** feature (interface)
+- **Spec:** "Web app": the three lines on Home, the ground and tiles that fail. Owner confirmed: not yet; the owner asked for the change and has not seen the result.
+- **What it changes:** the hexagon ground is replaced by a drifting surface of characters; stronger contrast and squarer corners in both themes; buttons, badges, segmented controls, tabs, sliders, switches, meters and steps redrawn, and the hand-made buttons replaced by the shared one; bars and areas moved from hand-drawn SVG to Chart.js; Home rebuilt as a terminal of tiles. The old Home stage, its chart and its geometry are deleted.
+- **Library choice:** the owner asked for "chartsy or a better trending chart library". npm has no `charts.ts`, and `chartsy` was unpublished on 2025-02-27. Chart.js 4.6.3 was already a dependency and unused, so nothing new is installed. TradingView Lightweight Charts stays for candles.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes, both projects | 0 | |
+  | oxlint | yes | 0 | |
+  | style test | yes | 2 | amber words at 4.38:1 on the new light surface; a button kind with no rule of its own |
+  | property tests (fast-check) | yes | 0 | the ground fills its size and writes no place twice; Home's totals never mix kinds of money, against a `bigint` sum; the movers shown are the furthest |
+  | Stryker | yes | test gaps | `domain/terminal.ts` 98.68 %, `domain/stage.ts` 84.00 %, `domain/ascii.ts` 49.02 %. What survives in the last is the numbers that shape its waves: they change how a decoration looks, and no test claims to know the right look. `components` and `pages` were not mutated |
+  | full suite | yes | 1 | the installed app, the offline page and the page before it loads still had the old background colour |
+  | npm audit | yes | 0 | passes at `high`; 1 low |
+- **Found by looking, not by a gate:** the first ground blocked the page for about 120 ms ten times a second (measured with long tasks on a busy Intel Mac). It now draws an eighth of its rows at a time, and long tasks are no more frequent with it than without it. A run whose details failed to load showed a loading block for ever. A chart with more bars than fit opened on the oldest. "Trade opened" and "Closed up" had the same colour. A stopped run still said "Stopping".
+- **Looked at:** in the built-in browser on this Intel Mac: landing, Home with a stopped run and with a running one, a run's page and `/app/ui`, dark and light, 1280 and 375 px. The running one was made up in the local database: 40 trades at invented prices.
+- **Rules bent or disabled:** `house/no-dynamic-import` is off for one line in `components/bar-plot-lazy.tsx`, as it already is for the candle chart: a fixed path, so Chart.js (64 kB compressed) loads only where a bar chart is shown.
+- **Not verified:** the drawing in `components/ascii.tsx`, `components/bar-plot.tsx` and `pages/Terminal.tsx` has no automated test, only what they are fed; the Pump.fun tiles on Home were not seen with a real trial; no phone was used, only a phone-sized window.
+- **Proposed spec changes:** none
+
+### 2026-12-29 — agents over a whole strategy, market pattern alerts, push, an installable app, and a brighter look
+- **Type:** feature
+- **Spec:** "Agents over a whole strategy" (MN-LC-1 to 4), "Market pattern alerts" (MN-AL-1 to 6), "Phone and desktop app (PWA) and push" (MN-PWA-1, 2; MN-PH-1 to 3), MN-CARD-1. Owner confirmed: not yet. The owner asked for the features; the "must never" lists were built on before they were confirmed.
+- **What it adds:** tools for a strategy's phases, variables and reruns (`get_strategy_phases`, `set_variables`, `restart_deployment`) and pattern alerts (`check_pattern`, `create_alert`, `list_alerts`, `delete_alert`); cards for them with buttons that put words in the chat; an Alerts page; web push; a service worker, manifest and offline page; three more charts on every backtest and a map of the variables tried; a larger logo. Migration `0020_alerts_push.sql`. No new dependency. No tool starts a live run: that stays the person's own act.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes, both projects | several | names and prop types in the new card and page code, a constructor type that was wider than what is used |
+  | oxlint | yes | 4 | two `void` arrows, two unbound methods in `platform/install.ts` |
+  | zod parse at boundary | yes | 0 | pattern, push subscription, stored rule and every new response are parsed; a stored rule that no longer reads is passed over |
+  | property tests (fast-check) | yes | 0 | patterns, variables, sealed fifth, card words, push addresses, results, service worker. No counterexample to keep |
+  | reference model (fc.commands) | no | | the alert and service-worker tests compare against a small reference over random steps instead |
+  | race test (fc.scheduler) | yes | 0 | many checks race on one alert; one firing |
+  | crash / fault tests | yes | 0 | the firing and its notification together or neither, at each write; market down; push service refusing |
+  | planted bugs | yes | 5 weak tests, 1 bug | see below |
+  | Stryker | yes | test gaps | core: `pattern.ts` 84.05 %, `variables.ts` 82.11 %; web: `asks.ts` 99.36 %, `results.ts` 95.31 %, `domain/pattern.ts` 84.75 %, `mcp-app.ts` 40.85 % (77.91 % of what tests reach: its window code is not). Services: `web-push.ts` 77.10 %, `lifecycle.ts` 75.62 %, `alerts.ts` 62.23 % at first. Tests added on 2026-12-30 raised them to 80.53 %, 87.63 % and 76.82 % (82.01 % together); `alerts.ts` alone is still under 80 % |
+  | npm audit | yes | 0 | passes at `high`; 1 low |
+- **Bug found by planting bugs:** the service worker deleted the old build's files before the new build's had arrived. A connection lost in between left nothing to open offline. It now keeps the new page only once all its files are here, and deletes the old ones last.
+- **Shown to fail on a planted bug:** by hand, in a copy: the service worker (8 plants), manifest icon sizes, device names, key decoding, both halves of migration 0020. Four plants survived at first: the random service-worker runs were too short to reach "visit, new build, visit", no test had an iPad, and the migration test's push delivery failed for the wrong reason. The tests were fixed and all then went red. The pattern, variables, lifecycle, alerts, push sealing, results and card-button tests: by Stryker.
+- **Looked at:** in the built-in browser on this Intel Mac: landing, sign-in, Home, Strategies, a new strategy with a backtest and 27 optimisation tests, Alerts (three tabs), the offline page, in dark and light, at 1280 and 375 px; twelve cards in a stand-in chat, dark at 640 px and light at 400 px. Icons were drawn with one headless Chrome. Found and fixed: a panel stretched past its form, slider tracks that did not line up, a hyphen for a minus sign, no word on the page after an alert was set, "Trusted" for results that are only not noise.
+- **Rules bent or disabled:** none
+- **Not verified:** a push arriving on a real phone or computer (this server has no key pair yet; the sealing is checked against RFC 8291's own example); installing on a real iPhone or Android; the card buttons in a real chat (`ui/message` was checked against a stand-in host only); migration 0020 on the live database.
+- **Open:** the Telegram panel says "the Cognis bot" without its name, because no setting holds it.
+- **Time:** about a working day, of which about an hour waiting on Stryker and the full suite.
+- **Proposed spec changes:** none
+
 ### 2026-12-29 — custom test periods, optimisation runs with the noise marked, and backtests anyone can check
 - **Type:** feature
 - **Spec:** "Execution": "Which bars a test runs on" (MN-PE-1), "Optimisation" (MN-OP-1 to 3), "Backtests anyone can check" (MN-VF-1 to 3). Owner confirmed: not yet. The owner asked for the features; the "must never" lists were built on before they were confirmed.

@@ -73,6 +73,9 @@ export default function Kit(): ReactNode {
           <Badge tone="gain">Connected</Badge>
           <Badge tone="warn">Live</Badge>
           <Badge tone="loss">Stopped</Badge>
+          <Badge tone="accent" live>
+            Running
+          </Badge>
         </div>
       </Part>
       <Part name="Controls">

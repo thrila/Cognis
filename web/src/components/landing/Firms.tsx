@@ -31,7 +31,7 @@ export function Firms() {
             {FIRMS.map((f) => (
               <li key={f.name} className="grid grid-cols-[1fr_auto] items-baseline gap-x-6 gap-y-1 border-b border-border py-5">
                 <h3 className={`display text-figure leading-8 ${f.status === 'Live' ? '' : 'text-muted'}`}>{f.name}</h3>
-                <span className={f.status === 'Live' ? 'rounded-full bg-accent px-3 py-1 text-note font-medium text-accent-ink' : 'text-note text-muted'}>{f.status}</span>
+                <span className={f.status === 'Live' ? 'rounded-button bg-accent px-3 py-1 text-note font-medium text-accent-ink' : 'text-note text-muted'}>{f.status}</span>
                 <p className="col-span-2 text-lead leading-6 text-muted">{f.text}</p>
               </li>
             ))}

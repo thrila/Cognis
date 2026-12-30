@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, HistogramSeries, LineSeries, LineStyle, type SeriesMarker, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts";
-import { axisTime, barTime, pctText, placeMarks, priceText, tipAt, type Bar, type TradeMark } from "../domain/prices.js";
+import { AreaSeries, CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, HistogramSeries, LineSeries, LineStyle, type SeriesMarker, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts";
+import { axisTime, barTime, legsOf, pctText, placeMarks, priceText, tipAt, type Bar, type TradeMark } from "../domain/prices.js";
 import { onThemeChange, token } from "../platform/theme.js";
 import { cx } from "./ui.js";
 
@@ -29,6 +29,8 @@ export interface PriceChartProps {
   readonly zones?: readonly { readonly from: number; readonly to: number; readonly text: string }[];
   /** "line" draws the close alone, for equity and recorded pools. */
   readonly look?: "candles" | "line";
+  /** Open on the newest bars when there are too many to show. */
+  readonly latest?: boolean;
   readonly format?: (v: number) => string;
   /** One line on what to look for. */
   readonly about?: string;
@@ -43,6 +45,8 @@ function isTimestamp(n: number): n is UTCTimestamp {
   return Number.isInteger(n) && n >= 0;
 }
 const NONE: readonly never[] = [];
+/** More trades than this are a tangle, and each is a series of its own. */
+const MOST_LEGS = 60;
 
 export default function PriceChart(props: PriceChartProps): ReactNode {
   const { bars } = props;
@@ -53,6 +57,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
   const zones = props.zones ?? NONE;
   const { pick, spotName } = props;
   const line = props.look === "line";
+  const latest = props.latest === true;
   const format = props.format ?? priceText;
   const [over, setOver] = useState<{ at: number; x: number; right: boolean } | null>(null);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
@@ -69,18 +74,20 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
     const border = token("--border");
     const chart = createChart(el, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: token("--text-2"), fontSize: 11, fontFamily: getComputedStyle(document.body).fontFamily },
-      grid: { vertLines: { visible: false }, horzLines: { color: border } },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: token("--text-2"), fontSize: 11, fontFamily: token("--font-sans") },
+      grid: { vertLines: { visible: false }, horzLines: { color: border, style: LineStyle.SparseDotted } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.14, bottom: 0.12 } },
-      timeScale: { borderColor: border, timeVisible: true, secondsVisible: false, rightOffset: 3, tickMarkFormatter: (t: Time, kind: TickMarkType) => (typeof t === "number" ? axisTime(t * 1_000, kind <= TickMarkType.DayOfMonth) : null) },
+      timeScale: { borderColor: border,  timeVisible: true, secondsVisible: false, rightOffset: 3, tickMarkFormatter: (t: Time, kind: TickMarkType) => (typeof t === "number" ? axisTime(t * 1_000, kind <= TickMarkType.DayOfMonth) : null) },
       localization: { timeFormatter: (t: Time) => (typeof t === "number" ? barTime(t * 1_000) : "") },
-      crosshair: { mode: CrosshairMode.Normal },
+      crosshair: { mode: CrosshairMode.Normal, vertLine: { color: token("--text-2"), labelBackgroundColor: token("--surface-2") }, horzLine: { color: token("--text-2"), labelBackgroundColor: token("--surface-2") } },
       // The page scrolls past the chart: the wheel moves the page, a drag moves the chart.
       handleScroll: { mouseWheel: false, vertTouchDrag: false, horzTouchDrag: true, pressedMouseMove: true },
       handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
     });
-    const up = token("--gain");
-    const down = token("--loss");
+    // A bar that rose is lime and one that fell is grey: told apart by brightness, not only by hue. Red is kept
+    // for money lost. The close glows faintly underneath, so the shape reads before the bars do.
+    const up = token("--bar-up");
+    const down = token("--bar-down");
     const priceFormat = { type: "custom", formatter: format, minMove: 0.00000001 } as const;
     if (zones.length > 0) {
       const shade = chart.addSeries(HistogramSeries, { priceScaleId: "zones", lastValueVisible: false, priceLineVisible: false, color: token("--zone"), autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) });
@@ -92,9 +99,19 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
         }),
       );
     }
+    const glow = { topColor: token("--glow"), bottomColor: "transparent", priceLineVisible: false, priceFormat } as const;
+    if (!line) {
+      const under = chart.addSeries(AreaSeries, { ...glow, lineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      under.setData(
+        bars.flatMap(([ms, , , , close]) => {
+          const time = ms / 1_000;
+          return isTimestamp(time) ? [{ time, value: close }] : [];
+        }),
+      );
+    }
     const series = line
-      ? chart.addSeries(LineSeries, { color: token("--accent-line"), lineWidth: 2, priceLineVisible: false, priceFormat })
-      : chart.addSeries(CandlestickSeries, { upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false, priceFormat });
+      ? chart.addSeries(AreaSeries, { ...glow, lineColor: token("--accent-line"), lineWidth: 2 })
+      : chart.addSeries(CandlestickSeries, { upColor: up, downColor: down, borderVisible: false, wickUpColor: up, wickDownColor: down, priceLineColor: token("--accent-line"), priceFormat });
     series.setData(
       bars.flatMap(([ms, open, high, low, close]) => {
         const time = ms / 1_000;
@@ -120,6 +137,13 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
         if (typeof e.time === "number") pick(e.time * 1_000);
       });
     const placed = deals;
+    // Each trade is a line from where it opened to where it closed: up or down, short or long, at a glance.
+    const legs = legsOf(bars, deals);
+    for (const l of legs.length > MOST_LEGS ? [] : legs) {
+      const [a, b] = [l.from[0] / 1_000, l.to[0] / 1_000];
+      if (!isTimestamp(a) || !isTimestamp(b)) continue;
+      chart.addSeries(LineSeries, { color: token(l.good ? "--text" : "--loss"), lineWidth: 3, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat }).setData([{ time: a, value: l.from[1] }, { time: b, value: l.to[1] }]);
+    }
     const dots = spots.flatMap((ms): SeriesMarker<Time>[] => {
       const time = ms / 1_000;
       return isTimestamp(time) ? [{ time, position: "belowBar", shape: "circle", color: token("--series-1"), size: 0.6 }] : [];
@@ -129,15 +153,18 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
         if (!isTimestamp(at)) return [];
         // An arrow points the way the order went: a long goes in up and comes out down.
         const buy = (mark.side === "long") === (mark.kind === "in");
-        const color = mark.kind === "in" ? token("--accent-text") : token(mark.good === true ? "--gain" : "--loss");
+        const color = token(mark.kind === "in" || mark.good === true ? "--text" : "--loss");
         return [{ time: at, position: buy ? "belowBar" : "aboveBar", shape: buy ? "arrowUp" : "arrowDown", color, text: placed.length > 24 ? "" : mark.text }];
       });
     // The chart wants its marks in order of time.
     createSeriesMarkers(series, [...arrows, ...dots].sort((a, b) => Number(a.time) - Number(b.time)));
     for (const l of levels) series.createPriceLine({ price: l.value, color: token(TONE[l.tone]), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: l.name });
-    chart.timeScale().fitContent();
+    // Too many bars to tell apart: a chart being followed opens on the newest, the rest a drag away.
+    const fits = Math.floor(el.clientWidth / 4);
+    if (latest && bars.length > fits) chart.timeScale().setVisibleLogicalRange({ from: bars.length - fits, to: bars.length + 2 });
+    else chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [el, table, bars, marks, levels, lines, spots, pick, theme, zones, line, format, byTime]);
+  }, [el, table, bars, marks, levels, lines, spots, pick, theme, zones, line, latest, format, byTime]);
 
   const every = Math.max(1, Math.ceil(bars.length / 60));
   const [first, last] = [bars[0], bars.at(-1)];
@@ -155,7 +182,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
           </h3>
           {props.about === undefined ? null : <p className="text-note text-text-2">{props.about}</p>}
         </div>
-        <button type="button" className="rounded-full px-2 py-1 text-small text-text-2 hover:bg-text/8 hover:text-text" aria-expanded={table} onClick={() => setTable((v) => !v)}>
+        <button type="button" className="btn btn-ghost btn-sm shrink-0 text-text-2" aria-expanded={table} onClick={() => setTable((v) => !v)}>
           {table ? "Show chart" : "Show numbers"}
         </button>
       </div>
@@ -178,16 +205,16 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
           )}
           {sides.has("in") ? (
             <li>
-              <i aria-hidden className="dot" style={{ background: "var(--accent-text)" }} />
+              <i aria-hidden className="dot" style={{ background: "var(--text)" }} />
               Trade opened
             </li>
           ) : null}
           {sides.has("out") ? (
             <li>
-              <i aria-hidden className="dot" style={{ background: "var(--gain)" }} />
-              Closed up
-              <i aria-hidden className="dot ml-2" style={{ background: "var(--loss)" }} />
-              down
+              <i aria-hidden className="line" style={{ background: "var(--text)" }} />
+              Won
+              <i aria-hidden className="line ml-2" style={{ background: "var(--loss)" }} />
+              Lost
             </li>
           ) : null}
           {zones.length === 0 ? null : (

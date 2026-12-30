@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { periodBody } from "../domain/period.js";
+import { InboxItem, MarketAlert, NotifyChannel, PatternLook, PushState, type Severity, TelegramCode } from "./schemas.js";
 import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, OptimisePart, Playbook, Pool, Programs, Readiness, RecordCheck, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio, PublicProfile, Curves, type Visibility } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
@@ -205,6 +206,19 @@ export const api = {
   follow: (listing: string) => call("/tools/follow_strategy", Started, { method: "POST", body: { listing } }),
   basket: (body: unknown) => call("/tools/test_product", Basket, { method: "POST", body }),
   startBasket: (body: unknown) => call("/tools/start_product", BasketStarted, { method: "POST", body }),
+  inbox: (signal?: AbortSignal) => call("/inbox?limit=100", z.array(InboxItem), signal === undefined ? {} : { signal }),
+  markRead: (id: string) => call(`/inbox/${encodeURIComponent(id)}/read`, z.unknown(), { method: "POST" }),
+  channels: (signal?: AbortSignal) => call("/channels", z.array(NotifyChannel), signal === undefined ? {} : { signal }),
+  dropChannel: (kind: NotifyChannel["kind"]) => call(`/channels/${kind}`, z.unknown(), { method: "DELETE" }),
+  telegramCode: () => call("/channels/telegram", TelegramCode, { method: "POST" }),
+  setWebhook: (url: string, min_severity: Severity) => call("/channels/webhook", z.object({ secret: z.string(), header: z.string() }), { method: "PUT", body: { url, min_severity } }),
+  push: (signal?: AbortSignal) => call("/push", PushState, signal === undefined ? {} : { signal }),
+  addDevice: (device: { endpoint: string; p256dh: string; auth: string; label: string }) => call("/push/devices", z.unknown(), { method: "POST", body: device }),
+  dropDevice: (endpoint: string) => call("/push/devices/remove", z.unknown(), { method: "POST", body: { endpoint } }),
+  alerts: (signal?: AbortSignal) => call("/tools/list_alerts", z.array(MarketAlert), { method: "POST", body: {}, ...(signal === undefined ? {} : { signal }) }),
+  lookFor: (body: unknown, signal?: AbortSignal) => call("/tools/check_pattern", PatternLook, { method: "POST", body, ...(signal === undefined ? {} : { signal }) }),
+  addAlert: (body: unknown) => call("/tools/create_alert", MarketAlert, { method: "POST", body }),
+  dropAlert: (alert: string) => call("/tools/delete_alert", z.unknown(), { method: "POST", body: { alert } }),
   addKey: (label: string) => call("/keys", z.object({ key_id: z.string(), key: z.string(), note: z.string() }), { method: "POST", body: { label } }),
   revokeKey: (id: string) => call(`/keys/${encodeURIComponent(id)}`, z.unknown(), { method: "DELETE" }),
 };

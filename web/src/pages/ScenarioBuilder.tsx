@@ -332,7 +332,7 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
               aria-keyshortcuts={String(i + 1)}
               title={`${SHOCK_LABEL[k]} (${String(i + 1)})`}
               onClick={() => setTool(k)}
-              className={cx("inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-small font-medium transition-colors duration-(--dur-fast)", tool === k ? "bg-accent/15 text-accent-text" : "text-text-2 hover:bg-text/8 hover:text-text")}
+              className={cx("inline-flex h-8 items-center gap-1.5 rounded-button px-2.5 text-small font-medium transition-colors duration-(--dur-fast)", tool === k ? "bg-accent/15 text-accent-text" : "text-text-2 hover:bg-text/8 hover:text-text")}
             >
               <span aria-hidden className="inline-flex size-4 items-center justify-center rounded-full" style={{ background: SHOCK_COLOR[k] }}>
                 <Icon size={11} strokeWidth={2.25} color="#000" />

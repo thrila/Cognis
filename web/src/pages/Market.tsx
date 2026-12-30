@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Check, Download, Plus, Zap } from "lucide-react";
+import { Bell, Check, Download, Plus, Zap } from "lucide-react";
 import { Facts, PageHead, Problem, Segmented } from "../components/controls.js";
 import { PoolRows } from "../components/pools.js";
 import { Link } from "../components/shell.js";
@@ -65,6 +65,11 @@ export function MarketPage(props: { asset: string }): ReactNode {
               {a.mine ? "In my assets" : "Add to my assets"}
             </Button>
           )}
+          {traded ? (
+            <Button kind="ghost" icon={Bell} href={`/app/alerts?market=${encodeURIComponent(symbol)}`}>
+              Alert me
+            </Button>
+          ) : null}
           {traded ? (
             <Button kind="primary" icon={Plus} href={`${newStrategy("garuda")}&market=${encodeURIComponent(symbol)}`}>
               New strategy

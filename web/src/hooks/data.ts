@@ -2,6 +2,7 @@ import { lookTokens, PLAIN, type Look } from "../domain/look.js";
 import { overrideTokens } from "../platform/look.js";
 import { venueWallet, type VenueWallet } from "../platform/venue-wallet.js";
 import { privy } from "../platform/privy.js";
+import { push } from "../platform/push.js";
 import { wallets, type WalletInfo } from "../platform/wallet.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, apiKey, type Outcome } from "../api/client.js";
@@ -109,6 +110,8 @@ export const session = {
     apiKey.set(key);
     currentKey = key;
     if (key !== null) signedOutBecause = null;
+    // MN-PH-3: however this device was signed out, it stops being told things.
+    else void push.off();
     for (const c of caches) c.clear();
     for (const l of keyListeners) l();
   },

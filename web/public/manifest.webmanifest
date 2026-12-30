@@ -1,0 +1,23 @@
+{
+  "id": "/app",
+  "name": "Cognis",
+  "short_name": "Cognis",
+  "description": "Test a trading strategy, run it on paper with live prices, and hear when a market moves your way.",
+  "start_url": "/app/desk",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#040606",
+  "theme_color": "#040606",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Home", "url": "/app/desk", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Alerts", "url": "/app/alerts", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
+    { "name": "New strategy", "url": "/app/playbooks/new", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

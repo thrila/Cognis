@@ -4,7 +4,8 @@ import type { ApiError } from "../api/schemas.js";
 import { arrowOf, directionOf } from "../domain/format.js";
 import { SHOCK_LABEL, type ShockKind } from "../domain/runs.js";
 import { router } from "../platform/router.js";
-import { button, type ButtonKind as RecipeKind } from "./ui/recipe.js";
+import { Spinner } from "./ui/Spinner.js";
+import { badge, button, type BadgeTone, type ButtonKind as RecipeKind } from "./ui/recipe.js";
 
 // The shared pieces every screen is built from (docs/ui-spec.md "Components"). Render only:
 // props in, markup out.
@@ -44,7 +45,7 @@ export function Button(props: {
   const cls = button(KIND[props.kind ?? "secondary"], props.size === "large" ? "hero" : "app");
   const body = (
     <>
-      {props.busy === true ? <RotateCw aria-hidden size={16} strokeWidth={1.75} className="animate-spin" /> : Icon === undefined ? null : <Icon aria-hidden size={16} strokeWidth={1.75} />}
+      {props.busy === true ? <Spinner /> : Icon === undefined ? null : <Icon aria-hidden size={16} strokeWidth={2} />}
       {props.children}
     </>
   );
@@ -75,7 +76,7 @@ export function IconButton(props: { icon: LucideIcon; label: string; shortcut?: 
       disabled={props.disabled}
       onClick={props.onClick}
       className={cx(
-        "inline-flex size-7 items-center justify-center rounded-input text-text transition-colors duration-(--dur-fast) hover:bg-text/8 active:bg-text/12 disabled:opacity-40",
+        "inline-flex size-9 items-center justify-center rounded-button text-text transition-colors duration-(--dur-fast) hover:bg-text/8 active:bg-text/12 disabled:opacity-40",
         props.pressed === true && "bg-accent/15 text-accent-text",
       )}
     >
@@ -84,18 +85,12 @@ export function IconButton(props: { icon: LucideIcon; label: string; shortcut?: 
   );
 }
 
-export type BadgeTone = "neutral" | "accent" | "gain" | "loss" | "warn";
-const BADGE: Record<BadgeTone, string> = {
-  neutral: "bg-text/8 text-text-2",
-  accent: "bg-accent/12 text-accent-text",
-  gain: "bg-gain/12 text-gain",
-  loss: "bg-loss/12 text-loss",
-  warn: "bg-warn/12 text-warn",
-};
+export type { BadgeTone };
 
-export function Badge(props: { tone?: BadgeTone; children: ReactNode; title?: string }): ReactNode {
+/** `live` blinks: only for what is running now. */
+export function Badge(props: { tone?: BadgeTone; live?: boolean; children: ReactNode; title?: string }): ReactNode {
   return (
-    <span title={props.title} className={cx("inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-full px-2 text-micro font-medium leading-none", BADGE[props.tone ?? "neutral"])}>
+    <span title={props.title} className={badge(props.tone ?? "neutral")} data-live={props.live === true ? "" : undefined}>
       {props.children}
     </span>
   );
@@ -161,9 +156,9 @@ export function Empty(props: { icon: LucideIcon; title: string; children?: React
 /** An error inline where it happened, with the reason, the fix and a retry. */
 export function Failure(props: { error: ApiError; retry?: () => void; what?: string }): ReactNode {
   return (
-    <div role="alert" className="m-3 flex items-start gap-3 rounded-card border border-loss/40 bg-loss/6 p-3">
+    <div role="alert" className="m-3 flex flex-wrap items-start gap-3 rounded-card border border-loss/40 bg-loss/6 p-3">
       <AlertTriangle aria-hidden size={18} strokeWidth={1.75} className="mt-0.5 shrink-0 text-loss" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-36 flex-1">
         <p className="font-medium">{props.what === undefined ? "This did not load." : `${props.what} did not load.`}</p>
         <p className="text-text-2">{props.error.message}</p>
         {props.error.fix === undefined ? null : <p className="text-text-2">{props.error.fix}</p>}
@@ -188,17 +183,21 @@ export function Stale(props: { error: ApiError | undefined }): ReactNode {
   );
 }
 
+/** Holds the room of what is coming. `className` gives its size. */
 export function Skeleton(props: { className: string }): ReactNode {
-  return <div aria-hidden className={cx("skeleton", props.className)} />;
+  return (
+    <div aria-hidden="true" className={`wait ${props.className}`}>
+      <Spinner size={22} />
+    </div>
+  );
 }
 
+/** The same, for a page or a panel, as tall as `rows` of what is coming, and saying what it waits for. */
 export function Loading(props: { label: string; rows?: number }): ReactNode {
   return (
-    <div role="status" aria-live="polite" className="space-y-2 p-3">
-      <span className="sr-only">{props.label}</span>
-      {Array.from({ length: props.rows ?? 5 }, (_, i) => (
-        <Skeleton key={i} className={i === 0 ? "h-8 w-2/5" : "h-14 w-full"} />
-      ))}
+    <div role="status" aria-live="polite" className="wait p-3" style={{ minHeight: 56 + 64 * ((props.rows ?? 5) - 1) }}>
+      <Spinner size={36} />
+      <p>{props.label}</p>
     </div>
   );
 }
@@ -215,7 +214,7 @@ export const SHOCK_ICON: Readonly<Record<ShockKind, LucideIcon>> = {
 export function ShockChip(props: { kind: ShockKind; suffix?: string }): ReactNode {
   const Icon = SHOCK_ICON[props.kind];
   return (
-    <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-surface px-2 text-small font-medium">
+    <span className="inline-flex h-6 items-center gap-1.5 rounded-mark border border-border bg-surface px-2 text-small font-medium">
       <span aria-hidden className="inline-flex size-4 items-center justify-center rounded-full" style={{ background: `var(--shock-${props.kind})` }}>
         <Icon size={11} strokeWidth={2.25} color="#000" />
       </span>

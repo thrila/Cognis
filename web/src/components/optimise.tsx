@@ -7,6 +7,7 @@ import { shown } from "../domain/strategy-file.js";
 import type { OptimiseRun, OverRange } from "../hooks/actions.js";
 import { money, pct } from "./backtest.js";
 import { Meter, Problem, Segmented, Switch } from "./controls.js";
+import { SpaceView } from "./space.js";
 import { LuckLine, Mini } from "./sweep.js";
 import { Badge, Button, cx, Signed } from "./ui.js";
 
@@ -56,7 +57,7 @@ function Range(props: { p: FileParam; at: OverRange; disabled: boolean; change: 
   );
 }
 
-function Cell(props: { v: Version; most: number; axes: readonly { label: string }[]; now: boolean; use: (() => void) | null }): ReactNode {
+export function VersionCell(props: { v: Version; most: number; axes: readonly { label: string }[]; now: boolean; use: (() => void) | null }): ReactNode {
   const { v } = props;
   const text = valuesText(props.axes, v.values);
   const Tag = props.use === null ? "div" : "button";
@@ -158,13 +159,14 @@ export function Optimise(props: { numbers: readonly FileParam[]; now: Readonly<R
             <LuckLine tests={judged.versions.filter((v) => v.noise.length === 0)} bar={judged.bar} />
             <Switch label="Hide noisy" on={hide} change={setHide} />
           </div>
+          <SpaceView versions={judged.versions} axes={axes} />
           {shownOnes.length === 0 ? (
             <p className="text-text-2">Nothing left once the noise is hidden. Try a longer period or shorter bars.</p>
           ) : (
             <ul className="sweep">
               {visible.map((v) => (
                 <li key={v.n}>
-                  <Cell v={v} most={most} axes={axes} now={v.values.every((x, k) => props.now[axes[k]?.name ?? ""] === x)} use={busy || props.old ? null : () => props.use(Object.fromEntries(axes.map((a, k) => [a.name, Number(shown(v.values[k] ?? 0))])))} />
+                  <VersionCell v={v} most={most} axes={axes} now={v.values.every((x, k) => props.now[axes[k]?.name ?? ""] === x)} use={busy || props.old ? null : () => props.use(Object.fromEntries(axes.map((a, k) => [a.name, Number(shown(v.values[k] ?? 0))])))} />
                 </li>
               ))}
             </ul>

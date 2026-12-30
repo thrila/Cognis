@@ -1,3 +1,9 @@
+import { AlertService } from "../service/alerts.js";
+import { LifecycleService } from "../service/lifecycle.js";
+import { PushService } from "../service/push.js";
+import { AlertRepository } from "../repository/alerts.js";
+import { PushDeviceRepository } from "../repository/push-devices.js";
+import { newPushSender, type PushFetch, type VapidKeys } from "../platform/web-push.js";
 import type { D1Database, DurableObjectNamespace, Fetcher, Queue, R2Bucket, RateLimit } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { seededRandom } from "../core/random.js";
@@ -84,6 +90,9 @@ export const Bindings = z.object({
   TELEGRAM_BOT_TOKEN: z.string().min(20).optional(),
   /** Secret token set on the Telegram bot webhook. */
   TELEGRAM_WEBHOOK_SECRET: z.string().min(16).optional(),
+  /** This server's push key pair, base64url (the private half is a secret): scripts/push-keys.mjs. Without both, push is off. */
+  VAPID_PUBLIC_KEY: z.string().regex(/^[A-Za-z0-9_-]{87}$/, "VAPID_PUBLIC_KEY must be 65 bytes as base64url").optional(),
+  VAPID_PRIVATE_KEY: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "VAPID_PRIVATE_KEY must be 32 bytes as base64url").optional(),
   /** Notification deliveries. Without it, the cron sweeper still delivers. */
   NOTIFY_QUEUE: z.custom<Queue<DeliveryJob>>(has("send", "sendBatch"), "NOTIFY_QUEUE binding (Queue) missing").optional(),
   /** The tape recorder: one object for the whole app. */
@@ -132,6 +141,8 @@ export type Bindings = z.infer<typeof Bindings>;
 
 // Compile-time proof that D1 satisfies the interface the DAOs code to.
 export const sqlDb = (db: D1Database): SqlDb => db;
+
+const vapidOf = (e: Bindings): VapidKeys | null => (e.VAPID_PUBLIC_KEY === undefined || e.VAPID_PRIVATE_KEY === undefined ? null : { publicKey: e.VAPID_PUBLIC_KEY, privateKey: e.VAPID_PRIVATE_KEY, subject: `https://${e.PUBLIC_HOST}` });
 
 const runSlots = (ns: DurableObjectNamespace): RunSlots => {
   const call = async (keyId: string, req: LimitRequest): Promise<LimitResponse> => {
@@ -338,7 +349,11 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const market = newMarketService(tapes);
   const runService = newRunService({ runs, tapes, blobs: env.TAPES === undefined ? NO_BLOBS : tapeBlobs(env.TAPES), catalog, slots: runSlots(env.KEY_LIMITS), clock, random, anchor, background });
   const watchRepo = newWatchRepository(db);
-  const notify = newNotifyService({ notifications: newNotificationRepository(db), watches: watchRepo, gate: notifyGate(env.KEY_LIMITS), queue: deliveryQueue(env.NOTIFY_QUEUE), clock, random, ownHost: env.PUBLIC_HOST, telegramSecret: env.TELEGRAM_WEBHOOK_SECRET ?? null });
+  const alertRepo = new AlertRepository(db);
+  const notify = newNotifyService({ notifications: newNotificationRepository(db), watches: watchRepo, alerts: alertRepo, gate: notifyGate(env.KEY_LIMITS), queue: deliveryQueue(env.NOTIFY_QUEUE), clock, random, ownHost: env.PUBLIC_HOST, telegramSecret: env.TELEGRAM_WEBHOOK_SECRET ?? null });
+  const store = marketStoreFor(env);
+  const alerts = new AlertService({ alerts: alertRepo, store, notify, clock, random });
+  const push = new PushService({ devices: new PushDeviceRepository(db), clock, publicKey: vapidOf(env)?.publicKey ?? null });
   const studies = newStudyService({ studies: newStudyRepository(db), tapes, catalog, runs: runService, clock, random, notify });
   const watches = newWatchService({ watches: watchRepo, notify, clock, random });
   const executionRepo = new ExecutionRepository(db);
@@ -366,7 +381,6 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
     random,
     bytes: () => crypto.getRandomValues(new Uint8Array(32)),
   });
-  const store = marketStoreFor(env);
   const assetRepo = new AssetRepository(db);
   const assets = new AssetService({ repo: assetRepo, phoenix, tokens: newTokenSearch(swapFetch, env.JUPITER_API_KEY ?? null, searchSpare), traded: async () => new Set((await store.markets()).value.map((m) => m.symbol)), clock }, assetList);
   const poolFetch: PoolFetch = (url, init) => fetch(url, init);
@@ -380,7 +394,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const profile = new ProfileService({ repo: new ProfileRepository(db), clock });
   const portfolio = new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, curves: new CurveRepository(db), clock });
   const people = new PeopleService({ profiles: profile, portfolio });
-  return { scenarios: new ScenarioService(execution, catalog), evidence: new EvidenceService(execution, store), logs: new StrategyLogService(new StrategyLogRepository(db), clock), poolSignals, promos, profile, portfolio, people, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, execution, listings, hunts, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
+  return { scenarios: new ScenarioService(execution, catalog), evidence: new EvidenceService(execution, store), logs: new StrategyLogService(new StrategyLogRepository(db), clock), poolSignals, promos, profile, portfolio, people, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, alerts, push, lifecycle: new LifecycleService(execution), execution, listings, hunts, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the
@@ -391,6 +405,11 @@ export const servicesFor = async (env: unknown, background: (work: Promise<unkno
   return buildServices(parsed.data, await anchorFor(parsed.data.DEVNET_KEYPAIR, parsed.data.DEVNET_RPC_URL), background, await vaultFor(parsed.data.VENUE_KEY_SECRET));
 };
 
+/** The minute's look at every market pattern alert with a new closed bar. */
+export const checkAlerts = (env: Bindings): Promise<number> => buildServices(env, null, () => undefined).alerts.check(ALERT_MARKETS);
+/** Markets one minute's check may ask about; they share the ten requests kept for the newest bars. */
+const ALERT_MARKETS = 6;
+
 export const deliveryFor = (env: unknown): DeliveryService => {
   const parsed = Bindings.safeParse(env);
   if (!parsed.success) throw new Error(`worker bindings: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
@@ -400,6 +419,12 @@ export const deliveryFor = (env: unknown): DeliveryService => {
     return { ok: res.ok, status: res.status };
   };
   const now = () => systemClock.now();
-  const senders = { webhook: newWebhookSender(fetchFn, now), ...(e.TELEGRAM_BOT_TOKEN === undefined ? {} : { telegram: newTelegramSender(e.TELEGRAM_BOT_TOKEN, fetchFn, now) }) };
+  const vapid = vapidOf(e);
+  const pushFetch: PushFetch = async (url, init) => {
+    // A redirect could lead anywhere, so none is followed (MN-PH-1).
+    const res = await fetch(url, { ...init, redirect: "manual" });
+    return { ok: res.ok, status: res.status };
+  };
+  const senders = { ...(vapid === null ? {} : { push: newPushSender(new PushDeviceRepository(sqlDb(e.DB)), vapid, pushFetch, now) }), webhook: newWebhookSender(fetchFn, now), ...(e.TELEGRAM_BOT_TOKEN === undefined ? {} : { telegram: newTelegramSender(e.TELEGRAM_BOT_TOKEN, fetchFn, now) }) };
   return newDeliveryService({ notifications: newNotificationRepository(sqlDb(e.DB)), senders, queue: deliveryQueue(e.NOTIFY_QUEUE), clock: systemClock });
 };

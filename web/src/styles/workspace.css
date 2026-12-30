@@ -25,12 +25,6 @@
   border-radius: var(--r-stage);
   box-shadow: inset 0 0 0 1px var(--border);
 }
-/* The dots gather away from the words. */
-.stage-dots {
-  z-index: -1;
-  -webkit-mask-image: linear-gradient(100deg, transparent 34%, #000 92%);
-  mask-image: linear-gradient(100deg, transparent 34%, #000 92%);
-}
 .stage-in {
   display: grid;
   gap: 32px 56px;
@@ -167,21 +161,18 @@
   stroke-width: 1.4;
 }
 .sketch rect {
-  fill: var(--surface);
-  stroke: var(--control-border);
-  stroke-width: 1.4;
-}
-.sketch g[data-up] rect {
   fill: var(--control-border);
 }
+.sketch g:not([data-up]) rect {
+  opacity: 0.55;
+}
+/* While the trade is open. */
 .sketch g[data-in] rect {
-  stroke: var(--accent-line);
+  fill: var(--accent-line);
+  opacity: 1;
 }
 .sketch g[data-in] path {
   stroke: var(--accent-line);
-}
-.sketch g[data-in][data-up] rect {
-  fill: var(--accent-line);
 }
 .sketch .sketch-line {
   stroke: var(--text);
@@ -294,22 +285,23 @@ button.board-row[aria-pressed="true"] {
 }
 .venue-switch {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  max-width: 520px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 660px;
 }
 .venue-switch a {
-  border: 1px solid var(--control-border);
   border-radius: var(--r-tile);
+  background: var(--surface-2);
   padding: 10px 14px;
   font-weight: 600;
+  transition: background-color var(--dur-fast);
 }
 .venue-switch a:hover {
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 88%, var(--text));
 }
 .venue-switch a[aria-current] {
-  border-color: var(--accent-text);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  box-shadow: inset 0 0 0 2px var(--accent-line);
 }
 .venue-switch span {
   display: block;
@@ -320,7 +312,7 @@ button.board-row[aria-pressed="true"] {
 .panel {
   border: 1px solid var(--border);
   border-radius: var(--r-panel);
-  background: var(--surface);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 5%, transparent), transparent 160px), var(--surface);
   padding: clamp(18px, 2.4vw, 30px);
 }
 .steps {
@@ -348,11 +340,12 @@ button.board-row[aria-pressed="true"] {
 .pick {
   display: block;
   width: 100%;
-  border: 1px solid var(--control-border);
+  border: 1px solid transparent;
   border-radius: var(--r-tile);
   padding: 16px 18px;
   text-align: left;
   transition: border-color var(--dur-fast), background-color var(--dur-fast);
+  background: var(--surface-2);
 }
 .pick:hover {
   border-color: var(--accent-line);
@@ -416,7 +409,7 @@ button.board-row[aria-pressed="true"] {
   gap: 6px;
   min-height: 44px;
   padding: 0 18px;
-  border-radius: 999px;
+  border-radius: var(--r-button);
   background: var(--accent);
   color: var(--accent-ink);
   font-size: var(--fs-small);

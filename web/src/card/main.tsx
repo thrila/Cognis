@@ -1,22 +1,32 @@
 import { StrictMode, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { z } from "zod";
-import { Backtest, Basket, Board, Chart, Deployment, DeploymentDetail, Hunt, HuntDetail, HuntPreview, Match, Programs, Readiness, Sweep, Validation } from "../api/schemas.js";
+import { Backtest, Basket, Board, Chart, Comparison, Deployment, DeploymentDetail, Hunt, HuntDetail, HuntPreview, Inspection, MarketAlert, Match, OptimisePart, PatternLook, Phases, Portfolio, Programs, Readiness, RecordCheck, ScenarioRun, StartedRun, StoppedRun, Sweep, Validation, VariablesSet } from "../api/schemas.js";
+import { AlertRow, SureView } from "../components/alerts.js";
 import { BacktestView, marksOf, money, VERDICT } from "../components/backtest.js";
 import { BasketView } from "../components/basket.js";
 import { BoardList } from "../components/board.js";
-import { DeploymentFacts, deskMarks, levelsOf, ModeBadge, running, STATUS, PnlOf } from "../components/deployment.js";
+import { CheckOutcome } from "../components/check-outcome.js";
+import { DeploymentFacts, deskMarks, levelsOf, ModeBadge, StatusBadge, PnlOf } from "../components/deployment.js";
 import { Meter } from "../components/controls.js";
+import { InspectionView } from "../components/inspection.js";
+import { VersionCell } from "../components/optimise.js";
+import { PhasesView, VariableSpace } from "../components/phases.js";
+import { ScenarioView } from "../components/scenario-view.js";
+import { ComparisonGrid } from "../components/scenario.js";
+import { SpaceView } from "../components/space.js";
 import { Funnel, HuntBadges, HuntFacts, Sol, Trial } from "../components/hunt.js";
 import PriceChart from "../components/price-chart.js";
 import { KeptRules, ProgramTable } from "../components/programs.js";
 import { ProofView } from "../components/proof.js";
-import { SweepView } from "../components/sweep.js";
-import { Badge, Signed } from "../components/ui.js";
+import { LuckLine, SweepView } from "../components/sweep.js";
+import { Badge, Button, Signed } from "../components/ui.js";
 import { Working } from "../components/working.js";
+import { judge } from "../domain/optimise.js";
 import { priceText } from "../domain/prices.js";
 import { trialWords } from "../domain/hunt.js";
 import { hoursOf, share, timeLeft } from "../domain/steps.js";
+import { asksFor } from "./asks.js";
 import { joinChat, type ToolResult } from "../platform/mcp-app.js";
 import "./card.css";
 
@@ -25,7 +35,7 @@ import "./card.css";
 
 const Envelope = z.object({ kind: z.string(), home: z.string(), data: z.unknown(), prices: Chart.nullable().catch(null) });
 
-function Prices(props: { title: string; chart: z.infer<typeof Chart> | null; marks?: ReturnType<typeof marksOf>; levels?: ReturnType<typeof levelsOf> }): ReactNode {
+function Prices(props: { title: string; chart: z.infer<typeof Chart> | null; marks?: ReturnType<typeof marksOf>; levels?: ReturnType<typeof levelsOf>; spots?: readonly number[]; spotName?: string }): ReactNode {
   const { chart } = props;
   const first = chart?.candles[0];
   const last = chart?.candles.at(-1);
@@ -37,6 +47,7 @@ function Prices(props: { title: string; chart: z.infer<typeof Chart> | null; mar
       height={260}
       {...(props.marks === undefined ? {} : { marks: props.marks })}
       {...(props.levels === undefined ? {} : { levels: props.levels })}
+      {...(props.spots === undefined ? {} : { spots: props.spots, spotName: props.spotName ?? "" })}
       source={`Garuda, ${chart.timeframe} bars`}
       summary={`${chart.symbol} went from ${priceText(first[1])} to ${priceText(last[4])}.`}
     />
@@ -73,7 +84,7 @@ function Title(props: { d: Deployment }): ReactNode {
       <h2 className="display text-sum leading-7">{props.d.name}</h2>
       <p className="mt-1 flex flex-wrap items-center gap-2 text-text-2">
         <ModeBadge mode={props.d.mode} />
-        <Badge tone={STATUS[props.d.status].tone}>{STATUS[props.d.status].label}</Badge>
+        <StatusBadge status={props.d.status} />
         {props.d.symbol} · {props.d.program} limits
       </p>
       <p className="mt-2">{props.d.status_reason ?? props.d.last?.why ?? "Waiting for the first price."}</p>
@@ -94,6 +105,80 @@ function List(props: { rows: readonly { key: string; href?: string; left: ReactN
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Nine versions of an optimisation, and where each sits in the space of its variables. */
+function OptimiseCard(props: { part: OptimisePart }): ReactNode {
+  const { part } = props;
+  const j = useMemo(() => judge([part]), [part]);
+  const most = Math.max(50, ...j.versions.flatMap((v) => v.curve.map(Math.abs)));
+  return (
+    <div className="grid gap-6">
+      <div>
+        <h2 className="display text-sum leading-7">
+          Part {part.part + 1} of {part.parts}
+        </h2>
+        <p className="mt-1 text-text-2">
+          {j.versions.length} of {part.tests_planned} versions, {j.versions.length - j.quiet} of them look like noise.
+        </p>
+        <LuckLine tests={j.versions.filter((v) => v.noise.length === 0)} bar={j.bar} />
+      </div>
+      <SpaceView versions={j.versions} axes={part.axes} />
+      <ul className="sweep">
+        {j.versions.map((v) => (
+          <li key={v.n}>
+            <VersionCell v={v} most={most} axes={part.axes} now={v.own} use={null} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Head(props: { title: string; children?: ReactNode }): ReactNode {
+  return (
+    <div className="mb-5">
+      <h2 className="display text-sum leading-7">{props.title}</h2>
+      {props.children === undefined ? null : <p className="mt-1 text-text-2">{props.children}</p>}
+    </div>
+  );
+}
+const MODE: Readonly<Record<string, string>> = { paper: "On paper: live prices, no real money", sandbox: "On your sandbox account" };
+
+function PortfolioCard(props: { p: Portfolio }): ReactNode {
+  const { deployments: d, hunts: h } = props.p;
+  return (
+    <>
+      <Head title="Your portfolio">
+        {d.running + h.running} running, {d.count + h.count} in all
+      </Head>
+      <List
+        empty="Nothing has run yet."
+        rows={[
+          ...d.items.slice(0, 8).map((x) => ({
+            key: x.id,
+            href: `/app/desk/${x.id}`,
+            left: (
+              <>
+                <b className="font-medium">{x.name}</b> <span className="text-text-2">{x.symbol}</span> <Badge>{x.mode}</Badge>
+              </>
+            ),
+            right: <Signed value={x.pnl_usd} text={money(x.pnl_usd.replace("-", ""))} />,
+          })),
+          ...h.items.slice(0, 8).map((x) => ({
+            key: x.id,
+            href: `/app/playbooks/${x.id}`,
+            left: (
+              <>
+                <b className="font-medium">{x.name}</b> <span className="text-text-2">Pump.fun</span> <Badge>{x.mode}</Badge>
+              </>
+            ),
+            right: <Sol value={x.pnl_sol} />,
+          })),
+        ]}
+      />
+    </>
   );
 }
 
@@ -167,7 +252,7 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
               href: `/app/desk/${d.id}`,
               left: (
                 <>
-                  <b className="font-medium">{d.name}</b> <span className="text-text-2">{d.symbol}</span> <Badge tone={running(d) ? "accent" : "neutral"}>{STATUS[d.status].label}</Badge>
+                  <b className="font-medium">{d.name}</b> <span className="text-text-2">{d.symbol}</span> <StatusBadge status={d.status} />
                 </>
               ),
               right: <PnlOf d={d} />,
@@ -224,6 +309,79 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
         </div>
       );
     }
+    case "phases":
+      return <PhasesView p={Phases.parse(data)} />;
+    case "variables": {
+      const v = VariablesSet.parse(data);
+      return (
+        <>
+          <Head title={v.saved === null ? "A draft, not saved" : "Saved as a new version"}>{v.note}</Head>
+          <VariableSpace variables={v.variables} />
+        </>
+      );
+    }
+    case "inspect":
+      return <InspectionView x={Inspection.parse(data)} Chart={PriceChart} />;
+    case "optimise":
+      return <OptimiseCard part={OptimisePart.parse(data)} />;
+    case "check":
+      return <CheckOutcome r={RecordCheck.parse(data)} />;
+    case "scenario":
+      return <ScenarioView r={ScenarioRun.parse(data)} Chart={PriceChart} />;
+    case "compare":
+      return <ComparisonGrid data={Comparison.parse(data)} />;
+    case "started": {
+      const r = StartedRun.parse(data);
+      return (
+        <Head title={r.again_from === undefined ? "Started" : "Started again"}>
+          {MODE[r.mode] ?? r.mode}, inside {r.program} limits. <a href={`/app/desk/${r.deployment}`} className="link-accent">Watch it</a>
+        </Head>
+      );
+    }
+    case "stopped": {
+      const r = StoppedRun.parse(data);
+      return <Head title={r.status === "stopping" ? "Stopping" : "Not running"}>{r.note}</Head>;
+    }
+    case "pattern": {
+      const l = PatternLook.parse(data);
+      return (
+        <div className="grid gap-6">
+          <div>
+            <Head title={l.words}>{l.now ? "It is there on the last closed bar." : `${l.timeframe} bars. Not there right now.`}</Head>
+            <SureView sure={l.sure} words={l.sure_words} />
+          </div>
+          <Prices title={`${l.symbol}, where it came up`} chart={prices} spots={l.recent} spotName={l.words} />
+        </div>
+      );
+    }
+    case "alert": {
+      const a = MarketAlert.parse(data);
+      return (
+        <>
+          <Head title="Watching">{a.words}, {a.timeframe} bars</Head>
+          <SureView sure={a.sure} words={a.sure_words} />
+          <p className="mt-4">
+            You will hear in your <a href="/app/alerts" className="link-accent">inbox</a> and wherever else you turned alerts on.
+          </p>
+        </>
+      );
+    }
+    case "alerts": {
+      const all = z.array(MarketAlert).parse(data);
+      return all.length === 0 ? (
+        <p>No alerts yet.</p>
+      ) : (
+        <ul className="divide-y divide-border border-y border-border">
+          {all.map((a) => (
+            <li key={a.id}>
+              <AlertRow a={a} />
+            </li>
+          ))}
+        </ul>
+      );
+    }
+    case "portfolio":
+      return <PortfolioCard p={Portfolio.parse(data)} />;
     case "product":
       return <BasketView basket={Basket.parse(data)} />;
     default:
@@ -231,7 +389,8 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
   }
 }
 
-function Drawn(props: { result: ToolResult }): ReactNode {
+function Drawn(props: { result: ToolResult; say: ((text: string) => void) | null }): ReactNode {
+  const { say } = props;
   if (props.result.isError === true) return <p className="text-text-2">{props.result.content.find((c) => c.type === "text")?.text ?? "That did not work."}</p>;
   const e = Envelope.safeParse(props.result._meta?.["cognis/card"]);
   let body: ReactNode = null;
@@ -240,7 +399,22 @@ function Drawn(props: { result: ToolResult }): ReactNode {
   } catch {
     body = null;
   }
-  return body ?? <p className="text-text-2">There is nothing to draw for this one. The answer is in the chat.</p>;
+  if (body === null) return <p className="text-text-2">There is nothing to draw for this one. The answer is in the chat.</p>;
+  const asks = say === null || !e.success ? [] : asksFor(e.data.kind, e.data.data);
+  return (
+    <>
+      {body}
+      {asks.length === 0 || say === null ? null : (
+        <div role="group" aria-label="Ask next" className="asks">
+          {asks.map((a) => (
+            <Button key={a.label} kind="secondary" onClick={() => say(a.text)}>
+              {a.label}
+            </Button>
+          ))}
+        </div>
+      )}
+    </>
+  );
 }
 
 const WAITING: Readonly<Record<string, [title: string, step: string]>> = {
@@ -249,6 +423,17 @@ const WAITING: Readonly<Record<string, [title: string, step: string]>> = {
   match_programs: ["Trying every account size", "The same rules under each one's limits"],
   run_validation: ["Testing on data it has not seen", "Three rounds, then the sealed last fifth"],
   test_product: ["Testing the basket", "Every strategy in it, together"],
+  optimize_playbook: ["Tweaking the variables", "Nine versions, each on the same bars"],
+  check_backtest: ["Running it again", "On the prices stored here"],
+  run_scenario: ["Changing the market", "The same bars, with your events in them"],
+  compare_playbooks: ["Putting them side by side", "Every strategy through every scenario"],
+  inspect_playbook: ["Reading the file on real bars", "Its lines, its signals and its trades"],
+  check_pattern: ["Looking back for the pattern", "How often it came up, and what came next"],
+  create_alert: ["Setting the alert", "Judging the pattern on past bars first"],
+  start_deployment: ["Starting it", "Checking the limits first"],
+  restart_deployment: ["Starting it again", "The same version and the same limits"],
+  stop_deployment: ["Stopping it", "Any open trade closes first"],
+  set_variables: ["Changing the variables", "Checking the file still reads"],
   preview_token_hunt: ["Reading the newest tokens", "Each one against your filters"],
 };
 function Waiting(props: { tool: string | null }): ReactNode {
@@ -260,14 +445,15 @@ function Card(): ReactNode {
   const [result, setResult] = useState<ToolResult | null>(null);
   const [cancelled, setCancelled] = useState(false);
   const [tool, setTool] = useState<string | null>(null);
+  const [canSay, setCanSay] = useState(false);
   const chat = useRef<ReturnType<typeof joinChat> | null>(null);
   useEffect(() => {
     // Strict mode runs this twice in development; the chat should be greeted once.
     if (chat.current !== null) return;
-    chat.current = joinChat({ theme: (t) => document.documentElement.setAttribute("data-theme", t), tool: setTool, result: setResult, cancelled: () => setCancelled(true) });
+    chat.current = joinChat({ theme: (t) => document.documentElement.setAttribute("data-theme", t), tool: setTool, canSay: () => setCanSay(true), result: setResult, cancelled: () => setCancelled(true) });
   }, []);
   // The observer waits for a painted frame, which a chat may not give a card out of view.
-  useEffect(() => chat.current?.resize(), [result, cancelled, tool]);
+  useEffect(() => chat.current?.resize(), [result, cancelled, tool, canSay]);
   const home = z.object({ home: z.string() }).safeParse(result?._meta?.["cognis/card"]);
   // The card cannot leave its frame: links go through the chat, which may ask first.
   const click = (e: MouseEvent<HTMLDivElement>): void => {
@@ -281,7 +467,11 @@ function Card(): ReactNode {
   };
   return (
     <div onClickCapture={click} className="p-4 text-body leading-5">
-      {result !== null ? <Drawn result={result} /> : cancelled ? <p className="text-text-2">Stopped.</p> : <Waiting tool={tool} />}
+      <p className="card-head">
+        <span aria-hidden />
+        Cognis
+      </p>
+      {result !== null ? <Drawn result={result} say={canSay ? (text) => chat.current?.say(text) : null} /> : cancelled ? <p className="text-text-2">Stopped.</p> : <Waiting tool={tool} />}
     </div>
   );
 }

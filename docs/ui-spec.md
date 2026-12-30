@@ -6,7 +6,7 @@ Companion to `docs/mvp-spec.md`. Feature behaviour and invariants live in `SPEC.
 
 Cognis looks like Apple on the outside and works like Figma on the inside: a calm, product-first marketing page, then a canvas-first workspace where the market timeline is the canvas and everything else is a panel.
 
-- **From Apple:** restraint. Neutral surfaces, one accent colour, big confident headlines, short copy, pill buttons, translucent bars, and the same pattern repeated until it feels obvious.
+- **From Apple:** restraint. Neutral surfaces, one accent colour, big confident headlines, short copy, and the same pattern repeated until it feels obvious.
 - **From Figma:** the workspace model. The work sits in the centre, navigation on the left, properties of the selected thing on the right, tools in a floating bottom bar, and a one-key way to hide the panels.
 - **Ours:** trading data needs density and honesty. Numbers use tabular figures, gains and losses never rely on colour alone, and every simulated result is labelled "Simulated".
 - **Icons:** Feather, everywhere, at one stroke weight.
@@ -47,27 +47,33 @@ Figma's UI3 redesign supplies the workspace layout; its own rule is that the wor
 
 Every value is a token in `web/src/styles/tokens.css`, the only file that may hold a colour, a pixel text size or a pixel corner; `styles.test.ts` fails when a screen writes its own. A new look is a change to that file. `/app/ui` shows every shared part in every state and lets the sizes be tried on the whole app.
 
-**The look (approved 2026-12-26).** Dark first: a new visitor gets dark, and light and "system" are there to pick. The market is grey (`--bar-up`, `--bar-down`); colour is kept for the user's own trades, limits and results. One big picture per screen with its figure on top, glass cards (`.glass-card`) under it, little text.
+**The look (approved 2026-12-26).** Dark first: a new visitor gets dark, and light and "system" are there to pick. On a price chart a bar that rose is lime and one that fell is grey (`--bar-up`, `--bar-down`), so they differ in brightness; red is kept for money lost. One big picture per screen with its figure on top, glass cards (`.glass-card`) under it, little text.
 
 - **Landscape** (`components/landscape.tsx`): a strategy's 144 tested neighbours. One ridge per stop, targets along it, height is the return, lime where it made money. Every test is a dot to hover, tap or reach with the arrow keys. Ridges rise from the back as they fill in; untested ground is flat and dim. It never draws higher or lower than the tests on either side (MN-WEB-6).
-- **Stage** (`components/stage-chart.tsx`): Home's main run at full width. The open trade is filled between its entry and the price, its stop and target are dashed with a tag at the edge, and the line under it says how much is left before we stop it.
+- **Terminal** (`pages/Terminal.tsx`): Home. See the component table below.
 - **Rail**: 92 px of icon and label on the left from 1024 px up, tabs along the bottom below that.
 
 **Colour tokens**
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--bg` | #F5F5F7 | #08090A | Page and canvas background |
-| `--surface` | #FFFFFF | #0F1112 | Panels, cards, tables |
-| `--surface-2` | #ECECEF | #16191B | Bands and wells inside a panel |
-| `--border` | #D9D9DE | #262B2D | 1 px dividers and panel edges |
-| `--text` | #1D1D1F | #F3F5F4 | Primary text |
-| `--text-2` | #65656A | #A0A8A5 | Secondary text, labels |
-| `--accent` | #AEF244 | #AEF244 | The logo's lime: a fill, never text on light |
-| `--accent-text` / `--accent-line` | #4F7000 / #5F8A00 | #C9F77A / #AEF244 | The accent as words / as a drawn line |
-| `--gain` | #187030 | #AEF244 | Positive P&L (always with + sign and ↑) |
-| `--loss` | #C4261D | #FF7264 | Negative P&L (always with − sign and ↓) |
-| `--warn` | #9A5B00 | #FF9F0A | Warnings, "Live" |
+| `--bg` | #F4F6F4 | #040606 | Page and canvas background |
+| `--surface` | #FFFFFF | #0B0F10 | Panels, cards, tables |
+| `--surface-2` | #E6EAE6 | #1A2123 | Bands and wells inside a panel |
+| `--border` | #C9CFC8 | #262F31 | 1 px dividers and panel edges |
+| `--text` | #080A09 | #FFFFFF | Primary text |
+| `--text-2` | #505653 | #B4C0BB | Secondary text, labels |
+| `--accent` | #B4FF39 | #B4FF39 | The logo's lime: a fill, never text on light |
+| `--accent-text` / `--accent-line` | #456500 / #5A8600 | #C2FF57 / #B4FF39 | The accent as words / as a drawn line |
+| `--gain` | #187030 | #B4FF39 | Positive P&L (always with + sign and ↑) |
+| `--loss` | #C8201C | #FF6156 | Negative P&L (always with − sign and ↓) |
+| `--warn` | #8A5000 | #FFB020 | Warnings, "Live" |
+
+**The ground** is the logo's own shape: nine broad bands that start apart and are pressed together (`domain/streams.ts`, `components/ground.tsx`). One is plain, the next ruled, the next dotted, like a print. They come out of the dark on the left, where the words are (`--stream`, `--stream-print`), run on past the right edge, and stand behind every page but the front one. The front page has **the stripes** instead (`domain/stripes.ts`, `components/landing/Stripes.tsx`): the logo's strokes as a 1970s wall graphic, five colours side by side (`--band-1` to `--band-5`), climbing behind the landscape to the lime gate, under the grain of a print. On a wide page they always pass to the right of the headline. The figures under the landscape stand on split flaps, and a third of the tests run along a ticker tape.
+
+**Motion** is slow and has a cause: a card lights under the pointer, a button's icon steps forward, bars arrive in order, sections rise as they are reached. All of it stops for reduced motion.
+
+**Corners are square-ish:** 2 px marks, 4 px inputs, buttons and items, 6 px cards, 8 px panels. Only dots are round.
 
 Every word colour is at least 4.5:1 on all three surfaces, and every line that identifies a control at least 3:1, in both themes. A test measures them.
 
@@ -75,9 +81,9 @@ Every word colour is at least 4.5:1 on all three surfaces, and every line that i
 
 **Type**
 
-- Font: Geist (`@fontsource-variable/geist`), for words, headings and numbers. Numbers have digits of one width (`tabular-nums`) so columns line up. The main figure of a screen is huge and light (`.hero-figure`, weight 300), with its cents quieter.
+- Font: Onest (`@fontsource-variable/onest`), for words, headings and numbers. Numbers have digits of one width (`tabular-nums`) so columns line up. The main figure of a screen is huge and light (`.hero-figure`, weight 300), with its cents quieter.
 - Code and JSON: `"JetBrains Mono", ui-monospace, monospace`, 13 px.
-- Both faces are bundled with the app (`@fontsource-variable/geist`, `@fontsource-variable/jetbrains-mono`), never fetched from a third party; the browser downloads only the scripts a page uses (latin only for most).
+- Both faces are bundled with the app (`@fontsource-variable/onest`, `@fontsource-variable/jetbrains-mono`), never fetched from a third party; the browser downloads only the scripts a page uses (latin only for most).
 
 | Role | Size | Used for |
 | --- | --- | --- |
@@ -156,17 +162,22 @@ Fifteen components build every screen; each has default, hover, focus, active, d
 
 | Component | Spec |
 | --- | --- |
-| Button | Pill, 32 px tall in the app, 44 px on Home. One recipe for the whole product (`components/ui/recipe.ts`). Primary: `--accent` fill, `--accent-ink` text. Secondary: 1 px `--accent-line` outline. Ghost: no border, for toolbars. Destructive: `--loss` text, confirm on click |
-| Icon button | 28 px square, 16 px Feather icon, tooltip with name and shortcut after 400 ms |
+| Button | Two parts: the words, and the icon in a darker cell of its own on the right. Without an icon it is one part; a ghost button has no ground. One recipe for the whole product (`components/ui/recipe.ts`), 32 to 48 px tall, at least 44 px on touch. Primary is `--accent` with `--accent-ink` words, secondary `--surface-2`, destructive `--loss`. While it works, the spinner takes the icon's cell |
+| Icon button | 36 px square, 16 px icon, tooltip with name and shortcut after 400 ms |
 | Input / Select | 32 px, 6 px radius, 1 px `--border`, focus ring 2 px `--accent` at 40%; inline error text under the field |
-| Segmented control | Apple-style pill track; used for Replay / Live, Light / Dark, chart ranges |
+| Segmented control | A recessed slot with the chosen option filled in the text colour; used for Replay / Live, Light / Dark, chart ranges |
 | Checkbox / Toggle | Checkbox for settings in panels; toggle only for on/off that applies instantly |
 | Panel section | Figma-style: 12 px label header in sentence case with a collapse chevron and optional "+" action; 12 px padding |
 | Data table | Sticky header, sortable columns, tabular numbers right-aligned, 32 px rows, row hover, selection syncs with the inspector |
-| Metric tile | Label (12 px), value (20 px JetBrains Mono, one line), delta with sign and arrow; used in reports |
-| Timeline chart | TradingView Lightweight Charts; shock windows as coloured bands with their icon at the top edge; fills as ▲ / ▼ markers; crosshair shows tick, price, equity |
+| Metric tile | Label (12 px), value (20 px, digits of one width, one line), delta with sign and arrow; used in reports |
+| Timeline chart | TradingView Lightweight Charts; shock windows as coloured bands with their icon at the top edge; fills as ▲ / ▼ markers; crosshair shows tick, price, equity. A chart being followed opens on its newest bars. Each trade is also a line from where it opened to where it closed: the text colour if it won, red if it lost. The close glows faintly under the bars|
+| Bars | Chart.js (`components/bar-plot.tsx`): the scale on the right, days along the foot. Gains are solid and go up, losses are striped and go down. `stacked` stands each bar on the one before it, so the last ends at the whole. Pointing or the arrow keys read each one |
+| Day grid | `components/day-grid.tsx`: every day of a test, a column a week. Lime made money, striped red lost it, stronger the more it was |
+| Spinner | `components/ui/Spinner.tsx`: the logo's hexagon with its lime part running round, in the size and colour of where it is |
+| Slider / Switch / Meter | A fader with a notch / a square switch / a striped bar |
+| Home | A terminal: tiles that share 1 px edges. A status strip (runs, a total for each kind of money, the clock), the runs, one run up close, how much room it has left, what each trade made, what moved most today, the inbox. Picking a run changes every tile. One column on a phone |
 | Shock chip | Coloured chip with Feather icon and name; draggable along the timeline; resize handles set duration |
-| Badge | Small pill: "Simulated", "Approximate", severity (info, notable, urgent), track status |
+| Badge | A quiet tag with a 7 px block of its tone at the left edge and plain words. The block breathes only while the thing it names is running |
 | JSON editor | CodeMirror 6 with validation errors from the same zod schema the server uses; errors underlined and listed in the inspector |
 | Inbox item | Icon by source, title, one-line body, time, unread dot; click opens its run or pool |
 | Command palette | ⌘K / Ctrl K: jump to any pool, run or strategy, or run an action ("Start run", "Add rug pull") |
@@ -182,7 +193,7 @@ Home is the only Apple-style page; every other screen lives inside the workspace
 
 What Cognis is must be clear at a glance to someone who trades crypto but has never heard of it: a simulator that stress-tests their trading strategy, with their AI agent doing the testing so it takes minutes. Apple-style: one plain headline (no gradient text, no badge above it), short copy, one large picture per section, plenty of space (112 px between sections), sections alternating `--bg` and `--surface`. Section titles are 48 / 52, weight 600, with a full stop. (Owner direction, 2026-12-11.)
 
-1. Hero, left: "Trade the one that holds up" (approved 2026-12-26) over a landscape of 144 real tests of one of our own starters, with a primary "Build a strategy" and a secondary "See how it works". The line under it says how many made money and that none beat luck, and carries "Simulated". Then twelve starter runs against the account's limits.
+1. Hero, left: "Break it before the market does" (2026-12-30, the owner asked for a catchier line; not yet confirmed) over a landscape of 144 real tests of one of our own starters, with "Connect your agent" and "Watch it work". Three figures under it say how many versions were tested, made money and beat luck, over a line that carries "Simulated". On a phone the words, a smaller and finer landscape and the figures share the first screen, and the agents are marks without names. Then twelve starter runs against the account's limits.
 2. "Pilots crash in simulators, not planes." One line on why: the market is real, disasters are on demand, losing costs nothing.
 3. "How it works." Three columns, each a small picture over a title and two lines: a recorded market (one-second bars), shocks on purpose (the five shock chips), a result you can check (stress score and report hash on devnet).
 4. "Your agent does the grind." An example MCP tool-call log next to a chart of stress score by strategy version, ending with a held-back test bar.
@@ -214,7 +225,7 @@ Every screen ships with its empty, loading and error states, meets WCAG 2.2 AA, 
 **States**
 
 - Empty: one line of what goes here, one primary action ("No runs yet. Start one from a strategy."), a 48 px Feather icon in `--text-2`.
-- Loading: skeleton rows and chart outlines, never a spinner for more than 300 ms of content.
+- Loading: the one spinner in the middle of the room of what is coming, after 160 ms, so a quick answer never flashes it. A panel or page also says what it waits for.
 - Error: inline in the panel that failed, with the reason and a retry; the rest of the screen keeps working.
 - Live data stale: a yellow "Feed delayed 42 s" badge in the top bar when CoinGecko updates stop.
 

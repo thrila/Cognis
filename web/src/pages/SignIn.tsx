@@ -28,7 +28,7 @@ function ProviderLink(props: { provider: string }): ReactNode {
   return (
     <a
       href={oauthStart(props.provider)}
-      className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-control-border bg-surface text-body font-medium text-text hover:bg-text/8 active:bg-text/12"
+      className="btn btn-quiet btn-md w-full"
     >
       <Mark />
       {p.label}
@@ -56,7 +56,7 @@ export function SignInPage(): ReactNode {
 
   return (
     <div className="flex min-h-full flex-col bg-bg">
-      <header className="flex h-12 items-center px-4">
+      <header className="flex h-16 items-center px-4">
         <Logo to="/" />
       </header>
       <main id="canvas" className="flex flex-1 items-start justify-center px-4 py-10 sm:items-center">
@@ -105,7 +105,7 @@ export function SignInPage(): ReactNode {
                 type="button"
                 disabled={wallet.busy}
                 onClick={() => void wallet.run(w.name)}
-                className="flex h-11 w-full items-center gap-3 rounded-full border border-control-border bg-surface px-4 text-body font-medium text-text hover:bg-text/8 disabled:opacity-50"
+                className="btn btn-quiet btn-lg w-full !justify-start gap-3"
               >
                 {w.icon === null ? <Wallet aria-hidden size={20} strokeWidth={1.75} /> : <img src={w.icon} alt="" className="size-5 rounded-mark" />}
                 Continue with {w.name}
@@ -114,7 +114,7 @@ export function SignInPage(): ReactNode {
             {wallets.length > 0 ? (
               <p className="text-note text-text-2">{wallet.busy ? "Approve the message in your wallet. It is text, not a transaction." : "You sign a message. No transaction, no fee, no access to your funds."}</p>
             ) : onPhone() ? (
-              <a href={openInPhantom()} className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-accent text-body font-medium text-accent-ink">
+              <a href={openInPhantom()} className="btn btn-primary btn-lg w-full">
                 <Wallet aria-hidden size={18} strokeWidth={1.75} />
                 Open in Phantom
               </a>

@@ -2,6 +2,7 @@ import { hasTarget } from "../domain/runway.js";
 import type { ReactNode } from "react";
 import type { Backtest, Match } from "../api/schemas.js";
 import type { TradeMark } from "../domain/prices.js";
+import { ResultCharts } from "./result-charts.js";
 import { Corridor, type ToneLine } from "./corridor.js";
 import { Badge, Signed } from "./ui.js";
 
@@ -94,6 +95,7 @@ export function BacktestView(props: { backtest: Backtest; children?: ReactNode; 
         </div>
       )}
       <Corridor points={result.curve.map((c) => ({ at: c.at, equity: Number(c.equity) }))} lines={lines} height={320} label={`Backtest equity on ${program.name}: ends at ${money(result.final_equity)}`} />
+      <ResultCharts result={result} />
       {props.children === undefined ? null : <div className="mt-8">{props.children}</div>}
       <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-3">
         {facts.map(([k, val]) => (

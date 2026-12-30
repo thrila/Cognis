@@ -20,6 +20,13 @@ export const STATUS: Record<Deployment["status"], { label: string; tone: "accent
   breached: { label: "Breached", tone: "loss" },
 };
 
+/** How a run stands. It blinks while the run is going. */
+export const StatusBadge = (props: { status: Deployment["status"] }): ReactNode => (
+  <Badge tone={STATUS[props.status].tone} live={props.status === "active"}>
+    {STATUS[props.status].label}
+  </Badge>
+);
+
 export function ModeBadge(props: { mode: Deployment["mode"] }): ReactNode {
   if (props.mode === "live") return <Badge tone="warn">Live evaluation</Badge>;
   return <Badge>{props.mode === "paper" ? "Paper" : "Sandbox"}</Badge>;

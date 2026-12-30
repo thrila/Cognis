@@ -52,11 +52,17 @@ const Row = z
     }),
   );
 
+/** What fired: a watch or an alert. The table is one of two names written here, never input. */
+export interface Firing {
+  readonly table: "watches" | "alerts";
+  readonly id: string;
+}
+
 export interface NotificationDao {
   /** Inserts the notification, or, when the id exists (a dedupe merge), counts one more. */
   upsert(row: Omit<NotificationRow, "count" | "readAt">): SqlStatement;
-  /** Inserts only if the watch's current firing is this notification (see migrations/0005). */
-  insertForWatch(row: Omit<NotificationRow, "count" | "readAt">, watchId: string): SqlStatement;
+  /** Inserts only if the current firing of a watch or an alert is this notification (see migrations/0005). */
+  insertForFiring(row: Omit<NotificationRow, "count" | "readAt">, from: Firing): SqlStatement;
   get(userId: string, id: string): Promise<NotificationRow | null>;
   /** For delivery workers only: they hold an id from the outbox, not a caller. */
   getForDelivery(id: string): Promise<NotificationRow | null>;
@@ -80,15 +86,15 @@ class Notifications implements NotificationDao {
       .bind(r.id, r.userId, r.keyId, r.source, r.agentName, r.severity, r.title, r.body, r.linksJson, r.dedupeKey, r.createdAt);
   }
 
-  insertForWatch(r: Omit<NotificationRow, "count" | "readAt">, watchId: string): SqlStatement {
+  insertForFiring(r: Omit<NotificationRow, "count" | "readAt">, from: Firing): SqlStatement {
     return this.db
       .prepare(
         `INSERT INTO notifications (id, user_id, key_id, source, agent_name, severity, title, body, links_json, dedupe_key, count, created_at, read_at)
          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NULL
-         WHERE EXISTS (SELECT 1 FROM watches WHERE id = ? AND fire_id = ?)
+         WHERE EXISTS (SELECT 1 FROM ${from.table} WHERE id = ? AND fire_id = ?)
          ON CONFLICT (id) DO NOTHING`,
       )
-      .bind(r.id, r.userId, r.keyId, r.source, r.agentName, r.severity, r.title, r.body, r.linksJson, r.dedupeKey, r.createdAt, watchId, r.id);
+      .bind(r.id, r.userId, r.keyId, r.source, r.agentName, r.severity, r.title, r.body, r.linksJson, r.dedupeKey, r.createdAt, from.id, r.id);
   }
 
   async get(userId: string, id: string): Promise<NotificationRow | null> {

@@ -701,3 +701,46 @@ export type PublicBook = z.infer<typeof PublicBook>;
 /** Someone's public page: only what they chose to show, and paper runs only. */
 export const PublicProfile = z.object({ handle: z.string(), display_name: z.string(), bio: z.string(), picture_at: z.number().nullable(), since: z.string(), usd: PublicBook, sol: PublicBook, note: z.string() });
 export type PublicProfile = z.infer<typeof PublicProfile>;
+
+// Agents over a whole strategy, market pattern alerts, the inbox and push (SPEC.md).
+export const PhaseState = z.enum(["done", "now", "failed", "waiting", "yours"]);
+export type PhaseState = z.infer<typeof PhaseState>;
+export const Variable = z.object({ name: z.string(), label: z.string(), value: ParamValue, min: z.number().optional(), max: z.number().optional(), step: z.number().optional(), changed: z.boolean().optional() });
+export type Variable = z.infer<typeof Variable>;
+export const Phases = z.object({
+  playbook: z.string(),
+  name: z.string(),
+  universe: z.array(z.string()),
+  timeframe: z.string(),
+  program: z.string(),
+  phases: z.array(z.object({ name: z.string(), state: PhaseState, says: z.string() })),
+  variables: z.array(Variable),
+  runs: z.array(z.object({ id: z.string(), mode: z.string(), status: z.string(), program: z.string(), starting: z.string(), equity: z.string(), created_at: z.number(), ended_at: z.number().nullable() })),
+  next: z.string(),
+});
+export type Phases = z.infer<typeof Phases>;
+export const VariablesSet = z.object({ saved: z.object({ playbook: z.string() }).nullable(), from: z.string().optional(), variables: z.array(Variable), note: z.string() });
+export type VariablesSet = z.infer<typeof VariablesSet>;
+export const StartedRun = z.object({ deployment: z.string(), mode: z.string(), playbook: z.string(), program: z.string(), again_from: z.string().optional() });
+export type StartedRun = z.infer<typeof StartedRun>;
+export const StoppedRun = z.object({ deployment: z.string(), status: z.string(), note: z.string() });
+export type StoppedRun = z.infer<typeof StoppedRun>;
+
+export const Severity = z.enum(["info", "notable", "urgent"]);
+export type Severity = z.infer<typeof Severity>;
+export const Sure = z.object({ times: z.number(), worked: z.number(), usual: z.number(), share: z.number().nullable(), low: z.number().nullable(), high: z.number().nullable(), verdict: z.enum(["too_few", "usual", "better", "worse"]), move: z.number().nullable() });
+export type Sure = z.infer<typeof Sure>;
+export const PatternLook = z.object({ symbol: z.string(), timeframe: z.string(), words: z.string(), now: z.boolean(), recent: z.array(z.number()), sure: Sure, sure_words: z.string(), after_bars: z.number(), note: z.string() });
+export type PatternLook = z.infer<typeof PatternLook>;
+export const MarketAlert = z.object({ id: z.string(), name: z.string(), symbol: z.string(), timeframe: z.string(), words: z.string(), severity: Severity, cooldown_bars: z.number(), sure: Sure, sure_words: z.string(), fired: z.number(), last_fired: z.object({ bar: z.number(), at: z.number() }).nullable(), created_at: z.number() });
+export type MarketAlert = z.infer<typeof MarketAlert>;
+/** What a notification points at. */
+const InboxLinks = z.object({ run: z.string().optional(), market: z.string().optional(), strategy: z.string().optional() }).nullable().catch(null);
+export const InboxItem = z.object({ id: z.string(), source: z.string(), agent: z.string().nullable(), severity: Severity, title: z.string(), body: z.string(), links: InboxLinks, count: z.number(), created_at: z.number(), read: z.boolean(), label: z.string().nullable() });
+export type InboxItem = z.infer<typeof InboxItem>;
+export const NotifyChannel = z.object({ kind: z.enum(["telegram", "webhook", "push"]), target: z.string(), min_severity: Severity });
+export type NotifyChannel = z.infer<typeof NotifyChannel>;
+export const PushState = z.object({ key: z.string().nullable(), devices: z.array(z.object({ id: z.string(), label: z.string(), created_at: z.number() })) });
+export type PushState = z.infer<typeof PushState>;
+export const TelegramCode = z.object({ code: z.string(), expires_at: z.number(), send: z.string() });
+export type TelegramCode = z.infer<typeof TelegramCode>;

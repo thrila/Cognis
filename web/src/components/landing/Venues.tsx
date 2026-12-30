@@ -15,7 +15,7 @@ const VENUES = [
 export function Venues(props: { promo?: ReactNode }) {
   return (
     <section className="inset ink" aria-labelledby="venues-title">
-      <Texture seed={4} cell={9} className="par inset-x-0 -top-[15%] h-[130%] w-full text-white/8" />
+      <Texture className="par -right-[14%] -top-[10%] h-[120%] text-white/5" />
       <div className="container-page relative py-20 sm:py-32">
         <h2 id="venues-title" className="max-w-xl text-large leading-7 text-muted">
           One loop for every market where an edge might live.

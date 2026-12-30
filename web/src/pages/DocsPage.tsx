@@ -44,11 +44,11 @@ export function DocsPage() {
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <p className="eyebrow hidden lg:block">Guide</p>
           <nav aria-label="On this page" className="flex gap-2 overflow-x-auto pb-1 text-sm lg:mt-4 lg:block lg:space-y-1 lg:overflow-visible lg:pb-0">
-            <a href="#how-runs-work" className="shrink-0 rounded-full border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">How runs work</a>
-            <a href="#shocks" className="shrink-0 rounded-full border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">Shocks</a>
-            <a href="#trading" className="shrink-0 rounded-full border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">Validate and trade</a>
-            <a href="#mcp" className="shrink-0 rounded-full border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">MCP setup</a>
-            <a href="#live-guide" className="shrink-0 rounded-full border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">Live guide</a>
+            <a href="#how-runs-work" className="shrink-0 rounded-button border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">How runs work</a>
+            <a href="#shocks" className="shrink-0 rounded-button border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">Shocks</a>
+            <a href="#trading" className="shrink-0 rounded-button border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">Validate and trade</a>
+            <a href="#mcp" className="shrink-0 rounded-button border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">MCP setup</a>
+            <a href="#live-guide" className="shrink-0 rounded-button border border-border px-3 py-1.5 text-muted hover:bg-surface hover:text-text lg:block lg:border-0 lg:px-2">Live guide</a>
           </nav>
           <div className="mt-6 hidden rounded-card border border-border bg-surface p-4 lg:block">
             <p className="text-xs leading-5 text-muted">Stress runs, backtests and paper trades are simulated. Only a live evaluation you start yourself places orders.</p>

@@ -1,49 +1,21 @@
-import { Check, Download, Fingerprint, RotateCw, TriangleAlert, Upload } from "lucide-react";
+import { Download, Fingerprint, RotateCw, Upload } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import type { Backtest } from "../api/schemas.js";
 import { tradesCsv } from "../domain/optimise.js";
 import { readRecord, useCheckRecord, useDownload } from "../hooks/actions.js";
 import { saveFile } from "../platform/files.js";
-import { money } from "../components/backtest.js";
+import { CheckOutcome } from "../components/check-outcome.js";
 import { Problem } from "../components/controls.js";
 import { Link } from "../components/shell.js";
-import { Button, cx } from "../components/ui.js";
+import { Button } from "../components/ui.js";
 import { TokenLogo } from "../components/ui/TokenLogo.js";
 
 // A backtest anyone can check: what names it, what it was made of, and running it again.
 
 function Outcome(props: { check: ReturnType<typeof useCheckRecord> }): ReactNode {
-  const r = props.check.result;
-  if (props.check.error !== null) return <Problem error={props.check.error} />;
-  if (r === null || props.check.busy) return null;
-  const parts: [string, boolean][] = [
-    ["Record", r.record_whole],
-    ...r.bars.map((b): [string, boolean] => [`${b.symbol} prices`, b.same]),
-    [`${String(r.now.trades)} trades and the result`, r.result_same],
-  ];
-  return (
-    <div role="status" className={cx("check-outcome", r.same && "is-same")}>
-      <p className="flex items-center gap-2 text-lead font-medium">
-        {r.same ? <Check size={18} aria-hidden /> : <TriangleAlert size={18} aria-hidden />}
-        {r.same ? "The same" : "Not the same"}
-      </p>
-      <p className="mt-1 text-text-2">{r.why}</p>
-      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
-        {parts.map(([name, same]) => (
-          <li key={name} className={cx("flex items-center gap-1.5", same ? "text-text-2" : "text-warn")}>
-            {same ? <Check size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}
-            {name}
-            <span className="sr-only">{same ? "the same" : "not the same"}</span>
-          </li>
-        ))}
-      </ul>
-      {r.result_same ? null : (
-        <p className="mt-3 num">
-          Recorded: {money(r.then.net_pnl)} over {r.then.trades} trades. Now: {money(r.now.net_pnl)} over {r.now.trades}.
-        </p>
-      )}
-    </div>
-  );
+  const { result, error, busy } = props.check;
+  if (error !== null) return <Problem error={error} />;
+  return result === null || busy ? null : <CheckOutcome r={result} />;
 }
 
 export function RecordPanel(props: { backtest: Backtest }): ReactNode {

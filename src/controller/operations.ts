@@ -15,6 +15,8 @@ import { ReadLogInput, WriteLogInput } from "../service/strategy-log.js";
 import { PoolEdgeInput, PoolEdgeWire } from "../service/pool-signals.js";
 import { ProfilePatch } from "../model/profile.js";
 import { ProfileWire } from "../service/profile.js";
+import { AlertInput, LookInput } from "../service/alerts.js";
+import { PhasesInput, RestartInput, VariablesInput } from "../service/lifecycle.js";
 import { WatchInput } from "../service/watches.js";
 import { BacktestPlaybookInput, CandlesInput, InspectInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
 
@@ -50,6 +52,13 @@ export const inputError = (error: z.ZodError): AppError => {
 };
 
 const scenarioWire = z.union([z.string(), z.looseObject({})]).describe('a ready-made one (calm, flash_crash, squeeze, gap_down, whipsaw, dead_market, thin_book, feed_down), a saved "scn_..." id, or a scenario written out as get_scenario_schema shows');
+const patternWire = {
+  symbol: z.string().describe('a Garuda market, e.g. "SOL"'),
+  timeframe: z.enum(["5m", "15m", "1h", "4h"]).optional().describe("default 1h"),
+  pattern: z
+    .looseObject({ kind: z.enum(["breakout", "trend_cross", "big_move", "squeeze", "stretched", "engulfing", "price"]) })
+    .describe('one of {kind:"breakout",side,length 5-200} {kind:"trend_cross",side,fast,slow} {kind:"big_move",side up|down|either,size 1-20 times the usual range} {kind:"squeeze",length 30-200} {kind:"stretched",side,level 55-95 (RSI)} {kind:"engulfing",side} {kind:"price",side,level}. side is up or down'),
+};
 const runWire = z.string().describe("a dep_ or hunt_ id");
 
 const op = <W extends z.ZodObject, P extends z.ZodType>(
@@ -411,6 +420,43 @@ export const OPERATIONS: readonly Operation[] = [
     StartDeploymentInput,
     (ctx, i) => ctx.services.execution.start(ctx.caller.userId, i),
   ),
+  op(
+    "restart_deployment",
+    "Run a finished paper or sandbox deployment again: the same playbook version, account, limits and guardrails, as a new run. The old one keeps its record. A live run cannot be started from here.",
+    z.strictObject({ deployment: z.string().describe("a dep_ id that has ended") }),
+    RestartInput,
+    (ctx, i) => ctx.services.lifecycle.restart(ctx.caller.userId, i),
+  ),
+  op(
+    "get_strategy_phases",
+    "Where one strategy stands from its file to live: build, test, validate, paper, live, each with its state and the tools for it, its variables with their bounds, its runs, and what to do next. Start here when picking up a strategy.",
+    z.strictObject({ playbook: playbookRef, program: z.string().optional().describe("tier id from list_programs (default squire)") }),
+    PhasesInput,
+    (ctx, i) => ctx.services.lifecycle.phases(ctx.caller.userId, i),
+  ),
+  op(
+    "set_variables",
+    "Change a strategy file's variables: value, min, max, step or label, for any of them at once. Widen the bounds to give optimize_playbook more room. Saves the next version, or with save false returns the changed draft to try first. Nothing else in the file moves.",
+    z.strictObject({ playbook: playbookRef, set: z.record(z.string(), z.strictObject({ value: z.union([z.number(), z.boolean()]).optional(), min: z.number().optional(), max: z.number().optional(), step: z.number().optional(), label: z.string().optional() })).describe('by variable name, e.g. {"length": {"value": 20, "max": 80}}'), save: z.boolean().optional().describe("default true") }),
+    VariablesInput,
+    (ctx, i) => ctx.services.lifecycle.setVariables(ctx.caller.userId, ctx.agent, i),
+  ),
+  op(
+    "check_pattern",
+    "How sure a market pattern is: how often it came up in stored bars, how often price then went its way, how often it does that anyway, and whether the difference is more than luck. Makes nothing. Use it before create_alert, and before building a strategy on a pattern.",
+    z.strictObject(patternWire),
+    LookInput,
+    (ctx, i) => ctx.services.alerts.look(i),
+  ),
+  op(
+    "create_alert",
+    "Tell the user when a market pattern appears on a closed bar at Garuda: in their inbox and on the phone, Telegram or webhook they set up. At most 20. An alert never trades.",
+    z.strictObject({ ...patternWire, name: z.string().optional(), severity: z.enum(["info", "notable", "urgent"]).optional(), cooldown_bars: z.number().int().optional().describe("bars to stay quiet after firing, 0 to 500 (default 6)") }),
+    AlertInput,
+    (ctx, i) => ctx.services.alerts.create(ctx.caller.userId, i),
+  ),
+  same("list_alerts", "The user's market pattern alerts: what each looks for, how sure it is, and when it last fired.", Empty, async (ctx) => ok(await ctx.services.alerts.list(ctx.caller.userId))),
+  op("delete_alert", "Delete a market pattern alert.", z.strictObject({ alert: z.string().describe("alert_ id") }), z.strictObject({ alert: idSchema("alert") }), (ctx, i) => ctx.services.alerts.remove(ctx.caller.userId, i.alert)),
   op(
     "inspect_playbook",
     "Look at a strategy file on real bars before testing it, up to where the sealed last fifth begins: its plotted lines, the bars each named signal was true on, and where it would open a trade when flat, with the reasons. Use it to see why a file does or does not trade.",

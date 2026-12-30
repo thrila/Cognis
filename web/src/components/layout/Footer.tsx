@@ -67,7 +67,7 @@ export function Footer() {
         <div className="grid gap-8 md:grid-cols-[1.2fr_2fr]">
           <div>
             <Link to="/" className="inline-flex rounded-input" aria-label="Cognis home">
-              <Wordmark height={30} />
+              <Wordmark height={48} />
             </Link>
             <p className="mt-3 max-w-xs text-sm leading-6 text-muted">
               Test a trading strategy against real limits, then trade it inside them.

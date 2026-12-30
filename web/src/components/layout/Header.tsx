@@ -35,24 +35,24 @@ export function Header() {
 
   return (
     <header className="site-header sticky top-0 z-40 px-3 pt-2">
-      <div className="glass mx-auto flex h-13 max-w-[1200px] items-center justify-between gap-6 rounded-full border border-border pl-5 pr-2">
+      <div className="glass mx-auto flex h-13 max-w-[1200px] items-center justify-between gap-6 rounded-button border border-border pl-5 pr-2">
         <Link to="/" className="flex shrink-0 items-center gap-2 rounded-input py-1" aria-label="Cognis home">
-          <Wordmark height={24} />
+          <Wordmark height={34} />
         </Link>
 
-        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
           {LINKS.map((link) => (
             <Link
               key={link.to}
               to={link.to}
-              className="rounded-full px-3 py-2 text-sm text-muted transition-colors hover:bg-surface hover:text-text"
+              className="rounded-button px-3 py-2 text-sm text-muted transition-colors hover:bg-surface hover:text-text"
             >
               {link.label}
             </Link>
           ))}
         </nav>
 
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-2 lg:flex">
           <Link to={signedIn ? '/app/desk' : '/app/sign-in'} className={buttonClass('ghost', 'sm')}>
             {signedIn ? 'Open the app' : 'Sign in'}
           </Link>
@@ -63,7 +63,7 @@ export function Header() {
 
         <button
           type="button"
-          className="grid h-10 w-10 place-items-center rounded-full text-text hover:bg-surface md:hidden"
+          className="grid h-10 w-10 place-items-center rounded-button text-text hover:bg-surface lg:hidden"
           aria-expanded={open}
           aria-controls="mobile-nav"
           aria-label={open ? 'Close menu' : 'Open menu'}
@@ -74,7 +74,7 @@ export function Header() {
       </div>
 
       {open ? (
-        <div id="mobile-nav" className="mt-2 rounded-stage border border-border bg-bg px-4 pb-5 pt-2 md:hidden">
+        <div id="mobile-nav" className="mt-2 rounded-stage border border-border bg-bg px-4 pb-5 pt-2 lg:hidden">
           <nav aria-label="Mobile" className="flex flex-col">
             {LINKS.map((link) => (
               <Link key={link.to} to={link.to} className="rounded-input px-2 py-3 text-sm text-muted hover:bg-surface hover:text-text">

@@ -158,7 +158,7 @@ function Pay(props: { pay: NonNullable<Access["pay"]>; author: string; busy: boo
         </p>
         <p className="mt-3 text-note text-text-2">Scan it with your wallet app, or open it here. Pay with this code only: a plain transfer cannot be matched to you.</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <a href={pay.link} className="inline-flex h-8 items-center gap-2 rounded-full bg-accent px-4 text-body font-medium text-accent-ink hover:bg-accent-strong">
+          <a href={pay.link} className="btn btn-primary btn-app">
             Open wallet <ExternalLink aria-hidden size={16} strokeWidth={1.75} />
           </a>
           <Button kind="secondary" busy={props.busy} onClick={props.check}>

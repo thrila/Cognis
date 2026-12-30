@@ -2,7 +2,7 @@
 // once. styles/styles.test.ts fails when the two disagree.
 
 export const TYPE = { micro: 11, small: 12, note: 13, body: 14, lead: 15, large: 17, head: 20, sum: 22, big: 24, figure: 28, giant: 32 } as const;
-export const CORNERS = { mark: 4, input: 6, item: 8, card: 10, tile: 14, panel: 18, stage: 28, button: 999 } as const;
+export const CORNERS = { mark: 2, input: 4, item: 4, button: 4, card: 6, tile: 6, panel: 8, stage: 8 } as const;
 
 /** Percent of the look in tokens.css. */
 export interface Look {
@@ -19,7 +19,7 @@ const px = (n: number, percent: number): string => `${String(Math.round((n * per
 export function lookTokens(l: Look): readonly (readonly [name: string, value: string])[] {
   return [
     ...(l.type === 100 ? [] : Object.entries(TYPE).map(([n, v]) => [`--fs-${n}`, px(v, l.type)] as const)),
-    ...(l.corners === 100 ? [] : Object.entries(CORNERS).map(([n, v]) => [`--r-${n}`, n === "button" && l.corners > 0 ? `${String(v)}px` : px(v, l.corners)] as const)),
+    ...(l.corners === 100 ? [] : Object.entries(CORNERS).map(([n, v]) => [`--r-${n}`, px(v, l.corners)] as const)),
     ...(l.space === 100 ? [] : [["--spacing", `${String((0.25 * l.space) / 100)}rem`] as const]),
   ];
 }

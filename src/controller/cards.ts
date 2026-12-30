@@ -26,12 +26,29 @@ const CARDS: Readonly<Record<string, string>> = {
   preview_token_hunt: "hunt_preview",
   list_token_hunts: "hunts",
   get_token_hunt: "hunt",
+  get_strategy_phases: "phases",
+  set_variables: "variables",
+  inspect_playbook: "inspect",
+  optimize_playbook: "optimise",
+  check_backtest: "check",
+  run_scenario: "scenario",
+  compare_playbooks: "compare",
+  start_deployment: "started",
+  restart_deployment: "started",
+  stop_deployment: "stopped",
+  check_pattern: "pattern",
+  create_alert: "alert",
+  list_alerts: "alerts",
+  get_portfolio: "portfolio",
 };
 export const hasCard = (tool: string): boolean => Object.hasOwn(CARDS, tool);
 
 const Frame = z.enum(TIMEFRAMES);
 const Tested = z.object({ symbol: z.string(), timeframe: Frame, result: z.object({ from: z.number(), to: z.number() }) });
 const Running = z.object({ symbol: z.string(), timeframe: Frame, created_at: z.number(), ended_at: z.number().nullable(), last: z.object({ at: z.number() }).nullable() });
+const Looked = z.object({ symbol: z.string(), timeframe: Frame });
+/** As many bars as check_pattern lists hits for. */
+const LOOKED_BARS = 300;
 /** Bars of context before a deployment began. */
 const LEAD = 60;
 
@@ -41,6 +58,11 @@ async function pricesFor(ctx: OpContext, tool: string, value: unknown): Promise<
   if (tested?.success === true) {
     const { symbol, timeframe, result } = tested.data;
     const r = await ctx.services.execution.chart({ symbol, timeframe, bars: Math.min(1_000, Math.max(10, Math.ceil((result.to - result.from) / BAR_MS[timeframe]))), to: result.to });
+    return r.ok ? r.value : null;
+  }
+  const looked = tool === "check_pattern" ? Looked.safeParse(value) : null;
+  if (looked?.success === true) {
+    const r = await ctx.services.execution.chart({ ...looked.data, bars: LOOKED_BARS });
     return r.ok ? r.value : null;
   }
   const running = tool === "get_deployment" ? Running.safeParse(value) : null;

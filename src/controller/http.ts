@@ -5,6 +5,7 @@ import type { AppError, ErrorCode, Result } from "../model/errors.js";
 import type { Caller } from "../service/auth.js";
 import { GUIDE } from "../service/guide.js";
 import type { Services } from "../service/services.js";
+import { DeviceInput, EndpointInput } from "../service/push.js";
 import { WebhookInput } from "../service/notify.js";
 import { jsonSafe } from "../service/views.js";
 import { CandlesInput, ConnectionInput, StartLiveInput } from "../service/execution.js";
@@ -413,8 +414,20 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     return send(c, { ok: true, value: await c.get("services").notify.setWebhook(c.get("caller").userId, input.data.url, input.data.min_severity) });
   });
   api.post("/channels/telegram", async (c) => send(c, { ok: true, value: await c.get("services").notify.telegramCode(c.get("caller").userId) }));
+  // This browser's push address: it is taken in, used and removed, and never given back (MN-PH-2).
+  api.get("/push", async (c) => send(c, { ok: true, value: await c.get("services").push.state(c.get("caller").userId) }));
+  api.post("/push/devices", async (c) => {
+    const input = DeviceInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").push.add(c.get("caller").userId, input.data));
+  });
+  api.post("/push/devices/remove", async (c) => {
+    const input = EndpointInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").push.remove(c.get("caller").userId, input.data));
+  });
   api.delete("/channels/:kind", async (c) => {
-    const kind = z.enum(["telegram", "webhook"]).safeParse(c.req.param("kind"));
+    const kind = z.enum(["telegram", "webhook", "push"]).safeParse(c.req.param("kind"));
     if (!kind.success) return send(c, { ok: false, error: inputError(kind.error) });
     return send(c, await c.get("services").notify.removeChannel(c.get("caller").userId, kind.data));
   });

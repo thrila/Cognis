@@ -44,15 +44,17 @@
   justify-self: start;
   max-width: 100%;
   overflow-x: auto;
-  border-radius: var(--r-card);
-  background: color-mix(in srgb, var(--text) 8%, transparent);
+  border-radius: var(--r-button);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
   padding: 3px;
 }
 .segmented button {
   min-height: 30px;
   white-space: nowrap;
-  border-radius: var(--r-item);
+  border-radius: var(--r-input);
   padding: 0 12px;
+  font-weight: 500;
   color: var(--text-2);
   transition: background-color var(--dur-fast), color var(--dur-fast);
 }
@@ -60,10 +62,8 @@
   color: var(--text);
 }
 .segmented [aria-checked="true"] {
-  background: var(--surface);
-  color: var(--text);
-  font-weight: 550;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+  background: var(--text);
+  color: var(--bg);
 }
 .tabs {
   display: flex;
@@ -77,11 +77,12 @@
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 42px;
   margin-bottom: -1px;
   border-bottom: 2px solid transparent;
-  padding: 0 14px 0 6px;
-  font-size: var(--fs-lead);
+  padding: 0 14px;
+  font-size: var(--fs-body);
+  font-weight: 500;
   color: var(--text-2);
   transition: color var(--dur-fast), border-color var(--dur-fast);
 }
@@ -90,16 +91,18 @@
 }
 .tabs [aria-selected="true"] {
   border-color: var(--accent-line);
+  background: linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--accent) 13%, transparent));
   color: var(--text);
-  font-weight: 600;
 }
 .tab-mark {
   display: inline-grid;
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--text) 9%, transparent);
+  border-radius: var(--r-mark);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: var(--fs-micro);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -139,7 +142,7 @@
 .track i {
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: var(--r-mark);
   border: 2px solid var(--control-border);
 }
 .track [data-done] i {
@@ -161,6 +164,10 @@
   gap: 2px 12px;
 }
 .slider output {
+  min-width: 5ch;
+  border-radius: var(--r-mark);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  padding: 0 7px;
   text-align: right;
   font-weight: 600;
 }
@@ -187,22 +194,24 @@
 }
 .slider input::-webkit-slider-thumb {
   appearance: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 2px solid var(--accent-line);
-  background: var(--surface);
-  transition: transform 120ms;
+  width: 14px;
+  height: 22px;
+  border-radius: var(--r-mark);
+  border: 0;
+  background: linear-gradient(90deg, transparent 6px, var(--bg) 6px 8px, transparent 8px), var(--text);
+  box-shadow: 0 0 0 3px var(--surface);
+  transition: background-color var(--dur-fast);
 }
 .slider input::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 2px solid var(--accent-line);
-  background: var(--surface);
+  width: 14px;
+  height: 22px;
+  border-radius: var(--r-mark);
+  border: 0;
+  background: linear-gradient(90deg, transparent 6px, var(--bg) 6px 8px, transparent 8px), var(--text);
+  box-shadow: 0 0 0 3px var(--surface);
 }
-.slider input:active::-webkit-slider-thumb {
-  transform: scale(1.15);
+.slider input:is(:hover, :active)::-webkit-slider-thumb {
+  background-color: var(--accent-line);
 }
 @media (pointer: coarse) {
   .slider input {
@@ -224,27 +233,30 @@
 .switch i {
   position: relative;
   flex-shrink: 0;
-  width: 38px;
+  width: 40px;
   height: 22px;
-  border-radius: 999px;
-  background: var(--control-border);
+  border-radius: var(--r-input);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--control-border);
   transition: background-color var(--dur-fast);
 }
 .switch i::after {
   content: "";
   position: absolute;
-  inset: 2px auto auto 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
+  inset: 3px auto auto 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-mark);
+  background: var(--text-2);
   transition: transform var(--dur-fast) var(--ease-out);
 }
 .switch[aria-checked="true"] i {
-  background: var(--accent-line);
+  background: var(--accent);
+  box-shadow: none;
 }
 .switch[aria-checked="true"] i::after {
-  transform: translateX(16px);
+  transform: translateX(18px);
+  background: var(--accent-ink);
 }
 
 .meter-text {
@@ -259,18 +271,19 @@
 }
 .meter [role="progressbar"] {
   position: relative;
-  height: 6px;
+  height: 12px;
   overflow: hidden;
   border-radius: var(--r-mark);
-  background: color-mix(in srgb, var(--text) 11%, transparent);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
 }
 .meter i {
   position: absolute;
   inset: 0;
   transform-origin: left;
-  border-radius: var(--r-mark);
   background: var(--accent-line);
-  transition: transform 400ms var(--ease-out);
+  -webkit-mask-image: repeating-linear-gradient(115deg, #000 0 4px, rgb(0 0 0 / 0.45) 4px 8px);
+  mask-image: repeating-linear-gradient(115deg, #000 0 4px, rgb(0 0 0 / 0.45) 4px 8px);
+  transition: clip-path 500ms var(--ease-out);
 }
 .meter[data-live] [role="progressbar"]::after {
   content: "";
@@ -280,95 +293,59 @@
   transform: translateX(-100%);
 }
 
-/* The loader: dim bars, a lit copy uncovered by the playhead. */
-.tape {
-  position: relative;
-  height: 128px;
-  overflow: hidden;
-}
-.tape svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.tape line {
-  stroke: var(--border);
-}
-.tape rect {
-  fill: var(--border);
-}
-.tape-lit line {
-  stroke: var(--text-2);
-}
-.tape-lit rect {
-  fill: var(--text-2);
-}
-.tape-lit [data-up] rect,
-.tape-lit [data-up] line {
-  fill: var(--accent-line);
-  stroke: var(--accent-line);
-}
-.tape-window {
-  position: absolute;
-  inset: 0;
-  clip-path: inset(0 45% 0 0);
-}
-.tape-head {
-  position: absolute;
-  inset: 0;
-  transform: translateX(55%);
-  border-left: 2px solid var(--accent-line);
-}
 .working {
   display: grid;
   gap: 16px;
   border-radius: var(--r-panel);
   padding: clamp(18px, 2.6vw, 32px);
 }
-.working-text {
+.working-top {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: center;
+  gap: 18px;
+  color: var(--accent-line);
 }
-.working-text .display {
+.working-top .display {
+  flex: 1;
   font-size: var(--fs-sum);
   line-height: 28px;
+  color: var(--text);
 }
 .working ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 22px;
+  display: grid;
+  gap: 10px;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 66px;
   list-style: none;
   color: var(--text-2);
 }
 .working li {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  transition: color var(--dur-slow);
 }
 .working li i {
   display: inline-grid;
   place-items: center;
   width: 16px;
   height: 16px;
-  border: 2px solid var(--border);
-  border-radius: 50%;
+  color: var(--accent-line);
 }
-.working [data-state="done"] i {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+.working [data-state="next"] i::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--control-border);
 }
 .working [data-state="now"] {
   color: var(--text);
 }
-.working [data-state="now"] i {
-  border-color: var(--accent-line);
-  border-right-color: transparent;
+@media (max-width: 560px) {
+  .working ol {
+    padding-left: 0;
+  }
 }
 
 .luck {
@@ -606,12 +583,6 @@ button.sweep-cell:hover {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tape-window {
-    animation: tape-open 3.2s linear infinite;
-  }
-  .tape-head {
-    animation: tape-move 3.2s linear infinite;
-  }
   .working [data-state="now"] i {
     animation: spin 900ms linear infinite;
   }
@@ -628,31 +599,6 @@ button.sweep-cell:hover {
   .funnel-bar b {
     transform-origin: left;
     animation: funnel-in 420ms var(--ease-out) both;
-  }
-  .skeleton:nth-child(3) {
-    animation-delay: 90ms;
-  }
-  .skeleton:nth-child(4) {
-    animation-delay: 180ms;
-  }
-  .skeleton:nth-child(n + 5) {
-    animation-delay: 270ms;
-  }
-}
-@keyframes tape-open {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-@keyframes tape-move {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(100%);
   }
 }
 @keyframes meter-run {

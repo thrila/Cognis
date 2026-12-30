@@ -496,7 +496,7 @@ function End(props: { t: number }): ReactNode {
     <div className="film-centre film-end">
       <Mark t={t + CUES.logo.last - CUES.end.last} size={150} />
       <p className="display" style={{ opacity: out(t, 1, 1.6), transform: `translateY(${px((1 - out(t, 1, 1.7)) * 60)})` }}>
-        Trade the one that holds up
+        Break it before the market does
       </p>
       <p className="film-url" style={{ opacity: out(t, CUES.end.url, CUES.end.url + 0.6) }}>
         cognis.thrila.dev

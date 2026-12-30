@@ -53,6 +53,8 @@ export function Landscape(props: LandscapeProps): ReactNode {
   // A new width or new results move the dots: point at the same pair where it is now.
   const picked = at === null ? null : (dots.find((d) => d.test.down === at.test.down && d.test.along === at.test.along) ?? null);
   const best = peakOf(dots);
+  // Narrow plots get finer lines and points, or the ridges run together.
+  const fine = w > 0 && w < 560 ? 0.62 : 1;
   const own = dots.find((d) => d.test.own) ?? null;
   const whole = places.length > 0 && ridges.every((r) => r.known);
 
@@ -123,9 +125,9 @@ export function Landscape(props: LandscapeProps): ReactNode {
             return (
               <g key={`${r.key}${r.known ? "" : "?"}`} className={r.known ? "land-rise" : "land-wait"} style={{ animationDelay: `${String((r.known ? 14 : 45) * i)}ms` }}>
                 <path d={`${d}V${String(Math.round(r.foot + 40))}H${String(a.x)}Z`} fill="var(--bg)" />
-                <path d={d} fill="none" stroke={`url(#${id}${r.key})`} strokeWidth={r.tested ? 1.6 : 0.8} strokeOpacity={r.tested ? 1 : 0.6} strokeLinejoin="round" />
+                <path d={d} fill="none" stroke={`url(#${id}${r.key})`} strokeWidth={(r.tested ? 1.6 : 0.8) * fine} strokeOpacity={r.tested ? 1 : 0.6} strokeLinejoin="round" />
                 {r.dots.map((p) => (
-                  <circle key={p.col} cx={p.x} cy={p.y} r={1.2 + 0.9 * r.near} fill={p.test.value > 0 ? "var(--accent-line)" : "var(--text-2)"} opacity={0.45 + 0.5 * r.near} />
+                  <circle key={p.col} cx={p.x} cy={p.y} r={(1.2 + 0.9 * r.near) * fine} fill={p.test.value > 0 ? "var(--accent-line)" : "var(--text-2)"} opacity={0.45 + 0.5 * r.near} />
                 ))}
               </g>
             );
