@@ -42,6 +42,41 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-30 — locked phases: a version's stage kept in the database, and a history of its backtests
+- **Type:** feature
+- **Spec:** "Locked phases" (new, MN-LP-1 to 5), MN-VAL-2 and MN-VAL-5; owner confirmed: yes, 2026-12-30 (full lock; a failed version may be
+  validated again; history can be read, replayed and reused)
+- **What was wrong:** a strategy's phase was only worked out for the screen. Nothing kept it, any version could run on paper unvalidated, a validated
+  one could be tested over and over, and no backtest was kept.
+- **What changed:** migration 0021 keeps each version's stage and refuses any step off the path by trigger. Backtests of a saved version are kept with the
+  record to run them again. `list_backtests` and `get_backtest` read and replay them (90 tools). The web app saves before it tests, shows the
+  history, and replaces the tests of a locked version with it. One starter a venue; the user's own agent comes first. `sketch.tsx` had no use left and is gone.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 3 | missing imports, and an unused `starters` prop |
+  | oxlint | yes | 2 | unused imports |
+  | zod parse at boundary | yes | 0 | tool inputs, database rows and kept JSON |
+  | property tests (fast-check) | yes | 0 | the web steps, over every stage |
+  | reference model | yes | 0 | 25 runs of 8 to 22 random actions (test, vary, copy, sweep, optimise, match, validate, start, basket, replay) against a list of stages. Not `fc.commands`: a loop over random steps |
+  | race test (fc.scheduler) | yes | 0 | a backtest against two validations, 60 orders |
+  | crash / fault tests | yes | 0 | a crash at both writes of a validation's outcome |
+  | old tests | yes | 34 | 32 tests started runs that had not been validated, which is the hole itself; two named the last migration |
+  | Stryker | yes | 108 not noticed | 81.91% over the changed parts: lifecycle.ts 90.55, history.ts 88.33, dao/playbooks.ts 73.55, the changed lines of execution.ts 63.30. Only the tests of history, lifecycle and the executor ran. What is left is mostly wording and hints. One matters: a failed proof read back as passed is not noticed by those tests; the database still refuses the run |
+  | whole suite | yes | 0 | 1,067 tests in 140 files |
+  | npm audit | yes | 0 high | 1 low |
+- **Exhaustive:** every stage to every stage, a run and a kept test at every stage, asked of the database itself; the phases card over every stage, trial and run state.
+- **Shown to fail on a planted bug:** each of the five triggers was removed in turn. Two (`deployments_need_a_pass`,
+  `playbook_tests_only_while_testing`) went unnoticed, because the service refuses first; a test of each was added and now catches it.
+- **Looked at:** headless Chrome (Blood Browser has no Intel build), on a local server with real prices: a strategy from new to failed validation, the
+  history, a replay ("the same"), a second version, and a phone width. The passed, paper and live screens were not seen in a browser: no strategy passed.
+- **Rules bent or disabled:** none
+- **Not verified:** the Worker's 30 seconds with a history of 100 long tests. Between the migration and the deploy, the old Worker keeps a validation without
+  moving the stage; that version would need validating again.
+- **Known limit:** a scenario on a locked version still shows how it does without the event, by the owner's choice to leave scenarios open.
+- **Time:** about 3 hours, of which the connection was down for part
+- **Proposed spec changes:** none
+
 ### 2026-12-30 — caching: built files kept for a year, public pages open from what is kept
 - **Type:** feature
 - **Spec:** "Web app" (caching, drawn sign-in page, MN-WEB-9, MN-WEB-10), "Phone and desktop app" (public pages open from what is kept);
