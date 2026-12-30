@@ -427,8 +427,50 @@ trade is asked for. Money, sizes and prices stay integers, as in "Execution".
 **Out of scope**
 - Moving the stop order held at the venue: a trailing stop is Cognis's own, checked while it runs. The stop placed with
   the order stays where it was, further out.
-- Running any Python library, keeping state between bars, order books, volume (Garuda sends none),
+- Running any Python library, keeping state between bars, order-book values inside a file (an order can only
+  ask for the check in "Limit entries and the order-book check"), volume (Garuda sends none),
   reading one market while trading another, more than one open trade.
+
+**Confirmed by owner:** not yet
+
+## Limit entries and the order-book check
+
+Requested by the owner on 2026-12-30: a strategy that uses momentum and the order book, chooses between a
+market order (MO) and a limit order (LO), and sets a take profit and a stop loss.
+
+**Must**
+- Let `go_long` and `go_short` take `limit=0.3`: rest an order 0.3% better than the close that asked, instead of
+  taking the next open. `limit=0` is a market order, so one line can choose: `limit=0 if fast else 0.3`.
+- Let `wait=4` say how many bars the order rests, 1 to 100, 1 when left out. Then it is cancelled.
+- Set the stop, target and trail from the price the order fills at.
+- Let `book=0.1` ask for the order book to lean at least that far towards the trade, 0 to 0.9. The lean is the
+  imbalance between dollars bid and asked in four rings around the middle (0.1%, 0.25%, 0.5% and 1% out), a
+  dollar in a nearer ring counting for more. The check also refuses a spread wider than the 10 bps a paper trade is charged for, a wall
+  (one ring with three times as many dollars against the trade as with it, and a quarter of all in view), and a market order larger than a
+  quarter of what waits within 0.1%.
+- Cancel a resting order when a later bar's file calls `go_flat()` or asks for the other side.
+- Say in every test of a file that uses `book` that the check was not part of the test.
+- Write each placed and cancelled limit order, and each book that was read, in the strategy's log.
+
+**Must never** (invariants)
+- MN-LO-1: A resting order never fills unless price trades past its limit. A touch is not a fill. It never fills on
+  the bar that asked for it, nor after its last bar.
+- MN-LO-2: On the bar a test fills a limit order, the stop counts and the target does not: the bar cannot say which
+  came first, so it is read against the trader. A bar that closes past the target leaves at the next open.
+- MN-LO-3: A limit order never risks more than a market order would: the same risk, stop floor and leverage caps.
+- MN-LO-4: There is never more than one resting order, and never one beside an open trade.
+- MN-LO-5: A trade that asks for the book is never opened on paper or live when the book is missing or cannot be read.
+- MN-LO-6: A test never pretends to have checked a book. No book history exists, so the check is left out and said so.
+- MN-LO-7: A file that uses `limit` never runs on a connected account. It is paper only, because the resting order is
+  Cognis's own and is not at the venue.
+- MN-LO-8: A file that uses neither trades exactly as it did before.
+
+**Known limits.** Paper looks at price every 15 seconds while an order rests, so it can miss a fill between looks; it
+never invents one. Both sides are charged the taker fee, because the maker fee is not known. A test cannot know the
+queue ahead of an order.
+
+**Out of scope**
+- Resting orders at a venue, splitting one entry into several orders, taking profit in parts, and L3 or L4 data.
 
 **Confirmed by owner:** not yet
 
@@ -1206,6 +1248,9 @@ in"). The "must never" list: not yet.
   connect an agent) sits in its own shell behind sign-in.
 - Let a visitor read the public pages — home, how it works, docs, the sample run and the
   sample tape catalog — without an account, a wallet or an API key.
+- Show the lite paper at `/paper`, with its PDF to download, and the roadmap at `/roadmap` (owner, 2026-12-30), both
+  linked from the header and the footer. They say the same as the PDF about what works today, what is built and off,
+  and what is next. The roadmap has gates, not dates.
 - Require a signed-in account for actions that touch user data: creating or revoking API
   keys, starting a run, saving a scenario or strategy, and changing notifications.
 - Sign in with GitHub or Google (OAuth, section "Sign-in with GitHub and Google"), a Solana

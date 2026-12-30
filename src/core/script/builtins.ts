@@ -111,18 +111,23 @@ const TARGET = { least: 0.1, most: 100 };
 const MAX_HOLD = 1_000;
 const TRAIL = { least: 0.1, most: 20 };
 const SIZE = { least: 0.1, most: 1 };
-const ORDER_NAMES = ["stop", "target", "hold", "score", "trail", "size"];
+const LIMIT = { least: 0, most: 10 };
+const MAX_WAIT = 100;
+const MAX_BOOK = 0.9;
+const ORDER_NAMES = ["stop", "target", "hold", "score", "trail", "size", "limit", "wait", "book"];
 
 function order(b: Budget, g: Given, side: "long" | "short"): Val {
   const name = `go_${side}`;
   if (g.args.length > 0) throw new ScriptError(g.at, `name what you give ${name}, as in ${name}(stop=1.5, target=3)`);
-  for (const key of g.named.keys()) if (!ORDER_NAMES.includes(key)) throw new ScriptError(g.at, `${name} takes stop, target, trail, hold, size and score, not \`${key}\``);
+  for (const key of g.named.keys()) if (!ORDER_NAMES.includes(key)) throw new ScriptError(g.at, `${name} takes stop, target, trail, hold, size, limit, wait, book and score, not \`${key}\``);
   const get = (key: string): Extract<Val, { kind: "const" | "num" }> | null => {
     const v = g.named.get(key);
     return v === undefined || v.kind === "none" ? null : b.number(v, g.at);
   };
   const [stop, target, hold, score, trail, size] = [get("stop"), get("target"), get("hold"), get("score"), get("trail"), get("size")];
   if (stop === null) throw new ScriptError(g.at, `${name} needs a stop, in percent: ${name}(stop=1.5). Your position size is worked out from it`);
+  const [limit, wait, book] = [get("limit"), get("wait"), get("book")];
+  if (wait !== null && limit === null) throw new ScriptError(g.at, "wait says how long a limit order rests: give it a limit too, as in limit=0.3, wait=4");
   const line = `Line ${String(g.at.line)}`;
   const percent = (v: number, what: string, lim: { least: number; most: number }): string | null => {
     const bps = Math.round(v * 100);
@@ -134,19 +139,29 @@ function order(b: Budget, g: Given, side: "long" | "short"): Val {
     (f === null ? null : percent(f, "trail", TRAIL)) ??
     // Written the way round that also refuses a value that is not a number.
     (z >= SIZE.least && z <= SIZE.most ? null : `${line} asked for a size of ${String(z)}: it must be from ${String(SIZE.least)} to ${String(SIZE.most)}, a share of risk_per_trade.`) ?? (t === null ? null : percent(t, "target", most)) ?? (h === null || (Number.isInteger(h) && h >= 1 && h <= MAX_HOLD) ? null : `${line} asked to hold for ${String(h)} bars: it must be a whole number from 1 to ${String(MAX_HOLD)}.`);
+  /** The same for the entry. */
+  const wrongEntry = (l: number, w: number, k: number): string | null =>
+    percent(l, "limit", LIMIT) ??
+    (Number.isInteger(w) && w >= 1 && w <= MAX_WAIT ? null : `${line} asked to wait for ${String(w)} bars: it must be a whole number from 1 to ${String(MAX_WAIT)}.`) ??
+    (k >= 0 && k <= MAX_BOOK ? null : `${line} asked for a book of ${String(k)}: it must be from 0 to ${String(MAX_BOOK)}.`);
   // What is known already is checked already.
   const known = (v: ReturnType<typeof get>, or: number): number => (v?.kind === "const" ? v.value : or);
-  const early = wrong(known(stop, 1), target === null ? null : known(target, 1), hold === null ? null : known(hold, 1), trail === null ? null : known(trail, 1), size === null ? 1 : known(size, 1));
+  const early = wrong(known(stop, 1), target === null ? null : known(target, 1), hold === null ? null : known(hold, 1), trail === null ? null : known(trail, 1), size === null ? 1 : known(size, 1)) ?? wrongEntry(limit === null ? 0 : known(limit, 0), wait === null ? 1 : known(wait, 1), book === null ? 0 : known(book, 0));
   if (early !== null) throw new ScriptError(g.at, early.slice(line.length + 1));
   b.sides.add(side);
+  if (limit !== null) b.uses.add("limit");
+  if (book !== null) b.uses.add("book");
+  const entry = { limit: limit === null ? null : reader(limit), wait: wait === null ? null : reader(wait), book: book === null ? null : reader(book) };
   const read = { stop: reader(stop), target: target === null ? null : reader(target), hold: hold === null ? null : reader(hold), score: score === null ? null : reader(score), trail: trail === null ? null : reader(trail), size: size === null ? null : reader(size) };
   return {
     kind: "act",
     run: (r: Run) => {
       const [s, t, h, w] = [read.stop(r), read.target === null ? null : read.target(r), read.hold === null ? null : read.hold(r), read.score === null ? 0 : read.score(r)];
       const [f, z] = [read.trail === null ? null : read.trail(r), read.size === null ? 1 : read.size(r)];
-      const why = wrong(s, t, h, f, z);
-      const ask: Ask = { side, stopBps: Math.round(s * 100), takeBps: t === null ? null : Math.round(t * 100), holdBars: h, trailBps: f === null ? null : Math.round(f * 100), sizePct: Math.round(z * 100), score: w, because: [] };
+      const [l, n, k] = [entry.limit === null ? 0 : entry.limit(r), entry.wait === null ? 1 : entry.wait(r), entry.book === null ? null : entry.book(r)];
+      const why = wrong(s, t, h, f, z) ?? wrongEntry(l, n, k ?? 0);
+      const bps = Math.round(l * 100);
+      const ask: Ask = { side, stopBps: Math.round(s * 100), takeBps: t === null ? null : Math.round(t * 100), holdBars: h, trailBps: f === null ? null : Math.round(f * 100), sizePct: Math.round(z * 100), ...(bps > 0 ? { limit: { bps, bars: n } } : {}), ...(k === null ? {} : { book: k }), score: w, because: [] };
       r.act = why === null ? { kind: "go", ask } : { kind: "none", why };
     },
   };

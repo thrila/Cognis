@@ -1,7 +1,8 @@
-import { feeOn, floorsOf, sizeEntry, SLIP_BPS, type AccountView, type Policy, type ProgramRules, type VenuePosition } from "./guardrails.js";
+import { askBook, fitsBook, type BookView } from "./book.js";
+import { feeOn, floorsOf, lossAtStop, sizeEntry, SLIP_BPS, type AccountView, type Policy, type ProgramRules, type VenuePosition } from "./guardrails.js";
 import { bpsOf, notional, shift } from "../model/fixed.js";
-import { BAR_MS, entryAt, exitAt, planOf, type Candle, type Heard, type Plan, type Playbook } from "./playbook.js";
-import { step as logged, threadOf } from "./step-log.js";
+import { BAR_MS, entryAt, exitAt, planOf, type Candle, type Entry, type Heard, type Plan, type Playbook } from "./playbook.js";
+import { step as logged, threadOf, tidy } from "./step-log.js";
 import type { LogStep } from "../model/steps.js";
 
 // One step of a deployment, SPEC.md "Execution": what to do now, given the account, the closed
@@ -18,8 +19,10 @@ export interface OpenTrade {
   readonly entry: bigint;
   readonly stop: bigint;
   readonly take: bigint | null;
-  /** Open time of the bar whose close gave the signal. */
+  /** The last bar that had closed when it opened: for a market order, the one that gave the signal. */
   readonly bar: number;
+  /** The bar that gave the signal, when an order rested between the two. */
+  readonly signalBar?: number;
   readonly balanceBefore: bigint;
   readonly trailBps: number | null;
   /** The last bar whose close the trailing stop has followed. */
@@ -29,6 +32,23 @@ export interface OpenTrade {
   /** The last bar the log has followed it to. */
   readonly notedTo: number | null;
 }
+
+/** A limit order Cognis is holding until price trades past it (SPEC.md "Limit entries and the order-book check"). */
+export interface Resting {
+  readonly plan: Plan;
+  readonly price: bigint;
+  readonly size: bigint;
+  /** The bar whose close asked for it. */
+  readonly bar: number;
+  /** It can fill before this time, not from it on. */
+  readonly until: number;
+  readonly because: readonly string[];
+}
+/** The bar that names a trade's thread in the log. */
+export const signalOf = (t: Pick<OpenTrade, "bar" | "signalBar">): number => t.signalBar ?? t.bar;
+
+/** Whether price has traded past a limit. A touch is not past it (MN-LO-1). */
+export const isPast = (r: Resting, price: bigint): boolean => (r.plan.side === "long" ? price < r.price : price > r.price);
 
 export interface Memory {
   /** UTC day number the counters below belong to. */
@@ -40,6 +60,8 @@ export interface Memory {
   readonly judged: Readonly<Record<string, number>>;
   /** What the last opening order asked for: its stop and target are set from the price it fills at. */
   readonly asked: Plan | null;
+  /** The order waiting at a limit. Never beside an open trade (MN-LO-4). */
+  readonly resting: Resting | null;
   /** The signals behind that order. */
   readonly askedFor: readonly string[];
   /** The signals that were on when the log last looked, in each market. Decides nothing (MN-LG-1). */
@@ -53,13 +75,13 @@ export interface Memory {
 
 /** A bar judged before markets were told apart. No market is called this. */
 export const ANY_MARKET = "*";
-export const NEW_MEMORY: Memory = { day: -1, tradesToday: 0, lossesInRow: 0, open: null, judged: {}, asked: null, askedFor: [], lit: {}, waitUntil: 0, pausedDay: null, days: [] };
+export const NEW_MEMORY: Memory = { day: -1, tradesToday: 0, lossesInRow: 0, open: null, judged: {}, asked: null, resting: null, askedFor: [], lit: {}, waitUntil: 0, pausedDay: null, days: [] };
 
 export type CloseReason = "stop_loss" | "take_profit" | "max_hold" | "signal" | "daily_stop" | "drawdown_stop" | "target" | "requested";
 
 export type Action =
   | { readonly kind: "hold"; readonly why: string }
-  | { readonly kind: "open"; readonly symbol: string; readonly stopBps: number; readonly side: "long" | "short"; readonly size: bigint; readonly stop: bigint; readonly take: bigint | null; readonly risk: bigint; readonly why: string; readonly because: readonly string[] }
+  | { readonly kind: "open"; readonly symbol: string; readonly stopBps: number; readonly side: "long" | "short"; readonly size: bigint; readonly stop: bigint; readonly take: bigint | null; readonly risk: bigint; readonly why: string; readonly because: readonly string[]; /** Fills at exactly this price: a limit order that was resting. */ readonly limit?: bigint }
   | { readonly kind: "close"; readonly reason: CloseReason; readonly size: bigint; readonly why: string }
   | { readonly kind: "halt"; readonly outcome: "passed" | "breached" | "stopped"; readonly why: string };
 
@@ -83,6 +105,8 @@ export interface MarketView {
   /** Which of them is the newest that has closed, when more follow. The backtest's way of moving on. */
   readonly at?: number;
   readonly price: bigint;
+  /** What is waiting to trade. Null when it could not be read; left out only by a test, which has none (MN-LO-6). */
+  readonly book?: BookView | null;
 }
 
 export interface StepInput {
@@ -194,14 +218,16 @@ export function decide(i: StepInput): Step {
     else log.push(made);
   };
   const was = i.memory.open;
-  if (ended !== null) say(() => logged("fill", "closed", "The trade was closed at the venue.", { symbol: held, thread: was === null || held === null ? null : threadOf(held, was.bar), signals: was?.because ?? [], values: { pnl: money(ended.pnl) } }));
+  if (ended !== null) say(() => logged("fill", "closed", "The trade was closed at the venue.", { symbol: held, thread: was === null || held === null ? null : threadOf(held, signalOf(was)), signals: was?.because ?? [], values: { pnl: money(ended.pnl) } }));
   const step = (action: Action, m: Memory = memory, paused: string | null = null): Step => {
     if (paused !== null) say(() => logged("limit", "paused", paused));
     if (action.kind === "halt") say(() => logged("limit", action.outcome, action.why));
-    if (action.kind === "close") say(() => logged("decision", "close", action.why, { symbol: held, bar: m.open?.bar ?? null, thread: held === null || m.open === null ? null : threadOf(held, m.open.bar), signals: m.open?.because ?? [], values: { stop: m.open === null ? 0 : Number(m.open.stop) / 1e8 } }));
+    if (action.kind === "close") say(() => logged("decision", "close", action.why, { symbol: held, bar: m.open?.bar ?? null, thread: held === null || m.open === null ? null : threadOf(held, signalOf(m.open)), signals: m.open?.because ?? [], values: { stop: m.open === null ? 0 : Number(m.open.stop) / 1e8 } }));
     return { action, memory: m, ended, paused, log };
   };
   const hold = (why: string): Step => step({ kind: "hold", why });
+  /** Holds, and lets go of an order that was resting. */
+  const idle = (why: string): Step => step({ kind: "hold", why }, memory.resting === null ? memory : { ...memory, resting: null });
 
   if (account.status !== "active") return step({ kind: "halt", outcome: account.status, why: account.status === "passed" ? "The challenge passed." : "The account hit the program's drawdown limit." });
   if (foreign) return step({ kind: "halt", outcome: "stopped", why: "There is a position on this account that Cognis did not open. Close it, or use an account of its own." });
@@ -215,7 +241,7 @@ export function decide(i: StepInput): Step {
     const why = `Equity ${usd(account.equity)} reached your drawdown stop at ${usd(f.drawdown)}.`;
     return own === null ? step({ kind: "halt", outcome: "stopped", why }) : close("drawdown_stop", why);
   }
-  const pause = (why: string): { m: Memory; first: string | null } => ({ m: { ...memory, pausedDay: today }, first: memory.pausedDay === today ? null : why });
+  const pause = (why: string): { m: Memory; first: string | null } => ({ m: { ...memory, resting: null, pausedDay: today }, first: memory.pausedDay === today ? null : why });
   if (account.dailyLocked || account.equity <= f.daily) {
     const why = account.dailyLocked ? "The venue locked the account for the day." : `Equity ${usd(account.equity)} reached today's stop at ${usd(f.daily)}.`;
     const { m, first } = pause(why);
@@ -239,7 +265,7 @@ export function decide(i: StepInput): Step {
     const kept: Memory = t === memory.open ? memory : { ...memory, open: t, ...(fresh && !sameNames(lit, asked.signals) ? { lit: { ...memory.lit, [own.symbol]: asked.signals } } : {}) };
     if (fresh) {
       const gain = (Number(bar.close) / Number(t.entry) - 1) * (long ? 100 : -100);
-      const about = { thread: threadOf(own.symbol, t.bar), values: { profit_pct: Number(gain.toFixed(3)) } };
+      const about = { thread: threadOf(own.symbol, signalOf(t)), values: { profit_pct: Number(gain.toFixed(3)) } };
       say(() => heardOn(own.symbol, bar.time, asked, lit, about));
       if (t.stop !== memory.open.stop) say(() => logged("track", "stop moved", `The stop followed the price to ${String(Number(t.stop) / 1e8)}.`, { symbol: own.symbol, bar: bar.time, thread: about.thread, signals: t.because, values: { ...about.values, stop: Number(t.stop) / 1e8 } }));
     }
@@ -258,7 +284,7 @@ export function decide(i: StepInput): Step {
     const left = rules.minTradingDays - memory.days.length;
     return step({ kind: "halt", outcome: "passed", why: left > 0 ? `The profit target is banked. The program still needs ${String(left)} more trading day${left === 1 ? "" : "s"}.` : "The profit target is banked." });
   }
-  if (memory.pausedDay === today) return hold("Paused until 00:00 UTC.");
+  if (memory.pausedDay === today) return idle("Paused until 00:00 UTC.");
   const gain = account.balance - account.startOfDay;
   const stopDay = (why: string): Step => {
     const { m, first } = pause(why);
@@ -266,7 +292,38 @@ export function decide(i: StepInput): Step {
   };
   if (policy.daily_profit_cap_bps !== null && gain >= bpsOf(account.starting, policy.daily_profit_cap_bps)) return stopDay("Today's profit cap is reached, which protects the best-day rule.");
   if (memory.lossesInRow >= policy.max_losses_in_row) return stopDay(`${String(memory.lossesInRow)} losses in a row.`);
-  if (memory.tradesToday >= policy.max_trades_per_day) return hold("Today's trade limit is reached.");
+  if (memory.tradesToday >= policy.max_trades_per_day) return idle("Today's trade limit is reached.");
+  const { resting } = memory;
+  if (resting !== null) {
+    const { plan } = resting;
+    const about = { symbol: plan.symbol, bar: resting.bar, thread: threadOf(plan.symbol, resting.bar), signals: resting.because, values: { limit: Number(resting.price) / 1e8 } };
+    const market = i.markets.find((m) => m.symbol === plan.symbol);
+    const last = market === undefined ? { index: -1, bar: undefined } : lastOf(market);
+    const over = i.now >= resting.until || (last.bar !== undefined && last.bar.time + barMs >= resting.until);
+    if (!over && market !== undefined && isPast(resting, market.price)) {
+      const b = brackets(plan, resting.price);
+      return step(
+        { kind: "open", symbol: plan.symbol, side: plan.side, stopBps: plan.stopBps, size: resting.size, stop: b.stop, take: b.take, risk: lossAtStop(resting.size, resting.price, plan.stopBps), because: resting.because, limit: resting.price, why: `Price traded past the limit at ${String(Number(resting.price) / 1e8)}.` },
+        { ...memory, asked: plan, askedFor: resting.because },
+      );
+    }
+    let gone = over ? "It was not reached in time." : null;
+    if (gone === null && market !== undefined && last.bar !== undefined && last.bar.time > resting.bar) {
+      const e = entryAt(playbook, plan.symbol, market.closed, last.index);
+      if (e.plan === null ? e.flat === true : e.plan.side !== plan.side) gone = "The file no longer wants it.";
+    }
+    if (gone === null) return hold(`A limit order to ${plan.side === "long" ? "buy" : "sell"} ${plan.symbol} waits at ${String(Number(resting.price) / 1e8)}.`);
+    const why = gone;
+    say(() => logged("order", "limit cancelled", why, about));
+  }
+  /** An entry with the order book asked, when the file wants it asked and this run has one. */
+  const checked = (e: Entry, market: MarketView, bar: number): Entry => {
+    if (e.plan?.book === undefined || market.book === undefined) return e;
+    const { plan, signals, notes } = e;
+    const answer = askBook(market.book, plan.side, e.plan.book);
+    say(() => logged("note", "order book", answer.ok ? `The order book leans ${answer.lean.toFixed(2)}.` : answer.why, { symbol: market.symbol, bar, thread: threadOf(market.symbol, bar), signals, values: tidy({ lean: answer.lean, spread_bps: market.book?.spreadBps }) }));
+    return answer.ok ? e : { signals, notes, plan: null, why: answer.why };
+  };
   const waiting: string[] = [];
   let { judged, lit } = memory;
   let best: { market: MarketView; plan: Plan; score: number; because: readonly string[]; signals: readonly string[] } | null = null;
@@ -285,7 +342,7 @@ export function decide(i: StepInput): Step {
     else if (bar.time <= (judged[symbol] ?? judged[ANY_MARKET] ?? -1)) said("Waiting for the next bar to close.");
     else {
       judged = { ...judged, [symbol]: bar.time };
-      const e = entryAt(playbook, symbol, market.closed, index);
+      const e = checked(entryAt(playbook, symbol, market.closed, index), market, bar.time);
       const before = lit[symbol] ?? [];
       if (i.log === true && (e.signals.length + e.notes.length > 0 || before.length > 0)) {
         const about = { thread: threadOf(symbol, bar.time), values: NO_VALUES };
@@ -302,19 +359,32 @@ export function decide(i: StepInput): Step {
       else if (best === null || e.score > best.score) best = { market, plan: e.plan, score: e.score, because: e.because, signals: e.signals };
     }
   }
-  const seen = judged === memory.judged ? memory : { ...memory, judged, lit };
+  const seen: Memory = judged === memory.judged && resting === null ? memory : { ...memory, judged, lit, resting: null };
   if (best === null) return step({ kind: "hold", why: waiting.slice(0, 3).join(" ") }, seen);
   const { market, plan, because } = best;
   // A share of the file's own risk, so it can only be smaller (MN-SF-8).
   const riskBps = Math.max(1, Math.floor((playbook.riskBps * Math.min(100, plan.sizePct)) / 100));
-  const s = sizeEntry(account, { stopBps: plan.stopBps, riskBps, leverageX100: playbook.leverageX100 }, rules, policy, market, market.price);
+  // A limit order is sized at its own price, by the same three caps (MN-LO-3).
+  const at = plan.limit === undefined ? market.price : shift(lastOf(market).bar?.close ?? market.price, plan.limit.bps, plan.side === "short");
+  const s = sizeEntry(account, { stopBps: plan.stopBps, riskBps, leverageX100: playbook.leverageX100 }, rules, policy, market, at);
   const asking = { symbol: plan.symbol, bar: lastOf(market).bar?.time ?? null, thread: threadOf(plan.symbol, lastOf(market).bar?.time ?? 0), signals: because };
   if (!s.ok) {
     say(() => logged("decision", "skip", `Entry skipped: ${s.reason}.`, asking));
     return step({ kind: "hold", why: `Entry skipped: ${s.reason}.` }, seen);
   }
-  const b = brackets(plan, market.price);
+  if (plan.book !== undefined && plan.limit === undefined && market.book != null && !fitsBook(market.book, plan.side, money(s.notional))) {
+    const why = "Entry skipped: too little waits near the price for an order of this size.";
+    say(() => logged("decision", "skip", why, asking));
+    return step({ kind: "hold", why }, seen);
+  }
+  const b = brackets(plan, at);
   say(() => logged("decision", `open ${plan.side}`, `${because.length === 0 ? "The file asked for a trade" : because.join(", ")}. Risking ${usd(s.risk)} with a stop ${(plan.stopBps / 100).toFixed(2)}% away.`, { ...asking, values: { risk_usd: money(s.risk), stop_pct: plan.stopBps / 100, ...(plan.takeBps === null ? {} : { target_pct: plan.takeBps / 100 }), ...(plan.trailBps === null ? {} : { trail_pct: plan.trailBps / 100 }), score: Number(best.score.toPrecision(8)) } }));
+  if (plan.limit !== undefined) {
+    const bar = lastOf(market).bar?.time ?? 0;
+    const why = `A limit order to ${plan.side === "long" ? "buy" : "sell"} ${plan.symbol} waits at ${String(Number(at) / 1e8)}, for up to ${String(plan.limit.bars)} bars.`;
+    say(() => logged("order", "limit placed", why, { ...asking, values: { limit: Number(at) / 1e8, size: Number(s.size) / 1e6 } }));
+    return step({ kind: "hold", why }, { ...seen, resting: { plan, price: at, size: s.size, bar, until: bar + barMs * (plan.limit.bars + 1), because } });
+  }
   return step({ kind: "open", symbol: plan.symbol, side: plan.side, stopBps: plan.stopBps, size: s.size, stop: b.stop, take: b.take, risk: s.risk, because, why: `Entry rules matched${playbook.universe.length === 1 ? "" : ` on ${plan.symbol}`}${because.length === 0 ? "" : `: ${because.join(", ")}`}. Risking ${usd(s.risk)}.` }, { ...seen, asked: plan, askedFor: because });
 }
 
@@ -332,8 +402,9 @@ export function opened(m: Memory, playbook: Playbook, fill: { size: bigint; entr
     lossesInRow: fresh ? m.lossesInRow : 0,
     tradesToday: fresh ? m.tradesToday + 1 : 1,
     asked: null,
+    resting: null,
     askedFor: [],
-    open: { symbol: plan.symbol, holdBars: plan.holdBars, side: plan.side, size: fill.size, entry: fill.entry, stop: b.stop, take: b.take, bar, balanceBefore, trailBps: plan.trailBps, trailedTo: null, because: m.askedFor, notedTo: null },
+    open: { ...(m.resting === null ? {} : { signalBar: m.resting.bar }), symbol: plan.symbol, holdBars: plan.holdBars, side: plan.side, size: fill.size, entry: fill.entry, stop: b.stop, take: b.take, bar, balanceBefore, trailBps: plan.trailBps, trailedTo: null, because: m.askedFor, notedTo: null },
     days: m.days.includes(today) ? m.days : [...m.days, today],
   };
 }

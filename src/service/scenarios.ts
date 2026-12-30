@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { runBacktest, timeline, type BacktestResult } from "../core/backtest.js";
 import { fillIn, isMarketScenario, MARKET_PRESETS, marketScenarioSchema, parseMarketScenario, place, tradeToMeet, replayOf, shaken, silentIn, type MarketEvent, type MarketScenario, type Placed } from "../core/market-scenario.js";
-import { BAR_MS } from "../core/playbook.js";
+import { BAR_MS, untested } from "../core/playbook.js";
 import { tally } from "../core/step-log.js";
 import type { LogStep } from "../model/steps.js";
 import { appError, fail, ok, type Result } from "../model/errors.js";
@@ -152,6 +152,7 @@ export class ScenarioService {
     const n = (v: bigint): number => fromFixed(v, PRICE_SCALE);
     return ok({
       label: "Simulated",
+      ...untested(playbook),
       scenario: { id: s.value.id, name: s.value.scenario.name, about: s.value.scenario.about },
       playbook: b.value.ref,
       name: playbook.name,
@@ -189,6 +190,7 @@ export class ScenarioService {
       rows.push({
         playbook: b.value.ref,
         name: b.value.playbook.name,
+        ...untested(b.value.playbook),
         cells: scenarios.map(({ id, scenario }) => {
           const p = play(b.value, scenario);
           const v = resultView(p.result, b.value.rules, false);

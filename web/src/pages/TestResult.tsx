@@ -63,6 +63,7 @@ export function TestResult(props: { backtest: Backtest; map: MapRun & { retry: (
           <p className="mt-2 text-lead">
             <Signed value={result.net_pnl} text={money(result.net_pnl.replace("-", ""))} /> <span className="text-text-2">after fees</span>
           </p>
+          {backtest.not_tested === undefined ? null : <p className="mt-2 text-small text-text-2">{backtest.not_tested}</p>}
         </div>
         <Landscape
           places={around.places}

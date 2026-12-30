@@ -11,7 +11,8 @@ const LINKS = [
   { to: '/venues', label: 'Venues' },
   { to: '/leaderboard', label: 'Leaderboard' },
   { to: '/#agents', label: 'Agents' },
-  { to: '/tapes', label: 'Tapes' },
+  { to: '/roadmap', label: 'Roadmap' },
+  { to: '/paper', label: 'Paper' },
   { to: '/docs', label: 'Docs' },
 ] as const;
 

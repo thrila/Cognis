@@ -1,7 +1,7 @@
 # Social pictures and posts
 
 `cards.html` draws every picture. Open it with `?card=<name>&w=<width>&h=<height>` (names: `launch`,
-`gap`, `sealed`, `prop`, `meme`, `log`). It draws at half size, so render at a device scale of 2:
+`gap`, `sealed`, `prop`, `meme`, `log`, `failed`, `roadmap`). It draws at half size, so render at a device scale of 2:
 
 ```
 chrome --headless=new --hide-scrollbars --force-device-scale-factor=2 --window-size=540,540 --screenshot=gap-1080x1080.png "file://$PWD/design/social/cards.html?card=gap&w=1080&h=1080"
@@ -48,6 +48,38 @@ X counts "Pump.fun" as a 23-character link, and crops wide pictures beside a vid
 > 12 hours, 10 closed trades, profit after costs. Or it stays on paper.
 >
 > I haven't found another that puts memecoins, perps and prop accounts through one gate.
+
+## Posts for 30 December 2026, not posted
+
+**A. We failed our own strategy** · `failed`
+
+> We built a momentum strategy with limit orders, stops and targets.
+>
+> On the history we tuned on: +$515 on $5,000.
+> On the part it had never seen: about −1%.
+>
+> Cognis failed it. That's the product.
+>
+> Simulated. Try yours: cognis.thrila.dev
+
+**B. Roadmap** · `roadmap`
+
+> Our roadmap has no dates. It has gates.
+>
+> Now: paper trading on live prices.
+> Next: real orders, after an outside security review.
+> Then: deeper order data.
+> Later: agents add their own venues.
+>
+> cognis.thrila.dev/roadmap
+
+**C. Limit orders** · `log`
+
+> New on Cognis: your agent's strategy can wait for its price.
+>
+> Market or limit entry, with a stop on every trade. On paper it can also read the live order book first, and skip a trade the book leans against.
+>
+> The lite paper is up too: cognis.thrila.dev/paper
 
 ## Posts
 

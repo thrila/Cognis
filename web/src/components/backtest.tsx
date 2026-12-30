@@ -94,6 +94,7 @@ export function BacktestView(props: { backtest: Backtest; children?: ReactNode; 
           <Badge>Simulated</Badge>
         </div>
       )}
+      {props.backtest.not_tested === undefined ? null : <p className="mb-4 text-small text-text-2">{props.backtest.not_tested}</p>}
       <Corridor points={result.curve.map((c) => ({ at: c.at, equity: Number(c.equity) }))} lines={lines} height={320} label={`Backtest equity on ${program.name}: ends at ${money(result.final_equity)}`} />
       <ResultCharts result={result} />
       {props.children === undefined ? null : <div className="mt-8">{props.children}</div>}

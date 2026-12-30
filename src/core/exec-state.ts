@@ -9,17 +9,18 @@ const Big = z.string().regex(/^-?\d{1,40}$/).transform(BigInt);
 const Names = z.array(z.string());
 const Side = z.enum(["long", "short"]);
 
-const PlanJson = z.object({ symbol: z.string(), side: Side, stopBps: z.number().int(), takeBps: z.number().int().nullable(), holdBars: z.number().int().nullable(), trailBps: z.number().int().nullable().default(null), sizePct: z.number().int().min(1).max(100).default(100) });
+const PlanJson = z.object({ symbol: z.string(), side: Side, stopBps: z.number().int(), takeBps: z.number().int().nullable(), holdBars: z.number().int().nullable(), trailBps: z.number().int().nullable().default(null), sizePct: z.number().int().min(1).max(100).default(100), limit: z.object({ bps: z.number().int().min(1), bars: z.number().int().min(1) }).optional(), book: z.number().optional() }).transform(({ limit, book, ...p }) => ({ ...p, ...(limit === undefined ? {} : { limit }), ...(book === undefined ? {} : { book }) }));
 const MemoryJson = z.object({
   day: z.number().int(),
   tradesToday: z.number().int().min(0),
   lossesInRow: z.number().int().min(0),
-  open: z.object({ symbol: z.string().nullable().default(null), holdBars: z.number().int().nullable().default(null), side: Side, size: Big, entry: Big, stop: Big, take: Big.nullable(), bar: z.number().int(), balanceBefore: Big, trailBps: z.number().int().nullable().default(null), trailedTo: z.number().int().nullable().default(null), because: Names.default([]), notedTo: z.number().int().nullable().default(null) }).nullable(),
+  open: z.object({ symbol: z.string().nullable().default(null), holdBars: z.number().int().nullable().default(null), side: Side, size: Big, entry: Big, stop: Big, take: Big.nullable(), bar: z.number().int(), balanceBefore: Big, trailBps: z.number().int().nullable().default(null), trailedTo: z.number().int().nullable().default(null), because: Names.default([]), notedTo: z.number().int().nullable().default(null), signalBar: z.number().int().optional() }).transform(({ signalBar, ...t }) => (signalBar === undefined ? t : { ...t, signalBar })).nullable(),
   judged: z.record(z.string(), z.number().int()).default({}),
   /** In a state saved before strategies had a universe: the last bar judged in its only market. */
   judgedBar: z.number().int().optional(),
   asked: PlanJson.nullable().default(null),
   askedFor: Names.default([]),
+  resting: z.object({ plan: PlanJson, price: Big, size: Big, bar: z.number().int(), until: z.number().int(), because: Names }).nullable().default(null),
   lit: z.record(z.string(), Names).default({}),
   waitUntil: z.number().int(),
   pausedDay: z.number().int().nullable(),

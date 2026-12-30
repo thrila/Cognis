@@ -316,6 +316,7 @@ export async function buildExecutor(env: Bindings, background: (work: Promise<un
     random: () => seededRandom(cryptoSeed()),
     notify: services.notify,
     token: () => randomHex(16),
+    depth: (symbol) => phoenix.depth(symbol),
   });
   return { executor, hunts: services.hunts };
 }

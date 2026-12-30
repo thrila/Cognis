@@ -11,7 +11,7 @@ import { decodeState, encodeState, newState, type ExecState } from "../core/exec
 import type { DeploymentFigure } from "../core/portfolio.js";
 import { defaultPolicy, feeOn, floorsOf, PolicyInput, policyIssues, tighter, type Policy } from "../core/guardrails.js";
 import { openPaper } from "../core/paper.js";
-import { closedCandles, EXAMPLE_PLAYBOOK, FileInput, isFile, MAX_LOOKBACK, parseFile, parsePlaybook, playbookJsonSchema, type Playbook, type PlaybookIssue } from "../core/playbook.js";
+import { closedCandles, EXAMPLE_PLAYBOOK, FileInput, isFile, MAX_LOOKBACK, parseFile, parsePlaybook, playbookJsonSchema, untested, usesOf, type Playbook, type PlaybookIssue } from "../core/playbook.js";
 import { EXAMPLES, LANGUAGE, TOKEN_EXAMPLES, TOKEN_LANGUAGE } from "../core/library.js";
 import { MAX_UNIVERSE } from "../core/script/script.js";
 import { MAX_NEED } from "../core/script/values.js";
@@ -615,7 +615,7 @@ export class ExecutionService {
       const mine = each.flatMap((e) => e.regimes.filter((g) => g.regime === regime));
       return { regime, trades: mine.reduce((n, g) => n + g.trades, 0), wins: mine.reduce((n, g) => n + g.wins, 0), pnl: usd(mine.reduce((sum, g) => sum + g.pnl, 0n)) };
     });
-    return ok({ label: "Simulated", playbook: ref, symbol: busiest, universe: playbook.universe, timeframe, program: programView(rules, this.refUrl()), policy, result: resultView(r, rules, true), markets: each.map((e) => e.view), data: seen[0] === undefined ? coverage([], timeframe) : covers(seen[0]), fingerprint: record.fingerprint, ...(i.record === true ? { record: z.unknown().parse(JSON.parse(canonicalJson(record))) } : {}), regimes, edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.risk_per_trade_bps))) });
+    return ok({ label: "Simulated", ...untested(playbook), playbook: ref, symbol: busiest, universe: playbook.universe, timeframe, program: programView(rules, this.refUrl()), policy, result: resultView(r, rules, true), markets: each.map((e) => e.view), data: seen[0] === undefined ? coverage([], timeframe) : covers(seen[0]), fingerprint: record.fingerprint, ...(i.record === true ? { record: z.unknown().parse(JSON.parse(canonicalJson(record))) } : {}), regimes, edge: edgeView(edgeOf(scores)), sizing: sizingView(sizeByEdge(scores, Math.min(playbook.riskBps, policy.risk_per_trade_bps))) });
   }
 
   /**
@@ -673,6 +673,7 @@ export class ExecutionService {
     const best = tests[0]?.score ?? -Infinity;
     return ok({
       label: "Simulated",
+      ...untested(playbook),
       playbook: row === null ? null : `${row.id}@${String(row.version)}`,
       name: playbook.name,
       program: { id: rules.id, name: rules.name },
@@ -898,6 +899,7 @@ export class ExecutionService {
     const best = fits.reduce<(typeof fits)[number] | null>((a, b) => (a === null || b.rules.fee < a.rules.fee ? b : a), null);
     return ok({
       label: "Simulated",
+      ...untested(playbook),
       playbook: row === null ? null : `${row.id}@${String(row.version)}`,
       suggested: best?.rules.id ?? null,
       why: best === null ? "No tier fits: on this history the playbook lost money, did not trade, or came within a quarter of a limit." : "The cheapest tier where it made money and kept at least a quarter of both limits in hand on this history.",
@@ -931,7 +933,8 @@ export class ExecutionService {
 
   private async proofReply(r: ProofRow) {
     const result: unknown = JSON.parse(r.resultJson);
-    return { label: "Simulated", proof: r.id, playbook: `${r.playbookId}@${String(r.version)}`, program: r.program, policy: PolicyInput.parse(JSON.parse(r.policyJson)), at: r.createdAt, times_sealed_piece_played: await this.d.repo.playbooks.timesOpened(r.userId, r.playbookId), result };
+    const row = await this.d.repo.playbooks.get(r.userId, r.playbookId, r.version);
+    return { label: "Simulated", ...(row === null ? {} : untested(playbookOf(row))), proof: r.id, playbook: `${r.playbookId}@${String(r.version)}`, program: r.program, policy: PolicyInput.parse(JSON.parse(r.policyJson)), at: r.createdAt, times_sealed_piece_played: await this.d.repo.playbooks.timesOpened(r.userId, r.playbookId), result };
   }
 
   /** The paper runs that count towards a live start: same version, tier and guardrails, begun after its first pass in a row. */
@@ -1069,6 +1072,7 @@ export class ExecutionService {
   }
 
   private async launch(userId: string, row: PlaybookRow, mode: Mode, connection: ConnectionRow | null, rules: ProgramRules, policy: Policy): Promise<Result<unknown>> {
+    if (mode !== "paper" && usesOf(playbookOf(row)).limit) return fail(appError("conflict", "a strategy with limit orders runs on paper only", { path: "playbook", fix: "start it on paper, or remove limit from its orders" }));
     const now = this.d.clock.now();
     const d: NewDeployment = {
       id: newId("dep", this.d.random()),

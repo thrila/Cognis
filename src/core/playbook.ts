@@ -4,6 +4,7 @@ import { PRICE_SCALE, ratio } from "../model/fixed.js";
 import { BAR_MS, TIMEFRAMES, type Candle, type Timeframe } from "../model/venue.js";
 import { EXAMPLES } from "./library.js";
 import { MAX_SOURCE } from "./script/lexer.js";
+import type { Limit } from "./script/values.js";
 import { MAX_UNIVERSE, readScript, type Reading, type Script } from "./script/script.js";
 import { tapeOf } from "./script/tape.js";
 import { formatPath } from "./strategy.js";
@@ -111,7 +112,15 @@ export interface Plan {
   readonly trailBps: number | null;
   /** Percent of the playbook's risk to take. */
   readonly sizePct: number;
+  /** Rest an order for these bars instead of a market order (SPEC.md "Limit entries and the order-book check"). */
+  readonly limit?: Limit;
+  /** How far the order book must lean towards the trade. */
+  readonly book?: number;
 }
+export const usesOf = (p: Playbook): Script["uses"] => (p.kind === "script" ? p.script.uses : { limit: false, book: false });
+/** Said with every test of a file that asks for the order book: there is no book history to test on (MN-LO-6). */
+export const untested = (p: Playbook): { readonly not_tested?: string } =>
+  usesOf(p).book ? { not_tested: "The order-book check was not part of this test, because no book history exists. On paper and live it can only refuse trades this test took." } : {};
 
 export interface PlaybookIssue {
   readonly path: string;
@@ -268,12 +277,12 @@ export const planOf = (p: RulesPlaybook): Plan => ({ symbol: p.symbol, side: p.s
 /** What a file saw and said on a bar, whatever it then asked for. */
 export type Heard = Pick<Reading, "signals" | "notes">;
 const SILENT: Heard = { signals: [], notes: [] };
-export type Entry = Heard & ({ readonly plan: Plan; readonly score: number; readonly because: readonly string[] } | { readonly plan: null; readonly why: string | null });
+export type Entry = Heard & ({ readonly plan: Plan; readonly score: number; readonly because: readonly string[] } | { readonly plan: null; readonly why: string | null; readonly flat?: true });
 /** What to open on `symbol` once candles[index] has closed. */
 export function entryAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number): Entry {
   if (p.kind === "rules") return entrySignal(p, candles, index) ? { ...SILENT, plan: planOf(p), score: 0, because: [] } : { ...SILENT, plan: null, why: null };
   const { act, signals, notes } = p.script.read(tapeOf(candles), index, symbol, null);
-  if (act.kind !== "go") return { signals, notes, plan: null, why: act.kind === "none" ? act.why : null };
+  if (act.kind !== "go") return { signals, notes, plan: null, why: act.kind === "none" ? act.why : null, ...(act.kind === "flat" ? { flat: true } : {}) };
   const { score, because, ...ask } = act.ask;
   return { signals, notes, plan: { symbol, ...ask }, score, because };
 }

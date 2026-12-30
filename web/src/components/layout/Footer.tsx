@@ -23,6 +23,8 @@ const COLUMNS = [
   {
     title: 'Read',
     links: [
+      { label: 'Lite paper', to: '/paper' },
+      { label: 'Roadmap', to: '/roadmap' },
       { label: 'The guide', to: '/docs' },
       { label: 'Method', to: '/docs#how-runs-work' },
       { label: 'Shock catalogue', to: '/docs#shocks' },
