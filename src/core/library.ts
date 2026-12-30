@@ -330,11 +330,21 @@ Lines: sma(x, n) ema(x, n) rsi(x, n) stdev(x, n) zscore(x, n) highest(x, n) lowe
   change(x, n) percent moved, slope(x, n) percent a bar, atr(n) in price
   macd(x, 12, 26), upper_band(x, 20, 2) and lower_band(x, 20, 2), adx(n) 0 to 100,
   stoch(n) and rank(x, n): where it stands against the last n bars, 0 to 100
+  sum(x, n) wma(x, n) median(x, n), quantile(x, n, 90): the value 90% of the last n are at or below
+  efficiency(x, n): 100 when it moved in a straight line, 0 when it went nowhere
+  since_high(x, n) and since_low(x, n): bars since the highest and lowest of the last n
+  corr(a, b, n) -1 to 1, and beta(a, b, n): how much a moves for one of b
+Bar shape: pressure(n): where closes land in their bars, 100 at the highs, -100 at the lows. It is worked
+  out from prices, not from orders. range_vol(n): percent a bar moves, from how wide bars are
+Memory: count(test, n): on how many of the last n bars it held. since(test, n): bars since it held, n if it
+  did not. value_when(test, x, n, other): x on the bar it last held, or other. The test is made from
+  prices and lines, such as close > trend, and can be named first: dip = heat < 30
 Tests: crossed_above(a, b) crossed_below(a, b)
 Reasons: signal("dip", heat < 30) is that test with a name. Trades then say which signals
   were true, and inspect_playbook shows the bars they were true on.
 Log: note("heat", heat) writes a line in the strategy's log on each bar it is reached. It trades nothing.
-Maths: abs min max sqrt log + - * / // % **, and pct(amount): a price amount as percent of price
+Maths: abs min max sqrt log exp sign floor ceil round sin cos tanh, clip(x, least, most),
+  + - * / // % **, and pct(amount): a price amount as percent of price
 Also: hour and weekday (UTC, Monday is 0), symbol == "SOL",
   position.open, position.side (1 long, -1 short, 0 none), position.bars, position.profit (percent)
 Python you can use: if / elif / else, and / or / not, a if b else c, 30 < x < 70,

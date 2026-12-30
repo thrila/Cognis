@@ -488,6 +488,216 @@ describe("what comes with it", () => {
   });
 });
 
+describe("statistics, bar shape and memory", () => {
+  const cents = (v: readonly number[]): Candle[] => closes(v.map((c) => c / 100));
+  const series = fc.array(fc.integer({ min: 1, max: 1_000_000 }), { minLength: 12, maxLength: 40 });
+
+  it("rounds and bends as Python does", () => {
+    // Each worked out with Python 3.
+    const table: [string, number][] = [
+      ["round(2.5)", 2],
+      ["round(3.5)", 4],
+      ["round(-2.5)", -2],
+      ["round(2.4)", 2],
+      ["round(-0.6)", -1],
+      ["floor(-1.5)", -2],
+      ["ceil(1.2)", 2],
+      ["sign(-3)", -1],
+      ["sign(0)", 0],
+      ["sign(8)", 1],
+      ["exp(0) + sin(0) + cos(0) + tanh(0)", 2],
+      ["clip(5, -1, 1)", 1],
+      ["clip(-5, -1, 1)", -1],
+      ["clip(0.5, -1, 1)", 0.5],
+      ["clip(close, 0, 50)", 50],
+    ];
+    for (const [text, want] of table) expect(value(text), text).toBe(want);
+    expect(value("exp(1)")).toBeCloseTo(Math.E, 12);
+    expect(value("tanh(1)")).toBeCloseTo(0.76159416, 8);
+    expect(value("sin(1)")).toBeCloseTo(0.84147098, 8);
+    expect(value("cos(1)")).toBeCloseTo(0.54030231, 8);
+  });
+
+  it("reads the hand-worked value of each", () => {
+    const c = closes([4, 1, 3, 2, 7]);
+    const near = (expr: string, want: number, tape = c): void => expect(Number(value(expr, tape)), expr).toBeCloseTo(want, 9);
+    near("sum(close, 3)", 12);
+    near("wma(close, 3)", (3 + 2 * 2 + 3 * 7) / 6);
+    near("median(close, 5)", 3);
+    near("median(close, 4)", 2.5);
+    near("quantile(close, 5, 0)", 1);
+    near("quantile(close, 5, 100)", 7);
+    // Sorted 1 2 3 4 7: place 3.6.
+    near("quantile(close, 5, 90)", 4 + 0.6 * 3);
+    // 3 up from 4 to 7, over steps of 3, 2, 1 and 5.
+    near("efficiency(close, 4)", (100 * 3) / 11);
+    near("efficiency(close, 3)", 100, closes([1, 2, 5, 9]));
+    near("efficiency(close, 2)", 0, closes([5, 5, 5]));
+    near("since_high(close, 5)", 0);
+    near("since_high(close, 4)[1]", 3);
+    near("since_low(close, 5)", 3);
+    // Of two equal highs, the later.
+    near("since_high(close, 4)", 1, closes([1, 9, 9, 2]));
+    near("corr(close, close, 5)", 1);
+    near("corr(close, 0 - close, 5)", -1);
+    near("corr(close, open * 0 + 7, 5)", 0);
+    near("beta(close * 3 + 1, close, 5)", 3);
+    near("beta(close, open * 0 + 0.1, 5)", 0);
+    // By hand: 1 2 3 against 1 3 2 share half their movement.
+    const two = [bar(1, 9, 1, 1, 0), bar(3, 9, 1, 2, 1), bar(2, 9, 1, 3, 2)];
+    near("corr(close, open, 3)", 0.5, two);
+    near("beta(close, open, 3)", 0.5, two);
+    const shaped = [bar(5, 10, 0, 10, 0), bar(5, 10, 2, 4, 1), bar(4, 4, 4, 4, 2)];
+    near("pressure(1)[2]", 100, shaped.map((b, i) => (i === 0 ? { ...b, low: 100_000_000n } : b)));
+    // (2 x 4 - 12) / 8 is -0.5; a bar with no width says nothing.
+    near("pressure(2)", -25, shaped);
+    // The log of 4 is two logs of 2.
+    near("range_vol(1)", 100 * Math.sqrt(Math.LN2), [bar(1, 4, 1, 1, 0)]);
+    near("range_vol(3)", 0);
+  });
+
+  // Oracle: the plainest way to say each, over the whole range of prices the reader is given.
+  it("agrees with a plain working-out of the same words", () => {
+    fc.assert(
+      fc.property(series, fc.integer({ min: 3, max: 8 }), fc.integer({ min: 0, max: 100 }), (v, n, share) => {
+        const c = cents(v);
+        const last = v.slice(-n).map((x) => x / 100);
+        const sorted = [...last].sort((a, b) => a - b);
+        const near = (expr: string, want: number): void => {
+          const got = Number(value(expr, c));
+          expect(Math.abs(got - want), `${expr}: ${String(got)} for ${String(want)}`).toBeLessThanOrEqual(1e-9 * Math.max(1, Math.abs(want)));
+        };
+        near(`sum(close, ${String(n)})`, last.reduce((a, b) => a + b, 0));
+        const q = Number(value(`quantile(close, ${String(n)}, ${String(share)})`, c));
+        // Invariant: never outside the values, and at least that share of them at or below it.
+        expect(q >= (sorted[0] ?? 0) && q <= (sorted.at(-1) ?? 0)).toBe(true);
+        expect(sorted.filter((x) => x <= q + 1e-9).length).toBeGreaterThanOrEqual(Math.floor((share / 100) * (n - 1)) + 1);
+        const top = Math.max(...last);
+        near(`since_high(close, ${String(n)})`, n - 1 - last.lastIndexOf(top));
+        near(`since_low(close, ${String(n)})`, n - 1 - last.lastIndexOf(Math.min(...last)));
+        const r = Number(value(`corr(close, close[1], ${String(n)})`, c));
+        expect(r >= -1 && r <= 1).toBe(true);
+        const e = Number(value(`efficiency(close, ${String(n)})`, c));
+        expect(e >= 0 && e <= 100 + 1e-9).toBe(true);
+      }),
+      { numRuns: runs(300) },
+    );
+  });
+
+  // Reference model: a test asked at each earlier bar on its own is what looking back on it must add up to.
+  it("looks back on a test exactly as asking it at each earlier bar would", () => {
+    const TESTS = [
+      "close > close[1]",
+      "not close > close[1]",
+      "close > close[1] and close > 5000",
+      "close > close[1] or close[1] > close[2]",
+      "2000 < close < 8000",
+      "crossed_above(close, close[2])",
+      "crossed_below(close, 5000)",
+      'signal("up", close > close[1])',
+      "True",
+      "True and close > 5000",
+    ];
+    fc.assert(
+      fc.property(fc.constantFrom(...TESTS), series, fc.integer({ min: 1, max: 7 }), (test, v, n) => {
+        const c = cents(v);
+        const asked = read(file(`if ${test}:\n    go_long(stop=1)`));
+        const was = Array.from({ length: n }, (_, k) => asked.judge(tapeOf(c), c.length - 1 - k, "SOL", null).kind === "go");
+        const first = was.indexOf(true);
+        expect(value(`count(${test}, ${String(n)})`, c)).toBe(was.filter(Boolean).length);
+        expect(value(`since(${test}, ${String(n)})`, c)).toBe(first < 0 ? n : first);
+        expect(value(`value_when(${test}, close, ${String(n)}, 0 - 1)`, c)).toBe(first < 0 ? -1 : (v[v.length - 1 - first] ?? 0) / 100);
+      }),
+      { numRuns: runs(400) },
+    );
+  });
+
+  it("lets a test be named first, and passed to a function", () => {
+    const c = closes([1, 2, 3, 2, 3]);
+    const at = (body: string, top = ""): unknown => {
+      const act = read(file(body, top)).judge(tapeOf(c), 4, "SOL", null);
+      return act.kind === "go" ? act.ask.score : act;
+    };
+    expect(at("up = close > close[1]\ngo_long(stop=1, score=count(up, 4))")).toBe(3);
+    expect(at("go_long(stop=1, score=often(close > close[1]))", "def often(t):\n    return count(t, 4)\n")).toBe(3);
+    // Looking back on a named reason is not the reason being true now.
+    const named = read(file('go_long(stop=1, score=since(signal("down", close < close[1]), 4))')).judge(tapeOf(c), 4, "SOL", null);
+    expect(named).toMatchObject({ kind: "go", ask: { score: 1, because: [] } });
+  });
+
+  it("refuses to look back on what it cannot know about the past", () => {
+    const why = "only a test made from prices and lines can be looked back on";
+    for (const body of ["x = count(position.open, 5)", 'x = count(symbol == "SOL", 5)', "x = since(position.bars > 3, 5)", "a = close > 1\na = close > 2\nx = count(a, 5)", "x = count(close > 1 and position.open, 5)", "x = count(not position.open, 5)"]) expect(issue(file(`${body}\ngo_long(stop=1)`)), body).toContain(why);
+    for (const [body, said] of [
+      ["x = count(close, 5)", "expected a yes or no here"],
+      ["x = count(close > 1)", "count takes a test and a length"],
+      ["x = value_when(close > 1, close, 5)", "value_when takes a test, a line, a length and a value"],
+      ["x = quantile(close, 5, 101)", "from 0 to 100"],
+      ["x = quantile(close, 5)", "a line, a length and a percent"],
+      ["x = corr(close, open)", "two lines and a length"],
+      ["x = pressure(close, 5)", "takes a length"],
+      ["x = clip(close, 1)", "a value, the least and the most"],
+      ["x = count(close > 1, 301)", "from 1 to 300"],
+    ] as const) expect(issue(file(`${body}\ngo_long(stop=1)`)), body).toContain(said);
+  });
+
+  // MN-SF-5: a missing value is never taken for a no.
+  it("gives no trade when a bar in the stretch has no value", () => {
+    const c = closes([1, 0, 1, 2, 3]);
+    for (const expr of ["count(1 / close > 0.1, 4)", "since(1 / close > 9, 4)", "median(1 / close, 4)", "since_high(1 / close, 4)", "corr(1 / close, close, 4)"]) expect(value(expr, c), expr).toContain("could not be worked out");
+  });
+
+  // Exhaustive over the new lines: one bar fewer than each says it needs, and it has no value.
+  it("says exactly how many bars each needs", () => {
+    const table: [string, number][] = [
+      ["count(close > open, 5)", 4],
+      ["count(close > close[1], 5)", 5],
+      ["count(close > sma(close, 3), 5)", 6],
+      ["since(crossed_above(close, sma(close, 3)), 5)", 7],
+      ["value_when(close > close[2], close, 5, 0)", 6],
+      ["value_when(close > 1, close[3], 5, 0)", 7],
+      ["value_when(close > 1, close, 2, close[9])", 9],
+      ["corr(close, change(close, 3), 5)", 7],
+      ["beta(change(close, 3), close, 5)", 7],
+      ["quantile(close[1], 5, 50)", 5],
+      ["efficiency(close, 5)", 5],
+      ["since_high(close, 5)", 4],
+      ["wma(close, 5)", 4],
+      ["sum(close, 5)", 4],
+      ["median(close, 5)", 4],
+      ["pressure(5)", 4],
+      ["range_vol(5)", 4],
+    ];
+    for (const [text, need] of table) {
+      const s = read(file(`go_long(stop=1, score=${text})`));
+      expect(s.need, text).toBe(need);
+      // Never true, so looking back goes the whole way.
+      const flat = closes(Array.from({ length: need + 1 }, () => 1));
+      expect(s.judge(tapeOf(flat), need, "SOL", null).kind, text).toBe("go");
+    }
+  });
+
+  it("MN-SF-3: reads only its bar and the stated number before it", () => {
+    const every = file("up = close > sma(close, 3)\nx = 0\nx += count(up, 5)\nx += since(close < open, 6)\nx += value_when(crossed_above(close, open), low, 7, high)\nx += corr(close, high, 6)\nx += beta(low, close, 5)\nx += quantile(high, 9, 70)\nx += median(low, 4)\nx += wma(close, 5)\nx += sum(open, 3)\nx += efficiency(close, 8)\nx += since_high(high, 6)\nx += since_low(low, 6)\nx += pressure(5)\nx += range_vol(4)\ngo_long(stop=1, score=x)");
+    const s = read(every);
+    fc.assert(
+      fc.property(fc.array(fc.tuple(fc.integer({ min: 100, max: 9_999 }), fc.integer({ min: 100, max: 9_999 })), { minLength: 40, maxLength: 60 }), fc.nat({ max: 20 }), (v, before) => {
+        const all = v.map(([o, c], i) => bar(o, Math.max(o, c) + 1, Math.min(o, c) - 1, c, i));
+        const i = before + s.need;
+        const judged = s.judge(tapeOf(all), i, "SOL", null);
+        expect(judged.kind).toBe("go");
+        expect(s.judge(tapeOf(all.slice(before, i + 1)), s.need, "SOL", null)).toEqual(judged);
+      }),
+      { numRuns: runs(200) },
+    );
+  });
+
+  it("lets a file saved before them keep its own use of their names", () => {
+    const s = read(file("sum = 0\nfor i in range(3):\n    sum += close[i]\nround = sum / 3\ngo_long(stop=1, score=round + beta)", "beta = param(1, min=0, max=5)\n"));
+    expect(s.judge(tapeOf(closes([1, 2, 3])), 2, "SOL", null)).toMatchObject({ ask: { score: 3 } });
+  });
+});
+
 describe("signals, plots and the newer lines", () => {
   const swings = fc.array(fc.integer({ min: 5_000, max: 20_000 }), { minLength: 40, maxLength: 90 }).map((v) => v.map((c, i) => bar((v[i - 1] ?? c) / 100, Math.max(c, v[i - 1] ?? c) / 100 + 0.5, Math.min(c, v[i - 1] ?? c) / 100 - 0.5, c / 100, i)));
 

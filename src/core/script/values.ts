@@ -4,6 +4,9 @@ import type { Tape, Values } from "./tape.js";
 
 // What an expression can be once a file is read: known now, worked out each bar, or a whole line.
 
+/** Made only when it is asked for, so a test that is never looked back on costs nothing. */
+export type Was = () => Line;
+
 /** One reading of a file at one bar. Reused from bar to bar. */
 export interface Run {
   tape: Tape;
@@ -67,7 +70,12 @@ export type Val =
   | { readonly kind: "text"; readonly value: string }
   | { readonly kind: "list"; readonly items: readonly Val[] }
   | { readonly kind: "num"; readonly read: (r: Run) => number }
-  | { readonly kind: "bool"; readonly read: (r: Run) => boolean }
+  | {
+      readonly kind: "bool";
+      readonly read: (r: Run) => boolean;
+      /** The same answer at any bar, 1 or 0, for a test made only from lines: what lets a file ask how often it held. */
+      readonly was?: Was;
+    }
   | Line
   | { readonly kind: "symbol" }
   | { readonly kind: "act"; readonly run: (r: Run) => void }
@@ -172,6 +180,13 @@ export class Budget {
   bool(v: Val, at: At): Extract<Val, { kind: "flag" | "bool" }> {
     if (v.kind === "flag" || v.kind === "bool") return v;
     throw new ScriptError(at, `expected a yes or no here, but this is ${SAID[v.kind]}: compare it with something, such as \`> 0\``);
+  }
+  /** A test as a line of 1 and 0. */
+  asked(v: Val, at: At): Line {
+    const test = this.bool(v, at);
+    if (test.kind === "flag") return this.asLine({ kind: "const", value: test.value ? 1 : 0 }, at);
+    if (test.was === undefined) throw new ScriptError(at, "only a test made from prices and lines can be looked back on, such as `close > sma(close, 20)`: not one that reads the open trade, the symbol or a value set more than once");
+    return test.was();
   }
   asLine(v: Val, at: At): Line {
     if (v.kind === "line") return v;
