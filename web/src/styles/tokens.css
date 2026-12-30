@@ -3,21 +3,21 @@
    --accent is the logo's lime: a fill, never text on a light page. Text in the accent colour
    uses --accent-text, and text on an accent fill uses --accent-ink (both pass 4.5:1). */
 :root {
-  --bg: #f1f3f0;
+  --bg: #f4f6f4;
   --surface: #ffffff;
-  --surface-2: #e4e8e3;
+  --surface-2: #e6eae6;
   --border: #c9cfc8;
   --text: #080a09;
   --text-2: #505653;
-  --accent: #aef244;
-  --accent-strong: #98df26;
-  --accent-text: #4f7000;
+  --accent: #b4ff39;
+  --accent-strong: #9ff010;
+  --accent-text: #456500;
   --accent-ink: #0b0b0c;
   --accent-soft: #edf9d4;
   /* The accent as a drawn line: 3:1 on this theme's background. */
-  --accent-line: #5f8a00;
+  --accent-line: #5a8600;
   --gain: #187030;
-  --loss: #c4261d;
+  --loss: #c8201c;
   --warn: #8a5000;
   /* Claude's own colour, for its mark. */
   --agent-claude: #c6613f;
@@ -30,49 +30,61 @@
   --series-3: #7c3aed;
   --series-4: #0e7490;
   --shadow: 0 8px 32px rgb(0 0 0 / 0.12);
-  /* Prices are drawn in grey: colour is kept for the user's own trades. */
-  --bar-up: #7d8587;
-  --bar-down: #b9bfc1;
-  --glass: rgb(255 255 255 / 0.92);
+  /* A bar that rose is lime and one that fell is grey: they differ in brightness, not only in hue. Red is kept
+     for money lost. */
+  --bar-up: #5a8600;
+  --bar-down: #8b9691;
+  --glass: rgb(255 255 255 / 0.94);
   --edge: rgb(0 0 0 / 0.08);
-  --glow: rgb(174 242 68 / 0.28);
-  /* The ground's characters (domain/ascii.ts), and its crests. */
-  --ascii: rgb(0 0 0 / 0.13);
-  --ascii-lit: rgb(79 112 0 / 0.5);
+  --glow: rgb(180 255 57 / 0.3);
+  /* The ground's bands (domain/streams.ts): plain, ruled or dotted. */
+  --stream: rgb(0 0 0 / 0.05);
+  --stream-print: rgb(0 0 0 / 0.12);
+  /* The front page's stripes, from the first to the last. */
+  --band-1: #26380f;
+  --band-2: #456500;
+  --band-3: #6fa800;
+  --band-4: #9ff010;
+  --band-5: #e9e2c8;
   --logo-mark: url("/brand/cognis-mark-dark.png");
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #050707;
-    --surface: #0c1011;
+    --bg: #040606;
+    --surface: #0b0f10;
     --surface-2: #1a2123;
-    --border: #2d383a;
+    --border: #262f31;
     --text: #ffffff;
-    --text-2: #b6c1bd;
-    --accent-strong: #c9ff70;
-    --accent-text: #c9f77a;
-    --accent-soft: #2a3b16;
-    --accent-line: #aef244;
-    --gain: #aef244;
-    --loss: #ff7264;
-    --warn: #ff9f0a;
+    --text-2: #b4c0bb;
+    --accent-strong: #d0ff80;
+    --accent-text: #c2ff57;
+    --accent-soft: #26380f;
+    --accent-line: #b4ff39;
+    --gain: #b4ff39;
+    --loss: #ff6156;
+    --warn: #ffb020;
   --agent-claude: #d97757;
     --control-border: #7f8d89;
     --zone: rgb(255 159 10 / 0.14);
-    --series-1: #0a84ff;
-    --series-2: #ff9f0a;
-    --series-3: #bf5af2;
-    --series-4: #30b0c7;
+    --series-1: #4aa8ff;
+    --series-2: #ffb020;
+    --series-3: #c98bff;
+    --series-4: #37d6e6;
     --shadow: 0 8px 32px rgb(0 0 0 / 0.5);
-  --bar-up: #d5dad8;
-  --bar-down: #5b6462;
-  --glass: rgb(12 16 17 / 0.9);
-  --edge: rgb(255 255 255 / 0.18);
-  --glow: rgb(174 242 68 / 0.26);
-  --ascii: rgb(255 255 255 / 0.15);
-  --ascii-lit: rgb(174 242 68 / 0.6);
+  --bar-up: #b4ff39;
+  --bar-down: #64716d;
+  --glass: rgb(11 15 16 / 0.92);
+  --edge: rgb(255 255 255 / 0.12);
+  --glow: rgb(180 255 57 / 0.24);
+  --stream: rgb(255 255 255 / 0.07);
+  --stream-print: rgb(255 255 255 / 0.15);
+  --band-1: #f3ead0;
+  --band-2: #b4ff39;
+  --band-3: #6fa81c;
+  --band-4: #3a5c12;
+  --band-5: #1b2a0c;
     --logo-mark: url("/brand/cognis-mark-light.png");
     color-scheme: dark;
   }
@@ -80,34 +92,39 @@
 
 :root[data-theme="dark"],
 .ink {
-  --bg: #050707;
-  --surface: #0c1011;
+  --bg: #040606;
+  --surface: #0b0f10;
   --surface-2: #1a2123;
-  --border: #2d383a;
+  --border: #262f31;
   --text: #ffffff;
-  --text-2: #b6c1bd;
-  --accent-strong: #c9ff70;
-  --accent-text: #c9f77a;
-  --accent-soft: #2a3b16;
-  --accent-line: #aef244;
-  --gain: #aef244;
-  --loss: #ff7264;
-  --warn: #ff9f0a;
+  --text-2: #b4c0bb;
+  --accent-strong: #d0ff80;
+  --accent-text: #c2ff57;
+  --accent-soft: #26380f;
+  --accent-line: #b4ff39;
+  --gain: #b4ff39;
+  --loss: #ff6156;
+  --warn: #ffb020;
   --agent-claude: #d97757;
   --control-border: #7f8d89;
   --zone: rgb(255 159 10 / 0.14);
-  --series-1: #0a84ff;
-  --series-2: #ff9f0a;
-  --series-3: #bf5af2;
-  --series-4: #30b0c7;
+  --series-1: #4aa8ff;
+  --series-2: #ffb020;
+  --series-3: #c98bff;
+  --series-4: #37d6e6;
   --shadow: 0 8px 32px rgb(0 0 0 / 0.5);
-  --bar-up: #d5dad8;
-  --bar-down: #5b6462;
-  --glass: rgb(12 16 17 / 0.9);
-  --edge: rgb(255 255 255 / 0.18);
-  --glow: rgb(174 242 68 / 0.26);
-  --ascii: rgb(255 255 255 / 0.15);
-  --ascii-lit: rgb(174 242 68 / 0.6);
+  --bar-up: #b4ff39;
+  --bar-down: #64716d;
+  --glass: rgb(11 15 16 / 0.92);
+  --edge: rgb(255 255 255 / 0.12);
+  --glow: rgb(180 255 57 / 0.24);
+  --stream: rgb(255 255 255 / 0.07);
+  --stream-print: rgb(255 255 255 / 0.15);
+  --band-1: #f3ead0;
+  --band-2: #b4ff39;
+  --band-3: #6fa81c;
+  --band-4: #3a5c12;
+  --band-5: #1b2a0c;
   --logo-mark: url("/brand/cognis-mark-light.png");
   color-scheme: dark;
 }
@@ -147,17 +164,17 @@
   --fs-giant: 32px;
   --r-mark: 2px;
   --r-input: 4px;
-  --r-item: 6px;
-  --r-card: 8px;
-  --r-tile: 8px;
-  --r-panel: 10px;
-  --r-stage: 12px;
-  --r-button: 6px;
+  --r-item: 4px;
+  --r-card: 6px;
+  --r-tile: 6px;
+  --r-panel: 8px;
+  --r-stage: 8px;
+  --r-button: 4px;
   --r-film: 36px; /* The launch film is drawn at 1920 wide, so its corners are larger. */
   --dur-fast: 150ms;
   --dur-slow: 600ms;
-  --face-display: "Geist Variable", -apple-system, sans-serif;
-  --face-text: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --face-display: "Onest Variable", -apple-system, sans-serif;
+  --face-text: "Onest Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --face-number: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 

@@ -1153,6 +1153,8 @@ in"). The "must never" list: not yet.
 ## Phone and desktop app (PWA) and push
 
 **Must**
+- Offer "Install app" on the front page and in the app until it is installed. Where the browser can ask, the button
+  asks; elsewhere it says how, for an iPhone or iPad, for Safari on a Mac, and for every other browser.
 - Install from the browser on phones and desktops: a manifest with its own icons, a full-screen window, and
   shortcuts to Home, Alerts and a new strategy. Offer it once, quietly, where the browser allows; on an
   iPhone say how.
@@ -1209,7 +1211,7 @@ in"). The "must never" list: not yet.
 - Sign in with GitHub or Google (OAuth, section "Sign-in with GitHub and Google"), a Solana
   wallet (SIWS), or a pasted API key. Every MCP config the site shows points at the origin
   the page was served from, never a placeholder host.
-- Keep the single accent `#AEF244` from the logo on neutral surfaces, use tabular figures for
+- Keep the single accent `#B4FF39`, the logo's lime a step brighter, on neutral surfaces, use tabular figures for
   numbers, and pair every gain/loss with a sign and arrow so colour is never the only cue.
 - Draw the home page's illustrative chart as inline SVG and the workspace's market charts
   with lightweight-charts: subdued grid, thin lines, a text summary for screen readers and a
@@ -1259,8 +1261,12 @@ in"). The "must never" list: not yet.
   moved most today and the inbox. Picking a run changes every tile. What needs the user sits on top.
   Paper, sandbox and live money each have their own total and are never added together (owner,
   2026-12-29: "better terminal dashboard layout, something unique with better data visualisations").
-- A moving ground of characters sits behind the page. It never makes the page wait, and stands still when
-  hidden or when less motion is asked for.
+- The logo's own strokes, broad and textured, sway behind the page and open around the pointer. The ground never makes the page wait,
+  is never brighter than the words over it, and stands still when the person asks for less motion.
+- Anything that is on its way shows one spinner, the logo's hexagon, in the room of what is coming; a wait of a
+  whole panel also says what it waits for. A state's badge moves only while the thing it names is running.
+- A chart is headed by what it shows ("2 wins made $80. 13 losses cost $281."), worked out from the same numbers
+  it draws. Gains and losses differ in direction or pattern too, never in colour alone.
 - A tile that could not load says so, with a way to try again; it never keeps showing that it is loading.
 - Say the server is busy, and to wait and try again, when the host in front of Cognis answers for it (a
   5xx that is not in Cognis's own shape). Only an answer from Cognis itself is called a mismatch.

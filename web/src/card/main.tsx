@@ -7,7 +7,7 @@ import { BacktestView, marksOf, money, VERDICT } from "../components/backtest.js
 import { BasketView } from "../components/basket.js";
 import { BoardList } from "../components/board.js";
 import { CheckOutcome } from "../components/check-outcome.js";
-import { DeploymentFacts, deskMarks, levelsOf, ModeBadge, running, STATUS, PnlOf } from "../components/deployment.js";
+import { DeploymentFacts, deskMarks, levelsOf, ModeBadge, StatusBadge, PnlOf } from "../components/deployment.js";
 import { Meter } from "../components/controls.js";
 import { InspectionView } from "../components/inspection.js";
 import { VersionCell } from "../components/optimise.js";
@@ -84,7 +84,7 @@ function Title(props: { d: Deployment }): ReactNode {
       <h2 className="display text-sum leading-7">{props.d.name}</h2>
       <p className="mt-1 flex flex-wrap items-center gap-2 text-text-2">
         <ModeBadge mode={props.d.mode} />
-        <Badge tone={STATUS[props.d.status].tone}>{STATUS[props.d.status].label}</Badge>
+        <StatusBadge status={props.d.status} />
         {props.d.symbol} · {props.d.program} limits
       </p>
       <p className="mt-2">{props.d.status_reason ?? props.d.last?.why ?? "Waiting for the first price."}</p>
@@ -252,7 +252,7 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
               href: `/app/desk/${d.id}`,
               left: (
                 <>
-                  <b className="font-medium">{d.name}</b> <span className="text-text-2">{d.symbol}</span> <Badge tone={running(d) ? "accent" : "neutral"}>{STATUS[d.status].label}</Badge>
+                  <b className="font-medium">{d.name}</b> <span className="text-text-2">{d.symbol}</span> <StatusBadge status={d.status} />
                 </>
               ),
               right: <PnlOf d={d} />,

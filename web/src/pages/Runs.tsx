@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Activity, Columns, Play } from "lucide-react";
 import { Link } from "../components/shell.js";
-import { Badge, Button, Empty, Failure, Loading, cx } from "../components/ui.js";
+import { Badge, Button, Empty, Failure, Loading, Skeleton, cx } from "../components/ui.js";
 import { ago } from "../domain/format.js";
 import { MAX_COMPARED, scenarioLabel } from "../domain/runs.js";
 import { navigate, useStartRun } from "../hooks/actions.js";
@@ -150,7 +150,7 @@ function StartRun(): ReactNode {
       {loading ? (
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]" aria-busy="true" aria-label="Loading the form">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="skeleton h-8 rounded-input" />
+            <Skeleton key={i} className="h-8" />
           ))}
         </div>
       ) : failed !== undefined && failed.state === "error" ? (

@@ -101,7 +101,8 @@
   height: 20px;
   border-radius: var(--r-mark);
   background: color-mix(in srgb, var(--text) 12%, transparent);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: var(--fs-micro);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -272,16 +273,17 @@
   position: relative;
   height: 12px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--text) 14%, transparent);
-  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
-  mask-image: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
+  border-radius: var(--r-mark);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
 }
 .meter i {
   position: absolute;
   inset: 0;
   transform-origin: left;
   background: var(--accent-line);
-  transition: transform 400ms var(--ease-out);
+  -webkit-mask-image: repeating-linear-gradient(115deg, #000 0 4px, rgb(0 0 0 / 0.45) 4px 8px);
+  mask-image: repeating-linear-gradient(115deg, #000 0 4px, rgb(0 0 0 / 0.45) 4px 8px);
+  transition: clip-path 500ms var(--ease-out);
 }
 .meter[data-live] [role="progressbar"]::after {
   content: "";
@@ -291,95 +293,59 @@
   transform: translateX(-100%);
 }
 
-/* The loader: dim bars, a lit copy uncovered by the playhead. */
-.tape {
-  position: relative;
-  height: 128px;
-  overflow: hidden;
-}
-.tape svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.tape line {
-  stroke: var(--border);
-}
-.tape rect {
-  fill: var(--border);
-}
-.tape-lit line {
-  stroke: var(--text-2);
-}
-.tape-lit rect {
-  fill: var(--text-2);
-}
-.tape-lit [data-up] rect,
-.tape-lit [data-up] line {
-  fill: var(--accent-line);
-  stroke: var(--accent-line);
-}
-.tape-window {
-  position: absolute;
-  inset: 0;
-  clip-path: inset(0 45% 0 0);
-}
-.tape-head {
-  position: absolute;
-  inset: 0;
-  transform: translateX(55%);
-  border-left: 2px solid var(--accent-line);
-}
 .working {
   display: grid;
   gap: 16px;
   border-radius: var(--r-panel);
   padding: clamp(18px, 2.6vw, 32px);
 }
-.working-text {
+.working-top {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: center;
+  gap: 18px;
+  color: var(--accent-line);
 }
-.working-text .display {
+.working-top .display {
+  flex: 1;
   font-size: var(--fs-sum);
   line-height: 28px;
+  color: var(--text);
 }
 .working ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 22px;
+  display: grid;
+  gap: 10px;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 66px;
   list-style: none;
   color: var(--text-2);
 }
 .working li {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  transition: color var(--dur-slow);
 }
 .working li i {
   display: inline-grid;
   place-items: center;
   width: 16px;
   height: 16px;
-  border: 2px solid var(--border);
-  border-radius: 50%;
+  color: var(--accent-line);
 }
-.working [data-state="done"] i {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+.working [data-state="next"] i::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--control-border);
 }
 .working [data-state="now"] {
   color: var(--text);
 }
-.working [data-state="now"] i {
-  border-color: var(--accent-line);
-  border-right-color: transparent;
+@media (max-width: 560px) {
+  .working ol {
+    padding-left: 0;
+  }
 }
 
 .luck {
@@ -617,12 +583,6 @@ button.sweep-cell:hover {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tape-window {
-    animation: tape-open 3.2s linear infinite;
-  }
-  .tape-head {
-    animation: tape-move 3.2s linear infinite;
-  }
   .working [data-state="now"] i {
     animation: spin 900ms linear infinite;
   }
@@ -639,31 +599,6 @@ button.sweep-cell:hover {
   .funnel-bar b {
     transform-origin: left;
     animation: funnel-in 420ms var(--ease-out) both;
-  }
-  .skeleton:nth-child(3) {
-    animation-delay: 90ms;
-  }
-  .skeleton:nth-child(4) {
-    animation-delay: 180ms;
-  }
-  .skeleton:nth-child(n + 5) {
-    animation-delay: 270ms;
-  }
-}
-@keyframes tape-open {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-@keyframes tape-move {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(100%);
   }
 }
 @keyframes meter-run {

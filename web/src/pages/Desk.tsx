@@ -2,13 +2,13 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, OctagonX, Plus, ShieldCheck } from "lucide-react";
 import type { Deployment, DeploymentDetail, Guardrails, Hunt, Playbook } from "../api/schemas.js";
 import { Facts, Meter, PageHead, Problem } from "../components/controls.js";
-import { DeploymentFacts, deskMarks, levelsOf, ModeBadge, money, PnlOf, running, STATUS } from "../components/deployment.js";
+import { DeploymentFacts, deskMarks, levelsOf, ModeBadge, money, PnlOf, running, StatusBadge } from "../components/deployment.js";
 import { GuardrailSliders } from "../components/guardrails.js";
 import { HuntBadges, hunting, Sol } from "../components/hunt.js";
 import { AskAgent } from "../components/agent.js";
 import { PumpTrack, StepTrack } from "../components/path.js";
 import { Link } from "../components/shell.js";
-import { Badge, Button, cx, Failure, Loading, Signed, Skeleton, Stale } from "../components/ui.js";
+import { Button, cx, Failure, Loading, Signed, Skeleton, Stale } from "../components/ui.js";
 import { ago } from "../domain/format.js";
 import { controlsFor, same } from "../domain/guardrails.js";
 import { trialWords } from "../domain/hunt.js";
@@ -230,7 +230,7 @@ function OverRow(props: { to: string; name: string; badge: ReactNode; at: number
     </Link>
   );
 }
-const OverRun = ({ d }: { d: Deployment }): ReactNode => <OverRow to={`/app/desk/${d.id}`} name={d.name} badge={<Badge tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Badge>} at={d.ended_at ?? d.created_at} result={<PnlOf d={d} />} />;
+const OverRun = ({ d }: { d: Deployment }): ReactNode => <OverRow to={`/app/desk/${d.id}`} name={d.name} badge={<StatusBadge status={d.status} />} at={d.ended_at ?? d.created_at} result={<PnlOf d={d} />} />;
 const OverHunt = ({ h }: { h: Hunt }): ReactNode => <OverRow to={strategyPath(h.id)} name={h.name} badge={<HuntBadges h={h} />} at={h.ended_at ?? h.created_at} result={<Sol value={h.pnl_sol} />} />;
 
 /** Bars of price before the start, for context. */
@@ -318,7 +318,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
       >
         <span className="flex flex-wrap items-center gap-2">
           <ModeBadge mode={d.mode} />
-          <Badge tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Badge>
+          <StatusBadge status={d.status} />
           <LogoStack symbols={marketsOf(d)} size={20} />
           {marketsOf(d).join(", ")} · {d.program}
           {d.own ? null : " · from the leaderboard"}

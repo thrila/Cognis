@@ -2,6 +2,8 @@
 // the first script; Safari never says, so an iPhone or iPad is told how instead.
 
 export type InstallOffer = "none" | "ready" | "ios";
+/** How this browser can install it: it is one already, it asks by itself, or the person uses a menu. */
+export type InstallWay = "done" | "ask" | "ios" | "mac" | "menu";
 interface Prompt extends Event {
   prompt(): Promise<unknown>;
 }
@@ -18,6 +20,14 @@ const tell = (): void => {
 const installed = (): boolean => window.matchMedia("(display-mode: standalone)").matches || ("standalone" in navigator && navigator.standalone === true);
 /** iPadOS calls itself a Mac, but no Mac has a touch screen. */
 export const onIos = (agent: string, touches: number): boolean => /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && touches > 1);
+
+/** Safari on a Mac has it under File; every other browser that cannot ask has it, if at all, in its own menu. */
+export function wayOf(at: { installed: boolean; asks: boolean; agent: string; touches: number }): InstallWay {
+  if (at.installed) return "done";
+  if (at.asks) return "ask";
+  if (onIos(at.agent, at.touches)) return "ios";
+  return /Macintosh/.test(at.agent) && /Safari/.test(at.agent) && !/Chrom|Edg|Firefox/.test(at.agent) ? "mac" : "menu";
+}
 
 export const install = {
   listen: (): void => {
@@ -37,6 +47,8 @@ export const install = {
     });
   },
   get: (): InstallOffer => (dismissed || installed() ? "none" : prompt !== null ? "ready" : onIos(navigator.userAgent, navigator.maxTouchPoints) ? "ios" : "none"),
+  /** For a button the person looks for themself, so "Not now" elsewhere does not hide it. */
+  way: (): InstallWay => wayOf({ installed: installed(), asks: prompt !== null, agent: navigator.userAgent, touches: navigator.maxTouchPoints }),
   subscribe: (f: () => void): (() => void) => {
     heard.add(f);
     return () => heard.delete(f);

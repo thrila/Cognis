@@ -3,13 +3,13 @@ import { ArrowRight, Plus } from "lucide-react";
 import type { Deployment, DeploymentDetail, Hunt } from "../api/schemas.js";
 import { Facts, Meter } from "../components/controls.js";
 import { BarPlot } from "../components/bar-plot-lazy.js";
-import { deskMarks, levelsOf, ModeBadge, money, PnlOf, STATUS } from "../components/deployment.js";
+import { deskMarks, levelsOf, ModeBadge, money, PnlOf, STATUS, StatusBadge } from "../components/deployment.js";
 import { HuntBadges, Sol } from "../components/hunt.js";
 import { PriceChart } from "../components/price-chart-lazy.js";
 import { dayOf, dollars, round } from "../components/result-charts.js";
 import { Runway } from "../components/runway.js";
 import { Link } from "../components/shell.js";
-import { Badge, Button, cx, Failure, Signed, Skeleton } from "../components/ui.js";
+import { Button, cx, Failure, Signed, Skeleton } from "../components/ui.js";
 import { TokenLogo } from "../components/ui/TokenLogo.js";
 import { ago } from "../domain/format.js";
 import { barMs, priceText, type Bar } from "../domain/prices.js";
@@ -177,7 +177,7 @@ function RunTiles(props: { d: Deployment }): ReactNode {
             </h1>
             <p>
               <ModeBadge mode={d.mode} />
-              {live ? null : <Badge tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Badge>}
+              {live ? null : <StatusBadge status={d.status} />}
               <span>{(live ? d.last?.why : d.status_reason) ?? (live ? "Waiting for the first price." : "Over.")}</span>
             </p>
           </div>

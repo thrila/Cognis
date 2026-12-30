@@ -42,6 +42,50 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-30 — the front page's hero again: stripes, split flaps, a ticker tape and a new headline; the offline page opens
+- **Type:** feature (interface), bug fix
+- **Spec:** `docs/ui-spec.md`, "Home" and "The ground". Owner confirmed: asked for a better hero, something nostalgic from our own parts, and a catchier headline on 2026-12-30; the headline "Break it before the market does" and the result are not yet confirmed.
+- **Escape, found on the live site after the deploy below:** the page shown without a connection would not have opened. The live host sends `/offline.html` on to `/offline`, a kept answer remembers that it was sent on, and a browser refuses such an answer for a page. The service-worker test should have caught it, but its pretend server never sent anything on. The test now does, and it failed (1 of 6) before the fix.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a new file named `domain/sweep.ts` had replaced the optimiser's own file of that name; restored from git, no difference left, and the new one renamed `stripes.ts` |
+  | oxlint | yes | 0 | besides the errors from the same mistake |
+  | property tests (fast-check) | yes | 0 | stripes stay the same distance apart, climb at the slope asked for, and pass the headline where asked |
+  | full suite | yes, 995 tests | 0 | |
+  | Stryker | yes | 0 | `domain/stripes.ts` 100 %, 57 of 57 mutants killed |
+  | npm audit | yes | 0 | first run failed with its output not kept, the second passed at `high` (1 low, Hono on AWS Lambda) |
+- **Found by looking:** stripes ran under the headline's last letters on wide pages; a button covered the chart's flag on a phone; the site's menu was 20 px too wide between 768 and 1023 px (there before this change), so tablets now get the compact menu.
+- **Looked at:** built files drawn from disk by one headless Chrome at 320, 375, 820, 920, 1200, 1280 and 1920 px wide, because the preview server was stopped by the owner.
+- **On the live site after the deploy (version 31037ef0):** the new page on both addresses, all three venues paper only, and the offline page opened in a clean headless Chrome with the network cut.
+- **Removed:** the ground's gate and lights (`lightAt`), which only the front page used.
+- **Not verified:** no real phone; the drawing itself has no automated test; collectui.com's pictures did not load here, so it gave no ideas.
+- **Proposed spec changes:** none
+
+### 2026-12-30 — one set of parts across the app, the logo as the ground, charts that say something, an install button, and a new lite paper
+- **Type:** feature (interface), documents
+- **Spec:** "Web app": the ground, the spinner and chart headings; "Phone and desktop app (PWA) and push": the install button. Owner confirmed: asked for on 2026-12-30; has not confirmed the result.
+- **What it changes:** Onest replaces Geist; brighter lime and red; two-part buttons, flag badges, striped meters, one spinner in the shape of the logo; the ground of characters is replaced by the logo's own strokes, broad, ruled and dotted; result charts have a waterfall, a grid of days and headings worked out from the data; "Install app" on the front page and in the app. `design/paper/` makes the lite paper.
+- **Dependencies:** `@fontsource-variable/onest` 5.3.0 (OFL-1.1) in, `@fontsource-variable/geist` out.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes, both projects | 1 | a CSS variable that React's style type does not know |
+  | oxlint | yes | 0 | |
+  | property tests (fast-check) | yes | 1 | the first version of the `stops` test was itself wrong at 5e-324, where division rounds to nothing; the generator now starts at a millionth of a pixel |
+  | Stryker | yes | test gaps | first run: `domain/streams.ts` 79.17 %, `domain/results.ts` 94.35 %. After more tests: 96.97 % and 98.82 %. New `bands` and `stops`: 100 %. `wayOf` 88.89 %. `domain/prices.ts` from `legsOf` on: 73.81 % of what these tests cover, below the 80 % line; three uncovered functions there only format text |
+  | full suite | yes, 992 tests | 0 | before the last change, which is one CSS rule for phones |
+  | npm audit | yes | 0 | passes at `high` |
+- **Shown to fail on a planted bug:** by mutants killed in `streams`, `results`, `prices` and `wayOf`.
+- **Found by looking, not by a gate:** an endless loop. A page that was not on screen had no width, so the step between two points of a line was 0 and drawing never ended; the tab froze. The steps are now worked out in `stops`, with a test that they always end. Also: the gate stood on the words on a phone; lights in the app ran through words like a line struck through them; the install hint ran off a phone's edge; starter pictures still had the old hollow candles.
+- **Built wrong first:** the first version used the lab's defaults, not the parts the owner had set on the board. It was rebuilt.
+- **Paper runs in use:** on the local server with live prices, Garuda and Phoenix runs opened BTC and SOL longs with stops, and Pump.fun bought one token. None had closed when last read.
+- **Looked at:** in the built-in browser on this Intel Mac, dark and light, 1280 and 375 px: front page, Home with two runs, strategies, markets, venues, alerts, results, `/app/ui`. The ground runs with no long task in 4 seconds. The PDF was read page by page.
+- **Rules bent or disabled:** none new.
+- **Not verified:** the canvas drawing and the install button's press have no automated test; no real phone; the browser's own install window was not seen; the phone rule for the install hint was not looked at again after the fix. Statements in the lite paper about what comes next are plans.
+- **Time:** about 3 hours, some 20 minutes of it on a frozen tab and on Stryker copying the local database while the server was using it.
+- **Proposed spec changes:** none
+
 ### 2026-12-30 — a terminal Home, new small parts, bars on Chart.js, and a ground of moving characters
 - **Type:** feature (interface)
 - **Spec:** "Web app": the three lines on Home, the ground and tiles that fail. Owner confirmed: not yet; the owner asked for the change and has not seen the result.

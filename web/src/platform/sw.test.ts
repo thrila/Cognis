@@ -11,12 +11,18 @@ const at = (f: string): string => readFileSync(new URL(`../../public/${f}`, impo
 const SITE = "https://cognis.test";
 type Handler = (e: object) => void;
 
+/** The live host sends /offline.html on to /offline, and a kept answer remembers that it was sent on. */
+const sentOn = (r: Response, was: boolean): Response => (was ? Object.defineProperty(r, "redirected", { value: true }) : r);
+
 class Kept {
   readonly items = new Map<string, Response>();
   constructor(private readonly get: (path: string) => Promise<Response>) {}
   static key = (r: string | Request): string => new URL(typeof r === "string" ? r : r.url, SITE).pathname;
-  match = (r: string | Request) => Promise.resolve(this.items.get(Kept.key(r))?.clone());
-  put = async (r: string | Request, res: Response) => void this.items.set(Kept.key(r), new Response(await res.arrayBuffer(), { headers: res.headers }));
+  match = (r: string | Request) => {
+    const hit = this.items.get(Kept.key(r));
+    return Promise.resolve(hit === undefined ? undefined : sentOn(hit.clone(), hit.redirected));
+  };
+  put = async (r: string | Request, res: Response) => void this.items.set(Kept.key(r), sentOn(new Response(await res.arrayBuffer(), { headers: res.headers }), res.redirected));
   keys = () => Promise.resolve([...this.items.keys()].map((k) => new Request(`${SITE}${k}`)));
   delete = (r: string | Request) => Promise.resolve(this.items.delete(Kept.key(r)));
   addAll = async (all: string[]) => {
@@ -40,7 +46,7 @@ function world() {
     if (file !== null && w.files === "gone") return Promise.resolve(page(html(w.build + 1)));
     if (file !== null && w.files === "lost") return Promise.reject(new TypeError("dropped"));
     if (file !== null && Number(file[1]) === w.build) return Promise.resolve(new Response(`build ${String(w.build)}`, { headers: { "content-type": "text/javascript" } }));
-    if (path === "/offline.html") return Promise.resolve(page("offline"));
+    if (path === "/offline.html") return Promise.resolve(sentOn(page("offline"), true));
     if (path.startsWith("/brand/")) return Promise.resolve(new Response("png"));
     return Promise.resolve(page(html(w.build))); // The front page, for anything there is not.
   };
@@ -118,6 +124,8 @@ describe("the service worker", () => {
         let whole: number | null = null;
         const check = async (): Promise<void> => {
           const r = await s.visit();
+          // A browser refuses a page that was sent on when it opens one from store.
+          expect(r?.redirected).toBe(false);
           const body = await r?.text();
           if (s.w.online) {
             if (s.w.files === "here" || whole === s.w.build) whole = s.w.build;

@@ -122,7 +122,7 @@ export function Meter(props: { label: string; value: number; left: ReactNode; ri
         <span className="num">{props.right}</span>
       </div>
       <div role="progressbar" aria-label={props.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(props.value)}>
-        <i style={{ transform: `scaleX(${String(Math.min(100, Math.max(0, props.value)) / 100)})` }} />
+        <i style={{ clipPath: `inset(0 ${String(100 - Math.min(100, Math.max(0, props.value)))}% 0 0)` }} />
       </div>
     </div>
   );

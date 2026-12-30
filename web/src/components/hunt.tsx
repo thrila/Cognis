@@ -17,7 +17,7 @@ export function HuntBadges(props: { h: Hunt }): ReactNode {
   return (
     <>
       <Badge tone={h.mode === "live" ? "warn" : "neutral"}>{h.mode === "live" ? "Live" : "Paper"}</Badge>
-      <Badge tone={h.status === "active" ? "accent" : "neutral"}>{h.status === "active" ? "Running" : h.status === "stopping" ? "Stopping" : "Stopped"}</Badge>
+      <Badge tone={h.status === "active" ? "accent" : "neutral"} live={h.status === "active"}>{h.status === "active" ? "Running" : h.status === "stopping" ? "Stopping" : "Stopped"}</Badge>
     </>
   );
 }

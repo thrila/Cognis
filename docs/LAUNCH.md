@@ -53,7 +53,7 @@ trial needs 12 hours.
 - [ ] On a phone: install Cognis from `/app/alerts`, turn on notifications there, and set an alert that is
       about to come up. It reaches the phone, and opens the inbox.
 - [ ] Telegram: "Connect" on `/app/alerts`, tab "Where it goes", gives a code the bot accepts.
-- [ ] The front page says "Trade the one that holds up".
+- [ ] The front page says "Break it before the market does".
 - [ ] `/api/v1/venues` opens without signing in, and Garuda and Pump.fun both say `"paper_only": true`.
 - [ ] `/api/v1/guide` includes the "Profile and portfolio" section.
 - [ ] If `GARUDA_REF_CODE` is configured: `/api/v1/venues` and `/api/v1/programs` show the

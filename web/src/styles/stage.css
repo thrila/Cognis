@@ -314,9 +314,13 @@ a.glass-card:hover {
   overflow: hidden;
   padding-bottom: 24px;
 }
-.front-words {
+.front-land {
   position: relative;
   z-index: 2;
+}
+.front-words {
+  position: relative;
+  z-index: 3;
   padding-top: clamp(56px, 11vh, 120px);
   pointer-events: none;
 }
@@ -324,18 +328,169 @@ a.glass-card:hover {
   pointer-events: auto;
 }
 .front-title {
+  width: fit-content;
   font-family: var(--font-display);
   font-size: var(--text-front);
   font-weight: 400;
   line-height: 0.92;
   letter-spacing: -0.06em;
 }
-.front-land {
-  margin-top: -40px;
+.front-lead {
+  margin-top: 24px;
+  max-width: 27rem;
+  font-size: var(--text-large);
+  line-height: 28px;
+}
+.front-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 32px;
+}
+.front-works {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin-top: 40px;
+}
+/* What came of the versions: three figures under the ridges, split by hairlines. */
+.front-count {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 720px;
+  margin-top: 16px;
+}
+.front-count > div {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 4px 16px;
+}
+.front-count > div + div {
+  border-left: 1px solid var(--border);
+}
+.front-count dt {
+  color: var(--text-2);
+  font-size: var(--fs-note);
+  line-height: 18px;
+}
+/* The figures stand on split flaps, as on an old departures board. */
+.flaps {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 6px;
+}
+.flaps span {
+  position: relative;
+  padding: 0 8px;
+  border-radius: var(--r-item);
+  background: linear-gradient(var(--surface-2) 50%, var(--surface) 50%);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  font-family: var(--font-mono);
+  font-size: var(--fs-giant);
+  font-weight: 500;
+  line-height: 44px;
+}
+.flaps span::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 0.5px) 0 auto;
+  height: 1px;
+  background: var(--bg);
+  opacity: 0.45;
+}
+.front-count > :nth-child(2) dd {
+  color: var(--accent-text);
+}
+.front-note {
+  margin-top: 16px;
+  text-align: center;
+  font-size: var(--fs-note);
+  line-height: 18px;
 }
 @media (min-width: 900px) {
   .front-land {
     margin-top: -330px;
+  }
+}
+@media (max-width: 1179px) {
+  .front-land .land-flag[data-tone="own"] {
+    display: none;
+  }
+}
+/* On a phone the words, the ridges and the figures share the first screen, so each part is smaller. */
+@media (max-width: 899px) {
+  .front-words {
+    padding-top: 28px;
+  }
+  .front-title {
+    font-size: clamp(38px, 12.2vw, 76px);
+    line-height: 0.96;
+  }
+  .front-lead {
+    margin-top: 14px;
+    max-width: 21rem;
+    font-size: var(--fs-body);
+    line-height: 21px;
+  }
+  .front-acts {
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .front-land {
+    margin-top: 22px;
+  }
+  .front-land .land-flag b {
+    padding: 2px 7px;
+    font-size: var(--fs-note);
+    line-height: 18px;
+  }
+  .front-land .land-flag[data-tone="own"],
+  .front-land .land-axis {
+    display: none;
+  }
+  .front-count {
+    margin-top: 8px;
+  }
+  .front-count > div {
+    padding: 0 12px;
+  }
+  .front-count > :first-child {
+    padding-left: 0;
+  }
+  .flaps span {
+    padding: 0 5px;
+    font-size: var(--fs-big);
+    line-height: 32px;
+  }
+  .front-note {
+    margin-top: 12px;
+    text-align: left;
+  }
+  .front-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .front-foot .btn {
+    margin-right: -12px;
+    font-size: var(--fs-note);
+  }
+  .front-works {
+    flex-wrap: nowrap;
+    gap: 12px;
+    margin-top: 0;
+    font-size: var(--fs-note);
+    white-space: nowrap;
+  }
+  .front-agent {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 .screen.home-below {
@@ -353,4 +508,102 @@ a.glass-card:hover {
   max-width: 110%;
   height: 100%;
   background: radial-gradient(closest-side, var(--bg) 62%, transparent);
+}
+
+/* The front page's stripes (components/landing/Stripes.tsx) and the grain of a print over them. */
+.stripes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%);
+  mask-image: linear-gradient(90deg, transparent, #000 60%);
+}
+.stripe,
+.stripe-light {
+  fill: none;
+}
+.stripe-light {
+  stroke: var(--text);
+  stroke-linecap: round;
+  stroke-dasharray: 0 2;
+  opacity: 0;
+}
+.stripes-gate {
+  fill: var(--accent);
+}
+.front::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 -.62'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.5;
+}
+.tape {
+  overflow: hidden;
+  margin-top: 28px;
+  border-block: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: 34px;
+  color: var(--text-2);
+}
+.tape > div {
+  display: flex;
+  width: max-content;
+}
+.tape p {
+  display: flex;
+  margin: 0;
+}
+.tape span {
+  padding: 0 14px;
+  white-space: nowrap;
+}
+.tape b {
+  font-weight: 500;
+}
+.tape [data-won] b {
+  color: var(--accent-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stripe {
+    stroke-dasharray: 1 1;
+    animation: stripe-draw 1.6s var(--ease-out) backwards;
+  }
+  .stripe-light {
+    animation: stripe-light 11s linear infinite;
+  }
+  .stripes-gate {
+    animation: gate-in 500ms 1.2s var(--ease-out) backwards;
+  }
+  .flaps span {
+    transform-origin: 50% 50%;
+    animation: flap 420ms ease-in backwards;
+  }
+  .tape > div {
+    animation: tape 90s linear infinite;
+  }
+  .tape:hover > div {
+    animation-play-state: paused;
+  }
+}
+@keyframes stripe-draw {
+  from { stroke-dashoffset: 1; }
+}
+@keyframes stripe-light {
+  0% { stroke-dasharray: 0.05 2; stroke-dashoffset: 0.05; opacity: 0.8; }
+  45% { stroke-dasharray: 0.05 2; stroke-dashoffset: -1; opacity: 0.8; }
+  46%, 100% { stroke-dasharray: 0.05 2; stroke-dashoffset: -1; opacity: 0; }
+}
+@keyframes gate-in {
+  from { opacity: 0; transform: translateX(24px); }
+}
+@keyframes flap {
+  from { transform: rotateX(-90deg); }
+}
+@keyframes tape {
+  to { transform: translateX(-50%); }
 }

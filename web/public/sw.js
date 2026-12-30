@@ -64,7 +64,9 @@ async function kept() {
     const have = await Promise.all(parts.map((p) => files.match(p)));
     if (parts.length > 0 && have.every((x) => x !== undefined)) return shell;
   }
-  return (await pages.match(OFFLINE)) ?? Response.error();
+  // The host sends /offline.html on to /offline, and a browser refuses to open a kept page that was sent on.
+  const offline = await pages.match(OFFLINE);
+  return offline === undefined ? Response.error() : new Response(await offline.blob(), { headers: offline.headers });
 }
 
 async function page(event) {

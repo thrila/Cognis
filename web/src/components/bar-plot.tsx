@@ -1,37 +1,47 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { BarController, BarElement, CategoryScale, Chart, Filler, LinearScale, LineController, LineElement, PointElement, Tooltip, type Plugin } from "chart.js";
-import type { Column } from "../domain/results.js";
+import { stairs, type Column } from "../domain/results.js";
 import { onThemeChange, token } from "../platform/theme.js";
 
-// Bars and areas, on Chart.js: a scale you can read on the right, days along the foot, and each bar
-// built of cells. The cells are cut out of a bar drawn to its exact value, so they never round it.
-// Up from the line is a gain and down is a loss, so colour never carries it alone.
+// Bars and areas, on Chart.js: a scale you can read on the right and days along the foot. What was made is solid
+// and goes up; what was lost is striped and goes down, so colour never carries it alone.
 
 Chart.register(BarController, BarElement, CategoryScale, Filler, LinearScale, LineController, LineElement, PointElement, Tooltip);
 
-const CELL = 5;
-/** Too many to cut: the bars are hardly wider than the cuts. */
-const MOST_CUT = 140;
-const cells: Plugin = {
-  id: "cells",
+/** Too many to tell apart: the bars stand side by side. */
+const CROWD = 140;
+/** The app's one stripe (.meter in styles/controls.css), as a fill. */
+function striped(g: CanvasRenderingContext2D, colour: string): CanvasPattern | string {
+  const tile = document.createElement("canvas");
+  const scale = window.devicePixelRatio;
+  tile.width = tile.height = Math.round(8 * scale);
+  const t = tile.getContext("2d");
+  if (t === null) return colour;
+  t.scale(tile.width / 8, tile.height / 8);
+  t.globalAlpha = 0.45;
+  t.fillStyle = colour;
+  t.fillRect(0, 0, 8, 8);
+  t.globalAlpha = 1;
+  t.strokeStyle = colour;
+  t.lineWidth = 2.8;
+  for (const x of [-8, 0, 8]) {
+    t.beginPath();
+    t.moveTo(x - 2, 10);
+    t.lineTo(x + 10, -2);
+    t.stroke();
+  }
+  const made = g.createPattern(tile, "repeat");
+  made?.setTransform(new DOMMatrix().scale(1 / scale));
+  return made ?? colour;
+}
+/** The line everything is measured from. */
+const base: Plugin = {
+  id: "base",
   afterDatasetsDraw(chart) {
-    const bars = chart.getDatasetMeta(0);
     const y = chart.scales["y"];
-    if (bars.type !== "bar" || y === undefined || bars.data.length > MOST_CUT) return;
-    const zero = y.getPixelForValue(0);
-    const { ctx, chartArea: a } = chart;
-    ctx.save();
-    ctx.globalCompositeOperation = "destination-out";
-    for (const b of bars.data) {
-      const { x, y: end, width } = b.getProps(["x", "y", "width"], false);
-      if (typeof width !== "number") continue;
-      const way = end < zero ? -1 : 1;
-      for (let at = zero + way * CELL; way * (end - at) > 0; at += way * CELL) ctx.fillRect(x - width / 2 - 1, at, width + 2, 1.25);
-    }
-    ctx.restore();
-    // The line everything is measured from, over the cuts.
-    ctx.fillStyle = token("--text-2");
-    ctx.fillRect(a.left, Math.round(zero), a.width, 1);
+    if (y === undefined || chart.getDatasetMeta(0).type !== "bar") return;
+    chart.ctx.fillStyle = token("--text-2");
+    chart.ctx.fillRect(chart.chartArea.left, Math.round(y.getPixelForValue(0)), chart.chartArea.width, 1);
   },
 };
 /** A line down through what is pointed at. */
@@ -58,13 +68,15 @@ export interface BarPlotProps {
   readonly tick?: (i: number) => string;
   /** Said when nothing is pointed at. */
   readonly rest: string;
+  /** Each bar stands on the one before it, so the last ends at the whole. */
+  readonly stacked?: boolean;
   /** Joined into one shape, for a value there is one of at every moment. */
   readonly area?: boolean;
   readonly height?: number;
 }
 
 export default function BarPlot(props: BarPlotProps): ReactNode {
-  const { columns, area = false } = props;
+  const { columns, area = false, stacked = false } = props;
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const chart = useRef<Chart | null>(null);
   const drawn = useRef(false);
@@ -79,25 +91,28 @@ export default function BarPlot(props: BarPlotProps): ReactNode {
     const el = canvas.current;
     if (el === null) return undefined;
     const [gain, loss, quiet, grid] = [token("--gain"), token("--loss"), token("--text-2"), token("--border")];
-    const face = { family: token("--font-mono"), size: 11 };
+    const face = { family: token("--font-sans"), size: 11 };
     const still = drawn.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     drawn.current = true;
     const values = columns.map((c) => c.value);
-    const colour = columns.map((c) => (c.value < 0 ? loss : gain));
+    const g = el.getContext("2d");
+    const lost = g === null ? loss : striped(g, loss);
+    const colour = columns.map((c) => (c.value < 0 ? lost : gain));
     const made = new Chart(el, {
       type: area ? "line" : "bar",
       data: {
         labels: columns.map((_, i) => words.current.name(i)),
         datasets: [
           area
-            ? { data: values, borderColor: loss, borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: token("--text"), fill: { target: "origin", below: `color-mix(in srgb, ${loss} 30%, transparent)`, above: "transparent" } }
-            : { data: values, backgroundColor: colour, hoverBackgroundColor: token("--text"), categoryPercentage: 1, barPercentage: columns.length > MOST_CUT ? 1 : 0.76, maxBarThickness: 26, minBarLength: 1 },
+            ? { data: values, borderColor: loss, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: token("--text"), fill: { target: "origin", below: `color-mix(in srgb, ${loss} 30%, transparent)`, above: "transparent" } }
+            : { data: stacked ? stairs(columns).map((s): [number, number] => [s.from, s.to]) : values, backgroundColor: colour, hoverBackgroundColor: token("--text"), categoryPercentage: 1, barPercentage: columns.length > CROWD ? 1 : stacked ? 0.86 : 0.7, maxBarThickness: stacked ? 64 : 30, minBarLength: 2, borderRadius: 2, borderSkipped: false },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: still ? false : { duration: 500, easing: "easeOutQuart" },
+        // Each bar comes a moment after the one before it, all within a second.
+        animation: still ? false : { duration: 520, easing: "easeOutQuart", delay: (x) => (x.type === "data" && x.mode === "default" ? (x.dataIndex * 420) / Math.max(1, columns.length) : 0) },
         interaction: { mode: "index", intersect: false },
         onHover: (_e, on) => setAt(on[0]?.index ?? null),
         scales: {
@@ -121,14 +136,14 @@ export default function BarPlot(props: BarPlotProps): ReactNode {
           },
         },
       },
-      plugins: [cross, cells],
+      plugins: [cross, base],
     });
     chart.current = made;
     return () => {
       chart.current = null;
       made.destroy();
     };
-  }, [columns, area, theme]);
+  }, [columns, area, stacked, theme]);
 
   const n = columns.length;
   if (n === 0) return null;
@@ -152,7 +167,7 @@ export default function BarPlot(props: BarPlotProps): ReactNode {
   return (
     <figure className="bar-plot" aria-labelledby={id}>
       <figcaption>
-        <span id={id} className="font-semibold">
+        <span id={id} className="bar-plot-title">
           {props.title}
         </span>
         <span className="num text-text-2" aria-live="polite">

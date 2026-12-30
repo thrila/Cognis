@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { onIos } from "./install.js";
+import { onIos, wayOf } from "./install.js";
 import { deviceName, keyBytes } from "./push.js";
 
 describe("this device", () => {
@@ -14,6 +14,20 @@ describe("this device", () => {
   });
   it("tells an iPad from a Mac by touch", () => {
     expect([onIos("iPhone", 5), onIos("Macintosh", 5), onIos("Macintosh", 0), onIos("Android", 5)]).toEqual([true, true, false, false]);
+  });
+  it("says how this browser installs the app", () => {
+    const at = { installed: false, asks: false, agent: "Macintosh Version/18.0 Safari/605.1", touches: 0 };
+    expect(wayOf(at)).toBe("mac");
+    expect(wayOf({ ...at, touches: 5 })).toBe("ios");
+    expect(wayOf({ ...at, asks: true })).toBe("ask");
+    expect(wayOf({ ...at, asks: true, installed: true })).toBe("done");
+    expect(wayOf({ ...at, agent: "Macintosh Chrome/141.0 Safari/537.36" })).toBe("menu");
+    expect(wayOf({ ...at, agent: "Windows NT 10.0 Firefox/140" })).toBe("menu");
+    // Invariant: an installed app is never offered again, and a browser that can ask always does.
+    fc.assert(fc.property(fc.string(), fc.nat(), fc.boolean(), (agent, touches, asks) => {
+      expect(wayOf({ installed: true, asks, agent, touches })).toBe("done");
+      expect(wayOf({ installed: false, asks: true, agent, touches })).toBe("ask");
+    }));
   });
   // Every key reads back as the bytes it was written from.
   it("reads a server key", () => {

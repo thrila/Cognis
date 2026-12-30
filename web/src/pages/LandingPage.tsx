@@ -11,7 +11,7 @@ import { LivePrograms } from '@/pages/ProgramsPage';
 import { PromoCallouts } from '@/pages/PromoCallouts';
 
 export function LandingPage() {
-  usePageTitle('Trade the one that holds up');
+  usePageTitle('Break it before the market does');
   return (
     <>
       <Hero />

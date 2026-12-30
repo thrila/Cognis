@@ -2,6 +2,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { Bell, Bot, CandlestickChart, Ellipsis, House, Landmark, LogOut, type LucideIcon, Monitor, Moon, Plus, Route, Sidebar, Sun, Trophy, UserRound, WifiOff, Zap } from "lucide-react";
 import { applyTheme, loadTheme, type ThemeChoice } from "../platform/theme.js";
 import { router } from "../platform/router.js";
+import { InstallApp } from "./install-app.js";
 import { Button, cx, IconButton } from "./ui.js";
 
 // The workspace shell (docs/ui-spec.md "App shell and navigation"): a 60 px top bar, the
@@ -104,7 +105,8 @@ function TabBar(props: { path: string }): ReactNode {
             </li>
           ))}
         </ul>
-        <div className="mt-2 border-t border-border px-2.5 pt-3 pb-1 sm:hidden">
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border px-2.5 pt-3 pb-1">
+          <InstallApp variant="ghost" size="md" />
           <ThemeSwitch />
         </div>
       </div>
@@ -208,6 +210,9 @@ export function Shell(props: { path: string; crumbs: readonly string[]; inspecto
           </ol>
         </nav>
         <div className="ml-auto flex items-center gap-2">
+          <span className="hidden lg:inline-flex">
+            <InstallApp variant="ghost" size="md" />
+          </span>
           <span className="hidden sm:inline-flex">
             <Button kind="ghost" icon={Bot} href="/app/connect">
               Connect agent

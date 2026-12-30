@@ -1,6 +1,6 @@
-import { Loader2 } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { button } from './recipe';
+import { Spinner } from './Spinner';
 
 // The public site's names for the one button (recipe.ts).
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -18,7 +18,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 export function Button({ variant = 'primary', size = 'md', loading = false, icon, className, children, disabled, type = 'button', ...rest }: ButtonProps) {
   return (
     <button type={type} className={buttonClass(variant, size, className)} disabled={disabled === true || loading} {...rest}>
-      {loading ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : icon}
+      {loading ? <Spinner /> : icon}
       {children}
     </button>
   );

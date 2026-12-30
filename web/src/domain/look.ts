@@ -2,7 +2,7 @@
 // once. styles/styles.test.ts fails when the two disagree.
 
 export const TYPE = { micro: 11, small: 12, note: 13, body: 14, lead: 15, large: 17, head: 20, sum: 22, big: 24, figure: 28, giant: 32 } as const;
-export const CORNERS = { mark: 2, input: 4, item: 6, button: 6, card: 8, tile: 8, panel: 10, stage: 12 } as const;
+export const CORNERS = { mark: 2, input: 4, item: 4, button: 4, card: 6, tile: 6, panel: 8, stage: 8 } as const;
 
 /** Percent of the look in tokens.css. */
 export interface Look {

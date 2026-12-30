@@ -35,6 +35,25 @@ export function placeMarks(bars: readonly Bar[], marks: readonly TradeMark[]): {
     });
 }
 
+export interface Leg {
+  readonly from: readonly [time: number, price: number];
+  readonly to: readonly [time: number, price: number];
+  readonly good: boolean;
+}
+/** Each trade as a line from the bar it opened in to the bar it closed in. A trade with either end missing,
+    or that opened and closed in one bar, has none. */
+export function legsOf(bars: readonly Bar[], deals: readonly { readonly time: number; readonly mark: TradeMark }[]): Leg[] {
+  const close = new Map(bars.map((b) => [b[0], b[4]]));
+  let open: number | null = null;
+  return deals.flatMap(({ time, mark }): Leg[] => {
+    const began = open;
+    open = mark.kind === "in" ? time : null;
+    if (mark.kind === "in" || began === null || began === time) return [];
+    const [a, b] = [close.get(began), close.get(time)];
+    return a === undefined || b === undefined ? [] : [{ from: [began, a], to: [time, b], good: mark.good === true }];
+  });
+}
+
 /** Enough decimals to tell neighbouring prices apart. */
 export const priceText = (v: number): string => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: v >= 1_000 ? 2 : v >= 1 ? 4 : 8 });
 

@@ -1,4 +1,4 @@
-import { AsciiGround } from "./components/ascii.js";
+import { Ground } from "./components/ground.js";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Loading } from "./components/ui.js";
 import { navigate } from "./hooks/actions.js";
@@ -49,7 +49,7 @@ export default function WorkspaceApp(): ReactNode {
 
   return (
     <div className="workspace">
-      <AsciiGround />
+      <Ground />
       {wantsSignIn || !signedIn ? <SignIn /> : <Pages path={path} search={search} />}
       {privyApp === null ? null : (
         <Suspense fallback={null}>

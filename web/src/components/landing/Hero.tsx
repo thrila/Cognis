@@ -1,8 +1,10 @@
 import { ArrowRight, Play } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { AgentMark } from '@/components/agent';
-import { Landscape, type Place } from '@/components/landscape';
+import { InstallApp } from '@/components/install-app';
+import { Landscape, signedPct, type Place } from '@/components/landscape';
+import { Stripes } from './Stripes';
 import { buttonClass } from '@/components/ui/Button';
 import { AGENTS } from '@/domain/agents';
 import { MAP_FROM, MAP_OWN, MAP_RETURNS, MAP_STOPS, MAP_TAKES, MAP_TO, MAP_TRADES } from '@/data/map-run';
@@ -11,6 +13,25 @@ import { MAP_FROM, MAP_OWN, MAP_RETURNS, MAP_STOPS, MAP_TAKES, MAP_TO, MAP_TRADE
 
 const day = (at: number): string => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const won = MAP_RETURNS.flat().filter((v) => v > 0).length;
+
+/** What came of them: none of the versions passed the bar for luck. */
+const COUNT = [
+  [MAP_RETURNS.flat().length, 'versions tested'],
+  [won, 'made money'],
+  [0, 'beat luck'],
+] as const;
+
+/** The same tests as a ticker tape: stop, target, return. One in three, or the tape never ends. */
+const TAPE = MAP_STOPS.flatMap((down, r) => MAP_TAKES.map((along, c) => ({ down, along, value: MAP_RETURNS[r]?.[c] ?? 0 }))).filter((_, i) => i % 3 === 0);
+
+const query = window.matchMedia('(min-width: 900px)');
+const WIDE = {
+  is: () => query.matches,
+  on: (f: () => void) => {
+    query.addEventListener('change', f);
+    return () => query.removeEventListener('change', f);
+  },
+};
 
 const AXES = { along: "Profit target, %", down: "stop, %" };
 
@@ -22,44 +43,84 @@ export function Hero() {
       ),
     [],
   );
+  const wide = useSyncExternalStore(WIDE.on, WIDE.is);
   return (
     <section className="front" aria-labelledby="hero-title">
+      <Stripes wide={wide} />
       <div className="front-words container-page">
         <h1 id="hero-title" className="front-title">
-          Trade the one
+          Break it before
           <br />
-          that holds up
+          the market does
         </h1>
-        <p className="mt-6 max-w-md text-large leading-7 text-muted">Tell your agent what to trade. It writes the strategy, Cognis tests every version, and only what holds up trades, on paper first.</p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <Link to="/app/connect" className={buttonClass('primary', 'lg')}>
+        <p className="front-lead text-muted">Your agent writes the strategy. Cognis tests every version. Only survivors trade, on paper first.</p>
+        <div className="front-acts">
+          <Link to="/app/connect" className={buttonClass('primary', wide ? 'lg' : 'md')}>
             Connect your agent
             <ArrowRight aria-hidden="true" className="h-4 w-4" />
           </Link>
-          <Link to="/film" className={buttonClass('secondary', 'lg')}>
+          <Link to="/film" className={buttonClass('secondary', wide ? 'lg' : 'md')}>
             <Play aria-hidden="true" className="h-4 w-4" />
-            Watch it work
+            {wide ? 'Watch it work' : 'Watch'}
           </Link>
+          {wide ? <InstallApp variant="ghost" /> : null}
         </div>
-        <p className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 text-muted">
-          Works with
-          {AGENTS.filter((a) => a.id !== 'claude-code').map((a) => (
-            <span key={a.id} className="inline-flex items-center gap-2 text-text">
-              <AgentMark name={a.mark} size={22} />
-              {a.id === 'other' ? 'any MCP agent' : a.name.replace(' Desktop', '').replace(' CLI', '')}
-            </span>
-          ))}
-        </p>
+        {wide ? <WorksWith /> : null}
       </div>
       <div className="front-land">
-        <Landscape places={places} height={620} axes={AXES} name={(p) => `Stop ${String(p.down)}%, target ${String(p.along)}%`} mine="As written" label="Returns of 144 versions of one starter strategy, by stop and target" />
-        <p className="container-page mt-4 text-center text-body leading-6 text-balance text-muted">
-          <b className="font-medium text-text">
-            144 versions of one strategy. {won} made money. None beat luck, so none would trade.
-          </b>{' '}
+        <Landscape places={places} height={wide ? 620 : 380} axes={AXES} name={(p) => `Stop ${String(p.down)}%, target ${String(p.along)}%`} mine="As written" label="Returns of 144 versions of one starter strategy, by stop and target" />
+        <dl className="front-count container-page">
+          {COUNT.map(([n, what]) => (
+            <div key={what}>
+              <dt>{what}</dt>
+              <dd className="flaps" aria-label={String(n)}>
+                {Array.from(String(n), (c, i) => (
+                  <span key={i} aria-hidden="true" style={{ animationDelay: `${String(500 + i * 110)}ms` }}>
+                    {c}
+                  </span>
+                ))}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="front-note container-page text-muted">
           Our own ETH starter, {day(MAP_FROM)} to {day(MAP_TO)}, on Garuda&rsquo;s hourly prices. Simulated.
         </p>
+        {wide ? null : (
+          <div className="front-foot container-page">
+            <WorksWith />
+            <InstallApp variant="ghost" size="md" />
+          </div>
+        )}
+        <div className="tape" aria-hidden="true">
+          <div>
+            {[0, 1].map((k) => (
+              <p key={k}>
+                {TAPE.map((t) => (
+                  <span key={`${String(t.down)}/${String(t.along)}`} data-won={t.value > 0 ? '' : undefined}>
+                    S{t.down} T{t.along} <b>{signedPct(t.value)}</b>
+                  </span>
+                ))}
+              </p>
+            ))}
+          </div>
+        </div>
       </div>
     </section>
+  );
+}
+
+/** On a phone the agents are their marks alone, with the names for a screen reader. */
+function WorksWith() {
+  return (
+    <p className="front-works text-muted">
+      Works with
+      {AGENTS.filter((a) => a.id !== 'claude-code').map((a) => (
+        <span key={a.id} className="inline-flex items-center gap-2 text-text">
+          <AgentMark name={a.mark} size={20} />
+          <span className="front-agent">{a.id === 'other' ? 'any MCP agent' : a.name.replace(' Desktop', '').replace(' CLI', '')}</span>
+        </span>
+      ))}
+    </p>
   );
 }

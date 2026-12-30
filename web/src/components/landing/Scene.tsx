@@ -280,6 +280,6 @@ export function Scene(props: { className?: string }) {
     if (stop === null) setFailed(true);
     return stop ?? undefined;
   }, [failed]);
-  if (failed) return <Texture seed={6} cell={7} className={`${props.className ?? ''} text-accent/30`} />;
+  if (failed) return <Texture className={`${props.className ?? ''} text-accent/30`} />;
   return <canvas ref={ref} aria-hidden="true" className={`pointer-events-none absolute ${props.className ?? ''}`} />;
 }

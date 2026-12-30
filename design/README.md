@@ -26,3 +26,11 @@
   ```
 
   `design/out/` is git-ignored; the video is too large to keep in history.
+
+- `paper/build.mjs` writes the lite paper (`paper/litepaper.html`) and prints it to a PDF with headless
+  Chrome. Its landscape comes from the same 144 tests as the front page. What it calls "Today" must be true
+  of the live site: check that list before sending it on.
+
+  ```
+  node design/paper/build.mjs design/paper/cognis-lite-paper.pdf
+  ```
