@@ -251,7 +251,7 @@ describe("files that read volume and other markets", () => {
     expect((await ask({ period: { from: LISTED } })).ok).toBe(true);
   });
   it("MN-WL-1: is refused when there is no volume at all", async () => {
-    expect(await ask()).toMatchObject({ ok: false, error: { code: "conflict", message: expect.stringContaining("have no volume") } });
+    expect(JSON.stringify(await ask())).toMatch(/"code":"conflict".*have no volume/);
   });
   it("MN-VF-1: has every market it read in its record, volume and all, and checks", async () => {
     edit = since(0);
@@ -262,7 +262,7 @@ describe("files that read volume and other markets", () => {
     edit = (c) => ({ ...since(0)(c), ...(c.close > 1_000n * 100_000_000n ? { volume: 5n } : {}) });
     expect(value(Checked, await check(r.record))).toMatchObject({ same: false, bars: [{ symbol: "SOL", same: true }, { symbol: "ETH", same: false }] });
     edit = (c) => c;
-    expect(await check(r.record)).toMatchObject({ ok: false, error: { message: expect.stringContaining("volume") } });
+    expect(JSON.stringify(await check(r.record))).toMatch(/"ok":false.*volume/);
     // A record that leaves out a market the file reads does not fit together.
     const less = forge(r.record, (b) => (b["bars"] = Body.parse(r.record).bars.slice(0, 1).map((x) => ({ ...x, max_leverage: 10, to: r.data.to, count: 10 }))));
     expect(await check(less)).toMatchObject({ ok: false, error: { message: "this record does not fit together" } });

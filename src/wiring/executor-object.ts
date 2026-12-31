@@ -24,7 +24,7 @@ export class ExecutorObject {
 
   private async running(): Promise<boolean> {
     const w = await this.get();
-    return (await w.executor.running()) || (await w.hunts.running());
+    return (await w.executor.running()) || (await w.hunts.running()) || (await w.copies.running());
   }
 
   /** A wake: a deployment started or was asked to stop, or the minute cron came round. */
@@ -37,7 +37,7 @@ export class ExecutorObject {
     const w = await this.get();
     try {
       // Side by side: a slow token feed must not hold up the venue deployments.
-      const done = await Promise.allSettled([w.executor.tickDue(), w.hunts.tickDue()]);
+      const done = await Promise.allSettled([w.executor.tickDue(), w.hunts.tickDue(), w.copies.tickDue()]);
       for (const d of done) if (d.status === "rejected") console.error("executor step", d.reason instanceof Error ? d.reason.message : "failed");
     } finally {
       // Set the next step even when this one failed; with nothing running, sleep until a wake.

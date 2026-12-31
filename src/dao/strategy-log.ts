@@ -71,13 +71,14 @@ export class StrategyLogDao {
    * the steps were read is then always among them, and one cut in between is at worst named twice.
    */
   async follow(userId: string, run: string | null, after: number, limit: number): Promise<Followed> {
-    const mine = "(SELECT id FROM deployments WHERE user_id = ?1 AND (?2 IS NULL OR id = ?2) UNION ALL SELECT id FROM hunts WHERE user_id = ?1 AND (?2 IS NULL OR id = ?2))";
+    const mine = "(SELECT id FROM deployments WHERE user_id = ?1 AND (?2 IS NULL OR id = ?2) UNION ALL SELECT id FROM hunts WHERE user_id = ?1 AND (?2 IS NULL OR id = ?2) UNION ALL SELECT id FROM copies WHERE user_id = ?1 AND (?2 IS NULL OR id = ?2))";
     const steps = await this.db.prepare(`SELECT id, run_id AS run, at, kind, name, text, symbol, bar, thread, signals, vals, written_by FROM strategy_log WHERE run_id IN ${mine} AND id > ?3 ORDER BY id LIMIT ?4`).bind(userId, run, after, limit).all();
     const cuts = await this.db.prepare(`SELECT run_id AS run, up_to FROM strategy_log_trimmed WHERE run_id IN ${mine} AND up_to > ?3 ORDER BY up_to`).bind(userId, run, after).all();
     const marks = await this.db
       .prepare(
         `SELECT id AS run, status, json_extract(state_json, '$.seen.at') AS at, json_extract(state_json, '$.seen.price') AS price, json_extract(state_json, '$.seen.equity') AS equity FROM deployments WHERE user_id = ?1 AND (?2 IS NULL OR id = ?2) AND status IN ('active', 'stopping')
-         UNION ALL SELECT h.id, h.status, p.at, NULL, p.equity FROM hunts h LEFT JOIN hunt_points p ON p.hunt_id = h.id AND p.at = (SELECT MAX(at) FROM hunt_points WHERE hunt_id = h.id) WHERE h.user_id = ?1 AND (?2 IS NULL OR h.id = ?2) AND h.status IN ('active', 'stopping')`,
+         UNION ALL SELECT h.id, h.status, p.at, NULL, p.equity FROM hunts h LEFT JOIN hunt_points p ON p.hunt_id = h.id AND p.at = (SELECT MAX(at) FROM hunt_points WHERE hunt_id = h.id) WHERE h.user_id = ?1 AND (?2 IS NULL OR h.id = ?2) AND h.status IN ('active', 'stopping')
+         UNION ALL SELECT id, status, json_extract(state_json, '$.at'), NULL, json_extract(state_json, '$.equity') FROM copies WHERE user_id = ?1 AND (?2 IS NULL OR id = ?2) AND status IN ('active', 'stopping')`,
       )
       .bind(userId, run)
       .all();

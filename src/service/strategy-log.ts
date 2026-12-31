@@ -8,7 +8,7 @@ import type { StrategyLogRepository } from "../repository/strategy-log.js";
 
 // Reading a strategy's log, and an agent adding to it (SPEC.md "Strategy logs").
 
-const RunId = z.union([idSchema("dep"), idSchema("hunt")]);
+const RunId = z.union([idSchema("dep"), idSchema("hunt"), idSchema("copy")]);
 export const ReadLogInput = z.strictObject({ run: RunId, kind: z.enum(STEP_KINDS).optional(), symbol: z.string().max(60).optional(), thread: z.string().max(80).optional(), before: z.number().int().min(1).optional(), limit: z.number().int().min(1).max(500).default(100) });
 export const WriteLogInput = z.strictObject({ run: RunId, step: AgentStep });
 
@@ -22,7 +22,7 @@ export class StrategyLogService {
     private readonly clock: Clock,
   ) {}
 
-  private missing = (): Result<never> => fail(appError("not_found", "no such run", { path: "run", fix: "list_deployments and list_token_hunts show yours" }));
+  private missing = (): Result<never> => fail(appError("not_found", "no such run", { path: "run", fix: "list_deployments, list_token_hunts and list_copies show yours" }));
 
   schema = (): Result<unknown> => ok(stepSchema());
 

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { later, type Place, type WalletTrade } from "../model/wallet.js";
+import { divRound, PRICE_SCALE } from "../model/fixed.js";
 import { BAR_MS, GarudaCandles, type Candle, type Market, type ProgramRules, type Timeframe } from "../model/venue.js";
 import { VENUE_TIMEOUT_MS, VenueError, type Venue, type VenueFetch } from "./garuda.js";
 
@@ -82,7 +84,34 @@ export interface Phoenix {
   /** Every market's price in one request. */
   prices(): Promise<Price[]>;
   candles(symbol: string, timeframe: Timeframe, from: number, to: number): Promise<Candle[]>;
+  /**
+   * What a wallet has traded since `seen`, oldest first. `missed`: there was more than could be read.
+   * With nothing seen yet, only its newest trade, to start from.
+   */
+  walletTrades(wallet: string, seen: Place | null): Promise<{ trades: WalletTrade[]; missed: boolean }>;
 }
+
+const Decimal = z.string().regex(/^-?\d{1,20}(\.\d{1,18})?$/);
+/** The same scale for every amount, with room for each digit sent, so equal means equal. */
+const exact = (d: string): bigint => {
+  const [whole = "", frac = ""] = d.split(".");
+  return BigInt(`${whole}${frac.padEnd(18, "0")}`);
+};
+const Count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+/** One fill of a wallet's, as Phoenix's published schema has it (docs.phoenix.trade, 2026-12-31). */
+const Fill = z
+  .object({ traderPdaIndex: Count, subaccountIndex: Count, marketSymbol: z.string().min(1).max(20), timestamp: z.string(), slot: Count, slotIndex: Count, instructionIndex: Count, eventIndex: Count, baseLotsBefore: Decimal, baseLotsAfter: Decimal, baseLotsDelta: Decimal, price: Decimal })
+  .transform((f, ctx): WalletTrade => {
+    const [before, after, delta] = [exact(f.baseLotsBefore), exact(f.baseLotsAfter), exact(f.baseLotsDelta)];
+    const at = Date.parse(f.timestamp);
+    const price = divRound(exact(f.price) * PRICE_SCALE, 10n ** 18n);
+    // Which side it was on is read from these three, so they must agree; a trade is never guessed at.
+    if (before + delta !== after || !Number.isSafeInteger(at) || price <= 0n) ctx.addIssue({ code: "custom", message: "a fill that does not add up" });
+    return { place: [f.slot, f.slotIndex, f.instructionIndex, f.eventIndex], at, symbol: f.marketSymbol, book: `${String(f.traderPdaIndex)}/${String(f.subaccountIndex)}`, before, after, price };
+  });
+const Fills = z.object({ data: z.array(Fill).max(1_000), hasMore: z.boolean(), nextCursor: z.string().max(2_000).nullish() });
+const FILLS = 100;
+const FILL_PAGES = 3;
 
 export function newPhoenix(fetchFn: VenueFetch, timeoutMs = VENUE_TIMEOUT_MS): Phoenix {
   const read = async (path: string): Promise<unknown> => {
@@ -134,6 +163,25 @@ export function newPhoenix(fetchFn: VenueFetch, timeoutMs = VENUE_TIMEOUT_MS): P
       const candles = bars.success ? GarudaCandles.safeParse({ candles: bars.data.bars }) : null;
       if (candles?.success !== true) throw new VenueError(502, "Phoenix's candles were not in the expected shape");
       return candles.data;
+    },
+    walletTrades: async (wallet, seen) => {
+      const all: WalletTrade[] = [];
+      let cursor: string | null = null;
+      let missed = true;
+      for (let page = 0; page < FILL_PAGES && missed; page += 1) {
+        const r = Fills.safeParse(await read(`/v1/trader/${encodeURIComponent(wallet)}/trades-history?limit=${String(FILLS)}${cursor === null ? "" : `&cursor=${encodeURIComponent(cursor)}`}`));
+        if (!r.success) throw new VenueError(502, "Phoenix's record of that wallet was not in the expected shape");
+        const { data, hasMore, nextCursor } = r.data;
+        all.push(...data);
+        missed = !(seen === null || !hasMore || data.some((t) => later(t.place, seen) <= 0));
+        if (nextCursor == null) break;
+        cursor = nextCursor;
+      }
+      const sorted = all.sort((x, y) => later(x.place, y.place));
+      if (seen === null) return { trades: sorted.slice(-1), missed: false };
+      // New trades push older ones onto the next page, so one can come twice.
+      const trades = sorted.filter((t, n) => later(t.place, seen) > 0 && later(t.place, sorted[n - 1]?.place ?? seen) > 0);
+      return { trades, missed };
     },
   };
 }

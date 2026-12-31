@@ -1,7 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { signing, SWAP } from "../../test/fake-jupiter.js";
-import { FeedError, newChainReader, newJupiter, NoRoute, signedSwap, SOL_MINT, swapProblem, type SwapFetch } from "./jupiter.js";
+import { FeedError, newChainReader, newJupiter, newWalletReader, NoRoute, signedSwap, SOL_MINT, swapProblem, type SwapFetch } from "./jupiter.js";
 
 const TX = SWAP;
 const WALLET = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
@@ -128,5 +129,58 @@ describe("MN-PV-5: a signed trade", () => {
     let sent: unknown;
     await newChainReader("https://rpc.test", (_u, init) => ((sent = JSON.parse(init.body ?? "")), Promise.resolve({ status: 200, json: () => Promise.resolve({ result: "s" }) }))).relay("tx");
     expect(sent).toMatchObject({ method: "sendTransaction", params: ["tx", { encoding: "base64" }] });
+  });
+});
+
+describe("what a wallet did, from Solana", () => {
+  const M = "M".repeat(43);
+  const sig = (n: number): string => String(n).padStart(88, "1");
+  const bal = (accountIndex: number, mint: string, amount: string, owner = WALLET) => ({ accountIndex, mint, owner, uiTokenAmount: { amount } });
+  interface Tx { lamports: [number[], number[]]; tokens: [object[], object[]]; fee?: number; err?: unknown; payer?: string }
+  const tx = ({ lamports, tokens, fee = 5_000, err = null, payer = WALLET }: Tx) => ({
+    blockTime: 1_000,
+    meta: { err, fee, preBalances: lamports[0], postBalances: lamports[1], preTokenBalances: tokens[0], postTokenBalances: tokens[1] },
+    transaction: { message: { accountKeys: [{ pubkey: payer }, { pubkey: WALLET }, { pubkey: "x" }, { pubkey: "y" }].filter((k, i, all) => all.findIndex((o) => o.pubkey === k.pubkey) === i) } },
+  });
+  const rpc = (list: object[], txs: Record<string, unknown>) => {
+    const asked: unknown[] = [];
+    const fetcher: SwapFetch = (_u, init) => {
+      const q = z.object({ method: z.string(), params: z.array(z.unknown()) }).parse(JSON.parse(init.body ?? ""));
+      asked.push(q);
+      return Promise.resolve({ status: 200, json: () => Promise.resolve({ result: q.method === "getSignaturesForAddress" ? list : (txs[String(q.params[0])] ?? null) }) });
+    };
+    return { asked, reader: newWalletReader("https://rpc.test", fetcher) };
+  };
+  const one = async (t: Tx) => (await rpc([{ signature: sig(1), err: null }], { [sig(1)]: tx(t) }).reader.trades(WALLET, sig(0))).trades;
+
+  it("counts what was paid without the network's fee and rent, in SOL or wrapped SOL", async () => {
+    // Pays 1 SOL, a 5,000 fee, and 2,039,280 rent for its new token account.
+    expect(await one({ lamports: [[3_000_000_000, 0], [1_997_955_720, 2_039_280]], tokens: [[], [bal(1, M, "900")]] })).toEqual([{ mint: M, at: 1_000_000, before: 0n, after: 900n, paid: 1_000_000_000n }]);
+    // The same from a wrapped-SOL account it already had.
+    expect(await one({ lamports: [[10_000, 2_002_039_280, 2_039_280], [5_000, 1_002_039_280, 2_039_280]], tokens: [[bal(1, SOL_MINT, "2000000000"), bal(2, M, "0")], [bal(1, SOL_MINT, "1000000000"), bal(2, M, "900")]] })).toMatchObject([{ mint: M, before: 0n, paid: 1_000_000_000n }]);
+    // Someone else paid the fee.
+    expect(await one({ payer: "z", lamports: [[9, 1_000], [4, 400]], tokens: [[], [bal(2, M, "9")]] })).toMatchObject([{ paid: 600n }]);
+  });
+  it("tells no price from a swap between tokens, and sees nothing in others' or failed ones", async () => {
+    const N = "N".repeat(43);
+    expect(await one({ lamports: [[9_000, 0, 0], [4_000, 0, 0]], tokens: [[bal(1, M, "5")], [bal(1, M, "0"), bal(2, N, "7")]] })).toMatchObject([{ mint: M, before: 5n, after: 0n, paid: null }, { mint: N, paid: null }]);
+    expect(await one({ lamports: [[9_000, 0], [4_000, 0]], tokens: [[], [bal(1, M, "5", "someone")]] })).toEqual([]);
+    expect(await one({ err: { x: 1 }, lamports: [[9_000, 0], [4_000, 0]], tokens: [[], [bal(1, M, "5")]] })).toEqual([]);
+  });
+  it("reads oldest first, goes on from what is not there yet, and says when there was too much", async () => {
+    const buy = (n: number) => tx({ lamports: [[9_000, 0], [3_000, 0]], tokens: [[], [bal(1, M, String(n))]] });
+    const list = (n: number) => Array.from({ length: n }, (_, k) => ({ signature: sig(n - k), err: null }));
+    const all = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, k) => [sig(k + 1), buy(k + 1)]));
+    const three = rpc([...list(3), { signature: sig(99), err: { x: 1 } }], all(3));
+    expect(await three.reader.trades(WALLET, sig(0))).toMatchObject({ trades: [{ after: 1n }, { after: 2n }, { after: 3n }], missed: false, newest: sig(3) });
+    expect(three.asked[0]).toMatchObject({ params: [WALLET, { until: sig(0), commitment: "confirmed" }] });
+    const late = all(3);
+    delete late[sig(2)];
+    expect(await rpc(list(3), late).reader.trades(WALLET, sig(0))).toMatchObject({ trades: [{ after: 1n }], newest: sig(1) });
+    expect(await rpc(list(11), all(11)).reader.trades(WALLET, sig(0))).toMatchObject({ missed: true, newest: sig(11) });
+    expect(await rpc(list(10), all(10)).reader.trades(WALLET, sig(0))).toMatchObject({ missed: false });
+    expect(await rpc(list(1), {}).reader.trades(WALLET, null)).toEqual({ trades: [], missed: false, newest: sig(1) });
+    await expect(newWalletReader("https://rpc.test", answer(429, {})).trades(WALLET, null)).rejects.toThrow(FeedError);
+    await expect(newWalletReader("https://rpc.test", answer(200, { error: 1 })).trades(WALLET, null)).rejects.toThrow(FeedError);
   });
 });

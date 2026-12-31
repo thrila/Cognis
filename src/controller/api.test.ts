@@ -33,6 +33,8 @@ import { newCatalogService } from "../service/catalog.js";
 import { EvidenceService } from "../service/evidence.js";
 import { HistoryService } from "../service/history.js";
 import { ScenarioService } from "../service/scenarios.js";
+import { CopyRepository } from "../repository/copies.js";
+import { CopyService } from "../service/copies.js";
 import { StreamService } from "../service/stream.js";
 import { StrategyLogService } from "../service/strategy-log.js";
 import { PoolSignalService } from "../service/pool-signals.js";
@@ -132,7 +134,7 @@ beforeEach(async () => {
   const executionRepo = new ExecutionRepository(db);
   const execution = new ExecutionService({ repo: executionRepo, venue: garuda, data, store: new MarketStore(new MarketStoreDao(db), data, garuda, clock), vault: await newVault("cd".repeat(32)), clock, random, notify, refCode: "COGNIS", reads: newAccountReads(clock), wake: () => undefined });
   const assetRepo = new AssetRepository(db);
-  const hunts = new HuntService({ repo: new HuntRepository(db), feed: jupiter, lists: new TokenLists(jupiter, clock), chain: null, clock, random, notify, wake: () => undefined });
+  const hunts = new HuntService({ repo: new HuntRepository(db), feed: jupiter, lists: new TokenLists(jupiter, clock), chain: null, wallets: null, clock, random, notify, wake: () => undefined });
   const profile = new ProfileService({ repo: new ProfileRepository(db), clock });
   const portfolio = new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, curves: new CurveRepository(db), clock });
   services = {
@@ -148,6 +150,7 @@ beforeEach(async () => {
     evidence: new EvidenceService(execution, { range: () => Promise.resolve([]) }),
     history: new HistoryService(executionRepo.playbooks, new EvidenceService(execution, { range: () => Promise.resolve([]) })),
     logs: new StrategyLogService(new StrategyLogRepository(db), clock),
+    copies: new CopyService({ repo: new CopyRepository(db), phoenix: { walletTrades: () => Promise.reject(new Error("down")) }, data, hunts, clock, random, notify, wake: () => undefined }),
     stream: new StreamService(new StrategyLogRepository(db)),
     poolSignals: new PoolSignalService({ adapters: [], clock }),
     promos: new PromoService({ clock, entries: [], configs: [] }),

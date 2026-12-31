@@ -8,7 +8,7 @@ import type { Followed, RunStep, StrategyLogRepository } from "../repository/str
 // truth: a reader holds the id of the last step it has, and is given what came after, in order. A
 // step the log no longer keeps is named as a gap, never skipped in silence (MN-WL-6).
 
-const Run = z.union([idSchema("dep"), idSchema("hunt")]);
+const Run = z.union([idSchema("dep"), idSchema("hunt"), idSchema("copy")]);
 export const MAX_WAIT_S = 20;
 /** The steps one answer carries; the rest come with the next. */
 export const PAGE = 100;
@@ -52,7 +52,7 @@ export class StreamService {
 
   private async known(userId: string, run: string | undefined): Promise<Result<string | null>> {
     if (run === undefined) return ok(null);
-    return (await this.repo.owns(userId, run)) ? ok(run) : fail(appError("not_found", "no such run", { path: "run", fix: "list_deployments and list_token_hunts show yours" }));
+    return (await this.repo.owns(userId, run)) ? ok(run) : fail(appError("not_found", "no such run", { path: "run", fix: "list_deployments, list_token_hunts and list_copies show yours" }));
   }
 
   /** One answer for an agent that cannot hold a connection open: what is new, waiting a little for it if asked. */

@@ -16,6 +16,7 @@ import type { RunService } from "./runs.js";
 import type { EvidenceService } from "./evidence.js";
 import type { HistoryService } from "./history.js";
 import type { ScenarioService } from "./scenarios.js";
+import type { CopyService } from "./copies.js";
 import type { StreamService } from "./stream.js";
 import type { StrategyLogService } from "./strategy-log.js";
 import type { StudyService } from "./studies.js";
@@ -46,6 +47,7 @@ export interface Services {
   history: HistoryService;
   logs: StrategyLogService;
   stream: StreamService;
+  copies: CopyService;
   poolSignals: PoolSignalService;
   promos: PromoService;
   profile: ProfileService;

@@ -11,6 +11,7 @@ import { CreateStudyInput } from "../service/studies.js";
 import { AssetInput, BrowseInput } from "../service/assets.js";
 import { CheckRecordInput, OptimiseInput } from "../service/evidence.js";
 import { CompareInput, RunScenarioInput } from "../service/scenarios.js";
+import { CopyRef, StartCopyInput } from "../service/copies.js";
 import { WatchStrategiesInput } from "../service/stream.js";
 import { ReadLogInput, WriteLogInput } from "../service/strategy-log.js";
 import { PoolEdgeInput, PoolEdgeWire } from "../service/pool-signals.js";
@@ -62,7 +63,7 @@ const patternWire = {
     .describe('one of {kind:"breakout",side,length 5-200} {kind:"trend_cross",side,fast,slow} {kind:"big_move",side up|down|either,size 1-20 times the usual range} {kind:"squeeze",length 30-200} {kind:"stretched",side,level 55-95 (RSI)} {kind:"engulfing",side} {kind:"price",side,level}. side is up or down'),
 };
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
-const runWire = z.string().describe("a dep_ or hunt_ id");
+const runWire = z.string().describe("a dep_, hunt_ or copy_ id");
 
 const op = <W extends z.ZodObject, P extends z.ZodType>(
   name: string,
@@ -156,6 +157,19 @@ const withResult = async <T>(p: Promise<T>): Promise<Result<T>> => ok(await p);
 
 const AssetWire = z.strictObject({ kind: z.enum(["perp", "token"]), ref: z.string().describe("ref from browse_assets: a market symbol, or a token address") });
 const huntFile = z.strictObject({ source: z.string().optional().describe('a strategy file with venue = "pumpfun": get_playbook_schema has the language under tokens'), params: z.record(z.string(), z.union([z.number(), z.boolean()])).optional().describe("values for the file's variables"), hunt: z.unknown().optional().describe("the older form, filters as data; still accepted") });
+const copyRef = z.strictObject({ copy: z.string().describe("the id from start_copy or list_copies") });
+const copyWire = z.strictObject({
+  venue: z.enum(["phoenix", "pumpfun"]),
+  wallet: z.string().describe("the wallet's public Solana address"),
+  name: z.string().optional(),
+  markets: z.array(z.string()).optional().describe('phoenix only: copy these markets alone, e.g. ["SOL", "BTC"]'),
+  max_delay_s: z.number().optional().describe("10 to 600, default 60: older trades are left alone"),
+  max_gap_pct: z.number().optional().describe("how far your price may be from the wallet's: default 0.3 on phoenix, 10 on pumpfun"),
+  stop_pct: z.number().optional().describe("your own stop: default 2 on phoenix, 20 on pumpfun"),
+  take_pct: z.number().optional().describe("your own target: none by default on phoenix, 100 on pumpfun"),
+  max_hold_h: z.number().optional().describe("close after so many hours: no limit by default on phoenix, 6 on pumpfun"),
+  guardrails: z.looseObject({}).optional().describe("phoenix: any of risk_per_trade_bps, daily_stop_bps, drawdown_stop_bps, max_leverage_x100, max_trades_per_day, max_losses_in_row; they can only be tighter than the defaults. pumpfun: {bankroll_sol, per_trade_sol, max_open, daily_loss_sol, total_loss_sol}"),
+});
 const huntRef = z.strictObject({ hunt: z.string().describe("hunt_ id from list_token_hunts") });
 const huntId = z.strictObject({ hunt: idSchema("hunt") });
 const productWire = z.strictObject({
@@ -533,6 +547,16 @@ export const OPERATIONS: readonly Operation[] = [
     TightenInput,
     (ctx, i) => ctx.services.execution.tighten(ctx.caller.userId, i),
   ),
+  op(
+    "start_copy",
+    "Copy a public wallet's trades, on paper only: Phoenix perpetuals, or Pump.fun tokens. It opens only what the wallet opens from now on, sized by your own stop and guardrails and never by theirs; a trade is left alone when it is older than max_delay_s or its price has moved more than max_gap_pct. It closes when the wallet does, or at your own stop. Cognis does not say which wallet is worth copying.",
+    copyWire,
+    StartCopyInput,
+    (ctx, i) => ctx.services.copies.start(ctx.caller.userId, i),
+  ),
+  same("list_copies", "The wallets you copy on paper, newest first: equity, what is open, how many of their trades were copied and how many were not.", Empty, (ctx) => withResult(ctx.services.copies.list(ctx.caller.userId))),
+  op("get_copy", "One copy with its closed trades. get_strategy_log with the same id says why each of the wallet's other trades was not copied.", copyRef, CopyRef, (ctx, i) => ctx.services.copies.get(ctx.caller.userId, i.copy)),
+  op("stop_copy", "Stop copying a wallet: nothing new is opened, and what is open is closed.", copyRef, CopyRef, (ctx, i) => ctx.services.copies.stop(ctx.caller.userId, i.copy)),
   op("preview_token_hunt", "Which new Solana tokens a strategy file would buy right now, and how many tokens each of its signals is true for: the smallest is what holds it back. Starts nothing.", huntFile, StartHuntInput, (ctx, i) => ctx.services.hunts.previewInput(i)),
   op(
     "start_token_hunt",

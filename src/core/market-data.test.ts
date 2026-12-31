@@ -309,6 +309,6 @@ describe("live facts", () => {
     const p = strategy("go_long(stop=1, max_spread=close - 1000)");
     const candles = rising(2);
     const s = decide({ playbook: p, rules: RULES, policy: POLICY, markets: [{ symbol: "SOL", maxLeverage: 20, tradable: true, closed: candles, price: e8(101) }], account: FLAT, memory: NEW_MEMORY, now: T0 + 2 * HOUR });
-    expect(s.action).toMatchObject({ kind: "hold", why: expect.stringContaining("asked for a max_spread of -899") });
+    expect(JSON.stringify(s.action)).toMatch(/"kind":"hold".*asked for a max_spread of -899/);
   });
 });

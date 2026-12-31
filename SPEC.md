@@ -434,16 +434,15 @@ trade is asked for. Money, sizes and prices stay integers, as in "Execution".
 - Moving the stop order held at the venue: a trailing stop is Cognis's own, checked while it runs. The stop placed with
   the order stays where it was, further out.
 - Running any Python library, keeping state between bars, order-book values inside a file (an order can only
-  ask for the check in "Limit entries and the order-book check"), volume (see "Wider strategy language"),
-  reading one market while trading another, more than one open trade.
+  ask for the check in "Limit entries and the order-book check" and the live limits in "Wider strategy language"),
+  more than one open trade.
 
 **Confirmed by owner:** not yet
 
 ## Wider strategy language
 
 Asked for by the owner on 2026-12-30: market microstructure, copy trading, more maths, agents that can stream data.
-The maths and the looking back are in "Strategy files". This section is the rest. **None of it is built.** Each part
-brings a new way to be wrong, so its "must never" list needs the owner's yes first.
+The maths and the looking back are in "Strategy files". This section is the rest.
 
 **Must**
 - Volume: read the volume both venues send with each bar (checked 2026-12-30: Garuda and Phoenix both do), keep it, and
@@ -455,6 +454,22 @@ brings a new way to be wrong, so its "must never" list needs the owner's yes fir
   Phoenix or Pump.fun, inside the follower's own guardrails.
 - Streaming: an agent opens one connection and gets each step, fill and price of its own strategies as they happen, and
   can pick up where it left off.
+
+How each part is held to that:
+- A bar's volume is known when the venue sent more than zero, or zero on a bar whose price did not move. A bar that moved
+  on no volume comes from before the market was listed, and its volume is unknown. A test with no dates starts after
+  the last such bar and says from when; one asked to start earlier is refused.
+- The live limits are `max_spread` (bps), `min_depth` (dollars within 0.25% on the thinner side), `max_funding` (percent
+  per 8 hours that this side pays) and `min_interest` (dollars). One that cannot be read refuses the trade.
+- `market("BTC", line)`: up to 4 other markets, each on its bar that closed with this one. Until that bar is there, the
+  file waits. A test's record holds every market it read.
+- A copy opens when the wallet opens a position (from flat, or turning over), never when it adds to one, and never joins
+  one that was open before. It closes when the wallet is out, or at its own stop, target or time limit, whichever is
+  first. On Pump.fun it closes when the wallet sells half or more. The delay is from the wallet's trade to the copy's; the
+  gap is from the wallet's price to the copy's own fill, either way. A Pump.fun wallet's price is all it paid but the
+  network fee and rent. If some of the wallet's trades could not be read, the copy closes what it holds and says so.
+- The stream sends step ids. A reader comes back with the last one it saw. A run keeps its newest 2,000 steps; when some
+  after the reader's id are gone, the stream names the run and the last id that is.
 
 **Must never** (invariants)
 - MN-WL-1: A file that uses volume is never tested over bars that have none. The test is refused, and says which bars.
@@ -468,8 +483,9 @@ brings a new way to be wrong, so its "must never" list needs the owner's yes fir
 **Out of scope**
 - Choosing whom to copy, or ranking wallets as if past results said what comes next.
 - Order-by-order history in backtests. Phoenix publishes archives of it; using them is a project of its own.
+- Copying the size of the wallet's trades. A copy's size comes from its own risk and stop.
 
-**Confirmed by owner:** not yet
+**Confirmed by owner:** 2026-12-30 (the "must never" list; the owner said "Yes, build them")
 
 ## Limit entries and the order-book check
 

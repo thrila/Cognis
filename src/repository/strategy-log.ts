@@ -7,7 +7,7 @@ import type { KeptStep, LogStep } from "../model/steps.js";
 
 export type { Followed, LogQuery, RunStep } from "../dao/strategy-log.js";
 
-const tableOf = (run: string): "hunts" | "deployments" => (run.startsWith("hunt_") ? "hunts" : "deployments");
+const tableOf = (run: string): "hunts" | "deployments" | "copies" => (run.startsWith("hunt_") ? "hunts" : run.startsWith("copy_") ? "copies" : "deployments");
 
 export class StrategyLogRepository {
   private readonly dao: StrategyLogDao;

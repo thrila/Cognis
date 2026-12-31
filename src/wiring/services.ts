@@ -27,6 +27,8 @@ import { newCatalogService } from "../service/catalog.js";
 import { ScenarioService } from "../service/scenarios.js";
 import { EvidenceService } from "../service/evidence.js";
 import { HistoryService } from "../service/history.js";
+import { CopyService } from "../service/copies.js";
+import { CopyRepository } from "../repository/copies.js";
 import { StreamService } from "../service/stream.js";
 import { StrategyLogService } from "../service/strategy-log.js";
 import { StrategyLogRepository } from "../repository/strategy-log.js";
@@ -57,7 +59,7 @@ import { sharedCandles } from "../service/shared-candles.js";
 import { ListingService } from "../service/listings.js";
 import { ListingRepository } from "../repository/listings.js";
 import { newPaymentReader, type RpcFetch } from "../platform/solana-pay.js";
-import { newChainReader, newJupiter, newTokenSearch, type SwapFetch } from "../platform/jupiter.js";
+import { newChainReader, newWalletReader, newJupiter, newTokenSearch, type SwapFetch } from "../platform/jupiter.js";
 import { HuntRepository } from "../repository/hunts.js";
 import { HuntService, TokenLists } from "../service/hunts.js";
 import { newVault, type Vault } from "../platform/vault.js";
@@ -268,7 +270,7 @@ function huntsFor(env: Bindings, notify: Services["notify"], random: () => Retur
     hunting = { key, feed, lists: new TokenLists(feed, systemClock) };
   }
   const chain = pumpLive(env) && env.SOLANA_RPC_URL !== undefined ? newChainReader(env.SOLANA_RPC_URL, swapFetch) : null;
-  return new HuntService({ repo: new HuntRepository(sqlDb(env.DB)), feed: hunting.feed, lists: hunting.lists, chain, clock: systemClock, random, notify, wake });
+  return new HuntService({ repo: new HuntRepository(sqlDb(env.DB)), feed: hunting.feed, lists: hunting.lists, chain, wallets: env.SOLANA_RPC_URL === undefined ? null : newWalletReader(env.SOLANA_RPC_URL, swapFetch), clock: systemClock, random, notify, wake });
 }
 
 /** Privy's keys are kept for every request this isolate serves. */
@@ -306,7 +308,7 @@ export const wakeExecutor = async (env: Bindings): Promise<void> => {
   await env.EXECUTOR.get(env.EXECUTOR.idFromName("executor")).fetch("https://executor/", { method: "POST" });
 };
 
-export async function buildExecutor(env: Bindings, background: (work: Promise<unknown>) => void): Promise<{ executor: Executor; hunts: HuntService }> {
+export async function buildExecutor(env: Bindings, background: (work: Promise<unknown>) => void): Promise<{ executor: Executor; hunts: HuntService; copies: CopyService }> {
   const services = buildServices(env, null, background);
   const executor = new Executor({
     repo: new ExecutionRepository(sqlDb(env.DB)),
@@ -320,7 +322,7 @@ export async function buildExecutor(env: Bindings, background: (work: Promise<un
     token: () => randomHex(16),
     depth: (symbol) => phoenix.depth(symbol),
   });
-  return { executor, hunts: services.hunts };
+  return { executor, hunts: services.hunts, copies: services.copies };
 }
 
 export function buildServices(env: Bindings, anchor: ChainAnchor | null, background: (work: Promise<unknown>) => void, sealer: Vault | null = null): Services {
@@ -394,11 +396,12 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
     configs: [{ id: "garuda-xmas-2026", enabled: env.PROMO_GARUDA_XMAS === "1", startsAt: env.PROMO_GARUDA_XMAS_START ?? null, endsAt: env.PROMO_GARUDA_XMAS_END ?? null }],
   });
   const hunts = huntsFor(env, notify, random, () => background(wakeExecutor(env)));
+  const copies = new CopyService({ repo: new CopyRepository(db), phoenix, data: marketData, hunts, clock, random, notify, wake: () => background(wakeExecutor(env)) });
   const profile = new ProfileService({ repo: new ProfileRepository(db), clock });
   const portfolio = new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, curves: new CurveRepository(db), clock });
   const people = new PeopleService({ profiles: profile, portfolio });
   const evidence = new EvidenceService(execution, store);
-  return { scenarios: new ScenarioService(execution, catalog), evidence, history: new HistoryService(executionRepo.playbooks, evidence), logs: new StrategyLogService(new StrategyLogRepository(db), clock), stream: new StreamService(new StrategyLogRepository(db)), poolSignals, promos, profile, portfolio, people, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, alerts, push, lifecycle: new LifecycleService(execution), execution, listings, hunts, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
+  return { scenarios: new ScenarioService(execution, catalog), evidence, history: new HistoryService(executionRepo.playbooks, evidence), logs: new StrategyLogService(new StrategyLogRepository(db), clock), copies, stream: new StreamService(new StrategyLogRepository(db)), poolSignals, promos, profile, portfolio, people, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, alerts, push, lifecycle: new LifecycleService(execution), execution, listings, hunts, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the
