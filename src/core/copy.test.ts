@@ -180,6 +180,17 @@ describe("copying a wallet", () => {
     expect(over.end).toMatch(/^Equity \$.* reached your drawdown stop at \$/);
     expect(over.log.at(-1)).toMatchObject({ kind: "limit", name: "stopped" });
   });
+  it("MN-WL-5: never takes the same trade twice, and measures a short from the price a short gets", () => {
+    const t = trade(0, 5);
+    const once = go(ready(), { trades: [t] }).state;
+    const stopped = go(once, { trades: [t], marks: new Map([["SOL", mark(98n * P)]]) });
+    expect(stopped.state).toMatchObject({ held: null, copied: 1, passed: 0 });
+    expect(go(stopped.state, { trades: [t] })).toMatchObject({ log: [], state: { held: null, copied: 1, passed: 0 } });
+    // A short sells at 99.95. 30 bps over that is a wallet price of 100.2507...
+    const short = (price: bigint): string => said(go(ready(), { trades: [trade(0, -5, { price })] }));
+    expect(short(10_025_000_000n)).toMatch(/Sold/);
+    expect(short(10_025_100_000n)).toMatch(/away from the wallet's/);
+  });
   it("puts any two trades in the order of the chain", () => {
     const place = fc.tuple(fc.nat(3), fc.nat(3), fc.nat(3), fc.nat(3));
     // A place read as one number in base 4 is a second way to order them.
