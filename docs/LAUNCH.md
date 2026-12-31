@@ -17,7 +17,9 @@ trial needs 12 hours.
     there, stop and ask; do not delete or replace it.
 - [x] In Privy's dashboard, app "cognis", Basics, Domains and clients, `https://cognis.thrila.dev` is an
       allowed origin (added 2026-12-29). Without it Privy's window opens and every sign-in fails.
-- [ ] The same for `https://cognislabs.xyz`, the main address since 2026-12-31.
+- [x] The same for `https://cognislabs.xyz`, the main address since 2026-12-31.
+- [ ] Return addresses at the new address, or the buttons fail there:
+      Google `https://cognislabs.xyz/api/v1/auth/oauth/google/callback`, GitHub `https://cognislabs.xyz/api/v1/auth/oauth/github/callback`.
 - [ ] Garuda referral (not a launch gate): there is no affiliate link yet (2026-12-29);
       launch on paper with the plain `https://garuda.markets` link. The owner reports Garuda
       Markets will later give Cognis a 40% affiliate link. When it arrives, receive the exact

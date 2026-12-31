@@ -50,7 +50,10 @@ their own entry, with **Type: escape**.
 - **Gates and what each caught:** tsc, oxlint, both full suites, web build, npm audit: 0. New check test/address.test.ts (no property test: it compares settings).
 - **Shown to fail on a planted bug:** yes, by hand: the old route removed; PUBLIC_HOST left at the old address.
 - **Rules bent or disabled:** none
-- **Not verified:** signing in at the new address: Privy must allow it first.
+- **Deployed:** 2026-12-31, version fbc6bff6. Pages, API, MCP and the paper answer the same on both addresses; http goes to https on the new one.
+- **Found after deploying:** "Continue with Google" is refused at the new address (redirect_uri_mismatch): the return address must be added at Google.
+  GitHub's button probably needs the same; it only says so after signing in. Privy allows the new address and its window opens there.
+- **Not verified:** a whole sign-in at the new address, by any way in.
 - **Time:** about an hour, most of it waiting for DNS
 - **Proposed spec changes:** none
 
