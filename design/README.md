@@ -1,6 +1,9 @@
 # Design sources
 
-- `social-card.html` is the source of `web/public/og.png`, the 1200×630 card that social sites
+- `web/public/og.png`, the card shown for a shared link, has been a picture of the front page at 1200×630 since 2026-12-30.
+  Do not draw it from `social-card.html`, which is the older design:
+
+- `social-card.html` was the source of `web/public/og.png`, the 1200×630 card that social sites
   show for a shared link (`og:image` and `twitter:image` in `web/index.html`). After changing
   it, render it again with headless Chrome:
 

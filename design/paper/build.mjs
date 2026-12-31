@@ -116,7 +116,7 @@ ul{padding-left:17px}li{margin-top:7px}li::marker{color:${LIME}}
 `;
 
 const pages = [
-  `<section class="page cover">${ground(794, 1122, 330, 420, true)}<div class="in"><div style="display:flex;gap:12px;align-items:center;color:#fff;font-size:24px;font-weight:600;letter-spacing:-.02em">${mark("height:34px")}Cognis</div><h1>The agentic<br>trading system</h1><p>Primitives for agents to find an edge, prove it, size it and execute it, in any market with order flow, price discovery and volatility.</p><div class="foot"><span>Lite paper, December 2026</span><span>cognis.thrila.dev</span></div></div></section>`,
+  `<section class="page cover">${ground(794, 1122, 330, 420, true)}<div class="in"><div style="display:flex;gap:12px;align-items:center;color:#fff;font-size:24px;font-weight:600;letter-spacing:-.02em">${mark("height:34px")}Cognis</div><h1>The agentic<br>trading system</h1><p>Primitives for agents to find an edge, prove it, size it and execute it, in any market with order flow, price discovery and volatility.</p><div class="foot"><span>Lite paper, December 2026</span><span>cognislabs.xyz</span></div></div></section>`,
 
   page("Thesis", `<h2>Agents can already trade. They cannot yet tell when they should.</h2>
   <p class="lead">A language model can write a strategy in a minute and send an order in a second. What it lacks is everything a trading desk puts between those two acts: clean data, a test that cannot be gamed, a measured edge, a position size, a risk officer and a record.</p>

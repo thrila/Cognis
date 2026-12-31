@@ -1,7 +1,7 @@
 import { runInNewContext } from "node:vm";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { drawnPage, scriptsOf, shellPage, type Drawing, type Manifest } from "./page.js";
+import { drawnPage, scriptsOf, shellPage, sitemap, type Drawing, type Manifest } from "./page.js";
 
 const TEMPLATE = `<!doctype html>
 <html><head>
@@ -129,5 +129,15 @@ describe("the app's shell", () => {
       }),
     );
     expect(() => scriptsOf({ a: { file: "a.js", imports: ["gone"] } }, "a")).toThrow("gone was not built");
+  });
+  // Invariant: a public page is listed once at the main address, an app page never, and the file is well formed.
+  it("lists every public page for search engines, and nothing of the app", () => {
+    const path = fc.tuple(fc.boolean(), fc.stringMatching(/^[a-z&<-]{1,12}$/)).map(([app, name]) => `${app ? "/app/" : "/p-"}${name}`);
+    fc.assert(
+      fc.property(fc.uniqueArray(path), (paths) => {
+        const found = [...sitemap(paths).matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => (m[1] ?? "").replaceAll("&lt;", "<").replaceAll("&amp;", "&"));
+        expect(found).toEqual(paths.filter((p) => p.startsWith("/p-")).map((p) => `https://cognislabs.xyz${p}`));
+      }),
+    );
   });
 });

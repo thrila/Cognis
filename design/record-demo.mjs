@@ -199,7 +199,7 @@ await js(`(() => { const b = [...document.querySelectorAll('button')].find((e) =
 await sleep(3400);
 
 cue("end");
-await card("Find the one that works.|Then trade it.", "cognis.thrila.dev");
+await card("Find the one that works.|Then trade it.", "cognislabs.xyz");
 await sleep(4400);
 cue("stop");
 

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { drawnPage, scriptsOf, shellPage } from "./page.js";
+import { drawnPage, scriptsOf, shellPage, sitemap } from "./page.js";
 import { draw, DRAWN_PAGES } from "./pages.js";
 import { usedCss } from "./used-css.js";
 
@@ -47,4 +47,5 @@ const shell = shellPage(template, scriptsOf(manifest, "src/Workspace.tsx"), {
   });
 // The Worker answers with shell.html at every address that is not a file; index.html is "/" if the host ever ignores _redirects.
 for (const name of ["shell.html", "index.html"]) writeFileSync(at(name), shell);
+writeFileSync(at("sitemap.xml"), sitemap(DRAWN_PAGES.map((p) => p.path)));
 rmSync(at(".vite"), { recursive: true });

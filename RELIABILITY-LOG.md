@@ -42,6 +42,19 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — a sitemap, and the last mentions of the old address
+- **Type:** feature
+- **Spec:** "Address" (MN-AD-2); owner confirmed: asked for on 2026-12-31 ("add the domain to google search", "update all link references")
+- **What changed:** the build writes sitemap.xml with every public page and robots.txt names it; the lite paper PDF and the design sources name
+  cognislabs.xyz. Google Search Console has the domain, proved by a TXT record in Cloudflare (keep it). Old posts and dated notes were left as written.
+- **Gates and what each caught:** tsc, oxlint, both full suites, web build, npm audit: 0. By eye: 1. design/README.md named an old source for og.png, so
+  drawing it again put back the older design; restored before commit, and the note corrected.
+- **Shown to fail on a planted bug:** yes: the sitemap's filter for app pages removed by hand.
+- **Rules bent or disabled:** none
+- **Not verified:** when Google lists the pages. "Continue with Google" still fails at the new address: its project belongs to another Google account.
+- **Time:** under an hour
+- **Proposed spec changes:** none
+
 ### 2026-12-31 — the main address is cognislabs.xyz
 - **Type:** setup
 - **Spec:** "Address" (new); owner confirmed: the new address yes, 2026-12-31; keeping the old one served: not yet
