@@ -90,7 +90,7 @@ class Accounts implements AccountRepository {
 
   getUser = (id: string): Promise<UserRow | null> => this.users.get(id);
   getUserByWallet = (wallet: string): Promise<UserRow | null> => this.users.getByWallet(wallet);
-  findActiveKey = (hash: string): Promise<ApiKeyRow | null> => this.keys.findActiveByHash(hash);
+  findActiveKey = (hash: string, now: number): Promise<ApiKeyRow | null> => this.keys.findActiveByHash(hash, now);
   listKeys = (userId: string): Promise<ApiKeyRow[]> => this.keys.listByUser(userId);
 
   async createUserWithKey(user: UserRow, key: ApiKeyRow): Promise<void> {

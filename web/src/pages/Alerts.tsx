@@ -24,7 +24,7 @@ const VIEWS = [
 
 export function AlertsPage(props: { search: string }): ReactNode {
   const market = new URLSearchParams(props.search).get("market");
-  const [view, setView] = useState<View>(market === null ? "inbox" : "watching");
+  const [view, setView] = useState<View>(market === null && new URLSearchParams(props.search).get("view") !== "watching" ? "inbox" : "watching");
   return (
     <div className="screen">
       <PageHead

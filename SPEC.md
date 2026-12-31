@@ -1093,6 +1093,22 @@ Requested by the owner on 2026-12-27: people browse assets and add their own.
 
 **Confirmed by owner:** not yet
 
+## Connected agents
+
+Asked for by the owner on 2026-12-31 ("log conected agent identityand compact setup aegtn promts on teh home page").
+
+**Must**
+- Keep the name and version an agent gives when it connects, when it first came and when it was last here, and show them on Home.
+- Log what an agent does (its notes, notifications and strategies) under that name.
+- Home is a summary: what is running, the agent, what happened, what is moving, and four short actions. Each line opens the thing.
+- Set an agent up from Home in two presses, and copy a ready prompt in one.
+
+**Must never** (invariants)
+- MN-AG-1: An agent's name never decides what it may do. It is its own word, cut to one line of 60 characters.
+- MN-AG-2: Nobody sees the agents of another account.
+
+**Confirmed by owner:** the request, 2026-12-31. The "must never" list: not yet.
+
 ## Profiles and portfolio
 
 **Must**
@@ -1595,8 +1611,9 @@ for every message: the owner has to say who pays and which key it uses.
 **Must never** (invariants)
 - MN-WEB-1: A visitor without an account never sees another user's runs, keys, strategies,
   scenarios or notifications.
-- MN-WEB-2: A Cognis API key is never stored in `localStorage`, in the bundle or in source
-  maps; it lives in memory for the session, with `sessionStorage` as the only persisted copy.
+- MN-WEB-2: A sign-in lasts five days, then ends on the server and in the browser. Its key is never in the bundle or in source
+  maps. It is kept in `localStorage` so closing the tab or the app does not sign anyone out (owner, 2026-12-31: "make login
+  sessions 5 days"; before that it ended with the tab). A key made for an agent lasts until it is turned off.
 - MN-WEB-3: Illustrative chart data is never presented as live or realized P&L; it carries
   "Simulated" where the series is shown.
 - MN-WEB-4: An unconfigured or offline sign-in provider never blocks reading a public page.

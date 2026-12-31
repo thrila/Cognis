@@ -19,7 +19,7 @@ const ID = "ntf_aaaaaaaaaa";
 beforeEach(async () => {
   db = sqliteDb();
   repo = newNotificationRepository(db);
-  await newAccountRepository(db).createUserWithKey({ id: USER, walletPubkey: null, createdAt: 0 }, { id: "key_aaaaaaaaaa", userId: USER, keyHash: "h".repeat(64), label: "k", createdAt: 0, revokedAt: null });
+  await newAccountRepository(db).createUserWithKey({ id: USER, walletPubkey: null, createdAt: 0 }, { id: "key_aaaaaaaaaa", userId: USER, keyHash: "h".repeat(64), label: "k", createdAt: 0, revokedAt: null, expiresAt: null });
   await repo.setChannel({ userId: USER, kind: "webhook", target: "https://hooks.example.org/x", secret: "whsec_test", minSeverity: "info", createdAt: 0 });
   await repo.record({ id: ID, userId: USER, keyId: null, source: "system", agentName: null, severity: "info", title: "t", body: "b", linksJson: "{}", dedupeKey: null, createdAt: 0 }, ["webhook"], 0);
 });

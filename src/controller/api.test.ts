@@ -1,3 +1,5 @@
+import { AgentRepository } from "../repository/agents.js";
+import { AgentService } from "../service/agents.js";
 import { SetupService } from "../service/setups.js";
 import { AlertService } from "../service/alerts.js";
 import { LifecycleService } from "../service/lifecycle.js";
@@ -148,6 +150,7 @@ beforeEach(async () => {
     watches: newWatchService({ watches: newWatchRepository(db), notify, clock, random }),
     alerts: new AlertService({ alerts: new AlertRepository(db), store: new MarketStore(new MarketStoreDao(db), data, garuda, clock), notify, clock, random }),
     push: new PushService({ devices: new PushDeviceRepository(db), clock, publicKey: "test-key" }),
+    agents: new AgentService({ agents: new AgentRepository(db), clock }),
     lifecycle: new LifecycleService(execution),
     execution,
     scenarios: new ScenarioService(execution, catalog),
@@ -495,6 +498,10 @@ describe("MCP", () => {
     expect(init.status).toBe(200);
     expect(Rpc(z.object({ serverInfo: z.object({ name: z.string() }) })).parse(init.json).result.serverInfo.name).toBe("cognis");
     const list = await rpc(key, 2, "tools/list", {});
+    // Each request stands alone, so the name given in the first one has to be kept for the rest.
+    expect((await call("/api/v1/agents", { key })).json).toMatchObject({ ok: true, data: [{ name: "test-agent", version: "1" }] });
+    await rpc(key, 9, "tools/call", { name: "notify_user", arguments: { title: "Hello", body: "From here", severity: "info" } });
+    expect(JSON.stringify((await call("/api/v1/inbox", { key })).json)).toContain('"agent":"test-agent"');
     expect(Rpc(z.object({ tools: z.array(z.object({ name: z.string(), inputSchema: z.object({ type: z.literal("object") }) })) })).parse(list.json).result.tools.map((t) => t.name).sort()).toEqual(OPERATIONS.map((o) => o.name).sort());
     const guide = await rpc(key, 3, "tools/call", { name: "get_guide", arguments: {} });
     expect(textOf(guide.json)).toContain("Workflow");

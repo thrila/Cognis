@@ -7,7 +7,7 @@ import { sha256Bytes, sha256Hex } from "../platform/hash.js";
 import type { OAuthProvider, ProviderAccount } from "../platform/oauth.js";
 import type { PrivyTokens } from "../platform/privy.js";
 import type { AccountRepository, Provider } from "../repository/accounts.js";
-import type { AuthService, IssuedKey } from "./auth.js";
+import { SIGNED_IN_MS, type AuthService, type IssuedKey } from "./auth.js";
 
 // Sign-in with GitHub or Google (docs/CHECKLIST.md section 10): the OAuth 2.0 authorization-code
 // flow with state and PKCE.
@@ -73,7 +73,7 @@ class OAuth implements OAuthService {
       return refused("Privy could not be reached; try again in a moment");
     }
     if (subject === null) return refused();
-    return ok(await this.auth.addKey(await this.userOf("privy", { subject, handle: null }), "privy"));
+    return ok(await this.auth.addKey(await this.userOf("privy", { subject, handle: null }), "privy", SIGNED_IN_MS));
   }
 
   /** The user an outside account signs in, made on its first visit. */
@@ -135,7 +135,7 @@ class OAuth implements OAuthService {
     if (!/^[0-9a-f]{64}$/.test(ticket)) return refused();
     const row = await this.accounts.takeLoginTicket(await sha256Hex(ticket), this.clock.now());
     if (row === null) return refused();
-    return ok(await this.auth.addKey(row.userId, row.provider));
+    return ok(await this.auth.addKey(row.userId, row.provider, SIGNED_IN_MS));
   }
 }
 

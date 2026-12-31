@@ -46,3 +46,14 @@ export const ASKS: readonly { readonly label: string; readonly text: string }[] 
 /** What is copied: the wish, and the order Cognis expects things in. Going live stays with the person. */
 export const askFor = (wish: string): string =>
   `Use the Cognis tools. ${wish.trim()}\n\nBefore you suggest trading anything, backtest it and validate it, and tell me plainly if it fails. If it passes, start it on paper only. Do not start anything live.`;
+
+/** What an agent calls itself when it connects, as people know it. The name is its own word, so an unknown one is shown as it is. */
+export function agentKnownAs(name: string): { readonly name: string; readonly mark: MarkName } {
+  const n = name.toLowerCase();
+  if (/claude[-_ ]?code/.test(n)) return { name: "Claude Code", mark: "claude" };
+  if (n.includes("claude") || n.includes("anthropic")) return { name: "Claude", mark: "claude" };
+  if (n.includes("codex")) return { name: "Codex", mark: "codex" };
+  if (n.includes("cursor")) return { name: "Cursor", mark: "cursor" };
+  if (n.includes("gemini")) return { name: "Gemini", mark: "gemini" };
+  return { name, mark: "mcp" };
+}

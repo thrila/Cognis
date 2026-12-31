@@ -47,15 +47,15 @@ describe("users and api keys", () => {
     await seedUsers(db, "usr_a", "usr_b");
     const keys = newApiKeyDao(db);
     await db.batch([
-      keys.insert({ id: "key_1", userId: "usr_a", keyHash: HASH_A, label: "a", createdAt: 1, revokedAt: null }),
-      keys.insert({ id: "key_2", userId: "usr_b", keyHash: HASH_B, label: "b", createdAt: 2, revokedAt: null }),
+      keys.insert({ id: "key_1", userId: "usr_a", keyHash: HASH_A, label: "a", createdAt: 1, revokedAt: null, expiresAt: null }),
+      keys.insert({ id: "key_2", userId: "usr_b", keyHash: HASH_B, label: "b", createdAt: 2, revokedAt: null, expiresAt: null }),
     ]);
-    expect((await keys.findActiveByHash(HASH_A))?.userId).toBe("usr_a");
+    expect((await keys.findActiveByHash(HASH_A, 10))?.userId).toBe("usr_a");
 
     expect((await keys.revoke("usr_b", "key_1", 5).run()).meta.changes).toBe(0);
-    expect(await keys.findActiveByHash(HASH_A)).not.toBeNull();
+    expect(await keys.findActiveByHash(HASH_A, 10)).not.toBeNull();
     expect((await keys.revoke("usr_a", "key_1", 5).run()).meta.changes).toBe(1);
-    expect(await keys.findActiveByHash(HASH_A)).toBeNull();
+    expect(await keys.findActiveByHash(HASH_A, 10)).toBeNull();
     expect((await keys.revoke("usr_a", "key_1", 9).run()).meta.changes).toBe(0);
     expect((await keys.listByUser("usr_a"))[0]?.revokedAt).toBe(5);
     expect(await newUserDao(db).get("usr_b")).toEqual({ id: "usr_b", walletPubkey: null, createdAt: 1 });
@@ -65,8 +65,8 @@ describe("users and api keys", () => {
   it("refuses a second key with the same hash", async () => {
     await seedUsers(db, "usr_a");
     const keys = newApiKeyDao(db);
-    await keys.insert({ id: "key_1", userId: "usr_a", keyHash: HASH_A, label: "a", createdAt: 1, revokedAt: null }).run();
-    await expect(keys.insert({ id: "key_2", userId: "usr_a", keyHash: HASH_A, label: "a", createdAt: 1, revokedAt: null }).run()).rejects.toThrow();
+    await keys.insert({ id: "key_1", userId: "usr_a", keyHash: HASH_A, label: "a", createdAt: 1, revokedAt: null, expiresAt: null }).run();
+    await expect(keys.insert({ id: "key_2", userId: "usr_a", keyHash: HASH_A, label: "a", createdAt: 1, revokedAt: null, expiresAt: null }).run()).rejects.toThrow();
   });
 });
 

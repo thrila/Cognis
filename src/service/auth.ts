@@ -30,8 +30,9 @@ export interface IssuedKey {
 export interface AuthService {
   authenticate(authorization: string | null): Promise<Result<Caller>>;
   /** A new user with a first key (sign-up; SIWS adds the wallet). */
-  createUser(walletPubkey: string | null, label: string): Promise<IssuedKey>;
-  addKey(userId: string, label: string): Promise<IssuedKey>;
+  createUser(walletPubkey: string | null, label: string, lasts?: number): Promise<IssuedKey>;
+  /** `lasts` in milliseconds for a sign-in; without it the key works until it is turned off. */
+  addKey(userId: string, label: string, lasts?: number): Promise<IssuedKey>;
   revokeKey(userId: string, keyId: string): Promise<Result<true>>;
   /** Sign-In With Solana, step 1: the exact text the wallet must sign. */
   challenge(address: string, domain: string): Promise<Result<{ nonce: string; message: string; expires_at: number }>>;
@@ -42,6 +43,8 @@ export interface AuthService {
 }
 
 export const CHALLENGE_TTL_MS = 5 * 60_000;
+/** How long a person stays signed in (owner, 2026-12-31). */
+export const SIGNED_IN_MS = 5 * 24 * 60 * 60_000;
 
 /** MN-SOL-3: the user signs this text, never a transaction, and it says so. */
 export const siwsMessage = (domain: string, address: string, nonce: string, issuedAt: string): string =>
@@ -94,7 +97,7 @@ class Auth implements AuthService {
     // Only the first valid use of a challenge, before it expires, gets a key.
     if (!(await this.accounts.consumeChallenge(nonce, this.clock.now()))) return refused;
     const user = await this.accounts.getUserByWallet(c.address);
-    return ok(user === null ? await this.createUser(c.address, "wallet") : await this.addKey(user.id, "wallet"));
+    return ok(user === null ? await this.createUser(c.address, "wallet", SIGNED_IN_MS) : await this.addKey(user.id, "wallet", SIGNED_IN_MS));
   }
 
   async devKey(): Promise<Result<IssuedKey>> {
@@ -106,25 +109,26 @@ class Auth implements AuthService {
     const m = /^Bearer (\S+)$/.exec(authorization ?? "");
     const key = m?.[1];
     if (key === undefined || !KEY_PATTERN.test(key)) return unauthorized();
-    const row = await this.accounts.findActiveKey(await sha256Hex(key));
+    const row = await this.accounts.findActiveKey(await sha256Hex(key), this.clock.now());
     return row === null ? unauthorized() : ok({ userId: row.userId, keyId: row.id });
   }
 
-  private async newKey(userId: string, label: string) {
+  private async newKey(userId: string, label: string, lasts: number | undefined) {
+    const now = this.clock.now();
     const key = `${KEY_PREFIX}${this.secret()}`;
-    const row = { id: newId("key", this.random()), userId, keyHash: await sha256Hex(key), label, createdAt: this.clock.now(), revokedAt: null };
+    const row = { id: newId("key", this.random()), userId, keyHash: await sha256Hex(key), label, createdAt: now, revokedAt: null, expiresAt: lasts === undefined ? null : now + lasts };
     return { row, issued: { userId, keyId: row.id, key } };
   }
 
-  async createUser(walletPubkey: string | null, label: string): Promise<IssuedKey> {
+  async createUser(walletPubkey: string | null, label: string, lasts?: number): Promise<IssuedKey> {
     const user = { id: newId("usr", this.random()), walletPubkey, createdAt: this.clock.now() };
-    const { row, issued } = await this.newKey(user.id, label);
+    const { row, issued } = await this.newKey(user.id, label, lasts);
     await this.accounts.createUserWithKey(user, row);
     return issued;
   }
 
-  async addKey(userId: string, label: string): Promise<IssuedKey> {
-    const { row, issued } = await this.newKey(userId, label);
+  async addKey(userId: string, label: string, lasts?: number): Promise<IssuedKey> {
+    const { row, issued } = await this.newKey(userId, label, lasts);
     await this.accounts.addKey(row);
     return issued;
   }

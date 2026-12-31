@@ -456,6 +456,8 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     return send(c, { ok: true, value: await c.get("services").notify.setWebhook(c.get("caller").userId, input.data.url, input.data.min_severity) });
   });
   api.post("/channels/telegram", async (c) => send(c, { ok: true, value: await c.get("services").notify.telegramCode(c.get("caller").userId) }));
+  api.get("/agents", async (c) => send(c, { ok: true, value: await c.get("services").agents.list(c.get("caller").userId) }));
+
   // This browser's push address: it is taken in, used and removed, and never given back (MN-PH-2).
   api.get("/push", async (c) => send(c, { ok: true, value: await c.get("services").push.state(c.get("caller").userId) }));
   api.post("/push/devices", async (c) => {
@@ -480,7 +482,9 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     const s = await servicesFor(c.env, backgroundOf(c));
     const auth = await s.auth.authenticate(c.req.header("authorization") ?? null);
     if (!auth.ok) return c.json(errorBody(auth.error), 401);
-    return handleMcp(c.req.raw, { services: s, caller: auth.value, agent: "mcp" });
+    // Read from a copy: the transport reads the request itself.
+    const message: unknown = c.req.method === "POST" ? await c.req.raw.clone().json().catch(() => null) : null;
+    return handleMcp(c.req.raw, { services: s, caller: auth.value, agent: await s.agents.nameOf(auth.value, message) });
   });
 
   app.onError((err, c) => {

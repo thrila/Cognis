@@ -92,6 +92,8 @@ export const useAlerts = resource((_k, signal) => api.alerts(signal));
 /** Keyed by the market, the bars and the pattern, as JSON. */
 export const usePatternLook = resource((key, signal) => api.lookFor(JSON.parse(key), signal));
 export const useChannels = resource((_k, signal) => api.channels(signal));
+/** The agents that have connected with this account's keys. */
+export const useAgents = resource((_k, signal) => api.agents(signal));
 export const usePushState = resource((_k, signal) => api.push(signal));
 
 const useInboxOnce = resource((_k, signal) => api.inbox(signal));

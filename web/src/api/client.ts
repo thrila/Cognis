@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { apiKey, keyStore, type KeyStorage } from "./key.js";
 import type { periodBody } from "../domain/period.js";
-import { InboxItem, MarketAlert, NotifyChannel, PatternLook, PushState, type Severity, TelegramCode } from "./schemas.js";
+import { InboxItem, MarketAlert, NotifyChannel, PatternLook, PushState, SeenAgent, type Severity, TelegramCode } from "./schemas.js";
 import { Access, Exposure, HedgeView, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, SetupRead, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, OptimisePart, Playbook, Pool, Programs, Readiness, History, OpenedTest, Replayed, RecordCheck, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio, PublicProfile, Curves, type Visibility } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
@@ -180,6 +180,7 @@ export const api = {
   telegramCode: () => call("/channels/telegram", TelegramCode, { method: "POST" }),
   setWebhook: (url: string, min_severity: Severity) => call("/channels/webhook", z.object({ secret: z.string(), header: z.string() }), { method: "PUT", body: { url, min_severity } }),
   push: (signal?: AbortSignal) => call("/push", PushState, signal === undefined ? {} : { signal }),
+  agents: (signal?: AbortSignal) => call("/agents", z.array(SeenAgent), signal === undefined ? {} : { signal }),
   addDevice: (device: { endpoint: string; p256dh: string; auth: string; label: string }) => call("/push/devices", z.unknown(), { method: "POST", body: device }),
   dropDevice: (endpoint: string) => call("/push/devices/remove", z.unknown(), { method: "POST", body: { endpoint } }),
   alerts: (signal?: AbortSignal) => call("/tools/list_alerts", z.array(MarketAlert), { method: "POST", body: {}, ...(signal === undefined ? {} : { signal }) }),
