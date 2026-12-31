@@ -7,7 +7,7 @@ import { dayView, leadFor } from "./day-view.js";
 import { defaultPolicy } from "./guardrails.js";
 import { parseFile, tapeFor, type ScriptPlaybook } from "./playbook.js";
 import { DAY_MS } from "./script/day.js";
-import { draftOf, everyTime, levelsFor, nearest, NEAR, reachOf, wordsOf } from "./setup.js";
+import { draftOf, everyTime, levelsFor, nearest, NEAR, ownLine, reachOf, usualExits, WAYS, wordsOf } from "./setup.js";
 
 // SPEC.md "Day levels, and a strategy from a marked chart": from marks to a rule, and what is drawn.
 
@@ -36,76 +36,103 @@ const walk = (count: number, timeframe: Timeframe = "1h", wild = 0.01) =>
     });
 const n8 = (v: bigint | undefined): number => Number(v ?? 0n) / 1e8;
 
-describe("the levels near a marked bar", () => {
-  // MN-DL-1 and MN-DL-3. Invariant: each is the number a file reads at that bar's close, whatever came after; all
-  // are within reach, nearest first, and none that a file would call near is left out.
+/** Every line there is and its unit, as a file reads them, over the bars from `a` to `b`. */
+const linesAt = (candles: readonly Candle[], a: number, b: number, timeframe: Timeframe = "1h") =>
+  new Map(
+    levelsFor(timeframe).map((l) => {
+      const s = book(`name = "L"\nuniverse = ["SOL"]\ntimeframe = "${timeframe}"\nplot(${l.code})\nplot(${l.unit.code})\ndef on_bar():\n    go_long(stop=1)\n`);
+      const [at, unit] = s.script.look(tapeFor(s, candles, undefined), a, b, "SOL").plots.map((p) => p.values);
+      return [l.id, { level: l, at: at ?? [], unit: unit ?? [] }] as const;
+    }),
+  );
+const EXITS = usualExits("1h");
+
+describe("the lines near a marked bar", () => {
+  // MN-DL-1 and MN-DL-3. Invariant: each is the number a file reads at that bar's close, whatever came after; it is
+  // there exactly when the bar came near it or crossed it, says which of the two it did, and the nearest is first.
   it("are what a file reads there, and no later bar changes them", () => {
     fc.assert(
-      fc.property(walk(160), walk(160), fc.integer({ min: 145, max: 158 }), fc.constantFrom("long" as const, "short" as const), (candles, other, i, side) => {
+      fc.property(walk(260), walk(260), fc.integer({ min: 225, max: 258 }), fc.constantFrom("long" as const, "short" as const), (candles, other, i, side) => {
         const got = nearest(candles, i, side, "1h");
         expect(nearest([...candles.slice(0, i + 1), ...other.slice(i + 1)], i, side, "1h")).toEqual(got);
-        const bar = candles[i];
-        const all = levelsFor("1h").map((l) => {
-          const s = book(`name = "L"\nuniverse = ["SOL"]\ntimeframe = "1h"\nplot(${l.code})\nplot(day_sigma())\ndef on_bar():\n    go_long(stop=1)\n`);
-          const [level, sigma] = s.script.look(tapeFor(s, candles, undefined), i, i, "SOL").plots.map((p) => p.values[0] ?? null);
-          const off = level == null ? NaN : side === "long" ? n8(bar?.low) - level : level - n8(bar?.high);
-          return { id: l.id, level, sigmas: off / (sigma ?? NaN) };
+        const [bar, was] = [candles[i], n8(candles[i - 1]?.close)];
+        const want = [...linesAt(candles, i - 1, i)].flatMap(([id, { at, unit }]) => {
+          const [before, now, u] = [at[0] ?? null, at[1] ?? null, unit[1] ?? null];
+          if (now === null || u === null) return [];
+          const long = side === "long";
+          const units = (long ? n8(bar?.low) - now : now - n8(bar?.high)) / u;
+          const right = long ? n8(bar?.close) > now : n8(bar?.close) < now;
+          const broke = right && before !== null && (long ? was <= before : was >= before);
+          const near = units >= -NEAR && units <= NEAR;
+          return near || broke ? [[id, now, [...(right && units <= NEAR ? ["bounce"] : []), ...(broke ? ["break"] : [])]] as const] : [];
         });
-        const within = all.filter((a) => Math.abs(a.sigmas) <= NEAR);
-        expect(new Set(got?.map((g) => g.level))).toEqual(new Set(within.map((a) => a.id)));
-        for (const g of got ?? []) {
-          expect(g.price).toBe(all.find((a) => a.id === g.level)?.level);
-          expect(g.held).toBe(side === "long" ? n8(bar?.close) > g.price : n8(bar?.close) < g.price);
-        }
-        const far = (got ?? []).map((g) => Math.abs(g.sigmas));
+        expect(new Map(got.map((g) => [g.level, [g.price, g.did]]))).toEqual(new Map(want.map(([id, now, did]) => [id, [now, did]])));
+        const far = got.map((g) => Math.abs(g.units));
         expect(far).toEqual([...far].sort((a, b) => a - b));
       }),
-      { numRuns: runs(40) },
+      { numRuns: runs(30) },
     );
   });
-  it("are none on a day with a hole, and none on 4h bars", () => {
-    const flat = Array.from({ length: 60 }, (_, i): Candle => ({ time: T0 + i * BAR_MS["1h"], open: e8(100), high: e8(100 + (i % 3)), low: e8(99), close: e8(100), volume: e8(1) }));
-    expect(nearest(flat, 59, "long", "1h")).not.toBeNull();
-    expect(nearest(flat.filter((_, i) => i !== 50), 58, "long", "1h")).toBeNull();
-    expect(nearest(flat.map((c, i) => (i === 50 ? { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close } : c)), 59, "long", "1h")).toBeNull();
-    expect(nearest(flat, 59, "long", "4h")).toBeNull();
-    expect(levelsFor("4h")).toEqual([]);
+  it("MN-DL-2: holds none of a day's levels on a day with a hole or on 4h bars, and the other lines still", () => {
+    const flat = Array.from({ length: 160 }, (_, i): Candle => ({ time: T0 + i * BAR_MS["1h"], open: e8(100), high: e8(100 + (i % 3)), low: e8(99), close: e8(100), volume: e8(1) }));
+    const kinds = (bars: readonly Candle[], t: Timeframe = "1h") => {
+      const day = new Set(levelsFor("1h").filter((l) => l.unit.name === "σ").map((l) => l.id));
+      const near = nearest(bars, bars.length - 1, "long", t).map((x) => day.has(x.level));
+      return [near.includes(true), near.includes(false)];
+    };
+    expect(kinds(flat)).toEqual([true, true]);
+    expect(kinds(flat.filter((_, i) => i !== 150))).toEqual([false, true]);
+    expect(kinds(flat.map((c, i) => (i === 150 ? { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close } : c)))).toEqual([false, true]);
+    expect(kinds(flat.map((c, i) => ({ ...c, time: T0 + i * BAR_MS["4h"] })), "4h")).toEqual([false, true]);
+    expect(nearest(flat, 0, "long", "1h")).toEqual([]);
   });
-  it("sets the least reach that takes in every mark that held", () => {
-    const near = (sigmas: number, held = true) => ({ level: "poc", name: "", price: 1, off: 0, sigmas, held });
-    expect([reachOf([near(-0.3)]), reachOf([near(0.11), near(0.2)]), reachOf([near(0.21)]), reachOf([near(0.1), near(0.4, false)]), reachOf([near(0.5)])]).toEqual([0.05, 0.2, 0.25, 0.1, 0.5]);
+  it("takes any line of the language", () => {
+    const flat = Array.from({ length: 60 }, (_, i): Candle => ({ time: T0 + i * BAR_MS["1h"], open: e8(100), high: e8(101), low: e8(99), close: e8(100.5), volume: e8(1) }));
+    expect(nearest(flat, 59, "long", "1h", ownLine("sma(low, 34)")).find((n) => n.level === "own")).toMatchObject({ price: 99, did: ["bounce"] });
+    expect(nearest(flat, 59, "long", "1h", ownLine("sma(low, 34) * 2")).some((n) => n.level === "own")).toBe(false);
+  });
+  it("sets the least reach that takes in every mark that came back", () => {
+    const near = (units: number, did: readonly ("bounce" | "break")[] = ["bounce"]) => ({ level: "poc", name: "", price: 1, off: 0, units, unit: "σ", did });
+    expect([reachOf([near(-0.3)]), reachOf([near(0.11), near(0.2)]), reachOf([near(0.21)]), reachOf([near(0.1), near(0.4, [])]), reachOf([near(0.5)])]).toEqual([0.05, 0.2, 0.25, 0.1, 0.5]);
   });
 });
 
 describe("a drafted file", () => {
-  // Every level, side and bar length there is: a finite set, tried whole.
-  it("reads, for every level, side and bar length, and says the same in words", () => {
-    for (const timeframe of ["5m", "15m", "1h"] as const)
+  // Every line, side, way and bar length there is: a finite set, tried whole.
+  it("reads, for every line, side, way and bar length, and says the same in words", () => {
+    let tried = 0;
+    for (const timeframe of ["5m", "15m", "1h", "4h"] as const)
       for (const side of ["long", "short"] as const)
-        for (const level of levelsFor(timeframe)) {
-          const d = { symbol: "SOL", timeframe, side, level, reach: 0.15 };
-          const p = book(draftOf(d));
-          expect(p.script.sides).toEqual([side]);
-          expect(p.script.uses.volume).toBe(true);
-          expect(p.script.about).toBe(wordsOf(d));
-          expect(wordsOf(d)).toContain(level.name);
-          expect(wordsOf(d)).toMatch(side === "long" ? /^Buy .*dips.*above it/ : /^Sell short .*rises.*below it/);
-        }
+        for (const way of WAYS)
+          for (const level of [...levelsFor(timeframe), ownLine("sma(close, 34)")]) {
+            const d = { symbol: "SOL", timeframe, side, level, way, reach: 0.15, exits: { room: 0.3, reward: 2, hold: 7 } };
+            const p = book(draftOf(d));
+            tried += 1;
+            expect(p.script.sides).toEqual([side]);
+            expect(p.script.about).toBe(wordsOf(d));
+            expect(wordsOf(d)).toContain(level.name);
+            expect(wordsOf(d)).toMatch(side === "long" ? (way === "bounce" ? /^Buy .*dips.*back above it/ : /^Buy .*closes above/) : way === "bounce" ? /^Sell short .*rises.*back below it/ : /^Sell short .*closes below/);
+          }
+    expect(tried).toBeGreaterThan(200);
+    const said = (hold: number, timeframe: Timeframe) => wordsOf({ symbol: "SOL", timeframe, side: "long", level: ownLine("x"), way: "break", reach: 0.1, exits: { room: 1, reward: 2, hold } });
+    expect([said(24, "1h"), said(1, "1h"), said(3, "5m"), said(12, "4h")].map((w) => /Out after (.*)\.$/.exec(w)?.[1])).toEqual(["1 day", "1 hour", "15 minutes", "2 days"]);
   });
-  // Reference: the rule written out by hand on the levels a file reads.
+  // Reference: the rule written out by hand on the lines a file reads.
   it("trades exactly where its words say", () => {
     fc.assert(
-      fc.property(walk(170), fc.constantFrom(...levelsFor("1h").map((l) => l.id)), fc.constantFrom("long" as const, "short" as const), fc.constantFrom(0.05, 0.2, 0.5), (candles, id, side, reach) => {
-        const level = levelsFor("1h").find((l) => l.id === id);
-        if (level === undefined) throw new Error(id);
-        const p = book(draftOf({ symbol: "SOL", timeframe: "1h", side, level, reach }));
+      fc.property(walk(330), fc.constantFrom(...levelsFor("1h").map((l) => l.id)), fc.constantFrom("long" as const, "short" as const), fc.constantFrom(...WAYS), fc.constantFrom(0.05, 0.2, 0.5), (candles, id, side, way, reach) => {
+        const it = linesAt(candles, 0, candles.length - 1).get(id);
+        if (it === undefined) throw new Error(id);
+        const p = book(draftOf({ symbol: "SOL", timeframe: "1h", side, level: it.level, way, reach, exits: EXITS }));
         const seen = everyTime(p.script, candles, "SOL").map((t) => t.time);
-        const s = book(`name = "L"\nuniverse = ["SOL"]\ntimeframe = "1h"\nplot(${level.code})\nplot(day_sigma())\ndef on_bar():\n    go_long(stop=1)\n`);
-        const [at, sigma] = s.script.look(tapeFor(s, candles, undefined), 0, candles.length - 1, "SOL").plots.map((q) => q.values);
         const want = candles.flatMap((c, i) => {
-          const [l, d] = [at?.[i] ?? null, sigma?.[i] ?? null];
-          if (i < p.script.need || i === candles.length - 1 || l === null || d === null || (level.today && Math.floor(c.time / 3_600_000) % 24 < 2)) return [];
-          return (side === "long" ? n8(c.low) <= l + reach * d && n8(c.close) > l : n8(c.high) >= l - reach * d && n8(c.close) < l) ? [c.time] : [];
+          const [l, d, was] = [it.at[i] ?? null, it.unit[i] ?? null, it.at[i - 1] ?? null];
+          if (i < p.script.need || i === candles.length - 1 || l === null || d === null || (it.level.today && Math.floor(c.time / 3_600_000) % 24 < 2)) return [];
+          const long = side === "long";
+          const right = long ? n8(c.close) > l : n8(c.close) < l;
+          const last = n8(candles[i - 1]?.close);
+          const does = way === "break" ? was !== null && (long ? last <= was : last >= was) : long ? n8(c.low) <= l + reach * d : n8(c.high) >= l - reach * d;
+          return right && does ? [c.time] : [];
         });
         expect(seen).toEqual(want);
       }),
@@ -120,10 +147,10 @@ describe("every time a rule was true", () => {
   it("ends each trade where a backtest does", () => {
     let compared = 0;
     fc.assert(
-      fc.property(walk(260, "1h", 0.006), fc.constantFrom("long" as const, "short" as const), fc.constantFrom("vwap", "prev_poc", "vwap-1", "vwap+1"), (candles, side, id) => {
+      fc.property(walk(260, "1h", 0.006), fc.constantFrom("long" as const, "short" as const), fc.constantFrom("vwap", "prev_poc", "vwap-1", "ema20", "high20"), fc.constantFrom(...WAYS), (candles, side, id, way) => {
         const level = levelsFor("1h").find((l) => l.id === id);
         if (level === undefined) throw new Error(id);
-        const p = book(draftOf({ symbol: "SOL", timeframe: "1h", side, level, reach: 0.2 }));
+        const p = book(draftOf({ symbol: "SOL", timeframe: "1h", side, level, way, reach: 0.2, exits: { room: 0.5, reward: 1.2, hold: 9 } }));
         const all = new Map(everyTime(p.script, candles, "SOL").map((t) => [t.time, t]));
         const test = runBacktest({ playbook: p, rules: RULES, policy: POLICY, markets: [{ symbol: "SOL", maxLeverage: 20, candles }] });
         for (const t of test.trades) {

@@ -101,3 +101,38 @@ export function tipAt(bars: readonly Bar[], i: number, d: Drawn): Tip | null {
     ],
   };
 }
+
+/** Streamed bars kept while a chart is open. */
+const MOST_KEPT = 1_000;
+/** The streamed bars with one more: a word on the bar being formed replaces it, a new bar is added. */
+export function keptBars(bars: readonly Bar[], next: Bar): readonly Bar[] {
+  const last = bars.at(-1);
+  if (last === undefined || next[0] > last[0]) return [...bars, next].slice(-MOST_KEPT);
+  return next[0] === last[0] ? [...bars.slice(0, -1), next] : bars;
+}
+/** The streamed bars that may be drawn over stored ones: the newest stored bar and later (MN-LP-4). */
+export const freshBars = (stored: readonly Bar[], streamed: readonly Bar[]): readonly Bar[] => {
+  const last = stored.at(-1);
+  return last === undefined ? [] : streamed.filter((b) => b[0] >= last[0]);
+};
+export function withLive(stored: readonly Bar[], streamed: readonly Bar[]): readonly Bar[] {
+  const fresh = freshBars(stored, streamed);
+  return fresh.length === 0 ? stored : [...stored.filter((b) => b[0] < (fresh[0]?.[0] ?? 0)), ...fresh];
+}
+
+const SPANS = [
+  [86_400_000, "d"],
+  [3_600_000, "h"],
+  [60_000, "m"],
+] as const;
+/** "+1.24%, +612.00, 1h 10m" between two points of a chart. */
+export function measured(a: { readonly time: number; readonly price: number }, b: { readonly time: number; readonly price: number }, format: (v: number) => string): string {
+  const by = b.price - a.price;
+  let left = Math.abs(b.time - a.time);
+  const span = SPANS.flatMap(([ms, unit]) => {
+    const n = Math.floor(left / ms);
+    left -= n * ms;
+    return n === 0 ? [] : [`${String(n)}${unit}`];
+  });
+  return [...(a.price > 0 ? [pctText((by / a.price) * 100)] : []), `${by < 0 ? "−" : "+"}${format(Math.abs(by))}`, span.length === 0 ? "same bar" : span.join(" ")].join(", ");
+}

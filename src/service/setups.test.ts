@@ -22,11 +22,11 @@ const candles: Candle[] = Array.from({ length: DAYS * 24 }, (_, i) => {
   return { time: T0 + i * HOUR, open: e8(open), high: e8(Math.max(open, close) + 0.3), low: e8(Math.min(open, close) - 0.3), close: e8(close), volume: e8(1 + (i % 5)) };
 });
 const service = (bars: readonly Candle[] = candles) => new SetupService({ bars: () => Promise.resolve(ok([{ symbol: "SOL", maxLeverage: 20, candles: bars }])) });
-const Near = z.object({ level: z.string(), price: z.number(), sigmas: z.number(), closed_back: z.boolean() });
+const Near = z.object({ level: z.string(), price: z.number(), distance: z.number(), unit: z.string(), did: z.array(z.string()) });
 const Tally = z.object({ times: z.number(), won: z.number(), lost: z.number(), not_ended: z.number(), added_up_pct: z.number() });
 const View = z.object({
   marks: z.array(z.object({ time: z.number(), unclear: z.string().optional(), says: z.string().optional(), near: z.array(Near).optional() })),
-  levels: z.array(z.object({ level: z.string(), marks: z.number(), mean_sigmas: z.number() })),
+  levels: z.array(z.object({ level: z.string(), marks: z.number(), distance: z.number(), unit: z.string() })),
   next: z.string(),
   rule: z.string().optional(),
   draft: z.object({ source: z.string() }).optional(),
@@ -59,14 +59,14 @@ describe("reading marked bars", () => {
     const v = await see({ marks: marks.map((m) => ({ ...m, time: m.time + 1_234_567 })) });
     expect(v.marks[0]?.time).toBe(marks[0]?.time);
     expect(v.marks[0]?.near?.length).toBeGreaterThan(0);
-    expect(v.marks[0]?.says).toMatch(/^Nearest: the .*σ from the wick\.$/);
+    expect(v.marks[0]?.says).toMatch(/^Nearest: the .* (σ|ATR) from the wick\.$/);
     expect(v.next).toMatch(/ask which one they meant/);
     expect(v.draft).toBeUndefined();
     expect(v.every_time).toBeUndefined();
   });
   it("puts the level most marks share first", async () => {
     const v = await see({ marks: Array.from({ length: 10 }, (_, i) => ({ time: T0 + (70 + i * 7) * HOUR, side: "long" })) });
-    const order = v.levels.map((l) => [-l.marks, l.mean_sigmas]);
+    const order = v.levels.map((l) => [-l.marks, l.distance]);
     expect(order).toEqual([...order].sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0) || (a[1] ?? 0) - (b[1] ?? 0)));
     expect(v.levels.length).toBeGreaterThan(1);
   });
@@ -90,13 +90,13 @@ describe("reading marked bars", () => {
     expect((await see({ marks: [{ ...m, price: near * 0.997 }] })).marks[0]?.unclear).toBeDefined();
     // MN-DL-2: a day with a hole has no levels to match.
     const hole = service(candles.filter((c) => c.time !== m.time - HOUR));
-    expect((await see({ marks }, hole)).marks[0]?.unclear).toMatch(/the day has no levels/);
+    expect((await see({ marks }, hole)).marks[0]?.near?.some((x) => x.unit === "σ")).toBe(false);
   });
   it("says when nothing was near", async () => {
     const flat = candles.map((c, i): Candle => (i === 100 ? { ...c, open: e8(140), high: e8(141), low: e8(139), close: e8(140) } : c));
     const v = await see({ marks: [{ time: T0 + 100 * HOUR, side: "short" }] }, service(flat));
     expect(v.levels).toEqual([]);
-    expect(v.marks[0]?.says === "No level was near this bar." || v.marks[0]?.near?.every((x) => !x.closed_back)).toBe(true);
+    expect(v.marks[0]?.near?.every((x) => !x.did.includes("bounce"))).toBe(true);
     expect(v.next).toMatch(/would be a guess/);
   });
   it("drafts one way at a time, and only from a level a mark held", async () => {
@@ -106,8 +106,30 @@ describe("reading marked bars", () => {
     const not = ["vwap-3", "vwap+3", "naked_poc", "prev_value_high"].find((l) => !v.levels.some((x) => x.level === l));
     expect(await ask({ marks, level: not })).toMatchObject({ ok: false, error: { code: "conflict", path: "level" } });
     expect(ReadSetupInput.safeParse({ symbol: "SOL", marks, level: "made up" }).success).toBe(false);
-    expect(ReadSetupInput.safeParse({ symbol: "SOL", timeframe: "4h", marks }).success).toBe(false);
     expect(ReadSetupInput.safeParse({ symbol: "SOL", marks: [] }).success).toBe(false);
+  });
+  it("takes a line of the person's own, and refuses one that does not read", async () => {
+    const marks = [{ time: T0 + 100 * HOUR, side: "long" }];
+    const first = await see({ marks, line: "sma(low, 1) - 0.01" });
+    expect(first.levels).toMatchObject([{ level: "own", marks: 1, unit: "ATR" }]);
+    expect(first.draft?.source).toContain("level = sma(low, 1) - 0.01");
+    expect(first.every_time?.times).toBeGreaterThan(0);
+    expect(await ask({ marks, line: "wizard(close, 3)" })).toMatchObject({ ok: false, error: { code: "invalid_input", path: "line" } });
+    expect(await ask({ marks, line: "highest(high, 50) * 2" })).toMatchObject({ ok: false, error: { code: "conflict", path: "line" } });
+    expect(await ask({ marks, line: "ema(close, 5)", level: "vwap" })).toMatchObject({ ok: false, error: { path: "line" } });
+    for (const line of ["close\ngo_long(stop=1)", 'close"""', "close # x", ""]) expect(ReadSetupInput.safeParse({ symbol: "SOL", marks, line }).success).toBe(false);
+  });
+  it("writes the exits and the way that were asked for", async () => {
+    for (let i = 60; i < 200; i += 1) {
+      const marks = [{ time: T0 + i * HOUR, side: "short" }];
+      const level = (await see({ marks, way: "break" })).levels[0]?.level;
+      if (level === undefined) continue;
+      const v = await see({ marks, way: "break", level, room: 1, reward: 3, hold: 5 });
+      expect(v.rule).toMatch(/closes below the .*, after one that did not\..*Target 3 times the stop\. Out after 5 hours\.$/);
+      expect(v.draft?.source).toContain("hold=5");
+      return;
+    }
+    throw new Error("nothing broke a line");
   });
   it("passes on why there are no bars", async () => {
     const s = new SetupService({ bars: () => Promise.resolve(fail(appError("conflict", "volumes are still being collected"))) });
@@ -147,9 +169,9 @@ describe("a rule from marked bars", () => {
         expect(source).toContain(v.rule ?? "?");
         expect(v.next).toMatch(/only after they say yes/);
         // The rule takes in the bar it was made from, unless the day had only begun.
-        const early = i % 24 < 2 && !level.startsWith("prev_") && level !== "naked_poc";
-        // 1h files look back up to 143 bars for an untouched price.
-        if (!early && i >= 144) expect(v.true_on_marks).toMatchObject([{ true: true }]);
+        const early = i % 24 < 2 && /^(vwap|poc|value)/.test(level);
+        // The longest line looks back over 200 bars, and more to settle.
+        if (!early && i >= 144 && level !== "ema200") expect(v.true_on_marks).toMatchObject([{ true: true }]);
         if (i >= open.length) expect(v.true_on_marks?.[0]?.counted).toBe(false);
       }),
       { numRuns: runs(80) },

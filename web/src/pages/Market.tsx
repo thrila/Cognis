@@ -123,7 +123,7 @@ function Prices(props: { symbol: string }): ReactNode {
         ) : null}
       </div>
       {marking ? <p role="status">{marks.length === 0 ? "Click the bars where you would trade." : `${String(marks.length)} circled. Click one again to take it off.`}</p> : null}
-      <PricePanel title={props.symbol} symbol={props.symbol} timeframe={timeframe} from={opened - SHOWN * barMs(timeframe)} to={null} height={480} live day={hasDays} circled={marks} {...(marking ? { pick } : {})} />
+      <PricePanel title={props.symbol} symbol={props.symbol} timeframe={timeframe} from={opened - SHOWN * barMs(timeframe)} to={null} height={480} live roomy day={hasDays} circled={marks} {...(marking ? { pick } : {})} />
       {marking && marks.length > 0 ? <SetupPanel symbol={props.symbol} timeframe={timeframe} marks={marks} /> : null}
     </section>
   );

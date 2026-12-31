@@ -156,7 +156,7 @@ export const api = {
   stateSignup: () => call("/venue/signup", z.unknown(), { method: "POST" }),
   chart: (q: { symbol: string; timeframe: string; bars: number; to?: number; levels?: boolean }, signal?: AbortSignal) =>
     call(`/chart?${new URLSearchParams({ symbol: q.symbol, timeframe: q.timeframe, bars: String(q.bars), ...(q.to === undefined ? {} : { to: String(q.to) }), ...(q.levels === true ? { levels: "1" } : {}) }).toString()}`, Chart, signal === undefined ? {} : { signal }),
-  readSetup: (body: { symbol: string; timeframe: string; marks: readonly { time: number; side: "long" | "short" }[]; level?: string }, signal?: AbortSignal) => call("/tools/read_setup", SetupRead, { method: "POST", body, ...(signal === undefined ? {} : { signal }) }),
+  readSetup: (body: { symbol: string; timeframe: string; marks: readonly { time: number; side: "long" | "short" }[]; level?: string; way?: "bounce" | "break"; room?: number; reward?: number; hold?: number }, signal?: AbortSignal) => call("/tools/read_setup", SetupRead, { method: "POST", body, ...(signal === undefined ? {} : { signal }) }),
   stored: (signal?: AbortSignal) => call("/candles", Stored, signal === undefined ? {} : { signal }),
   candleFile: (symbol: string, timeframe: string, range?: { from: number; to: number }) => file(`/candles/${encodeURIComponent(symbol)}/${encodeURIComponent(timeframe)}${range === undefined ? "" : `?from=${String(range.from)}&to=${String(range.to)}`}`),
   board: (signal?: AbortSignal) => call("/leaderboard", Board, signal === undefined ? {} : { signal }),

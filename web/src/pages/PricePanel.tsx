@@ -4,11 +4,12 @@ import type { PriceLevel } from "../components/price-chart.js";
 import { Failure, Loading } from "../components/ui.js";
 import { barsFor, placeMarks, priceText, type TradeMark } from "../domain/prices.js";
 import { usePolling } from "../hooks/data.js";
+import { useLive, useLiveBars } from "../hooks/live.js";
 import { useChart } from "../hooks/queries.js";
 
 // Garuda's prices over a span, with the trades made in it.
 
-export function PricePanel(props: { title: string; symbol: string; timeframe: string; from: number; to: number | null; marks?: readonly TradeMark[]; levels?: readonly PriceLevel[]; live?: boolean; height?: number; day?: boolean; circled?: readonly number[]; pick?: (time: number) => void }): ReactNode {
+export function PricePanel(props: { title: string; symbol: string; timeframe: string; from: number; to: number | null; marks?: readonly TradeMark[]; levels?: readonly PriceLevel[]; live?: boolean; height?: number; roomy?: boolean; day?: boolean; circled?: readonly number[]; pick?: (time: number) => void }): ReactNode {
   const { symbol, timeframe, from, to } = props;
   // A running chart asks for a few bars more than it needs, so its key does not change each minute.
   const need = barsFor(from, to ?? Date.now(), timeframe);
@@ -20,6 +21,8 @@ export function PricePanel(props: { title: string; symbol: string; timeframe: st
   const same = JSON.stringify(data?.candles.at(-1));
   const candles = useMemo(() => data?.candles ?? [], [data?.symbol, data?.timeframe, data?.candles.length, same]);
   const day = useMemo(() => data?.levels, [data?.symbol, data?.timeframe, data?.candles.length, same]);
+  const streamed = useLiveBars(symbol, timeframe, props.live === true);
+  const live = useLive();
   if (res.state === "loading") return <Loading label="Loading prices" rows={5} />;
   if (res.state === "error") return <Failure what="The price chart" error={res.error} retry={res.retry} />;
   const first = candles[0];
@@ -37,7 +40,10 @@ export function PricePanel(props: { title: string; symbol: string; timeframe: st
       {...(props.circled === undefined ? {} : { circled: props.circled })}
       {...(props.pick === undefined ? {} : { pick: props.pick })}
       latest={props.live === true}
-      source={`Garuda, ${timeframe} bars.${hidden > 0 ? " Earlier trades are off the left edge." : ""} Drag to move, pinch or drag the axes to zoom.`}
+      streamed={streamed}
+      live={live && streamed.length > 0}
+      roomy={props.roomy === true}
+      source={`Garuda, ${timeframe} bars.${hidden > 0 ? " Earlier trades are off the left edge." : ""} ${props.live === true ? "The newest bar is Phoenix's, where Garuda trades. " : ""}Drag to move, pinch or drag an axis to zoom.`}
       summary={first === undefined || last === undefined ? "No prices" : `${symbol} went from ${priceText(first[1])} to ${priceText(last[4])} over ${String(candles.length)} bars, with ${String(marks.filter((m) => m.kind === "in").length)} trades.`}
     />
   );

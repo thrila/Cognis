@@ -480,6 +480,40 @@
 .chart-key .line.dashed {
   background: repeating-linear-gradient(90deg, var(--text-2) 0 4px, transparent 4px 7px);
 }
+.chart-box:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+figure:fullscreen {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  background: var(--bg);
+}
+figure:fullscreen .chart-box {
+  flex: 1;
+  min-height: 0;
+}
+figure:fullscreen .chart-canvas {
+  height: 100% !important;
+}
+.standouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.standout {
+  display: grid;
+  gap: 12px;
+  transition: border-color var(--dur-fast);
+}
+.standout:hover {
+  border-color: var(--accent-line);
+}
 .setup-levels {
   display: grid;
   gap: 8px;

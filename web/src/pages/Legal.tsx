@@ -52,7 +52,7 @@ export function PrivacyPage(): ReactNode {
         <li>No advertising or tracking cookies. Your API key stays in your browser's storage.</li>
       </ul>
       <h2>Who sees it</h2>
-      <p>Your data is not sold or shared. When you connect Garuda, your key and orders are sent to Garuda to trade for you. Pump.fun tokens and prices come from Jupiter, which is told the token and the amount and, for a live trade only, your wallet address. Data is stored on Cloudflare, which runs Cognis and counts requests by internet address to stop abuse. When anchoring is switched on, a run's proof hash is written to Solana devnet, which is public; the hash reveals nothing about you or your strategy.</p>
+      <p>Your data is not sold or shared. Live prices reach your browser straight from Phoenix, which sees your address and the markets you look at, and nothing else. When you connect Garuda, your key and orders are sent to Garuda to trade for you. Pump.fun tokens and prices come from Jupiter, which is told the token and the amount and, for a live trade only, your wallet address. Data is stored on Cloudflare, which runs Cognis and counts requests by internet address to stop abuse. When anchoring is switched on, a run's proof hash is written to Solana devnet, which is public; the hash reveals nothing about you or your strategy.</p>
       <h2>Removing it</h2>
       <p>You can revoke your API keys at any time. To have your account and its data deleted, ask the operator of this site.</p>
     </LegalPage>
@@ -70,7 +70,7 @@ export function TermsPage(): ReactNode {
         <li>Results are not financial advice and not a promise of future returns.</li>
         <li>The service is provided as it is, without warranty. It may change, pause or lose data.</li>
         <li>Do not use it to attack, overload or get around the limits of the service, and keep your API keys secret.</li>
-        <li>Market data comes from Garuda, CoinGecko and Jupiter, and is used under their terms.</li>
+        <li>Market data comes from Garuda, Phoenix, CoinGecko and Jupiter, and is used under their terms.</li>
       </ul>
     </LegalPage>
   );

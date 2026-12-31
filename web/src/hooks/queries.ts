@@ -59,12 +59,12 @@ export const useChart = resource((key, signal) => {
   const [symbol = "", timeframe = "", bars = "300", to] = levels ? parts.slice(0, -1) : parts;
   return api.chart({ symbol, timeframe, bars: Number(bars), ...(to === undefined ? {} : { to: Number(to) }), ...(levels ? { levels } : {}) }, signal);
 });
-const SetupKey = z.object({ symbol: z.string(), timeframe: z.string(), side: z.enum(["long", "short"]), marks: z.array(z.number()).min(1), level: z.string().optional() });
+const SetupKey = z.object({ symbol: z.string(), timeframe: z.string(), side: z.enum(["long", "short"]), way: z.enum(["bounce", "break"]), marks: z.array(z.number()).min(1), level: z.string().optional(), exits: z.object({ room: z.number(), reward: z.number(), hold: z.number() }).optional() });
 export type SetupAsk = z.infer<typeof SetupKey>;
 /** Keyed by what is circled and which level was picked, as JSON. */
 export const useSetup = resource((key, signal) => {
-  const { symbol, timeframe, side, marks, level } = SetupKey.parse(JSON.parse(key));
-  return api.readSetup({ symbol, timeframe, marks: marks.map((time) => ({ time, side })), ...(level === undefined ? {} : { level }) }, signal);
+  const { symbol, timeframe, side, way, marks, level, exits } = SetupKey.parse(JSON.parse(key));
+  return api.readSetup({ symbol, timeframe, marks: marks.map((time) => ({ time, side })), way, ...exits, ...(level === undefined ? {} : { level }) }, signal);
 });
 export const useHunts = resource((_k, signal) => api.hunts(signal));
 export const useHunt = resource((id, signal) => api.hunt(id, signal));

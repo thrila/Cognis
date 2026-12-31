@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { beforeSeal } from "../core/proof.js";
-import { draftOf, everyTime, levelsFor, nearest, reachOf, wordsOf, type Near, type Time } from "../core/setup.js";
+import { draftOf, everyTime, levelsFor, nearest, ownLine, reachOf, usualExits, WAYS, wordsOf, type Near, type Time, type Way } from "../core/setup.js";
 import { readScript } from "../core/script/script.js";
 import { tapeOf } from "../core/script/tape.js";
 import { appError, fail, ok, type Result } from "../model/errors.js";
@@ -14,12 +14,23 @@ import type { Priced } from "./execution.js";
 const LEVELS = levelsFor("1h").map((l) => l.id);
 export const ReadSetupInput = z.strictObject({
   symbol: z.string().regex(/^[A-Z0-9]{1,16}$/, "a market symbol, such as SOL"),
-  timeframe: z.enum(["5m", "15m", "1h"]).default("5m"),
+  timeframe: z.enum(["5m", "15m", "1h", "4h"]).default("5m"),
   marks: z
     .array(z.strictObject({ time: z.number().int().min(0).max(8_640_000_000_000_000), side: z.enum(["long", "short"]), price: z.number().positive().max(1e12).optional() }))
     .min(1)
     .max(10),
   level: z.enum(LEVELS).optional(),
+  /** Any line of the language on this market's own bars. */
+  line: z
+    .string()
+    .min(1)
+    .max(200)
+    .regex(/^[A-Za-z0-9_ .,()[\]+\-*/]+$/, "one line of a strategy file, such as ema(close, 34)")
+    .optional(),
+  way: z.enum(WAYS).default("bounce"),
+  room: z.number().min(0).max(3).optional(),
+  reward: z.number().min(0.5).max(5).optional(),
+  hold: z.number().int().min(1).max(2_000).optional(),
 });
 
 const n = (v: bigint): number => Number(price(v));
@@ -31,7 +42,7 @@ const SLACK = 0.002;
 
 type Read = { readonly time: number; readonly side: "long" | "short"; readonly i: number; readonly bar: Candle; readonly near: readonly Near[] } | { readonly time: number; readonly side: "long" | "short"; readonly unclear: string };
 
-const nearView = (x: Near) => ({ level: x.level, name: x.name, price: short(x.price), off: short(x.off), sigmas: Number(x.sigmas.toFixed(2)), closed_back: x.held });
+const nearView = (x: Near) => ({ level: x.level, name: x.name, price: short(x.price), off: short(x.off), distance: Number(x.units.toFixed(2)), unit: x.unit, did: x.did });
 
 /** Won and lost, and the percents added up, one equal stake a time. */
 const tally = (all: readonly Time[]) => {
@@ -52,48 +63,58 @@ export class SetupService {
     const candles = h.value[0]?.candles ?? [];
     const step = BAR_MS[i.timeframe];
     const index = new Map(candles.map((c, k) => [c.time, k]));
+    const own = i.line === undefined ? null : ownLine(i.line);
+    if (own !== null) {
+      if (i.level !== undefined) return fail(appError("invalid_input", "either a level or a line, not both", { path: "line", fix: "send one of them" }));
+      const reads = readScript(draftOf({ symbol: i.symbol, timeframe: i.timeframe, side: "long", level: own, way: i.way, reach: 0.5, exits: usualExits(i.timeframe) }));
+      if (!reads.ok) return fail(appError("invalid_input", `that line does not read: ${reads.issue.message}`, { path: "line", fix: "get_playbook_schema lists the lines there are" }));
+    }
     const marks = i.marks.map((m): Read => {
       const time = m.time - (m.time % step);
       const k = index.get(time);
       const bar = k === undefined ? undefined : candles[k];
       if (k === undefined || bar === undefined) return { time, side: m.side, unclear: `there is no closed ${i.timeframe} bar of ${i.symbol} at ${at(time)}: Cognis has them from ${at(candles[0]?.time ?? 0)} to ${at(candles.at(-1)?.time ?? 0)}` };
       if (m.price !== undefined && (m.price < n(bar.low) * (1 - SLACK) || m.price > n(bar.high) * (1 + SLACK))) return { time, side: m.side, unclear: `${i.symbol} traded from ${String(n(bar.low))} to ${String(n(bar.high))} at ${at(time)}, not at ${String(m.price)}: check the market, the date and the chart's time zone` };
-      const near = nearest(candles, k, m.side, i.timeframe);
-      return near === null ? { time, side: m.side, unclear: `the day has no levels at ${at(time)}: a bar or a volume before it is missing, or nothing had traded` } : { time, side: m.side, i: k, bar, near };
+      const near = nearest(candles, k, m.side, i.timeframe, own);
+      return { time, side: m.side, i: k, bar, near };
     });
     const clear = marks.flatMap((m) => ("near" in m ? [m] : []));
     const views = marks.map((m) =>
       "near" in m
-        ? { time: m.time, side: m.side, bar: { open: n(m.bar.open), high: n(m.bar.high), low: n(m.bar.low), close: n(m.bar.close) }, near: m.near.map(nearView), says: m.near[0] === undefined ? "No level was near this bar." : `Nearest: the ${m.near[0].name}, ${Math.abs(m.near[0].sigmas).toFixed(2)}σ from the wick.` }
+        ? { time: m.time, side: m.side, bar: { open: n(m.bar.open), high: n(m.bar.high), low: n(m.bar.low), close: n(m.bar.close) }, near: m.near.map(nearView), says: m.near[0] === undefined ? "No line was near this bar." : `Nearest: the ${m.near[0].name}, ${Math.abs(m.near[0].units).toFixed(2)} ${m.near[0].unit} from the wick.` }
         : { time: m.time, side: m.side, unclear: m.unclear },
     );
     // A level several marks share says more than the nearest one of any.
-    const shared = levelsFor(i.timeframe)
+    const candidates = own === null ? levelsFor(i.timeframe) : [own];
+    const did = (way: Way) => (x: Near): boolean => x.did.includes(way);
+    const shared = candidates
       .flatMap((l) => {
-        const hits = clear.flatMap((m) => m.near.filter((x) => x.level === l.id && x.held));
-        return hits.length === 0 ? [] : [{ level: l.id, name: l.name, marks: hits.length, mean_sigmas: Number((hits.reduce((s, x) => s + Math.abs(x.sigmas), 0) / hits.length).toFixed(2)) }];
+        const hits = clear.flatMap((m) => m.near.filter((x) => x.level === l.id && did(i.way)(x)));
+        return hits.length === 0 ? [] : [{ level: l.id, name: l.name, marks: hits.length, distance: Number((hits.reduce((s, x) => s + Math.abs(x.units), 0) / hits.length).toFixed(2)), unit: l.unit.name }];
       })
-      .sort((a, b) => b.marks - a.marks || a.mean_sigmas - b.mean_sigmas);
-    const read = { symbol: i.symbol, timeframe: i.timeframe, marks: views, levels: shared };
+      .sort((a, b) => b.marks - a.marks || a.distance - b.distance);
+    const read = { symbol: i.symbol, timeframe: i.timeframe, way: i.way, marks: views, levels: shared };
     const unclear = marks.length - clear.length;
-    if (i.level === undefined)
+    if (i.level === undefined && own === null)
       return ok({
         ...read,
         next:
           unclear > 0
             ? "Ask the person about the marks that are unclear, then send them again. Do not guess."
             : shared.length === 0
-              ? "No level was near these bars and held. Say so: this setup is about something else, and a rule from here would be a guess."
-              : "Tell the person which levels these are and ask which one they meant. Then call again with that level.",
+              ? `No line these bars ${i.way === "bounce" ? "came back from" : "broke through"} was found. Say so, and ask what they saw: way can be "${i.way === "bounce" ? "break" : "bounce"}", and line takes any line of the language, such as ema(close, 34). A rule from here would be a guess.`
+              : "Tell the person which lines these are and ask which one they meant. Then call again with that level, and with the stop, target and hold they want, if they said.",
       });
     if (unclear > 0) return fail(appError("conflict", marks.flatMap((m) => ("unclear" in m ? [m.unclear] : [])).join("; "), { path: "marks", fix: "ask the person, and send the marks again" }));
     const side = i.marks[0]?.side ?? "long";
     if (i.marks.some((m) => m.side !== side)) return fail(appError("invalid_input", "one rule trades one way", { path: "marks", fix: "send the longs and the shorts in two calls" }));
-    const level = levelsFor(i.timeframe).find((l) => l.id === i.level);
-    const chosen = clear.flatMap((m) => m.near.filter((x) => x.level === i.level));
-    if (level === undefined || !chosen.some((x) => x.held)) return fail(appError("conflict", "none of the marked bars reached that level and closed back", { path: "level", fix: shared.length === 0 ? "no level fits these marks" : `one of ${shared.map((s) => s.level).join(", ")}` }));
+    const level = own ?? levelsFor(i.timeframe).find((l) => l.id === i.level);
+    const chosen = clear.flatMap((m) => m.near.filter((x) => x.level === level?.id));
+    if (level === undefined || !chosen.some(did(i.way))) return fail(appError("conflict", `none of the marked bars ${i.way === "bounce" ? "reached that line and closed back" : "closed through that line"}`, { path: own === null ? "level" : "line", fix: shared.length === 0 ? "no level fits these marks" : `one of ${shared.map((s) => s.level).join(", ")}` }));
 
-    const d = { symbol: i.symbol, timeframe: i.timeframe, side, level, reach: reachOf(chosen) };
+    const usual = usualExits(i.timeframe);
+    const exits = { room: i.room ?? usual.room, reward: i.reward ?? usual.reward, hold: i.hold ?? usual.hold };
+    const d = { symbol: i.symbol, timeframe: i.timeframe, side, level, way: i.way, reach: reachOf(chosen), exits };
     const source = draftOf(d);
     const file = readScript(source);
     if (!file.ok) throw new Error(`a drafted file does not read: ${file.issue.message}`);
@@ -109,6 +130,7 @@ export class SetupService {
     return ok({
       ...read,
       level: level.id,
+      exits: { ...exits, unit: level.unit.name },
       rule: wordsOf(d),
       draft: { source },
       true_on_marks: clear.map((m) => ({ time: m.time, true: file.script.judge(tapeOf(candles), m.i, i.symbol, null).kind === "go", counted: fired.has(m.time) })),

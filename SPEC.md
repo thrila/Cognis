@@ -1353,6 +1353,31 @@ in"). The "must never" list: not yet.
 
 **Confirmed by owner:** asked for 2026-12-29 ("full PWA support and porting"). The "must never" list: not yet.
 
+## Live prices and moving a chart
+
+Asked for by the owner on 2026-12-31. The venue's own newest candle was measured 382 to 404 seconds old on 5m
+bars, each request taking 3 to 4 seconds. Garuda trades Phoenix's book, and Phoenix streams the bar being formed
+about once a second, free and without a key.
+
+**Must**
+- Draw the bar being formed from Phoenix's public stream, over one connection for the whole page, opened when a
+  chart or list needs it and closed when none does. Fall back to the stored bars whenever it is silent.
+- Say "Live" only while it is: a stream silent for 15 seconds, closed or failed is not live.
+- Let every chart be dragged, pinched, scrolled sideways, and zoomed with buttons and the keyboard. On the big chart
+  of a market the wheel zooms too. Nothing redraws the view away from where the reader left it.
+- Measure between two points of a chart: the percent, the price and how long.
+
+**Must never**
+- MN-LP-1: A streamed price reaches a backtest, a validation, a paper or live trade, a level or a setup. Those read
+  closed stored bars only.
+- MN-LP-2: A stale price is called live.
+- MN-LP-3: The stream is sent anything but the names of markets and bar lengths: no key, account or strategy.
+- MN-LP-4: A streamed bar changes a bar that had closed before the newest stored one.
+
+**Out of scope:** Streams for Solana tokens and recorded pools. Trading from the chart.
+
+**Confirmed by owner:** not yet
+
 ## Cards in agent chat
 
 **Must**

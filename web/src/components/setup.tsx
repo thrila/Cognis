@@ -11,16 +11,16 @@ export function LevelChoice(props: { read: SetupRead; chosen: string | null; cho
   const { read } = props;
   const unclear = read.marks.flatMap((m) => (m.unclear === undefined ? [] : [m.unclear]));
   if (unclear.length > 0) return <p className="text-warn">{unclear.join(". ")}.</p>;
-  if (read.levels.length === 0) return <p>No level of the day was near {read.marks.length === 1 ? "that bar" : "those bars"} and held. This setup is about something else.</p>;
+  if (read.levels.length === 0) return <p>No line fits {read.marks.length === 1 ? "that bar" : "those bars"} that way. Try the other, or ask your agent: it can test any line.</p>;
   return (
-    <ul className="setup-levels" aria-label="Levels near the circled bars">
+    <ul className="setup-levels" aria-label="Lines near the circled bars">
       {read.levels.map((l) => {
         const said = (
           <>
             <b className="font-medium">{l.name.slice(0, 1).toUpperCase() + l.name.slice(1)}</b>
             <span className="text-text-2 num">
               {read.marks.length === 1 ? "" : `${String(l.marks)} of ${String(read.marks.length)} bars, `}
-              {l.mean_sigmas.toFixed(2)}σ away
+              {l.distance.toFixed(2)} {l.unit} away
             </span>
           </>
         );
