@@ -42,6 +42,29 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — one sign-in button, through Privy
+- **Type:** fix
+- **Spec:** "Sign-in with Privy" (MN-PV-6, new) and "Web app"; owner: yes, 2026-12-31 ("ok jut remove them or use privy hook with it")
+- **What changed:** the separate GitHub and Google buttons are gone from the sign-in screen, with their return handling and marks. Google sign-in is in Privy's window.
+  The live database held 2 outside sign-ins, both through Privy, so nobody loses an account. The server's OAuth routes stay, unused.
+- **Gates and what each caught:** full server suite, first run: 1, an older bug (the escape below). Second run 1,281 passed. Web 212 passed. tsc, oxlint, build,
+  npm audit: 0. Stryker: not run on the web files.
+- **Shown to fail on a planted bug:** the new check in styles.test.ts went red with a link to the old route put back by hand. It reads the source files; it is not a property.
+- **Looked at:** the sign-in screen from the built files, in the built-in browser (Intel Mac, no Blood Browser).
+- **Rules bent or disabled:** none
+- **Not verified:** a whole sign-in through Privy at cognislabs.xyz.
+- **Time:** not measured
+- **Proposed spec changes:** drop the server's OAuth routes if GitHub sign-in is not wanted again.
+
+### 2026-12-31 — escape: a pattern's likely range could miss the share seen by a rounding error
+- **Type:** escape
+- **Found by:** later test: the property in pattern.test.ts, seed -277335746, while checking the change above
+- **Introduced in:** 2b2d2c7, "agents over a whole strategy, market pattern alerts, ..."
+- **What it was:** with no match worked, the share is 0 but the bottom of the range came out as 2.8e-17. Too small to show on a screen.
+- **Should have been caught by:** the same property, which only sometimes draws such an input.
+- **Fix and new check:** the range is widened to include the share seen. The shrunk input is now an example test, red on the old code. Stryker on the changed
+  function (lines 177-186): 92.86%, 52 of 56; the 4 left are in the verdict and z lines, not in this fix.
+
 ### 2026-12-31 — a sitemap, and the last mentions of the old address
 - **Type:** feature
 - **Spec:** "Address" (MN-AD-2); owner confirmed: asked for on 2026-12-31 ("add the domain to google search", "update all link references")

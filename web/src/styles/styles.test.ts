@@ -21,11 +21,17 @@ const found = (pattern: RegExp, allowed: readonly string[] = []): string[] =>
 
 describe("one look", () => {
   it("writes no colour, pixel text size or pixel corner into a screen", () => {
-    // Google's own mark keeps its colours; #000 is a mask or ink on a shock's chip, #fff a switch's knob.
-    expect(found(/#(?!000\b|fff\b)[0-9a-f]{3,8}\b(?![\w-])/gi, ["styles/tokens.css", "components/brand.tsx"])).toEqual([]);
+    // #000 is a mask or ink on a shock's chip, #fff a switch's knob.
+    expect(found(/#(?!000\b|fff\b)[0-9a-f]{3,8}\b(?![\w-])/gi, ["styles/tokens.css"])).toEqual([]);
     expect(found(/\btext-\[\d+px\]|\brounded-\[\d+px\]/g)).toEqual([]);
     // 16px keeps an iPhone from zooming into a field.
     expect(found(/font-size: (?!16px)\d+px|border-radius: (?!999px)\d+px/g, ["styles/tokens.css"])).toEqual([]);
+  });
+  // Those buttons fail at an address GitHub or Google was not told about. Privy's window has Google in it.
+  it("sends nobody to GitHub or Google to sign in, only to Privy", () => {
+    const code = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f));
+    expect(code).toContain("pages/SignIn.tsx");
+    expect(code.filter((f) => read(f).includes("auth/oauth/"))).toEqual([]);
   });
   // The owner's rule: say paper, simulated or inflated. `fake_volume` is a saved kind and is never shown.
   it("never says fake or made up to a reader, on a screen, to an agent or in the paper", () => {

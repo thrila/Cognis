@@ -182,7 +182,7 @@ export function assure(p: Pattern, t: Tape, after = AFTER_BARS): Assurance & { r
   const err = Math.sqrt((usual * (1 - usual)) / times);
   const z = err === 0 ? 0 : (share - usual) / err;
   const verdict: Verdict = times < MIN_TIMES ? "too_few" : z >= SURE_Z ? "better" : z <= -SURE_Z ? "worse" : "usual";
-  return { times, worked, usual, share, low: Math.max(0, mid - half), high: Math.min(1, mid + half), z, verdict, move: sum / times, at: found };
+  return { times, worked, usual, share, low: Math.max(0, Math.min(share, mid - half)), high: Math.min(1, Math.max(share, mid + half)), z, verdict, move: sum / times, at: found };
 }
 
 export const VERDICT_WORDS: Readonly<Record<Verdict, string>> = { too_few: "too few to say", usual: "no better than usual", better: "better than usual", worse: "worse than usual" };
