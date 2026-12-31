@@ -12,6 +12,7 @@ import { CreateStudyInput } from "../service/studies.js";
 import { AssetInput, BrowseInput } from "../service/assets.js";
 import { CheckRecordInput, OptimiseInput } from "../service/evidence.js";
 import { CompareInput, RunScenarioInput } from "../service/scenarios.js";
+import { ExposureInput } from "../service/hedges.js";
 import { CopyRef, StartCopyInput } from "../service/copies.js";
 import { WatchStrategiesInput } from "../service/stream.js";
 import { ReadLogInput, WriteLogInput } from "../service/strategy-log.js";
@@ -22,7 +23,7 @@ import { AlertInput, LookInput } from "../service/alerts.js";
 import { HistoryInput, OpenTestInput } from "../service/history.js";
 import { PhasesInput, RestartInput, VariablesInput } from "../service/lifecycle.js";
 import { WatchInput } from "../service/watches.js";
-import { BacktestPlaybookInput, CandlesInput, InspectInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, TightenInput } from "../service/execution.js";
+import { BacktestPlaybookInput, CandlesInput, InspectInput, ProductInput, ProveInput, ReadinessInput, MatchInput, PolicyInput, StartDeploymentInput, SweepInput, ResizeInput, TightenInput } from "../service/execution.js";
 
 // Every agent operation, defined once. The HTTP API (POST /api/v1/tools/:name) and the MCP
 // server register the same table, so "the same operations over MCP and /api/v1" holds by
@@ -564,6 +565,20 @@ export const OPERATIONS: readonly Operation[] = [
     z.strictObject({ deployment: z.string().describe("dep_ id"), policy: PolicyInput.partial() }),
     TightenInput,
     (ctx, i) => ctx.services.execution.tighten(ctx.caller.userId, i),
+  ),
+  op(
+    "lower_trade_size",
+    "Make a running strategy risk less per trade, for example when get_deployment's sizing says its record supports less. risk_bps is hundredths of a percent of equity: 25 is 0.25%. Raising it again is the user's own act, in the web app. The run still counts towards going live.",
+    z.strictObject({ deployment: z.string().describe("dep_ id"), risk_bps: z.number().int().describe("1 to 200, below what it risks now") }),
+    ResizeInput,
+    (ctx, i) => ctx.services.execution.resize(ctx.caller.userId, i, false),
+  ),
+  op(
+    "get_exposure",
+    "What the user holds across every running strategy: long, short and net in dollars, and the BTC position that would move the same, measured on the last 30 days of hourly bars. Paper and venue accounts are totalled apart. offer: one paper hedge in `market` that takes the net to keep_pct percent of itself, with its fees, slippage, funding a day and the loss at which it closes. You cannot open or close a hedge: show the user the offer with its cost, and they open it in the web app, under Profile. Never call a hedge safe.",
+    z.strictObject({ market: z.string().optional().describe("the market to hedge in, BTC unless given"), keep_pct: z.number().int().optional().describe("how much of the net to keep, 0 to 95; 0 takes it to flat") }),
+    ExposureInput,
+    (ctx, i) => ctx.services.hedges.exposure(ctx.caller.userId, i),
   ),
   op(
     "start_copy",

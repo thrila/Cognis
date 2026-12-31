@@ -79,6 +79,12 @@ export const useMyPicture = resource((_at, signal) => api.myPicture(signal));
 export const useCurves = resource((_k, signal) => api.curves(signal));
 export const usePerson = resource((handle, signal) => api.person(handle, signal));
 export const usePortfolio = resource((_k, signal) => api.portfolio(signal));
+/** Keyed "BTC 50": the market to hedge in, and how much of the net to keep. */
+export const useExposure = resource((key, signal) => {
+  const [market = "BTC", keep = "0"] = key.split(" ");
+  return api.exposure(market, Number(keep), signal);
+});
+export const useHedges = resource((_k, signal) => api.hedges(signal));
 export const useVenueAccount = resource((id, signal) => api.venueAccount(id, signal));
 export const useConnections = resource((_k, signal) => api.connections(signal));
 

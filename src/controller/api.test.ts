@@ -34,6 +34,8 @@ import { newCatalogService } from "../service/catalog.js";
 import { EvidenceService } from "../service/evidence.js";
 import { HistoryService } from "../service/history.js";
 import { ScenarioService } from "../service/scenarios.js";
+import { HedgeRepository } from "../repository/hedges.js";
+import { HedgeService } from "../service/hedges.js";
 import { CopyRepository } from "../repository/copies.js";
 import { CopyService } from "../service/copies.js";
 import { StreamService } from "../service/stream.js";
@@ -152,6 +154,7 @@ beforeEach(async () => {
     evidence: new EvidenceService(execution, { range: () => Promise.resolve([]) }),
     history: new HistoryService(executionRepo.playbooks, new EvidenceService(execution, { range: () => Promise.resolve([]) })),
     logs: new StrategyLogService(new StrategyLogRepository(db), clock),
+    hedges: new HedgeService({ repo: new HedgeRepository(db), data, store: new MarketStore(new MarketStoreDao(db), data, garuda, clock), funding: () => Promise.resolve(0.01), clock, random, notify, wake: () => undefined }),
     copies: new CopyService({ repo: new CopyRepository(db), phoenix: { walletTrades: () => Promise.reject(new Error("down")) }, data, hunts, clock, random, notify, wake: () => undefined }),
     stream: new StreamService(new StrategyLogRepository(db)),
     poolSignals: new PoolSignalService({ adapters: [], clock }),
@@ -205,6 +208,21 @@ describe("HTTP API", () => {
     expect((await call(`/api/v1/share/${"0".repeat(32)}`)).status).toBe(404);
     for (const method of ["POST", "PUT", "DELETE"]) expect((await call(`/api/v1/share/${"0".repeat(32)}`, { method, body: {} })).status, method).toBe(401);
     expect(String((await call("/api/v1/guide")).json)).toContain("Data by Coingecko API");
+  });
+
+  // MN-HG-1, MN-KS-2: opening or closing a hedge and raising a size have no tool, only the person's own routes.
+  it("keeps hedges and larger sizes out of the tool table", async () => {
+    const { key } = await services.auth.createUser(null, "test");
+    expect(OPERATIONS.map((o) => o.name).filter((n) => /hedge|exposure|trade_size/.test(n)).sort((a, b) => a.localeCompare(b))).toEqual(["get_exposure", "lower_trade_size"]);
+    for (const [method, path] of [["GET", "/hedges"], ["POST", "/hedges"], ["POST", "/hedges/hedge_aaaaaaaaaa/close"], ["POST", "/deployments/dep_aaaaaaaaaa/size"]] as const) expect((await call(`/api/v1${path}`, method === "GET" ? {} : { method, body: {} })).status, path).toBe(401);
+    expect((await call("/api/v1/hedges", { key })).json).toMatchObject({ data: { hedges: [] } });
+    expect((await call("/api/v1/tools/get_exposure", { method: "POST", key, body: {} })).json).toMatchObject({ data: { offer: null, hedge: null, paper: { net_usd: "0.00" } } });
+    expect((await call("/api/v1/hedges", { method: "POST", key, body: { market: "BTC", side: "up" } })).status).toBe(400);
+    expect((await call("/api/v1/hedges", { method: "POST", key, body: { market: "SOL", side: "short", size: "1", price: "100", loss_limit_usd: "5" } })).status).toBe(409);
+    expect((await call("/api/v1/hedges/nope/close", { method: "POST", key })).status).toBe(400);
+    expect((await call("/api/v1/hedges/hedge_aaaaaaaaaa/close", { method: "POST", key })).status).toBe(404);
+    expect((await call("/api/v1/deployments/dep_aaaaaaaaaa/size", { method: "POST", key, body: { risk_bps: "5" } })).status).toBe(400);
+    expect((await call("/api/v1/deployments/dep_aaaaaaaaaa/size", { method: "POST", key, body: { risk_bps: 5 } })).status).toBe(404);
   });
 
   it("runs the agent workflow over HTTP", async () => {

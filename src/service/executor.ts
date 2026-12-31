@@ -1,6 +1,7 @@
 import { besideOf, closedCandles, usesOf, type Others, type Playbook } from "../core/playbook.js";
 import { booked, decide, heldSymbol, opened, signalOf, type Action, type MarketView, type Memory } from "../core/decide.js";
 import { decodeState, encodeState, type ExecState } from "../core/exec-state.js";
+import { carrying, type Carried } from "../core/hedge.js";
 import type { BookView } from "../core/book.js";
 import { applyLimits, paperClose, paperOpen, rollDay, viewPaper } from "../core/paper.js";
 import type { Policy } from "../core/guardrails.js";
@@ -10,7 +11,7 @@ import { newId } from "../model/ids.js";
 import type { AccountView, Candle, ProgramRules } from "../model/venue.js";
 import { VENUE_TIMEOUT_MS, VenueError, type VenueKey } from "../platform/garuda.js";
 import type { DeploymentRow, EventRow, OrderEnd, OrderRow, StepWrite } from "../repository/execution.js";
-import { parseKey, playbookOf, policyOf, programOf, price, sealedFor, usd, type ExecutionDeps } from "./execution.js";
+import { parseKey, playbookOf, sizedPolicy, programOf, price, sealedFor, usd, type ExecutionDeps } from "./execution.js";
 
 // The worker that trades. tickDue() claims each due deployment for one step: read the account
 // and the closed bars, ask decide(), act, write, release.
@@ -29,7 +30,7 @@ const POINT_MS = 300_000;
 const MAX_REJECTIONS = 3;
 const TELL_AFTER_FAILURES = 5;
 
-export type ExecutorDeps = Omit<ExecutionDeps, "wake" | "refCode" | "reads" | "pumpLive"> & { token: () => string; /** A market's order book, for files that ask for it. */ depth?: (symbol: string) => Promise<BookView> };
+export type ExecutorDeps = Omit<ExecutionDeps, "wake" | "refCode" | "reads" | "pumpLive"> & { token: () => string; /** A market's order book, for files that ask for it. */ depth?: (symbol: string) => Promise<BookView>; /** What the hedges that covered a run mean for its limits. */ hedges?: (deploymentId: string) => Promise<readonly Carried[]> };
 type Seen = MarketView & { readonly book: BookView | null };
 /** What one step reads: the markets it may act on, and the closed bars of every one the file looks at. */
 interface Read {
@@ -44,6 +45,8 @@ interface Ctx {
   playbook: Playbook;
   rules: ProgramRules;
   policy: Policy;
+  /** Its part of each hedge that covered it (MN-HG-3). */
+  hedges: readonly Carried[];
   /** When this worker's lease ends. */
   until: number;
   /** The state as last written in this step. */
@@ -93,7 +96,7 @@ export class Executor {
     const row = await this.x.repo.playbooks.runnable(d.userId, d.playbookId, d.playbookVersion, d.mode);
     if (row === null) throw new Error("its playbook is missing");
     const state = decodeState(d.stateJson);
-    const c: Ctx = { d, token, playbook: row.userId === d.userId ? playbookOf(row) : hushed(playbookOf(row)), rules: programOf(d), policy: policyOf(d), until: now + LEASE_MS, saved: state, log: [] };
+    const c: Ctx = { d, token, playbook: row.userId === d.userId ? playbookOf(row) : hushed(playbookOf(row)), rules: programOf(d), policy: sizedPolicy(d), hedges: d.mode === "paper" ? ((await this.x.hedges?.(d.id)) ?? []) : [], until: now + LEASE_MS, saved: state, log: [] };
     try {
       await (d.mode === "paper" ? this.paper(c, state) : this.venue(c, state));
     } catch (e) {
@@ -175,7 +178,8 @@ export class Executor {
       return { state: after, act: { kind: "close", reason: "requested", size: own.size, why: "You stopped the deployment." }, events: [], bar, price };
     }
 
-    const step = decide({ playbook, rules, policy, markets, others, account, memory: state.memory, now, log: true });
+    const under = carrying(account, policy, c.hedges);
+    const step = decide({ playbook, rules, policy: under.policy, markets, others, account: under.account, memory: state.memory, now, log: true });
     const { action } = step;
     c.log.push(...step.log);
     const next = this.seen({ ...state, memory: step.memory }, account, price, action.why);

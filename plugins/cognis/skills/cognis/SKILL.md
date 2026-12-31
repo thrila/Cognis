@@ -29,6 +29,9 @@ Every version is at one stage, kept in the database: test, validating, failed, p
 7. **Paper** with `start_deployment`, mode paper. It needs a passed validation, then at least twelve hours.
 8. **Follow** with `get_deployment` and `get_strategy_log`. Add your own notes with `log_step`.
    To keep up as it happens, call `watch_strategies` and send its `cursor` back as `after`. Say so if it lists a gap.
+   When its `sizing` says the run risks more than its record supports, offer `lower_trade_size`. Only the person raises it.
+9. **See it together** with `get_exposure`: what every run holds, how much moves with BTC, and one paper hedge with its
+   costs. The person opens and closes a hedge in the app. Never call one safe.
 
 ## Copying a wallet
 

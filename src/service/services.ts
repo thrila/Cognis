@@ -18,6 +18,7 @@ import type { HistoryService } from "./history.js";
 import type { ScenarioService } from "./scenarios.js";
 import type { SetupService } from "./setups.js";
 import type { CopyService } from "./copies.js";
+import type { HedgeService } from "./hedges.js";
 import type { StreamService } from "./stream.js";
 import type { StrategyLogService } from "./strategy-log.js";
 import type { StudyService } from "./studies.js";
@@ -49,6 +50,7 @@ export interface Services {
   logs: StrategyLogService;
   stream: StreamService;
   copies: CopyService;
+  hedges: HedgeService;
   setups: SetupService;
   poolSignals: PoolSignalService;
   promos: PromoService;

@@ -241,6 +241,58 @@ describe("validation and the forward run", () => {
   });
 
   // MN-GR-1
+  // MN-KS-1, MN-KS-2: the size goes down for anyone, up only on the person's own route, and never past the
+  // record or the guardrail. The next trade is the size that was set.
+  it("sizes a run by its record: lowered by anyone, raised only by the person", async () => {
+    const d = deps();
+    const s = new ExecutionService(d);
+    const x = new Executor(d);
+    const Part = z.object({ bps: z.number(), usd: z.string() });
+    const Sized = z.object({ sizing: z.object({ now: Part, supports: Part.nullable(), full_kelly: Part.nullable(), limit: Part, use: Part, say: z.string().nullable(), test_trades: z.number(), run_trades: z.number(), note: z.string() }), orders: z.array(z.object({ kind: z.string(), size: z.string() })) });
+    const at = async (id: string) => Value(Sized, await s.deployment(U, id));
+    const fresh = Value(Started, await s.start(U, { playbook: await clear(s), mode: "paper" })).deployment;
+    expect((await at(fresh)).sizing).toMatchObject({ now: { bps: 50, usd: "25.00" }, supports: null, full_kelly: null, use: { bps: 10 }, say: "Too few trades to size.", test_trades: 0, run_trades: 0 });
+
+    const p = await save(s, { ...ALWAYS, name: "Proven" });
+    const { policy } = await validate(s, p);
+    // The fake market is too even to size by, so the record is given a clear edge: 0.2 R a trade over 60.
+    expect((await at(Value(Started, await s.start(U, { playbook: p, mode: "paper" })).deployment)).sizing).toMatchObject({ now: { bps: 10 }, supports: null, say: "The edge is not clear enough to size yet." });
+    await db.prepare("UPDATE playbook_proofs SET result_json = json_set(result_json, '$.test', json('{\"trades\":60,\"wins\":36,\"expectancy_r\":0.2,\"sharpe_per_trade\":0.2}'))").run();
+    const cap = 50;
+    const id = Value(Started, await s.start(U, { playbook: p, mode: "paper", policy: { ...defaultPolicy(TIERS[1] ?? tier("x", "X", 1n, 1n)), ...policy, risk_per_trade_bps: cap } })).deployment;
+    const { sizing } = await at(id);
+    // MN-KS-4: it says what it rests on.
+    expect(sizing).toMatchObject({ now: { bps: cap }, supports: { bps: cap }, limit: { bps: cap }, say: null, run_trades: 0 });
+    expect(sizing.test_trades).toBeGreaterThanOrEqual(10);
+    expect(sizing.note).toContain("sealed final test is left out");
+    expect(sizing.note).toContain("never a size to use");
+    const size = (risk_bps: number, self: boolean, who = U) => s.resize(who, { deployment: id, risk_bps }, self);
+    expect(await size(cap + 1, true)).toMatchObject({ ok: false, error: { path: "risk_bps" } });
+    expect(await size(cap, true)).toMatchObject({ ok: false });
+    expect(await size(5, false, "usr_bbbbbbbbbb")).toMatchObject({ ok: false });
+    expect(await size(5, false)).toMatchObject({ ok: true });
+    expect((await at(id)).sizing.now.bps).toBe(5);
+    expect(await size(6, false)).toMatchObject({ ok: false, error: { fix: "ask them to open the run and press the size button" } });
+    const both = await Promise.all([size(4, false), size(3, false)]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    await step(x, id);
+    const small = Number((await at(id)).orders[0]?.size);
+    garuda.price = 98n * 100_000_000n;
+    await step(x, id);
+    garuda.price = 100n * 100_000_000n;
+    const lost = (await at(id)).sizing;
+    expect(lost).toMatchObject({ run_trades: 1 });
+    expect(await size(lost.use.bps, true)).toMatchObject({ ok: true });
+    await step(x, id, 4 * HOUR);
+    const next = (await at(id)).orders;
+    expect(next).toHaveLength(3);
+    expect(Number(next[0]?.size)).toBeGreaterThan(small * 1.5);
+    // The guardrails are untouched, so a trial is still the one that was validated.
+    expect(Value(z.object({ policy: z.object({ risk_per_trade_bps: z.number() }) }), await s.deployment(U, id)).policy.risk_per_trade_bps).toBe(cap);
+    await s.stop(U, id);
+    expect(await size(1, true)).toMatchObject({ ok: false });
+  });
+
   it("lets a running deployment be tightened, never loosened, and stops counting it", async () => {
     const d = deps();
     const s = new ExecutionService(d);

@@ -9,7 +9,8 @@ import { DeviceInput, EndpointInput } from "../service/push.js";
 import { WebhookInput } from "../service/notify.js";
 import { jsonSafe } from "../service/views.js";
 import { StreamQuery as RunStreamQuery } from "../service/stream.js";
-import { CandlesInput, ConnectionInput, StartLiveInput } from "../service/execution.js";
+import { HedgeRef, OpenHedgeInput } from "../service/hedges.js";
+import { CandlesInput, ConnectionInput, ResizeInput, StartLiveInput } from "../service/execution.js";
 import { AnswerInput, AskInput, ListInput } from "../service/listings.js";
 import { AnswerAskInput, LiveHuntInput } from "../service/hunts.js";
 import { VisibilityInput } from "../model/profile.js";
@@ -292,6 +293,27 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     const input = StartLiveInput.safeParse(await body(c));
     if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
     return send(c, await c.get("services").execution.startLive(c.get("caller").userId, input.data));
+  });
+
+  // Raising a running strategy's size is the person's own act, so it is here and not in the tool table (MN-KS-2).
+  api.post("/deployments/:id/size", async (c) => {
+    const given = z.strictObject({ risk_bps: z.number() }).safeParse(await body(c));
+    const input = ResizeInput.safeParse({ deployment: c.req.param("id"), risk_bps: given.data?.risk_bps });
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").execution.resize(c.get("caller").userId, input.data, true));
+  });
+
+  // Hedges. Opening and closing one is the person's own act, so neither is in the tool table (MN-HG-1).
+  api.get("/hedges", async (c) => send(c, await c.get("services").hedges.list(c.get("caller").userId)));
+  api.post("/hedges", async (c) => {
+    const input = OpenHedgeInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").hedges.open(c.get("caller").userId, input.data));
+  });
+  api.post("/hedges/:id/close", async (c) => {
+    const input = HedgeRef.safeParse({ hedge: c.req.param("id") });
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").hedges.close(c.get("caller").userId, input.data.hedge));
   });
 
   // Token hunts. Going live and answering a request to trade are the person's own acts, so they

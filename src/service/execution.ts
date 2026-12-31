@@ -18,9 +18,9 @@ import { sourceOf } from "../core/translate.js";
 import { dayView, hasDays, leadFor, type DayView } from "../core/day-view.js";
 import { beforeSeal, MIN_SEALED_TRADES, MIN_TEST_TRADES, prove, type Proof, type ProofFailure } from "../core/proof.js";
 import type { Random } from "../core/random.js";
-import { edgeOf, rMultiples, sizeByEdge, type Edge, type Sizing } from "../core/sizing.js";
+import { edgeOf, MIN_SIZED_TRADES, rMultiples, runScores, sizeByEdge, sizeTogether, type Edge, type FilledOrder, type Sizing } from "../core/sizing.js";
 import { appError, fail, ok, type AppError, type Result } from "../model/errors.js";
-import { notional, price, size, text, usd } from "../model/fixed.js";
+import { bpsOf, notional, price, size, text, usd } from "../model/fixed.js";
 import { idSchema, newId, versionedRef } from "../model/ids.js";
 import { BAR_MS, TIMEFRAMES, ProgramJson, programJson, type Candle, type Market as Listed, type ProgramRules, type Timeframe, type VenueAccount } from "../model/venue.js";
 import { GARUDA, isPaperOnly, PHOENIX, VENUES, type VenueInfo } from "../model/venues.js";
@@ -71,8 +71,13 @@ export { price, text, usd };
 /** One spelling of a policy, so equal guardrails compare equal. */
 const policyJson = (p: Policy): string => JSON.stringify(PolicyInput.parse({ ...p }));
 
-export const programOf = (d: DeploymentRow): ProgramRules => ProgramJson.parse(JSON.parse(d.programJson));
-export const policyOf = (d: DeploymentRow): Policy => PolicyInput.parse(JSON.parse(d.policyJson));
+export const programOf = (d: Pick<DeploymentRow, "programJson">): ProgramRules => ProgramJson.parse(JSON.parse(d.programJson));
+export const policyOf = (d: Pick<DeploymentRow, "policyJson">): Policy => PolicyInput.parse(JSON.parse(d.policyJson));
+/** The guardrails a step trades by: the run's own, with the size it was set to when that is smaller (MN-KS-1). */
+export const sizedPolicy = (d: DeploymentRow): Policy => {
+  const p = policyOf(d);
+  return d.riskBps === null ? p : { ...p, risk_per_trade_bps: Math.min(p.risk_per_trade_bps, d.riskBps) };
+};
 /** Starting and last seen equity: the one place the deployment view and the portfolio read them. */
 function figuresOf(d: DeploymentRow, state: ExecState): { rules: ProgramRules; starting: bigint; equity: bigint } {
   const rules = programOf(d);
@@ -226,6 +231,12 @@ export const SweepInput = z.strictObject({
   policy: PolicyArg,
 });
 export const TightenInput = z.strictObject({ deployment: idSchema("dep"), policy: PolicyInput.partial() });
+export const ResizeInput = z.strictObject({ deployment: idSchema("dep"), risk_bps: z.number().int().min(1).max(200) });
+/** What a finished validation keeps of its test trades. */
+const KeptTests = z.object({ test: z.object({ trades: z.number().int().min(0), wins: z.number().int().min(0), expectancy_r: z.number(), sharpe_per_trade: z.number() }) });
+const NO_TESTS: Edge = { trades: 0, wins: 0, expectancy: 0, sharpe: 0 };
+/** Read at once to score a run: far more than its trade limits allow in months. */
+const SCORED_ORDERS = 1_000;
 const ProductLeg = z.strictObject({ playbook: versionedRef("play"), weight_pct: z.number().int().min(5).max(100) });
 export const ProductInput = z
   .strictObject({
@@ -854,6 +865,55 @@ export class ExecutionService {
     return done ? ok({ deployment: d.id, policy: PolicyInput.parse(JSON.parse(next)), note: d.mode === "paper" ? "In force from the next step. This run no longer counts towards going live: it is not the one that was validated." : "In force from the next step." }) : fail(appError("conflict", "it changed while you were editing", { fix: "read it again and retry" }));
   }
 
+  /** What the record supports risking per trade, from the validation's test trades and the run's own (MN-KS-1 to 4). */
+  private async sizing(d: DeploymentRow, row: PlaybookRow | null, state: ExecState, orders: readonly OrderRow[]) {
+    const proof = await this.d.repo.playbooks.proof(d.userId, d.playbookId, d.playbookVersion, programOf(d).id);
+    const kept = proof?.passed === true ? KeptTests.parse(JSON.parse(proof.resultJson)).test : null;
+    const tests: Edge = kept === null ? NO_TESTS : { trades: kept.trades, wins: kept.wins, expectancy: kept.expectancy_r, sharpe: kept.sharpe_per_trade };
+    const filled = orders
+      .filter((o) => o.status === "filled" && o.price !== null)
+      .map((o): FilledOrder => ({ kind: o.kind, size: BigInt(o.size), price: BigInt(o.price ?? "0"), stop: o.stop === null ? null : BigInt(o.stop), pnl: o.pnl === null ? null : BigInt(o.pnl), balanceBefore: BigInt(o.balanceBefore) }))
+      .reverse();
+    const run = runScores(filled, state.memory.open === null ? (state.seen?.balance ?? null) : null);
+    const cap = Math.min(policyOf(d).risk_per_trade_bps, row === null ? Infinity : playbookOf(row).riskBps);
+    const { edge, sizing } = sizeTogether(tests, run, cap);
+    const now = Math.min(cap, d.riskBps ?? cap);
+    const { equity } = figuresOf(d, state);
+    const part = (bps: number) => ({ bps, usd: usd(bpsOf(equity, bps)) });
+    const say = edge.trades < MIN_SIZED_TRADES ? "Too few trades to size." : sizing.basis === "none" ? "No edge to size: the average trade lost." : sizing.basis === "unproven" ? "The edge is not clear enough to size yet." : null;
+    return {
+      now: part(now),
+      /** Null while the record supports no size of its own. */
+      supports: sizing.basis === "measured" ? part(sizing.riskBps) : null,
+      full_kelly: edge.trades >= MIN_SIZED_TRADES && sizing.basis !== "none" ? part(sizing.kellyBps) : null,
+      limit: part(cap),
+      /** The size to use on this record: a small starter while there is nothing to go by. */
+      use: part(sizing.riskBps),
+      say,
+      test_trades: tests.trades,
+      run_trades: run.length,
+      note: "Full Kelly is for comparison only, never a size to use. The test trades come from bars that could be seen while the strategy was made. The sealed final test is left out.",
+    };
+  }
+
+  /**
+   * Sets what a running strategy risks per trade. Anyone acting for the person may lower it; raising it
+   * is `bySelf`, reached only from the web app's own route, and stops at what the record supports (MN-KS-2).
+   */
+  async resize(userId: string, i: z.output<typeof ResizeInput>, bySelf: boolean): Promise<Result<unknown>> {
+    const d = await this.d.repo.deployment(userId, i.deployment);
+    if (d === null) return fail(notFound("deployment", "list_deployments shows yours"));
+    if (d.status !== "active") return fail(appError("conflict", "it is not running", { path: "deployment" }));
+    const [row, orders] = await Promise.all([this.d.repo.playbooks.runnable(userId, d.playbookId, d.playbookVersion, d.mode), this.d.repo.orders(d.id, SCORED_ORDERS)]);
+    const s = await this.sizing(d, row, decodeState(d.stateJson), orders);
+    const pct = (bps: number): string => `${(bps / 100).toFixed(2)}%`;
+    if (i.risk_bps === s.now.bps) return fail(appError("invalid_input", `it already risks ${pct(s.now.bps)} a trade`, { path: "risk_bps" }));
+    if (i.risk_bps > s.now.bps && !bySelf) return fail(appError("conflict", "only the user can raise a running strategy's size, in the web app", { path: "risk_bps", fix: "ask them to open the run and press the size button" }));
+    if (i.risk_bps > s.now.bps && i.risk_bps > s.use.bps) return fail(appError("invalid_input", `its record supports ${pct(s.use.bps)} a trade at most`, { path: "risk_bps" }));
+    const done = await this.d.repo.resize(userId, d.id, d.riskBps, i.risk_bps, { at: this.d.clock.now(), kind: "started", text: `Risk per trade set to ${pct(i.risk_bps)}, from ${pct(s.now.bps)}. It applies to the next trade.` });
+    return done ? ok({ deployment: d.id, risk_bps: i.risk_bps, note: "It applies to the next trade. An open trade keeps its size." }) : fail(appError("conflict", "it changed while you were looking", { fix: "read it again and retry" }));
+  }
+
   /**
    * A strategy file on real bars, to look at: its lines, where its signals were true and where it
    * would ask for a trade when flat.
@@ -1365,10 +1425,12 @@ export class ExecutionService {
   async deployment(userId: string, id: string): Promise<Result<unknown>> {
     const d = await this.d.repo.deployment(userId, id);
     if (d === null) return fail(notFound("deployment", "list_deployments shows yours"));
-    const [playbook, orders, events, points] = await Promise.all([this.d.repo.playbooks.runnable(userId, d.playbookId, d.playbookVersion, d.mode), this.d.repo.orders(id, 100), this.d.repo.events(id, 100), this.d.repo.points(id, 1_000)]);
+    const [playbook, orders, events, points] = await Promise.all([this.d.repo.playbooks.runnable(userId, d.playbookId, d.playbookVersion, d.mode), this.d.repo.orders(id, SCORED_ORDERS), this.d.repo.events(id, 100), this.d.repo.points(id, 1_000)]);
+    const state = decodeState(d.stateJson);
     return ok({
-      ...this.deploymentView(d, playbook, decodeState(d.stateJson)),
-      orders: orders.map(orderView),
+      ...this.deploymentView(d, playbook, state),
+      sizing: await this.sizing(d, playbook, state, orders),
+      orders: orders.slice(0, 100).map(orderView),
       events,
       points: points.map((p) => ({ at: p.at, equity: usd(BigInt(p.equity)), start_of_day: usd(BigInt(p.startOfDay)) })),
     });

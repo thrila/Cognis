@@ -1380,12 +1380,12 @@ about once a second, free and without a key.
 
 **Out of scope:** Streams for Solana tokens and recorded pools. Trading from the chart.
 
-**Confirmed by owner:** not yet
+**Confirmed by owner:** yes, 2026-12-31 ("Yes, build them")
 
 ## Sizing shown live, by Kelly
 
 Asked for by the owner on 2026-12-31. Validation already sizes by a quarter of Kelly, cut by how sure the record is
-(MN-VAL-3). This shows it beside the guardrails and keeps it up to date while a strategy runs. Not built.
+(MN-VAL-3). This shows it beside the guardrails and keeps it up to date while a strategy runs. Built 2026-12-31.
 
 **Must**
 - Beside the guardrails, show the risk a trade takes now, what the record supports, and full Kelly for comparison, each
@@ -1399,13 +1399,20 @@ Asked for by the owner on 2026-12-31. Validation already sizes by a quarter of K
 - MN-KS-3: Full Kelly is offered as a size to use.
 - MN-KS-4: A size rests on trades from the sealed final test, or on ones the strategy was tuned on, without saying so.
 
+**How it was built**
+- No size moves by itself, up or down. The person sets it with a button; an agent can only lower it (`lower_trade_size`).
+- A raise stops at what the record supports, which already sits inside every limit. Under 10 trades, or with no edge, the
+  offer is the smallest size.
+- Trades of the sealed final test are never counted. The note says the test
+  trades come from prices that could be seen while the strategy was made.
+
 **Out of scope:** Kelly across several strategies at once.
 
-**Confirmed by owner:** not yet
+**Confirmed by owner:** yes, 2026-12-31 ("Yes, build them")
 
 ## Hedging
 
-Asked for by the owner on 2026-12-31. A strategy holds one trade at a time, so a hedge is a second, separate position. Not built.
+Asked for by the owner on 2026-12-31. A strategy holds one trade at a time, so a hedge is a second, separate position. Built 2026-12-31.
 
 **Must**
 - Show what is held across every running strategy: long, short and net, in dollars, and how much of it moves with BTC,
@@ -1419,9 +1426,18 @@ Asked for by the owner on 2026-12-31. A strategy holds one trade at a time, so a
 - MN-HG-3: A hedge gets round a guardrail: it counts toward the same daily loss, drawdown and leverage limits.
 - MN-HG-4: A hedge is called safe, or its cost left out.
 
+**How it was built**
+- The yes that opens a hedge also covers two endings, both shown before it: at its own loss limit, and when a run it covers
+  reaches a loss limit. MN-HG-3 needs them. Otherwise it stays open and asks once when what it covered closes.
+- Each covered run counts its share of the hedge's loss and size against its own limits. A hedge's gain loosens nothing.
+- It is refused when the price is over 5 minutes old, has moved more than 0.5% since it was shown, or the funding rate
+  cannot be read. One open hedge a person.
+- Only paper runs are hedged. Venue accounts are totalled apart, with no hedge offered. Copied wallets and Pump.fun tokens
+  are not counted, and the screen says so.
+
 **Out of scope:** Options; hedging a Solana token held in a wallet.
 
-**Confirmed by owner:** not yet
+**Confirmed by owner:** yes, 2026-12-31 ("Yes, build them")
 
 ## Asking the agent, inside the app
 

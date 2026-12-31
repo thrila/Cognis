@@ -85,6 +85,21 @@ export interface CopyDeps {
 const missing = (): Result<never> => fail(appError("not_found", "no such copy", { path: "copy", fix: "list_copies shows yours" }));
 const LIMITS = "On paper only. It can enter late and at a worse price than the wallet, and past trades say nothing about the next.";
 
+/** Current prices of these markets. One that cannot be read, or is old, is left out. */
+export async function marksOf(data: Pick<MarketData, "live" | "markets">, clock: Clock, symbols: readonly string[]): Promise<Map<string, Mark>> {
+  if (symbols.length === 0) return new Map();
+  const listed = await data.markets().catch(() => []);
+  const read = await Promise.allSettled(
+    symbols.map(async (symbol): Promise<[string, Mark] | null> => {
+      const m = listed.find((x) => x.symbol === symbol);
+      if (m === undefined) return null;
+      const last = (await data.live(symbol, PRICED)).at(-1);
+      return last === undefined || last.close <= 0n || clock.now() - last.time > STALE_MS ? null : [symbol, { price: last.close, maxLeverage: m.maxLeverage, tradable: m.tradable }];
+    }),
+  );
+  return new Map(read.flatMap((r) => (r.status === "fulfilled" && r.value !== null ? [r.value] : [])));
+}
+
 export class CopyService {
   constructor(private readonly d: CopyDeps) {}
 
@@ -184,26 +199,11 @@ export class CopyService {
     for (let n = 0; n < rows.length; n += 5) await Promise.all(rows.slice(n, n + 5).map((r) => this.step(r).catch((e: unknown) => console.error(`copies: ${r.id}: ${e instanceof Error ? e.message : "failed"}`))));
   }
 
-  /** Current prices of these markets. One that cannot be read, or is old, is left out. */
-  private async marks(symbols: readonly string[]): Promise<Map<string, Mark>> {
-    if (symbols.length === 0) return new Map();
-    const listed = await this.d.data.markets().catch(() => []);
-    const read = await Promise.allSettled(
-      symbols.map(async (symbol): Promise<[string, Mark] | null> => {
-        const m = listed.find((x) => x.symbol === symbol);
-        if (m === undefined) return null;
-        const last = (await this.d.data.live(symbol, PRICED)).at(-1);
-        return last === undefined || last.close <= 0n || this.d.clock.now() - last.time > STALE_MS ? null : [symbol, { price: last.close, maxLeverage: m.maxLeverage, tradable: m.tradable }];
-      }),
-    );
-    return new Map(read.flatMap((r) => (r.status === "fulfilled" && r.value !== null ? [r.value] : [])));
-  }
-
   private async step(row: CopyRow): Promise<void> {
     const rules = CopyRules.parse(JSON.parse(row.rulesJson));
     const state = decodeCopy(row.stateJson);
     const read = await this.d.phoenix.walletTrades(rules.wallet, state.seen).catch(() => null);
-    const marks = await this.marks([...new Set([...(state.held === null ? [] : [state.held.symbol]), ...(read?.trades ?? []).map((t) => t.symbol)])].slice(0, 10));
+    const marks = await marksOf(this.d.data, this.d.clock, [...new Set([...(state.held === null ? [] : [state.held.symbol]), ...(read?.trades ?? []).map((t) => t.symbol)])].slice(0, 10));
     // The time after every read, so waiting for a slow one counts towards the delay (MN-WL-5).
     const now = this.d.clock.now();
     const s = follow(rules, ACCOUNT, state, { trades: read?.trades ?? null, missed: read?.missed ?? false, marks, stopping: row.status === "stopping", now });

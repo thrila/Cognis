@@ -26,7 +26,7 @@ export function ProofView(props: { validation: Validation }): ReactNode {
     ["Per trade, in tests", <Signed key="e" value={String(result.test.expectancy_r)} text={score(Math.abs(result.test.expectancy_r)).slice(1)} />],
     ["Test trades", `${String(result.test.trades)}, ${String(result.test.wins)} won`],
     ["Sharpe per trade", result.test.sharpe_per_trade.toFixed(2)],
-    ["Full Kelly", pct(result.sizing.full_kelly_bps)],
+    ["Full Kelly, never used", pct(result.sizing.full_kelly_bps)],
     ["Risk it gets", pct(result.sizing.risk_per_trade_bps)],
   ];
   return (

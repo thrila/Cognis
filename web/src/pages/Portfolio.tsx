@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Globe, ImagePlus, Lock, PieChart } from "lucide-react";
 import type { Portfolio, Profile, RiskPosture, Visibility } from "../api/schemas.js";
 import { Problem, Segmented } from "../components/controls.js";
+import { ExposurePanel } from "./HedgePanel.js";
 import { Avatar, Books } from "../components/profile.js";
 import { Link } from "../components/shell.js";
 import { Button, Empty, Failure, Skeleton, Stale } from "../components/ui.js";
@@ -49,6 +50,7 @@ export function PortfolioPage(): ReactNode {
       ) : (
         <Books books={books} />
       )}
+      {portfolio.data.deployments.count === 0 ? null : <ExposurePanel />}
       <Also data={portfolio.data} />
     </div>
   );

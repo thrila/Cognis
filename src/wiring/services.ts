@@ -29,6 +29,8 @@ import { EvidenceService } from "../service/evidence.js";
 import { HistoryService } from "../service/history.js";
 import { SetupService } from "../service/setups.js";
 import { CopyService } from "../service/copies.js";
+import { HedgeService } from "../service/hedges.js";
+import { HedgeRepository } from "../repository/hedges.js";
 import { CopyRepository } from "../repository/copies.js";
 import { StreamService } from "../service/stream.js";
 import { StrategyLogService } from "../service/strategy-log.js";
@@ -309,7 +311,7 @@ export const wakeExecutor = async (env: Bindings): Promise<void> => {
   await env.EXECUTOR.get(env.EXECUTOR.idFromName("executor")).fetch("https://executor/", { method: "POST" });
 };
 
-export async function buildExecutor(env: Bindings, background: (work: Promise<unknown>) => void): Promise<{ executor: Executor; hunts: HuntService; copies: CopyService }> {
+export async function buildExecutor(env: Bindings, background: (work: Promise<unknown>) => void): Promise<{ executor: Executor; hunts: HuntService; copies: CopyService; hedges: HedgeService }> {
   const services = buildServices(env, null, background);
   const executor = new Executor({
     repo: new ExecutionRepository(sqlDb(env.DB)),
@@ -322,8 +324,9 @@ export async function buildExecutor(env: Bindings, background: (work: Promise<un
     notify: services.notify,
     token: () => randomHex(16),
     depth: (symbol) => phoenix.depth(symbol),
+    hedges: services.hedges.carriedBy,
   });
-  return { executor, hunts: services.hunts, copies: services.copies };
+  return { executor, hunts: services.hunts, copies: services.copies, hedges: services.hedges };
 }
 
 export function buildServices(env: Bindings, anchor: ChainAnchor | null, background: (work: Promise<unknown>) => void, sealer: Vault | null = null): Services {
@@ -398,11 +401,12 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   });
   const hunts = huntsFor(env, notify, random, () => background(wakeExecutor(env)));
   const copies = new CopyService({ repo: new CopyRepository(db), phoenix, data: marketData, hunts, clock, random, notify, wake: () => background(wakeExecutor(env)) });
+  const hedges = new HedgeService({ repo: new HedgeRepository(db), data: marketData, store, funding: async (symbol) => (await phoenix.depth(symbol)).fundingEightHourPct, clock, random, notify, wake: () => background(wakeExecutor(env)) });
   const profile = new ProfileService({ repo: new ProfileRepository(db), clock });
   const portfolio = new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, curves: new CurveRepository(db), clock });
   const people = new PeopleService({ profiles: profile, portfolio });
   const evidence = new EvidenceService(execution, store);
-  return { setups: new SetupService(execution), scenarios: new ScenarioService(execution, catalog), evidence, history: new HistoryService(executionRepo.playbooks, evidence), logs: new StrategyLogService(new StrategyLogRepository(db), clock), copies, stream: new StreamService(new StrategyLogRepository(db)), poolSignals, promos, profile, portfolio, people, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, alerts, push, lifecycle: new LifecycleService(execution), execution, listings, hunts, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
+  return { hedges, setups: new SetupService(execution), scenarios: new ScenarioService(execution, catalog), evidence, history: new HistoryService(executionRepo.playbooks, evidence), logs: new StrategyLogService(new StrategyLogRepository(db), clock), copies, stream: new StreamService(new StrategyLogRepository(db)), poolSignals, promos, profile, portfolio, people, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, alerts, push, lifecycle: new LifecycleService(execution), execution, listings, hunts, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the

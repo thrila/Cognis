@@ -8,7 +8,7 @@ here asks you to paste a key into a prompt.
 ## What a persistent agent can do
 
 Cognis exposes the same operations over Streamable HTTP MCP (`/mcp`) and over HTTP
-(`POST /api/v1/tools/<name>`): 96 tools, authenticated by a Cognis API key in the
+(`POST /api/v1/tools/<name>`): 98 tools, authenticated by a Cognis API key in the
 `Authorization: Bearer <key>` header. They cover:
 
 - **Discovery:** `get_guide`, `list_venues`, `list_venue_markets`, `list_programs`,
@@ -30,6 +30,9 @@ Cognis exposes the same operations over Streamable HTTP MCP (`/mcp`) and over HT
 - **A setup marked on a chart:** `read_setup`. Send the marked bars, or the ones you read from a picture with their prices.
   Ask the person which level they meant, then show them the rule in words and every time it won and lost before saving it.
   `get_candles` with `levels: true` gives the day's levels to read a chart by.
+- **Size and exposure:** `get_deployment` carries `sizing` (what a trade risks now, what the record supports, full Kelly
+  for comparison only). `lower_trade_size` lowers it. `get_exposure` shows long, short, net and the BTC-equivalent
+  position, and offers one paper hedge with its cost. Raising a size and opening or closing a hedge are the user's own acts.
 - **Copying a wallet, on paper only:** `start_copy`, `list_copies`, `get_copy`, `stop_copy`. The user names the wallet.
 - **Following live:** `watch_strategies`, or `GET /api/v1/stream` (server-sent events, same key).
 - **Experiments and evidence:** `get_strategy_schema`, `create_strategy`,
@@ -158,7 +161,7 @@ permissions:
 | `start_deployment` on **live** | Explicit user approval per deployment. Restate venue, account, risk per trade, daily floor and drawdown floor. |
 | `start_copy` (always **paper**) | Allowed for a wallet the user named. Never pick or rank wallets for them. |
 | `start_token_hunt` on **live** | Explicit user approval; the user's wallet signs every trade. |
-| `tighten_guardrails`, `stop_*` | Allowed at any time (they only reduce risk or stop). |
+| `tighten_guardrails`, `lower_trade_size`, `stop_*` | Allowed at any time (they only reduce risk or stop). |
 | Sending a notification or message to a person | Allowed for the events listed above; never send marketing. |
 
 ## 6. OpenClaw and Hermes notes

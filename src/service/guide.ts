@@ -127,6 +127,8 @@ It cannot play the book, says so in not_tested, and only a paper run shows what 
    Every test takes a period (from and to, or the last so many bars). backtest_playbook with record: true returns a
    record anyone can run again with check_backtest.
    tighten_guardrails makes a running deployment stricter; nothing can loosen one.
+   lower_trade_size makes it risk less per trade when get_deployment's sizing says so; only the user raises it.
+   get_exposure totals what every run holds and prices one paper hedge; the user opens and closes it.
 The paper run in step 4 needs at least twelve hours.
 
 The database keeps each version's stage (test, validating, failed, paper, live) and moves it one way. A failed version

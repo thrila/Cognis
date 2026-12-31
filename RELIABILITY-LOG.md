@@ -42,6 +42,40 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — trade size by Kelly, and paper hedges
+- **Type:** feature
+- **Spec:** "Sizing shown live, by Kelly" and "Hedging" (built; how each was built added); owner confirmed: yes, 2026-12-31 ("Yes, build them").
+  The same yes confirms the "must never" list of "Live prices and moving a chart", which was built before it (entry below).
+- **What changed:**
+  - A run shows what a trade risks now, what its record supports and full Kelly to compare, in percent and dollars. One button sets it; agents can only lower it.
+  - Profile shows what every run holds: net, long, short, and the BTC position that would move the same. It offers one paper hedge with its costs.
+  - Tables `hedges` and `hedge_covers`, `deployments.risk_bps` (migration 0025). Tools `lower_trade_size` and `get_exposure`; opening, closing and raising have no tool.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | several | names in tests |
+  | oxlint | yes | several | two panels in the wrong layer of the web app (house/layers); unsafe matchers in tests |
+  | zod parse at boundary | yes | 0 | every input and every reply the web app reads |
+  | property tests (fast-check) | yes | 0 | a hedge never makes the net larger or turns it; each run stays inside its limits; a hedge only ever tightens a run |
+  | reference model (fc.commands) | yes | 1 | the test itself picked the wrong hedge when two ended in one millisecond |
+  | race test (fc.scheduler) | yes | 0 | two yeses against a closing trade, 60 orders, with both outcomes seen |
+  | crash / fault tests | yes | 0 | opening, at each statement; one hedge that cannot be written beside one that can |
+  | Stryker | yes | many gaps | sizing.ts 92.57; hedge.ts 88.89 to 93.12; hedges.ts (service) 65.15 to 84.44 |
+  | npm audit | yes | 0 | |
+  | tried by hand | yes | 0 | local app on real prices: opened and closed a hedge, lowered a size; no sideways scroll at 375 px |
+  | full suite | yes | 0 | server 1,275 of 1,275 on the last run, web 209 of 209 |
+- **What Stryker showed:** nothing had tested long and short runs together, a venue run beside paper ones, the cost of leaving, the cap on a loss limit
+  sent with a yes, or an old price at the yes. The code was right in each; now it is checked.
+- **Found while building, by reasoning, before any test:** a hedge could go on losing after a run it covered had used up the shared limit. It now ends with it.
+- **Shown to fail on a planted bug:** by hand, the check that nothing was filled since the look (race test and "no longer fits" went red) and the size a
+  run was set to (executor test went red); the others by the mutants they kill. The HTTP route test and the crash test: not shown.
+- **Rules bent or disabled:** none disabled. Pictures were taken with the app's built-in browser: Blood Browser has no build for Intel Macs (section 15.2).
+- **Not verified:** raising a size, and the "covers nothing now" row on Home, on screen (their server side is tested). A hedge over days. The two new tools
+  in a real agent chat. The new panels have no tests of their own. Mutation runs used 1/6 of the random cases (1/30 for the service), shrinking off.
+- **Known and left:** "MN-WL-6: says everything once" (stream.test.ts) ran past its 60 s when the server and web suites ran together; alone it passes in 12 s.
+- **Time:** one session, about 30 minutes of it waiting on mutation runs.
+- **Proposed spec changes:** none
+
 ### 2026-12-31 — day levels, setups from circled bars, live prices, and charts that move
 - **Type:** feature
 - **Spec:** "Day levels, and a strategy from a marked chart" (built; widened the same day to any line, bounced or broke through); owner confirmed: yes
