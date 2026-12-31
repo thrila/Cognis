@@ -49,6 +49,7 @@ import { PortfolioService } from "../service/portfolio.js";
 import { ProfileRepository } from "../repository/profiles.js";
 import { CurveRepository } from "../repository/curves.js";
 import { PeopleService } from "../service/people.js";
+import { ShareService } from "../service/shares.js";
 import type { PoolFetch } from "../platform/pool-feed.js";
 import { newRunService, type RunSlots, type TapeBlobs } from "../service/runs.js";
 import type { Services } from "../service/services.js";
@@ -413,6 +414,25 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
 
 // Services are cheap objects over the bindings; build them per request so each gets the
 // request's waitUntil.
+/** What the pictures of shared links are made from: only what the pages show signed out (MN-SH-1). */
+export async function sharesFor(env: unknown, wordmark: string): Promise<ShareService> {
+  const { people, listings, execution } = await servicesFor(env, () => undefined);
+  return new ShareService(
+    {
+      person: (handle) => people.page(handle),
+      face: (handle) => people.picture(handle),
+      board: async () => (await listings.board()).entries,
+      markets: () => assetList.get(),
+      prices: () => assetList.prices(),
+      closes: async (symbol) => {
+        const r = await execution.chart({ symbol, timeframe: "1h", bars: 168 });
+        return r.ok ? r.value.candles.flatMap((c) => c[4] ?? []) : [];
+      },
+    },
+    wordmark,
+  );
+}
+
 export const servicesFor = async (env: unknown, background: (work: Promise<unknown>) => void): Promise<Services> => {
   const parsed = Bindings.safeParse(env);
   if (!parsed.success) throw new Error(`worker bindings: ${parsed.error.issues.map((i) => i.message).join("; ")}`);

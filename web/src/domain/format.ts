@@ -99,3 +99,12 @@ export function ago(then: number, now: number): string {
   for (const r of RELATIVE) if (d >= r.ms) return `${String(Math.floor(d / r.ms))}${r.unit} ago`;
   return "just now";
 }
+
+/** How long a stretch of time is, in the largest unit that fits: "12 days", "1 day", "5 hours", "40 min". */
+export function spanWords(ms: number): string {
+  const many = (n: number, one: string): string => `${String(n)} ${one}${n === 1 ? "" : "s"}`;
+  const hours = ms / 3_600_000;
+  if (hours >= 23.5) return many(Math.round(hours / 24), "day");
+  if (hours >= 0.995) return many(Math.round(hours), "hour");
+  return `${String(Math.max(0, Math.round(ms / 60_000)))} min`;
+}

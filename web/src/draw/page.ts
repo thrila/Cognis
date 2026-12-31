@@ -57,6 +57,8 @@ const starter = (entry: string, scripts: readonly string[], css: string): string
 export interface Drawing {
   readonly path: string;
   readonly title: string | null;
+  /** Whether the server draws this page its own picture for shared links (src/service/shares.ts). */
+  readonly pictured: boolean;
   readonly body: string;
   /** The styles this page uses, and its fonts. */
   readonly style: { readonly rules: string; readonly fonts: string };
@@ -72,6 +74,11 @@ export function drawnPage(template: string, d: Drawing): string {
   html = put(html, /<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${attr(SITE + d.path)}" />`);
   html = put(html, /<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${attr(SITE + d.path)}" />`);
   if (d.title !== null) html = put(html, /<title>[^<]*<\/title>/, `<title>${attr(d.title)} ${d.path.startsWith("/app/") ? "·" : "—"} Cognis</title>`);
+  if (d.pictured && d.title !== null) {
+    const picture = attr(`${SITE}/og${d.path}.png`);
+    for (const name of ['property="og:title"', 'name="twitter:title"', 'property="og:image:alt"', 'name="twitter:image:alt"']) html = put(html, new RegExp(`<meta ${name}[^>]*>`), `<meta ${name} content="${attr(d.title)} on Cognis" />`);
+    for (const name of ['property="og:image"', 'name="twitter:image"']) html = put(html, new RegExp(`<meta ${name}[^>]*>`), `<meta ${name} content="${picture}" />`);
+  }
   // React asks for every picture first, ahead of the words. They can wait their turn.
   const body = d.body.replace(/<link rel="preload" as="image"[^>]*>/g, "");
   return put(html, ROOT, `<div id="root" data-drawn="${attr(d.path)}">${body}</div>\n    <script type="module">${starter(d.entry, d.scripts, d.css)}</script>`);
