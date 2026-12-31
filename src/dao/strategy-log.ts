@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { COGNIS, MAX_KEPT, STEP_KINDS, type KeptStep, type LogStep } from "../model/steps.js";
 import type { SqlDb, SqlStatement } from "./db.js";
-import { parseOptionalRow, parseRows } from "./rows.js";
+import { parseRow, parseRows } from "./rows.js";
 
 // Strategy logs in D1. Steps go in as one statement, guarded by whatever guards the write they
 // belong to, so they are kept with it or not at all (MN-LG-3).
@@ -63,7 +63,7 @@ export class StrategyLogDao {
   }
   /** The newest step anyone's run has written: where a reader who asks for "from now on" starts. */
   async newest(): Promise<number> {
-    return parseOptionalRow("sqlite_sequence", z.object({ seq: z.number().int() }), await this.db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'strategy_log'").first())?.seq ?? 0;
+    return parseRow("strategy_log", z.object({ id: z.number().int() }), await this.db.prepare("SELECT COALESCE(MAX(id), 0) AS id FROM strategy_log").first()).id;
   }
   /**
    * What followed step `after` in this user's runs, oldest first, with the runs whose log was cut
