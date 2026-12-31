@@ -369,6 +369,8 @@ it makes. On 2026-12-29 the owner moved it from the app Sparta uses to an app of
 - MN-PV-3: The Privy token is never stored or logged. It is swapped at once for a Cognis key.
 - MN-PV-4: Privy's code is loaded only when it is asked for, so a visitor's page never fetches it.
 - MN-PV-5: Cognis passes on a transaction only when its person signed it, and the server signs none.
+- MN-PV-6: No screen sends a person to GitHub or Google directly: that needs every address registered with the provider. The
+  server keeps its routes, unused. Owner, 2026-12-31: "ok jut remove them or use privy hook with it".
 
 **Known limits**
 - People and their wallets belong to one Privy app. Changing the app id after people sign up gives them new accounts and wallets.
@@ -1514,7 +1516,7 @@ for every message: the owner has to say who pays and which key it uses.
   and what is next. The roadmap has gates, not dates.
 - Require a signed-in account for actions that touch user data: creating or revoking API
   keys, starting a run, saving a scenario or strategy, and changing notifications.
-- Sign in with GitHub or Google (OAuth, section "Sign-in with GitHub and Google"), a Solana
+- Sign in with email, Google or X (section "Sign-in with Privy"), a Solana
   wallet (SIWS), or a pasted API key. Every MCP config the site shows points at the origin
   the page was served from, never a placeholder host.
 - Keep the single accent `#B4FF39`, the logo's lime a step brighter, on neutral surfaces, use tabular figures for

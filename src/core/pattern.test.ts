@@ -178,6 +178,12 @@ describe("a pattern to its edges", () => {
       }),
     );
   });
+  // Found by the property above (seed -277335746): no match worked, and rounding left the bottom of the range just over 0.
+  it("keeps the share seen inside its range when no match worked", () => {
+    const cs = [...Array.from({ length: 8 }, () => [90, 100, 90]).flat(), 90, 100, 90, 90, 90, 90, 100, 90, 90, 90, 100, 90, 90, 90, 90, 90];
+    const a = assure(p({ kind: "price", level: 100 }), new Tape(fromCloses(cs)), 3);
+    expect([a.share, a.low]).toEqual([0, 0]);
+  });
   it("keeps to the sizes it allows", () => {
     const takes = (v: object): boolean => Pattern.safeParse(v).success;
     expect([4, 5, 200, 201, 7.5].map((length) => takes({ kind: "breakout", length }))).toEqual([false, true, true, false, false]);

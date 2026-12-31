@@ -182,8 +182,8 @@ Launching or updating the live site? Follow [docs/LAUNCH.md](docs/LAUNCH.md).
    | Secret | Used for | If it is not set |
    | --- | --- | --- |
    | `COINGECKO_API_KEY` | Records live Solana pool tapes via the CoinGecko API (`COINGECKO_PLAN=demo` for REST polling). | No new live tapes are recorded. |
-   | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | Enables "Continue with GitHub" OAuth sign-in. | GitHub sign-in button is hidden. |
-   | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Enables "Continue with Google" OAuth sign-in. | Google sign-in button is hidden. |
+   | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | The server's own GitHub sign-in. No screen links to it; people sign in through Privy. | Nothing changes on screen. |
+   | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | The same for Google. | Nothing changes on screen. |
    | `DEVNET_KEYPAIR` | Solana CLI keypair JSON that anchors run hashes on devnet. Fund it from the faucet. | Runs are not anchored. |
    | `DEVNET_RPC_URL` | Solana Devnet RPC reachable from Cloudflare Workers (e.g. Helius). | Falls back to default RPC (public RPC blocks Workers). |
    | `TELEGRAM_BOT_TOKEN` | Sends Telegram notifications. | Telegram deliveries fail and are recorded as failed. |

@@ -1,9 +1,8 @@
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { KeyRound, Mail, Wallet, Wrench } from "lucide-react";
-import { GitHubMark, GoogleMark } from "../components/brand.js";
 import { Footer, Logo } from "../components/shell.js";
 import { Button } from "../components/ui.js";
-import { oauthStart, useOAuthReturn, usePasteKey, useDevSignIn, usePrivySignIn, useWalletSignIn } from "../hooks/actions.js";
+import { usePasteKey, useDevSignIn, usePrivySignIn, useWalletSignIn } from "../hooks/actions.js";
 import { usePrivyOffer, useProviders, useSignedOutBecause, useWallets } from "../hooks/data.js";
 import { PRIVY_WALLET } from "../platform/privy.js";
 import { onPhone, openInPhantom } from "../platform/wallet.js";
@@ -14,30 +13,8 @@ const never = (): (() => void) => () => undefined;
 /** What this browser is. The page is drawn at build time without knowing. */
 const useHereIs = (ask: () => boolean): boolean => useSyncExternalStore(never, ask, () => false);
 
-// Sign in: with GitHub or Google (shown when the server has them set up), with a Solana wallet
-// (sign-in with Solana), by pasting an API key, or on a development server with a throwaway
-// key. A key is kept in this browser only.
-
-const PROVIDER: Record<string, { label: string; mark: () => ReactNode }> = {
-  github: { label: "Continue with GitHub", mark: GitHubMark },
-  google: { label: "Continue with Google", mark: GoogleMark },
-};
-
-/** A real link, not a routed one: the browser leaves for the provider and comes back. */
-function ProviderLink(props: { provider: string }): ReactNode {
-  const p = PROVIDER[props.provider];
-  if (p === undefined) return null;
-  const Mark = p.mark;
-  return (
-    <a
-      href={oauthStart(props.provider)}
-      className="btn btn-quiet btn-md w-full"
-    >
-      <Mark />
-      {p.label}
-    </a>
-  );
-}
+// Sign in: with email, Google or X through Privy, with a Solana wallet (sign-in with Solana), by pasting an API key,
+// or on a development server with a throwaway key. A key is kept in this browser only.
 
 export function SignInPage(): ReactNode {
   const local = useHereIs(isLocal);
@@ -50,9 +27,7 @@ export function SignInPage(): ReactNode {
   const privy = usePrivySignIn();
   const { offered } = usePrivyOffer();
   const because = useSignedOutBecause();
-  const returned = useOAuthReturn();
   const providers = useProviders("providers");
-  const enabled = providers.state === "ready" ? providers.data.providers.filter((p) => PROVIDER[p] !== undefined) : [];
 
   const submit = (e: FormEvent): void => {
     e.preventDefault();
@@ -76,17 +51,6 @@ export function SignInPage(): ReactNode {
             </p>
           )}
 
-          {returned.busy ? (
-            <p role="status" className="text-note text-text-2">
-              Signing you in…
-            </p>
-          ) : null}
-          {returned.error === null ? null : (
-            <p role="alert" className="text-note text-loss">
-              {returned.error.message} {returned.error.fix ?? ""}
-            </p>
-          )}
-
           <div className="space-y-2">
             {providers.state === "loading" ? (
               <Button kind="primary" size="large" icon={Mail} busy>
@@ -106,9 +70,6 @@ export function SignInPage(): ReactNode {
                 {privy.error.message} {privy.error.fix ?? ""}
               </p>
             )}
-            {enabled.map((p) => (
-              <ProviderLink key={p} provider={p} />
-            ))}
             {wallets.map((w) => (
               <button
                 key={w.name}
