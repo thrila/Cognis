@@ -28,6 +28,12 @@ Every version is at one stage, kept in the database: test, validating, failed, p
    A change after that is a new version, which starts at test again.
 7. **Paper** with `start_deployment`, mode paper. It needs a passed validation, then at least twelve hours.
 8. **Follow** with `get_deployment` and `get_strategy_log`. Add your own notes with `log_step`.
+   To keep up as it happens, call `watch_strategies` and send its `cursor` back as `after`. Say so if it lists a gap.
+
+## Copying a wallet
+
+`start_copy` follows a public wallet on Phoenix or Pump.fun, on paper only, sized by the person's own stop and
+guardrails. The person names the wallet: never suggest one, and never say its past trades tell what comes next.
 
 ## What to tell the person
 
@@ -55,6 +61,9 @@ not in it is refused. What goes wrong most:
 - Lengths must be plain numbers or `param(...)` variables.
 - Nothing is kept from bar to bar. Use `count`, `since` and `value_when` to look back.
 - A value that cannot be worked out on a bar means no trade on that bar, not a no.
+- `volume` is missing on bars from before a market was listed. The test starts after them and says from when.
+- `market("BTC", line)` reads another market's closed bar. `max_spread`, `min_depth`, `max_funding` and `min_interest`
+  only stop an order, and tests leave them out: say so when you give a result.
 - Use few variables. Each one is another way to fit the past.
 
 ```python

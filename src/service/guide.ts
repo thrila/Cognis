@@ -66,6 +66,15 @@ A playbook is a second kind of strategy: a file in Python syntax that trades a u
 markets at a venue. The live venue is Garuda, a prop firm on Phoenix Perps. The file has variables you
 can pass values for, and every order needs a stop. get_playbook_schema has the language and examples.
 Send it as {source, params, universe}. Cognis reads the file (.cg); it never runs it as Python.
+To follow what runs as it happens: watch_strategies gives every step, fill and price since your cursor, oldest first; send the
+cursor back as after. wait_s waits up to 20 seconds. Tell the user about anything under gaps. A program that can hold a connection
+reads GET /api/v1/stream with the same key (server-sent events: from, step, gap, price, ended) and comes back with Last-Event-ID.
+
+Copying a wallet, on paper only: start_copy {venue: "phoenix" | "pumpfun", wallet}. It opens what the wallet opens from now on, sized by
+the user's own stop and guardrails, and leaves a trade that is older than max_delay_s or further than max_gap_pct in price. The
+wallet's address must come from the user. Never suggest whom to copy, and say that past trades do not tell what comes next.
+list_copies, get_copy and stop_copy follow and end it; its log says why each other trade was not copied.
+
 Every running strategy keeps a log: get_strategy_log shows each signal, the decision it led to and why, the order,
 the fill and how the trade was followed, with a count of how each signal has done. Read it before you change a
 file. note("text", value) in a file adds lines of its own, and log_step adds yours: say what you saw, what you
@@ -145,7 +154,7 @@ Most such tokens go to zero: every buy is sized as if it will. Only the user can
 ## Playbook rules
 Every entry is sized so that its loss at the stop, with costs, stays above the guardrail floor.
 A price that jumps past the stop can still lose more. Results on past prices are not a forecast.
-Garuda allows your own strategy; it does not allow third-party copy trading.
+Garuda allows your own strategy; it does not allow third-party copy trading. Copies in Cognis are on paper and never reach an account.
 
 Example playbook:
 ${JSON.stringify(EXAMPLE_PLAYBOOK, null, 2)}

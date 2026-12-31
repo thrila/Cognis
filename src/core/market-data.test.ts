@@ -289,7 +289,8 @@ describe("live facts", () => {
         if (!wants) expect(asked.kind).toBe("hold");
         if (book === null && args !== "") expect(asked.kind).toBe("hold");
       }),
-      { numRuns: runs(500) },
+      // One of each to start with, so both sides are tried however few runs there are.
+      { numRuns: runs(500), examples: [[{ spreadBps: 1, bands: [{ bps: 25, bidUsd: 9, askUsd: 9 }] }, { spread: 2, depth: 5 }, "long", true], [{ spreadBps: 3, bands: [] }, { spread: 2 }, "long", true]] },
     );
     expect(Math.min(seen.opened, seen.stopped)).toBeGreaterThan(0);
   });

@@ -547,6 +547,8 @@ export const HuntSpec = z.object({
     total_loss_sol: z.number(),
     max_round_trip_pct: z.number(),
   }),
+  /** Copies this wallet, on paper only. */
+  follow: z.object({ wallet: z.string(), max_delay_s: z.number(), max_gap_pct: z.number() }).optional(),
 });
 export type HuntSpec = z.infer<typeof HuntSpec>;
 export const HuntPreview = z.object({

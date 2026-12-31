@@ -24,6 +24,7 @@ describe("Pump.fun as a venue", () => {
   it("says what it buys, in the file's own words when it has any", () => {
     const filters = { stage: "any" as const, launchpads: ["pump.fun"], min_age_min: 5, max_age_min: 1_440, min_liquidity_usd: 10_000, min_mcap_usd: 0, max_mcap_usd: 1, min_holders: 0, min_traders_1h: 0, min_volume_1h_usd: 0, max_dev_pct: 5, max_top_holders_pct: 30, safe_rights: true };
     const old = { about: "Buys new tokens that pass every check below.", older: true };
+    expect(pumpWords(old, { filters, follow: { wallet: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", max_delay_s: 60, max_gap_pct: 10 } })).toBe("Copies 9WzD…AWWM");
     expect(pumpWords(old, { filters })).toBe("Buys tokens up to 24 h old with $10K+ liquidity");
     expect(pumpWords(old, { filters: { ...filters, max_age_min: 10_080, min_liquidity_usd: 15_000 } })).toBe("Buys tokens up to 7 days old with $15K+ liquidity");
     expect(pumpWords({ about: "Buys what holds.", older: false }, { filters })).toBe("Buys what holds.");

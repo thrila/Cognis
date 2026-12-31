@@ -4,7 +4,7 @@ import { Link } from '@/components/link';
 import { useOrigin } from '@/hooks/origin';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { buttonClass } from '@/components/ui/Button';
-import { KEY_PLACEHOLDER, mcpUrl, connectorText, urlConfig } from '@/domain/agents';
+import { KEY_PLACEHOLDER, mcpUrl, connectorText } from '@/domain/agents';
 
 type StepId = 'write' | 'stress' | 'promote';
 type ClientTab = 'claude' | 'cursor' | 'curl';

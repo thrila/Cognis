@@ -82,7 +82,7 @@ export function FeatureTiles() {
             </div>
 
             <Link to="/docs#mcp" className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-accent-text hover:underline">
-              Explore all 33 tools
+              Explore every tool
               <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
             </Link>
           </article>

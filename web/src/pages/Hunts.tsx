@@ -153,12 +153,25 @@ export function HuntPage(props: { id: string }): ReactNode {
       )}
       <HuntFacts h={h} />
       <LogPanel run={h.id} live={on} unit="SOL" />
-      <Setup h={h} />
+      {h.hunt.follow === undefined ? <Setup h={h} /> : <Followed f={h.hunt.follow} />}
     </div>
   );
 }
 
 /** The file it runs, as it was started. Changing it starts another, with a trial of its own. */
+/** A copy has no file of its own to change: what it buys is the wallet's choice. */
+function Followed({ f }: { f: NonNullable<Hunt["hunt"]["follow"]> }): ReactNode {
+  return (
+    <section className="grid gap-2" aria-label="The wallet it copies">
+      <h2 className="section-h">Copies this wallet, on paper</h2>
+      <p className="num break-all">{f.wallet}</p>
+      <p className="text-text-2">
+        Within {f.max_delay_s} seconds and {f.max_gap_pct}% of its price.
+      </p>
+    </section>
+  );
+}
+
 function Setup(props: { h: Hunt }): ReactNode {
   const { file } = props.h;
   const passed = Object.entries(file.params);

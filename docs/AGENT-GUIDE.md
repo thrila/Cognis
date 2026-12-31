@@ -8,7 +8,7 @@ here asks you to paste a key into a prompt.
 ## What a persistent agent can do
 
 Cognis exposes the same operations over Streamable HTTP MCP (`/mcp`) and over HTTP
-(`POST /api/v1/tools/<name>`): 90 tools, authenticated by a Cognis API key in the
+(`POST /api/v1/tools/<name>`): 95 tools, authenticated by a Cognis API key in the
 `Authorization: Bearer <key>` header. They cover:
 
 - **Discovery:** `get_guide`, `list_venues`, `list_venue_markets`, `list_programs`,
@@ -27,6 +27,8 @@ Cognis exposes the same operations over Streamable HTTP MCP (`/mcp`) and over HT
   `set_variables` changes its variables and their ranges and saves the next version. No tool starts a live run.
 - **Pump.fun token hunts:** `preview_token_hunt`, `start_token_hunt`, `list_token_hunts`,
   `get_token_hunt`, `stop_token_hunt`.
+- **Copying a wallet, on paper only:** `start_copy`, `list_copies`, `get_copy`, `stop_copy`. The user names the wallet.
+- **Following live:** `watch_strategies`, or `GET /api/v1/stream` (server-sent events, same key).
 - **Experiments and evidence:** `get_strategy_schema`, `create_strategy`,
   `diff_strategies`, `get_scenario_schema`, `run_scenario`, `compare_playbooks`,
   `get_strategy_log`, `log_step`, `create_study`, `run_study_test`, `publish_findings`.
@@ -151,6 +153,7 @@ permissions:
 | `start_deployment` on **paper** | Allowed for a validated playbook whose `get_readiness` passes. |
 | `start_token_hunt` on **paper** | Allowed with the user's filters; state the limits in the report. |
 | `start_deployment` on **live** | Explicit user approval per deployment. Restate venue, account, risk per trade, daily floor and drawdown floor. |
+| `start_copy` (always **paper**) | Allowed for a wallet the user named. Never pick or rank wallets for them. |
 | `start_token_hunt` on **live** | Explicit user approval; the user's wallet signs every trade. |
 | `tighten_guardrails`, `stop_*` | Allowed at any time (they only reduce risk or stop). |
 | Sending a notification or message to a person | Allowed for the events listed above; never send marketing. |
