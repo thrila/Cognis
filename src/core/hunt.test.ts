@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { MINT, token } from "../../test/fake-jupiter.js";
 import { LAUNCHPADS } from "../model/launchpads.js";
-import { ask, ASK_MS, blocked, BUY_COST, chainFill, declined, decodeHunt, encodeHunt, equityOf, FILTERS, HuntInput, lamports, lossLine, LAND_MS, mayGoLive, LOST_MS, MAX_GAP_MS, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, SELL_COST, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Hunt, type HuntState, type Token, mayCopy, watched, type TokenTrade } from "./hunt.js";
+import { ask, ASK_MS, blocked, BUY_COST, chainFill, declined, decodeHunt, encodeHunt, equityOf, FILTERS, HuntInput, lamports, lossLine, LAND_MS, mayGoLive, LOST_MS, MAX_GAP_MS, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, SELL_COST, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Hunt, type HuntState, type Token, mayCopy, watched, type TokenTrade, entryFor } from "./hunt.js";
 
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -312,6 +312,23 @@ describe("copying a wallet's buys", () => {
     expect([near(edge(1)), near(edge(1.0999)), near(edge(1.1001)), near(edge(0.9001)), near(edge(0.8999))]).toEqual([true, true, false, true, false]);
     expect([near(edge(1), T0 + 60_000), near(edge(1), T0 + 60_001), near(edge(1), T0, OTHER)]).toEqual([true, false, false]);
     expect(mayCopy(COPY, ready(), MINT, edge(1), 1_000_000n, T0)).toBe(false);
+  });
+  it("MN-WL-4: can never go live, whatever its filters", () => {
+    expect([mayGoLive(HUNT), mayGoLive(COPY)]).toEqual([true, false]);
+  });
+  it("sells once the wallet has sold, remembers it no longer, and buys with the exits it was given", () => {
+    const set: Hunt = { ...COPY, exit: { ...COPY.exit, stop_loss_pct: 20, take_profit_pct: 40, trailing_pct: 15, max_hold_min: 90 } };
+    expect(entryFor(set, young(), T0)?.plan).toEqual({ stopBps: 2_000, takeBps: 4_000, trailBps: 1_500, holdMin: 90, because: ["wallet"] });
+    expect(entryFor({ ...set, exit: { ...set.exit, trailing_pct: null } }, young(), T0)?.plan?.trailBps).toBeNull();
+    expect(entryFor(HUNT, young(), T0)?.plan).toBeNull();
+    const in_ = paperBuy(paperBuy(ready(), young(), SIZE, 1_000_000n, T0), young({ mint: OTHER }), SIZE, 1_000_000n, T0);
+    expect(next(COPY, in_, [], false, T0).kind).toBe("wait");
+    const both = see(in_, [buy({ before: 9n, after: 0n }), buy({ mint: OTHER, before: 9n, after: 0n })]);
+    const first = both.held[0];
+    if (first === undefined) throw new Error("nothing held");
+    expect(next(COPY, both, [], false, T0)).toMatchObject({ kind: "sell", held: { mint: MINT }, exit: "signal" });
+    const after = paperSell(both, first, SIZE, "signal", T0).state;
+    expect([after.follow?.sold, after.held.map((h) => h.mint)]).toEqual([[OTHER], [OTHER]]);
   });
   it("chooses among the wallet's buys only, and says what it waits for", () => {
     const cat = young(), dog = young({ mint: OTHER, volume5m: cat.volume5m * 10 });

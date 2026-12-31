@@ -42,6 +42,50 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — volume, other markets, live limits, a stream, and copying a wallet on paper
+- **Type:** feature
+- **Spec:** "Wider strategy language" (built; how each part is held to its list added); owner confirmed: yes, 2026-12-30 ("Yes, build them")
+- **What changed:**
+  - Volume: read with each bar, kept beside the stored prices (migration 0022; prices are not rewritten), `volume`, `vwap(n)`, `money_flow(n)`.
+    Both venues send zero for bars from before a market was listed, though the price moved: that is unknown, not zero.
+  - `market("BTC", line)` and the four live limits on an order. Records of tests hold every market read.
+  - `watch_strategies` and `GET /api/v1/stream`. A trigger on the log notes how far each run's log has been cut (0023), so a gap is named.
+  - Copying: `start_copy`, `list_copies`, `get_copy`, `stop_copy`. Phoenix wallets have an engine of their own (0024: a table with no
+    place for an account). A Pump.fun wallet is a token hunt with `follow`, which can never go live.
+  - Following another Cognis strategy was there already (`follow_strategy`, paper only) and is unchanged.
+  - `ws` 8.23.2 to 8.23.4 and `hono` 4.13.23 to 4.13.28.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | several | readonly days in the paper account; `findLastIndex` not in ES2022; two `Market` types with one name |
+  | oxlint | yes | 5 | `platform` importing from `core` (the trade type moved to `model`); an unused name; three untyped matchers in tests |
+  | zod parse at boundary | yes | 0 | a Phoenix fill whose amounts do not add up is refused, so its side is never guessed |
+  | property tests (fast-check) | yes | 0 | stream against the list of every step written, with writes, cuts and reconnects between its reads |
+  | reference model | yes | 0 | copying against a plain model, up to 40 looks each. Written as a sequence property, not `fc.commands`: one operation |
+  | race test (fc.scheduler) | yes | 0 | two readers measuring volume; two copy workers and a stop |
+  | crash / fault tests | yes | 0 | a copy's step at each statement; the venue down while volumes are read |
+  | Stryker | yes | many | Its first runs showed the copy limits (drawdown, profit cap, longest hold) and the token copy's sell barely checked; tests added. Scores, new or changed lines, 10 runs a property: copy.ts 91.3%, phoenix.ts 91.5, book.ts 98.7, candle-codec.ts 96.6, stream.ts 84.0, tape.ts 81.5, hunt.ts 89.0 (four lines scored again after the last tests and merged into the run before). **Under 80:** jupiter.ts 76.0, services/copies.ts 73.7, services/hunts.ts 58.5: mostly wording and view fields, not all of it |
+  | web lint | yes | 1 | an unused import, on `main` too |
+  | npm audit | yes | 2 | high: `ws` (through the wallet libraries), new since the last change and on `main` too; moderate: `hono`. Both raised |
+- **Full suite:** 1,169 tests in three parts at once: 1,168 passed. The replay speed test ("under 10 seconds") failed while the machine was
+  overloaded and out of memory, and passed when run alone. Two tests were added after that and run with their own file only.
+- **Shown to fail on a planted bug:** Stryker's, and by hand: taking the same trade twice, measuring a short's gap from the price a long gets, and money flow
+  counting the wrong way each turned a test red.
+- **Rules bent or disabled:** no TLA+ design for copying or the stream: each has one writer per row, guarded by its revision, and the stream
+  only reads. The scheduler and model tests stand in.
+- **Not verified:**
+  - Phoenix's record of a wallet's trades has not been read for real. Its API did not answer from this network on 2026-12-31 (it did on
+    the 30th). The reader follows Phoenix's published schema and refuses anything else, and `start_copy` looks once before starting.
+  - Pump.fun copying has not read a real wallet either, and needs `SOLANA_RPC_URL` on the server; without it `start_copy` says so.
+  - Stored 4h history from before 2025-11-18 has no volume at either venue, so volume tests on 4h bars start there.
+  - How long filling in the volumes of all stored history takes on the live server. Until a market is done, its volume test asks for another try.
+  - The web build ran; the new wording for a copied wallet on the token page was not looked at in a browser.
+  - A copy started from the web app: there is no page for it. Agents and the API start one.
+- **Tried in Cloudflare's own runtime, locally:** the three migrations on a fresh database; a step written while a stream was open arrived
+  on it, another account's stream stayed empty, and coming back with Last-Event-ID repeated nothing.
+- **Time:** about one long session over two days, with one wait on Phoenix's API
+- **Proposed spec changes:** none
+
 ### 2026-12-30 — strategy language: looking back, statistics and maths; charts and a skill for agents
 - **Type:** feature
 - **Spec:** "Strategy files" and "Cards in agent chat" (added to), "Wider strategy language" (new, not built); owner confirmed: asked for on
