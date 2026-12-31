@@ -103,7 +103,7 @@ export const SECTIONS: readonly Section[] = [
     blocks: [
       { kind: 'figure', name: 'rounds', caption: 'Oldest bars on the left. The sealed fifth is played once, last.' },
       text('A strategy passes if it has positive EV over at least 10 test trades, then again over at least 3 trades on the sealed fifth, without breaking an account limit in either. If the first part fails, the sealed part is not played, and the answer says so without revealing it.'),
-      text('Then comes the part no history can fake: at least twelve hours on paper, at live prices. New tokens have no history to replay, so for them the trial also asks for ten closed trades and a profit after costs.'),
+      text('Then comes the part no history can stand in for: at least twelve hours on paper, at live prices. New tokens have no history to replay, so for them the trial also asks for ten closed trades and a profit after costs.'),
       head('Size follows evidence'),
       text('Kelly’s formula gives the bet that grows an account fastest when the edge is known exactly. It never is. Cognis takes a quarter of Kelly, then cuts it again by how sure the record is.'),
       { kind: 'formula', text: 'risk = ¼ × E[R] / E[R²] × (1 − 1/t²)', note: 't is the average trade over its standard error. At t = 1 or less, there is no Kelly sizing at all.' },

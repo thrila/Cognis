@@ -18,7 +18,7 @@ const SHOCK_SPECS = [
   { name: 'Rug pull', impact: '−98% quote reserve', color: 'var(--shock-rug)' },
   { name: 'Liquidity drain', impact: '−76% depth ramp', color: 'var(--shock-drain)' },
   { name: 'Price wick', impact: '−38% flash spike', color: 'var(--shock-wick)' },
-  { name: 'Fake volume', impact: '8× wash burst', color: 'var(--shock-volume)' },
+  { name: 'Inflated volume', impact: '8× wash burst', color: 'var(--shock-volume)' },
   { name: 'Stale feed', impact: '45s frozen bars', color: 'var(--shock-stale)' },
 ] as const;
 
@@ -82,7 +82,7 @@ export function FeatureTiles() {
             </div>
 
             <Link to="/docs#mcp" className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-accent-text hover:underline">
-              Explore all 33 tools
+              Explore every tool
               <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
             </Link>
           </article>

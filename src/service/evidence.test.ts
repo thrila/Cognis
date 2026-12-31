@@ -5,6 +5,7 @@ import { z } from "zod";
 import { FakeGaruda, HOUR } from "../../test/fake-garuda.js";
 import { sqliteDb, type TestDb } from "../../test/sqlite-db.js";
 import { BacktestRecord, csvOf, ENGINE } from "../core/record.js";
+import { parseFile } from "../core/playbook.js";
 import { canonicalJson } from "../core/report.js";
 import { seededRandom } from "../core/random.js";
 import type { Candle } from "../model/venue.js";
@@ -79,7 +80,12 @@ const Tried = z.object({ parts: z.number(), tests_planned: z.number(), luck_bar:
 type Wire = Readonly<Record<string, unknown>>;
 const test = async (over: Wire = {}) => value(Tested, await execution.backtest(U, BacktestPlaybookInput.parse({ draft: { source: FILE }, record: true, ...over })));
 const check = async (record: unknown) => evidence.check(CheckRecordInput.parse({ record }));
-const sealed = async (): Promise<number> => value(z.number(), await execution.sealAt({ universe: ["SOL", "ETH"], timeframe: "1h" }));
+const playbookFor = (source: string) => {
+  const r = parseFile({ source });
+  if (!r.ok) throw new Error("the test's own file does not read");
+  return r.playbook;
+};
+const sealed = async (): Promise<number> => value(z.number(), await execution.sealAt(playbookFor(FILE)));
 /** A record changed by hand and given a fingerprint that fits it again. */
 const forge = (record: unknown, change: (r: Record<string, unknown>) => void): unknown => {
   const { fingerprint: _, ...body } = z.record(z.string(), z.unknown()).parse(structuredClone(record));
@@ -223,5 +229,42 @@ describe("an optimisation", () => {
     expect(await run({ draft: { source: FILE.replace(/^(fast|stop|aim) = .*$/gm, "$1 = 3") } })).toMatchObject({ ok: false, error: { path: "draft.source" } });
     expect(OptimiseInput.safeParse({ over: [{ name: "a" }, { name: "a" }] }).success).toBe(false);
     expect([17, 18, 144, 145].map((tests) => OptimiseInput.safeParse({ tests }).success)).toEqual([false, true, true, false]);
+  });
+});
+
+describe("files that read volume and other markets", () => {
+  const VOLUME = `name = "V"\nuniverse = ["SOL"]\ntimeframe = "1h"\n\ndef on_bar():\n    if volume > sma(volume, 5) and market("ETH", change(close, 3)) > 0:\n        go_long(stop=1, target=2)\n`;
+  const LISTED = T0 - 501 * HOUR;
+  const since = (at: number) => (c: Candle): Candle => (c.time < at ? c : { ...c, volume: BigInt(1 + (c.time / HOUR) % 7) * 100_000_000n });
+  const Body = z.object({ bars: z.array(z.object({ symbol: z.string(), from: z.number(), sha256: z.string() })) });
+  const ask = (over: Wire = {}) => execution.backtest(U, BacktestPlaybookInput.parse({ draft: { source: VOLUME }, record: true, ...over }));
+
+  it("MN-WL-1: starts after the bars that have none, and refuses dates that reach them", async () => {
+    edit = since(LISTED);
+    const r = value(Tested, await ask());
+    expect(r.data.from).toBe(LISTED);
+    expect(r.result.trades).toBeGreaterThan(0);
+    // The same file without volume still starts where the prices do.
+    expect((await test()).data.from).toBeLessThan(LISTED);
+    const day = new Date(LISTED).toISOString().slice(0, 16).replace("T", " ");
+    expect(await ask({ period: { from: LISTED - HOUR } })).toMatchObject({ ok: false, error: { code: "conflict", path: "period", message: `the 1h bars of SOL before ${day} UTC have no volume, and this file reads volume` } });
+    expect((await ask({ period: { from: LISTED } })).ok).toBe(true);
+  });
+  it("MN-WL-1: is refused when there is no volume at all", async () => {
+    expect(JSON.stringify(await ask())).toMatch(/"code":"conflict".*have no volume/);
+  });
+  it("MN-VF-1: has every market it read in its record, volume and all, and checks", async () => {
+    edit = since(0);
+    const r = value(Tested, await ask());
+    expect(Body.parse(r.record).bars.map((b) => b.symbol)).toEqual(["SOL", "ETH"]);
+    expect(value(Checked, await check(r.record))).toMatchObject({ same: true });
+    // The other market's volume is not a price, and still part of what the test ran on.
+    edit = (c) => ({ ...since(0)(c), ...(c.close > 1_000n * 100_000_000n ? { volume: 5n } : {}) });
+    expect(value(Checked, await check(r.record))).toMatchObject({ same: false, bars: [{ symbol: "SOL", same: true }, { symbol: "ETH", same: false }] });
+    edit = (c) => c;
+    expect(JSON.stringify(await check(r.record))).toMatch(/"ok":false.*volume/);
+    // A record that leaves out a market the file reads does not fit together.
+    const less = forge(r.record, (b) => (b["bars"] = Body.parse(r.record).bars.slice(0, 1).map((x) => ({ ...x, max_leverage: 10, to: r.data.to, count: 10 }))));
+    expect(await check(less)).toMatchObject({ ok: false, error: { message: "this record does not fit together" } });
   });
 });

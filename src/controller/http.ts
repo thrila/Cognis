@@ -8,7 +8,9 @@ import type { Services } from "../service/services.js";
 import { DeviceInput, EndpointInput } from "../service/push.js";
 import { WebhookInput } from "../service/notify.js";
 import { jsonSafe } from "../service/views.js";
-import { CandlesInput, ConnectionInput, StartLiveInput } from "../service/execution.js";
+import { StreamQuery as RunStreamQuery } from "../service/stream.js";
+import { HedgeRef, OpenHedgeInput } from "../service/hedges.js";
+import { CandlesInput, ConnectionInput, ResizeInput, StartLiveInput } from "../service/execution.js";
 import { AnswerInput, AskInput, ListInput } from "../service/listings.js";
 import { AnswerAskInput, LiveHuntInput } from "../service/hunts.js";
 import { VisibilityInput } from "../model/profile.js";
@@ -293,6 +295,27 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     return send(c, await c.get("services").execution.startLive(c.get("caller").userId, input.data));
   });
 
+  // Raising a running strategy's size is the person's own act, so it is here and not in the tool table (MN-KS-2).
+  api.post("/deployments/:id/size", async (c) => {
+    const given = z.strictObject({ risk_bps: z.number() }).safeParse(await body(c));
+    const input = ResizeInput.safeParse({ deployment: c.req.param("id"), risk_bps: given.data?.risk_bps });
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").execution.resize(c.get("caller").userId, input.data, true));
+  });
+
+  // Hedges. Opening and closing one is the person's own act, so neither is in the tool table (MN-HG-1).
+  api.get("/hedges", async (c) => send(c, await c.get("services").hedges.list(c.get("caller").userId)));
+  api.post("/hedges", async (c) => {
+    const input = OpenHedgeInput.safeParse(await body(c));
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").hedges.open(c.get("caller").userId, input.data));
+  });
+  api.post("/hedges/:id/close", async (c) => {
+    const input = HedgeRef.safeParse({ hedge: c.req.param("id") });
+    if (!input.success) return send(c, { ok: false, error: inputError(input.error) });
+    return send(c, await c.get("services").hedges.close(c.get("caller").userId, input.data.hedge));
+  });
+
   // Token hunts. Going live and answering a request to trade are the person's own acts, so they
   // are here and not in the tool table (MN-PF-3).
   const HuntId = idSchema("hunt");
@@ -324,18 +347,18 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   });
 
   // Prices to draw, and the candle store as CSV.
-  const ChartQuery = z.object({ symbol: z.string(), timeframe: z.string().optional(), bars: z.coerce.number().optional(), to: z.coerce.number().optional() });
+  const ChartQuery = z.object({ symbol: z.string(), timeframe: z.string().optional(), bars: z.coerce.number().optional(), to: z.coerce.number().optional(), levels: z.enum(["0", "1"]).transform((v) => v === "1").optional() });
   api.get("/chart", async (c) => {
     const q = ChartQuery.pipe(CandlesInput).safeParse(c.req.query());
     if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
-    return send(c, await c.get("services").execution.chart(q.data));
+    return send(c, await c.get("services").execution.chart(q.data, true));
   });
   api.get("/candles", async (c) => send(c, { ok: true, value: await c.get("services").execution.stored() }));
-  const CsvQuery = z.object({ symbol: z.string().regex(/^[A-Z0-9]{1,16}$/), timeframe: z.enum(TIMEFRAMES), from: z.coerce.number().int().min(0).default(0), to: z.coerce.number().int().min(0).default(Number.MAX_SAFE_INTEGER) });
+  const CsvQuery = z.object({ volume: z.enum(["0", "1"]).default("0"), symbol: z.string().regex(/^[A-Z0-9]{1,16}$/), timeframe: z.enum(TIMEFRAMES), from: z.coerce.number().int().min(0).default(0), to: z.coerce.number().int().min(0).default(Number.MAX_SAFE_INTEGER) });
   api.get("/candles/:symbol/:timeframe", (c) => {
     const q = CsvQuery.safeParse({ ...c.req.query(), symbol: c.req.param("symbol"), timeframe: c.req.param("timeframe") });
     if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
-    const rows = c.get("services").execution.csv(q.data.symbol, q.data.timeframe, q.data.from, q.data.to);
+    const rows = c.get("services").execution.csv(q.data.symbol, q.data.timeframe, q.data.from, q.data.to, q.data.volume === "1");
     const encoder = new TextEncoder();
     const body = new ReadableStream<Uint8Array>({
       async pull(out) {
@@ -405,6 +428,23 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
         const last = items.at(-1);
         if (last !== undefined) since = last.created_at + 1;
         if (round + 1 < rounds) await stream.sleep(POLL_MS);
+      }
+    });
+  });
+  // Your own running strategies, as they happen. The same shape as the inbox's: it ends after
+  // `max_s` seconds, and the reader comes back with Last-Event-ID and misses nothing (MN-WL-6).
+  api.get("/stream", async (c) => {
+    const seen = c.req.header("last-event-id") ?? "";
+    const q = RunStreamQuery.safeParse({ ...c.req.query(), ...(/^[0-9]{1,15}$/.test(seen) ? { after: seen } : {}) });
+    if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
+    const { userId } = c.get("caller");
+    const { stream: runs } = c.get("services");
+    const may = await runs.allowed(userId, q.data.run);
+    if (!may.ok) return send(c, may);
+    return streamSSE(c, async (stream) => {
+      for await (const e of runs.events(userId, q.data, (ms) => stream.sleep(ms))) {
+        if (stream.aborted) return;
+        await stream.writeSSE({ event: e.event, data: JSON.stringify(jsonSafe(e.data)), ...("id" in e ? { id: String(e.id) } : {}) });
       }
     });
   });

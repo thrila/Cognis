@@ -8,7 +8,7 @@ import { useLook } from "../hooks/data.js";
 import { token } from "../platform/theme.js";
 
 // Every shared part in every state, and the tokens they are built from (/app/ui). Not in the
-// menu: it is for whoever is changing the look. Every figure on it is made up.
+// menu: it is for whoever is changing the look. Every figure on it is simulated.
 
 const SURFACES = ["bg", "surface", "surface-2"] as const;
 const WORDS = ["text", "text-2", "accent-text", "gain", "loss", "warn"] as const;

@@ -201,8 +201,8 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   },
   {
     id: 'fake_volume',
-    label: 'Fake volume',
-    shortLabel: 'Fake vol',
+    label: 'Inflated volume',
+    shortLabel: 'Inflated vol',
     shockStart: 135,
     shockEnd: 215,
     shockSummary: '8× wash-trade volume burst with flat net liquidity, baiting momentum breakout rules.',

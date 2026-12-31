@@ -427,6 +427,10 @@ export function useReplay(): Action<[string]> & { result: RecordCheck | null } {
 /** Makes running guardrails tighter; `then` reloads the run. */
 export const useTighten = (then: () => void): Action<[string, Partial<Guardrails>]> => useSimple(api.tighten, then);
 
+export const useSetSize = (then: () => void): Action<[string, number]> => useSimple(api.setSize, then);
+export const useOpenHedge = (then: () => void): Action<Parameters<typeof api.openHedge>> => useSimple(api.openHedge, then);
+export const useCloseHedge = (then: () => void): Action<[string]> => useSimple(api.closeHedge, then);
+
 // Token hunts.
 /** What the filters let through right now. `key` is the exact hunt it is for. */
 export function usePreviewHunt(): Action<[unknown]> & { result: { key: string; data: HuntPreview } | null } {

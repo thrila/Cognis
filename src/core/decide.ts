@@ -1,7 +1,7 @@
-import { askBook, fitsBook, type BookView } from "./book.js";
+import { askBook, askFacts, fitsBook, type BookView } from "./book.js";
 import { feeOn, floorsOf, lossAtStop, sizeEntry, SLIP_BPS, type AccountView, type Policy, type ProgramRules, type VenuePosition } from "./guardrails.js";
 import { bpsOf, notional, shift } from "../model/fixed.js";
-import { BAR_MS, entryAt, exitAt, planOf, type Candle, type Entry, type Heard, type Plan, type Playbook } from "./playbook.js";
+import { awaited, BAR_MS, entryAt, exitAt, planOf, type Candle, type Entry, type Heard, type Others, type Plan, type Playbook } from "./playbook.js";
 import { step as logged, threadOf, tidy } from "./step-log.js";
 import type { LogStep } from "../model/steps.js";
 
@@ -118,6 +118,8 @@ export interface StepInput {
   readonly account: AccountView;
   readonly memory: Memory;
   readonly now: number;
+  /** Closed bars of every market the file reads, for one that reads others while it trades its own. */
+  readonly others?: Others;
   /** Keep a log of this step. It changes nothing that is decided (MN-LG-1). */
   readonly log?: boolean;
 }
@@ -257,7 +259,8 @@ export function decide(i: StepInput): Step {
     const { index, bar } = lastOf(market);
     const moved = trailed(memory.open, market.closed, index);
     const long = own.side === "long";
-    const asked = bar !== undefined && bar.time > moved.bar ? exitAt(playbook, own.symbol, market.closed, index, moved) : null;
+    // Without another market it reads, the file cannot answer yet; the stop and target below still hold.
+    const asked = bar !== undefined && bar.time > moved.bar && awaited(playbook, bar.time, i.others) === null ? exitAt(playbook, own.symbol, market.closed, index, moved, i.others) : null;
     // The log follows the trade once for each bar that closes.
     const fresh = i.log === true && asked !== null && bar !== undefined && bar.time > (moved.notedTo ?? moved.bar);
     const t = fresh ? { ...moved, notedTo: bar.time } : moved;
@@ -308,21 +311,32 @@ export function decide(i: StepInput): Step {
       );
     }
     let gone = over ? "It was not reached in time." : null;
-    if (gone === null && market !== undefined && last.bar !== undefined && last.bar.time > resting.bar) {
-      const e = entryAt(playbook, plan.symbol, market.closed, last.index);
+    if (gone === null && market !== undefined && last.bar !== undefined && last.bar.time > resting.bar && awaited(playbook, last.bar.time, i.others) === null) {
+      const e = entryAt(playbook, plan.symbol, market.closed, last.index, i.others);
       if (e.plan === null ? e.flat === true : e.plan.side !== plan.side) gone = "The file no longer wants it.";
     }
     if (gone === null) return hold(`A limit order to ${plan.side === "long" ? "buy" : "sell"} ${plan.symbol} waits at ${String(Number(resting.price) / 1e8)}.`);
     const why = gone;
     say(() => logged("order", "limit cancelled", why, about));
   }
-  /** An entry with the order book asked, when the file wants it asked and this run has one. */
+  /** An entry with the market asked as it is now, when the file wants that and this run can. A test has no answer (MN-LO-6, MN-WL-2). */
   const checked = (e: Entry, market: MarketView, bar: number): Entry => {
-    if (e.plan?.book === undefined || market.book === undefined) return e;
+    const { book: now } = market;
+    if (e.plan === null || now === undefined || (e.plan.book === undefined && e.plan.facts === undefined)) return e;
     const { plan, signals, notes } = e;
-    const answer = askBook(market.book, plan.side, e.plan.book);
-    say(() => logged("note", "order book", answer.ok ? `The order book leans ${answer.lean.toFixed(2)}.` : answer.why, { symbol: market.symbol, bar, thread: threadOf(market.symbol, bar), signals, values: tidy({ lean: answer.lean, spread_bps: market.book?.spreadBps }) }));
-    return answer.ok ? e : { signals, notes, plan: null, why: answer.why };
+    const about = { symbol: market.symbol, bar, thread: threadOf(market.symbol, bar), signals };
+    const no = (why: string): Entry => ({ signals, notes, plan: null, why });
+    if (plan.book !== undefined) {
+      const answer = askBook(now, plan.side, plan.book);
+      say(() => logged("note", "order book", answer.ok ? `The order book leans ${answer.lean.toFixed(2)}.` : answer.why, { ...about, values: tidy({ lean: answer.lean, spread_bps: now?.spreadBps }) }));
+      if (!answer.ok) return no(answer.why);
+    }
+    if (plan.facts !== undefined) {
+      const why = askFacts(now, plan.side, plan.facts);
+      say(() => logged("note", "live limits", why ?? "The market is inside every limit the file set.", { ...about, values: tidy({ spread_bps: now?.spreadBps, funding_pct: now?.fundingEightHourPct, open_interest: now?.openInterestUsd }) }));
+      if (why !== null) return no(why);
+    }
+    return e;
   };
   const waiting: string[] = [];
   let { judged, lit } = memory;
@@ -340,9 +354,11 @@ export function decide(i: StepInput): Step {
     else if (i.now - (bar.time + barMs) > barMs * STALE_BARS) said("Prices are out of date, or the market is shut.");
     else if (bar.time < memory.waitUntil) said("Cooling down after the last trade.");
     else if (bar.time <= (judged[symbol] ?? judged[ANY_MARKET] ?? -1)) said("Waiting for the next bar to close.");
+    // Not judged yet: the bar it reads elsewhere may be a moment behind.
+    else if (awaited(playbook, bar.time, i.others) !== null) said(`Waiting for ${awaited(playbook, bar.time, i.others) ?? "another market"}'s bar.`);
     else {
       judged = { ...judged, [symbol]: bar.time };
-      const e = checked(entryAt(playbook, symbol, market.closed, index), market, bar.time);
+      const e = checked(entryAt(playbook, symbol, market.closed, index, i.others), market, bar.time);
       const before = lit[symbol] ?? [];
       if (i.log === true && (e.signals.length + e.notes.length > 0 || before.length > 0)) {
         const about = { thread: threadOf(symbol, bar.time), values: NO_VALUES };

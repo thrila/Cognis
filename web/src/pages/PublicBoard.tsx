@@ -11,7 +11,7 @@ export function PublicBoardPage() {
   const res = useBoard('all');
   return (
     <div className="container-page py-12 sm:py-20">
-      <h1 className="display max-w-3xl text-display">Ranked by how hard the result is to fake.</h1>
+      <h1 className="display max-w-3xl text-display">Ranked by how strong the proof is.</h1>
       <p className="mt-5 max-w-xl text-large leading-7 text-muted">
         Every strategy here passed tests on data it had not seen. More trades and steadier results rank higher, and every extra try at the sealed data counts against it. You see the results; the rules stay with whoever wrote them.
       </p>

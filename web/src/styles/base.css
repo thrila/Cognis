@@ -536,6 +536,31 @@ body {
   color: var(--accent-line);
   animation: wait-in 240ms 160ms ease-out backwards;
 }
+/* The outline of what is coming, breathing behind the spinner. */
+.wait[data-shape] {
+  position: relative;
+  isolation: isolate;
+}
+.wait[data-shape]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.55;
+  background: repeating-linear-gradient(var(--surface-2) 0 48px, transparent 48px 64px);
+  mask-image: radial-gradient(ellipse at center, transparent 72px, #000 220px);
+}
+.wait[data-shape="chart"]::before {
+  background:
+    repeating-linear-gradient(90deg, var(--surface-2) 0 7px, transparent 7px 38px) 0 62% / 100% 34% no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 12px, var(--surface-2) 12px 19px, transparent 19px 38px) 0 38% / 100% 46% no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 25px, var(--surface-2) 25px 32px, transparent 32px 38px) 0 50% / 100% 28% no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wait[data-shape]::before {
+    animation: breathe 1.8s ease-in-out infinite;
+  }
+}
 .wait p {
   font-size: var(--fs-note);
   color: var(--text-2);

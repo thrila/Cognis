@@ -38,6 +38,12 @@ describe("prices for a card", () => {
     expect(fitted({ candles }, 10)).toBeNull();
     expect(fitted({ candles }, -5)).toBeNull();
     expect(fitted(null, 10)).toBeNull();
+    // MN-DL-3: joined bars are sent without levels, which are one a bar.
+    const levels = { vwap: candles.map((c) => c[0]) };
+    expect(fitted({ candles, levels }, 10_000)).toEqual({ candles, levels });
+    const joined = JSON.stringify(fitted({ candles, levels }, 700));
+    expect(joined).toContain("candles");
+    expect(joined).not.toContain("levels");
     const three: Row[] = [[0, 1, 5, 1, 2], [1, 2, 6, 0.5, 3], [2, 3, 4, 3, 4]];
     expect(halved({ candles: three }).candles).toEqual([[0, 1, 6, 0.5, 3], [2, 3, 4, 3, 4]]);
   });

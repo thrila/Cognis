@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { decodeCandles, encodeCandles } from "../core/candle-codec.js";
+import { decodeCandles, encodeCandles, encodeVolumes, withVolumes } from "../core/candle-codec.js";
 import { closedCandles } from "../core/playbook.js";
 import { MarketStoreDao, type SeriesRow, type StoredSeries } from "../repository/market-store.js";
 import { BAR_MS, ProgramJson, programJson, TIMEFRAMES, type Candle, type Market, type ProgramRules, type Timeframe } from "../model/venue.js";
-import { CSV_HEAD, csvLine } from "../core/record.js";
+import { csvHead, csvLine } from "../core/record.js";
 import type { Clock } from "../platform/clock.js";
 import { MAX_BARS_PER_CALL } from "../platform/garuda.js";
 import type { MarketData } from "./execution.js";
@@ -25,6 +25,8 @@ const COPY_EVERY_MS = 3_600_000;
 const PAGES_PER_READ = 20;
 /** Requests one backtest may spend on lengthening its own history: enough for HISTORY_BARS. */
 const DEEPEN_PAGES = 4;
+/** Requests one backtest may spend on volumes for pages stored without them. A page can be short, so a few more. */
+const MEASURE_PAGES = 8;
 
 /**
  * Requests to Garuda that people's backtests may spend on older bars, a minute, over everyone
@@ -50,6 +52,9 @@ export interface Published<T> {
   at: number;
   current: boolean;
 }
+
+/** Some stored bars have not been asked for their volume yet. They will be: this passes in minutes. */
+export class VolumePending extends Error {}
 
 export interface CandleSource {
   candles(symbol: string, timeframe: Timeframe, from: number, to: number): Promise<Candle[]>;
@@ -100,7 +105,7 @@ export class MarketStore {
   /** Stored bars in [from, to), at most `limit` pages of them. */
   private async stored(symbol: string, tf: Timeframe, from: number, to: number, limit = 1_000): Promise<Candle[]> {
     const pages = await this.dao.pages(symbol, tf, from, to, limit);
-    return pages.flatMap((p) => decodeCandles(p.data, p.first, BAR_MS[tf])).filter((c) => c.time >= from && c.time < to);
+    return pages.flatMap((p) => withVolumes(decodeCandles(p.data, p.first, BAR_MS[tf]), p.volumes)).filter((c) => c.time >= from && c.time < to);
   }
 
   /**
@@ -122,10 +127,38 @@ export class MarketStore {
     }
   }
 
-  /** The bars a backtest runs on: stored ones, then the newest from Garuda. */
-  async history(symbol: string, tf: Timeframe): Promise<Candle[]> {
+  /** Asks again for the bars of stored pages that have no volume yet, newest first, and keeps what traded. Prices stay as they were stored. */
+  private async measureOne(symbol: string, tf: Timeframe, from: number): Promise<"stored" | "idle" | "lost"> {
+    const [page] = await this.dao.unmeasured(symbol, tf, from, 1);
+    if (page === undefined) return "idle";
+    const bar = BAR_MS[tf];
+    const again = new Map((await this.venue.candles(symbol, tf, page.first, page.last + bar)).map((c) => [c.time, c.volume]));
+    const bars = decodeCandles(page.data, page.first, bar).map((c): Candle => {
+      const volume = again.get(c.time);
+      return volume === undefined ? c : { ...c, volume };
+    });
+    return (await this.dao.measure(symbol, tf, page.first, encodeVolumes(bars))) ? "stored" : "lost";
+  }
+  private async measure(symbol: string, tf: Timeframe, from: number): Promise<void> {
+    for (let i = 0; i < MEASURE_PAGES; i += 1) {
+      if ((await this.dao.unmeasured(symbol, tf, from, 1)).length === 0) return;
+      if (!this.spare()) break;
+      try {
+        await this.measureOne(symbol, tf, from);
+      } catch (e) {
+        console.error(`volumes ${symbol} ${tf}`, e instanceof Error ? e.message : "");
+        break;
+      }
+    }
+    // Never a test on the part that happened to be ready: its history would grow from one run to the next.
+    if ((await this.dao.unmeasured(symbol, tf, from, 1)).length > 0) throw new VolumePending(symbol);
+  }
+
+  /** The bars a backtest runs on: stored ones, then the newest from Garuda. `volume` for a file that reads it. */
+  async history(symbol: string, tf: Timeframe, volume = false): Promise<Candle[]> {
     await this.deepen(symbol, tf);
     const now = this.clock.now();
+    if (volume) await this.measure(symbol, tf, now - HISTORY_BARS * BAR_MS[tf]);
     const s = await this.dao.series(symbol, tf);
     const behind = s === null ? Infinity : (now - s.newest) / BAR_MS[tf];
     // Too far behind to join up with one request: use Garuda's own window.
@@ -169,20 +202,21 @@ export class MarketStore {
   }
 
   /** The bars of a range again, to check a test that read them: stored ones when the store reaches that far. */
-  async range(symbol: string, tf: Timeframe, from: number, to: number): Promise<Candle[]> {
+  async range(symbol: string, tf: Timeframe, from: number, to: number, volume = false): Promise<Candle[]> {
+    if (volume) await this.measure(symbol, tf, from);
     const s = await this.dao.series(symbol, tf);
-    return s !== null && s.oldest <= from && s.newest >= to ? this.stored(symbol, tf, from, to) : (await this.history(symbol, tf)).filter((c) => c.time >= from && c.time < to);
+    return s !== null && s.oldest <= from && s.newest >= to ? this.stored(symbol, tf, from, to) : (await this.history(symbol, tf, volume)).filter((c) => c.time >= from && c.time < to);
   }
 
   /** Every stored bar in a range as CSV, a few pages at a time. */
-  async *csv(symbol: string, tf: Timeframe, from: number, to: number, text: (v: bigint) => string): AsyncGenerator<string> {
-    yield CSV_HEAD;
+  async *csv(symbol: string, tf: Timeframe, from: number, to: number, text: (v: bigint) => string, volume = false): AsyncGenerator<string> {
+    yield csvHead(volume);
     let at = from;
     for (;;) {
       const bars = await this.stored(symbol, tf, at, to, PAGES_PER_READ);
       const last = bars.at(-1);
       if (last === undefined) return;
-      yield bars.map((c) => csvLine(c, text)).join("");
+      yield bars.map((c) => csvLine(c, text, volume)).join("");
       at = last.time + 1;
     }
   }
@@ -216,7 +250,7 @@ export class MarketStore {
       emptyPages: head ? (was?.emptyPages ?? 0) : bars.length === 0 ? (was?.emptyPages ?? 0) + 1 : 0,
       checkedAt: now,
     };
-    const page = first === undefined || last === undefined ? null : { first: first.time, last: last.time, bars: bars.length, data: encodeCandles(bars, bar) };
+    const page = first === undefined || last === undefined ? null : { first: first.time, last: last.time, bars: bars.length, data: encodeCandles(bars, bar), volumes: encodeVolumes(bars) };
     return (await this.dao.extend(was, next, page)) ? "stored" : "lost";
   }
 
@@ -238,6 +272,16 @@ export class MarketStore {
         // One market failing should not hold up the rest, but it does use up a request.
         console.error(`candles ${s.symbol} ${s.timeframe}`, e instanceof Error ? e.message : "");
         left -= 1;
+      }
+    }
+    // What is left goes to pages from before volume was kept.
+    for (; left > 0; left -= 1) {
+      const next = await this.dao.nextUnmeasured();
+      if (next === null) break;
+      try {
+        await this.measureOne(next.symbol, next.timeframe, 0);
+      } catch (e) {
+        console.error(`volumes ${next.symbol} ${next.timeframe}`, e instanceof Error ? e.message : "");
       }
     }
     return budget - left;

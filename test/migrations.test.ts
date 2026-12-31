@@ -14,7 +14,7 @@ const FILES = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
 const SQL = new Map(FILES.map((f) => [f, readFileSync(join(MIGRATIONS, f), "utf8")]));
 const LAST_BEFORE_UPGRADE = "0014_hunts.sql";
 const PUBLIC_PROFILES = "0019_public_profiles.sql";
-const LAST = "0021_stages.sql";
+const LAST = "0025_sizing_hedges.sql";
 
 function sqlOf(file: string): string {
   const text = SQL.get(file);

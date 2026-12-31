@@ -52,10 +52,19 @@ export const useHistory = resource((id, signal) => api.history(id, signal));
 export const useTest = resource((id, signal) => api.test(id, signal));
 export const useDeployments = resource((_k, signal) => api.deployments(signal));
 export const useDeployment = resource((id, signal) => api.deployment(id, signal));
-/** Keyed "SOL 1h 300" or "SOL 1h 300 1790000000000": bars, and where they end. */
+/** Keyed "SOL 1h 300" or "SOL 1h 300 1790000000000": bars, and where they end. "levels" at the end asks for the day's levels too. */
 export const useChart = resource((key, signal) => {
-  const [symbol = "", timeframe = "", bars = "300", to] = key.split(" ");
-  return api.chart({ symbol, timeframe, bars: Number(bars), ...(to === undefined ? {} : { to: Number(to) }) }, signal);
+  const parts = key.split(" ");
+  const levels = parts.at(-1) === "levels";
+  const [symbol = "", timeframe = "", bars = "300", to] = levels ? parts.slice(0, -1) : parts;
+  return api.chart({ symbol, timeframe, bars: Number(bars), ...(to === undefined ? {} : { to: Number(to) }), ...(levels ? { levels } : {}) }, signal);
+});
+const SetupKey = z.object({ symbol: z.string(), timeframe: z.string(), side: z.enum(["long", "short"]), way: z.enum(["bounce", "break"]), marks: z.array(z.number()).min(1), level: z.string().optional(), exits: z.object({ room: z.number(), reward: z.number(), hold: z.number() }).optional() });
+export type SetupAsk = z.infer<typeof SetupKey>;
+/** Keyed by what is circled and which level was picked, as JSON. */
+export const useSetup = resource((key, signal) => {
+  const { symbol, timeframe, side, way, marks, level, exits } = SetupKey.parse(JSON.parse(key));
+  return api.readSetup({ symbol, timeframe, marks: marks.map((time) => ({ time, side })), way, ...exits, ...(level === undefined ? {} : { level }) }, signal);
 });
 export const useHunts = resource((_k, signal) => api.hunts(signal));
 export const useHunt = resource((id, signal) => api.hunt(id, signal));
@@ -70,6 +79,12 @@ export const useMyPicture = resource((_at, signal) => api.myPicture(signal));
 export const useCurves = resource((_k, signal) => api.curves(signal));
 export const usePerson = resource((handle, signal) => api.person(handle, signal));
 export const usePortfolio = resource((_k, signal) => api.portfolio(signal));
+/** Keyed "BTC 50": the market to hedge in, and how much of the net to keep. */
+export const useExposure = resource((key, signal) => {
+  const [market = "BTC", keep = "0"] = key.split(" ");
+  return api.exposure(market, Number(keep), signal);
+});
+export const useHedges = resource((_k, signal) => api.hedges(signal));
 export const useVenueAccount = resource((id, signal) => api.venueAccount(id, signal));
 export const useConnections = resource((_k, signal) => api.connections(signal));
 

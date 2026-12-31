@@ -42,6 +42,151 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — say simulated, inflated or paper, never "fake" or "made up"
+- **Type:** fix
+- **Spec:** wording of the shock list only; owner confirmed: asked for on 2026-12-31 (the words do not build trust)
+- **What changed:** the words on every screen, in agent replies, the README and the lite paper (its PDF was printed again). The saved kind `fake_volume` keeps its
+  name in files and in the tools: saved scenarios use it. Posts already on X were left.
+- **Gates and what each caught:** a new check in styles.test.ts reads every screen, reply, skill and the paper; on its first run it caught one line missed by hand
+  (PoolChart.tsx). tsc, oxlint, both full suites, the web build and npm audit: 0.
+- **Shown to fail on a planted bug:** yes, by that missed line.
+- **Rules bent or disabled:** none
+- **Not verified:** the new PDF by eye; it has the same 11 pages and one sentence differs.
+- **Time:** under an hour
+- **Proposed spec changes:** none
+
+### 2026-12-31 — trade size by Kelly, and paper hedges
+- **Type:** feature
+- **Spec:** "Sizing shown live, by Kelly" and "Hedging" (built; how each was built added); owner confirmed: yes, 2026-12-31 ("Yes, build them").
+  The same yes confirms the "must never" list of "Live prices and moving a chart", which was built before it (entry below).
+- **What changed:**
+  - A run shows what a trade risks now, what its record supports and full Kelly to compare, in percent and dollars. One button sets it; agents can only lower it.
+  - Profile shows what every run holds: net, long, short, and the BTC position that would move the same. It offers one paper hedge with its costs.
+  - Tables `hedges` and `hedge_covers`, `deployments.risk_bps` (migration 0025). Tools `lower_trade_size` and `get_exposure`; opening, closing and raising have no tool.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | several | names in tests |
+  | oxlint | yes | several | two panels in the wrong layer of the web app (house/layers); unsafe matchers in tests |
+  | zod parse at boundary | yes | 0 | every input and every reply the web app reads |
+  | property tests (fast-check) | yes | 0 | a hedge never makes the net larger or turns it; each run stays inside its limits; a hedge only ever tightens a run |
+  | reference model (fc.commands) | yes | 1 | the test itself picked the wrong hedge when two ended in one millisecond |
+  | race test (fc.scheduler) | yes | 0 | two yeses against a closing trade, 60 orders, with both outcomes seen |
+  | crash / fault tests | yes | 0 | opening, at each statement; one hedge that cannot be written beside one that can |
+  | Stryker | yes | many gaps | sizing.ts 92.57; hedge.ts 88.89 to 93.12; hedges.ts (service) 65.15 to 84.44 |
+  | npm audit | yes | 0 | |
+  | tried by hand | yes | 0 | local app on real prices: opened and closed a hedge, lowered a size; no sideways scroll at 375 px |
+  | full suite | yes | 0 | server 1,275 of 1,275 on the last run, web 209 of 209 |
+- **What Stryker showed:** nothing had tested long and short runs together, a venue run beside paper ones, the cost of leaving, the cap on a loss limit
+  sent with a yes, or an old price at the yes. The code was right in each; now it is checked.
+- **Found while building, by reasoning, before any test:** a hedge could go on losing after a run it covered had used up the shared limit. It now ends with it.
+- **Shown to fail on a planted bug:** by hand, the check that nothing was filled since the look (race test and "no longer fits" went red) and the size a
+  run was set to (executor test went red); the others by the mutants they kill. The HTTP route test and the crash test: not shown.
+- **Rules bent or disabled:** none disabled. Pictures were taken with the app's built-in browser: Blood Browser has no build for Intel Macs (section 15.2).
+- **Not verified:** raising a size, and the "covers nothing now" row on Home, on screen (their server side is tested). A hedge over days. The two new tools
+  in a real agent chat. The new panels have no tests of their own. Mutation runs used 1/6 of the random cases (1/30 for the service), shrinking off.
+- **Known and left:** "MN-WL-6: says everything once" (stream.test.ts) ran past its 60 s when the server and web suites ran together; alone it passes in 12 s.
+- **Time:** one session, about 30 minutes of it waiting on mutation runs.
+- **Proposed spec changes:** none
+
+### 2026-12-31 — day levels, setups from circled bars, live prices, and charts that move
+- **Type:** feature
+- **Spec:** "Day levels, and a strategy from a marked chart" (built; widened the same day to any line, bounced or broke through); owner confirmed: yes
+  ("Yes, build it"). "Live prices and moving a chart" (new, built); owner confirmed: asked for, the "must never" list: **not yet**.
+  "Sizing shown live, by Kelly", "Hedging" and "Asking the agent, inside the app" (new, not built); owner confirmed: not yet.
+- **What changed:**
+  - Language: `day_vwap`, `day_sigma`, `day_poc`, `day_value_high`, `day_value_low`, `prev_day`, `naked_poc`.
+  - `read_setup`, and `levels` on `get_candles` and `/chart`. Web: circle bars, pick the line, set stop, target and hold, see every time it was true, open the draft.
+  - The bar being formed comes from Phoenix's public stream, straight to the browser. Measured first: Garuda's newest 5m bar was 382 to 404 s old.
+  - Charts: drag, pinch, wheel on the big one, buttons, keyboard, a ruler, full screen. The view stays put across redraws.
+  - Markets: what stands out, order by, live numbers, and the list at once from the stream. A perp's chart no longer waits for its name.
+  - Moving between pages zooms in or out, the market's logo goes with it, and loaders have the outline of what is coming.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | several | a second `down` in one scope; missing services in test wiring |
+  | oxlint | yes | several | unbound methods in props; `as` |
+  | zod parse at boundary | yes | 0 | every message of the stream is parsed; one that does not read is dropped |
+  | property tests (fast-check) | yes | 2 | today's profile vanished when the newest bar had no volume yet; the reference of `nearest` offered lines on a day's first bar, where σ is 0 and the code rightly does not (seed 2091892295, kept as an example) |
+  | reference model | yes | 0 | a day's levels the long way round; the rule by hand on the lines a file reads; the backtester for each trade's end |
+  | race test (fc.scheduler) | no | | no check-then-act across an await was added; the stream is driven by a hand-set clock in random order of events |
+  | crash / fault tests | no | | nothing durable is written |
+  | Stryker | yes | many gaps | day.ts and day-view.ts 77.48 to 91.77; setup.ts 75.71 to 89.28; setups.ts 70.30 to 82.83; live.ts, day-levels.ts, movers.ts 80.23 to 87.21 |
+  | npm audit | yes | 0 | |
+  | full suite | yes | 2 | two corners written in pixels (house style test); an old language copy in the skill |
+  | tried by hand | yes | 6 | a second quick click was dropped by the chart library; a drag counted as a click; 20 s redraws; page 49 px too wide on a phone with the toolbar over the price; logo did not travel; more wins said first though more were lost (MN-DL-5) |
+- **What Stryker showed:** the untouched-price property had missing bars in nearly every market, so it hardly ever reached an answer; half are whole now
+  and it counts its answers. Ties between rows, a price that jumps past the stop, and every sentence a person or an agent is told had no test.
+- **Shown to fail on a planted bug:** the tests of the files above by the mutants they kill; the router's by hand (`/ab` taken for a page inside `/a`);
+  live.ts by hand twice, prices.ts once. By hand for none of: the MCP card test (it went red once by itself, on a fake market with no volume).
+- **Rules bent or disabled:** live prices were built before the owner confirmed their "must never" list (section 0). Pictures were taken with the app's
+  built-in browser: Blood Browser has no build for Intel Macs (section 15.2). No lint rule was disabled.
+- **Not verified:** pinch and touch dragging on a real phone. The new card in a real agent chat. The page moves by eye: their parts were read from the
+  browser, not watched. Mutation runs used a sixth of the random cases with shrinking off. The stream over hours.
+- **Known and left:** Garuda's `open` for the first bar of a page differs from the one it gives further into a page, so a level can differ slightly
+  from another chart's (value area top on 29 December: 48,825 against 48,875).
+- **Time:** one long session. About an hour lost to mutation runs: endless loops with a 20 s limit, and shrinking counted as a timeout (196 of 405).
+- **Proposed spec changes:** section 10: run Stryker with fast-check's `endOnFailure`. The same run went from 27 minutes unfinished with 196 timeouts to
+  6.5 minutes with 2, and a timeout then means a loop.
+
+### 2026-12-31 — day levels and marked charts: the spec, and a prototype
+- **Type:** setup
+- **Spec:** "Day levels, and a strategy from a marked chart" (new, not built); owner confirmed: asked for on 2026-12-31; the "must never" list: not yet
+- **What changed:** SPEC.md only. The prototype, its bars and the film drawn from it are in `design/circle`, outside the app and outside its checks.
+- **Gates and what each caught:** none ran: no code of the app changed. The prototype was compared with the owner's chart for 30 December:
+  most-traded price 48,712.5 on both; VWAP 48,862.0 against 48,785.4; value area 49,075 to 48,150 against about 48,980 to 48,130.
+- **Shown to fail on a planted bug:** not applicable
+- **Rules bent or disabled:** none
+- **Not verified:** the prototype is plain JavaScript in floating point with no tests. Its counts (245 trades, 118 won, -18.5% added up, 0.1% a
+  trade assumed for costs) come from its own loop, not from the app's tester. One market, 46 days, and the marked day is among them.
+- **Time:** part of one session
+
+### 2026-12-31 — volume, other markets, live limits, a stream, and copying a wallet on paper
+- **Type:** feature
+- **Spec:** "Wider strategy language" (built; how each part is held to its list added); owner confirmed: yes, 2026-12-30 ("Yes, build them")
+- **What changed:**
+  - Volume: read with each bar, kept beside the stored prices (migration 0022; prices are not rewritten), `volume`, `vwap(n)`, `money_flow(n)`.
+    Both venues send zero for bars from before a market was listed, though the price moved: that is unknown, not zero.
+  - `market("BTC", line)` and the four live limits on an order. Records of tests hold every market read.
+  - `watch_strategies` and `GET /api/v1/stream`. A trigger on the log notes how far each run's log has been cut (0023), so a gap is named.
+  - Copying: `start_copy`, `list_copies`, `get_copy`, `stop_copy`. Phoenix wallets have an engine of their own (0024: a table with no
+    place for an account). A Pump.fun wallet is a token hunt with `follow`, which can never go live.
+  - Following another Cognis strategy was there already (`follow_strategy`, paper only) and is unchanged.
+  - `ws` 8.23.2 to 8.23.4 and `hono` 4.13.23 to 4.13.28.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | several | readonly days in the paper account; `findLastIndex` not in ES2022; two `Market` types with one name |
+  | oxlint | yes | 5 | `platform` importing from `core` (the trade type moved to `model`); an unused name; three untyped matchers in tests |
+  | zod parse at boundary | yes | 0 | a Phoenix fill whose amounts do not add up is refused, so its side is never guessed |
+  | property tests (fast-check) | yes | 0 | stream against the list of every step written, with writes, cuts and reconnects between its reads |
+  | reference model | yes | 0 | copying against a plain model, up to 40 looks each. Written as a sequence property, not `fc.commands`: one operation |
+  | race test (fc.scheduler) | yes | 0 | two readers measuring volume; two copy workers and a stop |
+  | crash / fault tests | yes | 0 | a copy's step at each statement; the venue down while volumes are read |
+  | Stryker | yes | many | Its first runs showed the copy limits (drawdown, profit cap, longest hold) and the token copy's sell barely checked; tests added. Scores, new or changed lines, 10 runs a property: copy.ts 91.3%, phoenix.ts 91.5, book.ts 98.7, candle-codec.ts 96.6, stream.ts 84.0, tape.ts 81.5, hunt.ts 89.0 (four lines scored again after the last tests and merged into the run before). **Under 80:** jupiter.ts 76.0, services/copies.ts 73.7, services/hunts.ts 58.5: mostly wording and view fields, not all of it |
+  | web lint | yes | 1 | an unused import, on `main` too |
+  | npm audit | yes | 2 | high: `ws` (through the wallet libraries), new since the last change and on `main` too; moderate: `hono`. Both raised |
+- **Full suite:** 1,169 tests in three parts at once: 1,168 passed. The replay speed test ("under 10 seconds") failed while the machine was
+  overloaded and out of memory, and passed when run alone. Two tests were added after that and run with their own file only.
+- **Shown to fail on a planted bug:** Stryker's, and by hand: taking the same trade twice, measuring a short's gap from the price a long gets, and money flow
+  counting the wrong way each turned a test red.
+- **Rules bent or disabled:** no TLA+ design for copying or the stream: each has one writer per row, guarded by its revision, and the stream
+  only reads. The scheduler and model tests stand in.
+- **Not verified:**
+  - Phoenix's record of a wallet's trades has not been read for real. Its API did not answer from this network on 2026-12-31 (it did on
+    the 30th). The reader follows Phoenix's published schema and refuses anything else, and `start_copy` looks once before starting.
+  - Pump.fun copying has not read a real wallet either, and needs `SOLANA_RPC_URL` on the server; without it `start_copy` says so.
+  - Stored 4h history from before 2025-11-18 has no volume at either venue, so volume tests on 4h bars start there.
+  - How long filling in the volumes of all stored history takes on the live server. Until a market is done, its volume test asks for another try.
+  - The web build ran; the new wording for a copied wallet on the token page was not looked at in a browser.
+  - A copy started from the web app: there is no page for it. Agents and the API start one.
+- **Tried in Cloudflare's own runtime, locally:** the three migrations on a fresh database; a step written while a stream was open arrived
+  on it, another account's stream stayed empty, and coming back with Last-Event-ID repeated nothing.
+- **Time:** about one long session over two days, with one wait on Phoenix's API
+||||||| parent of 920480b (docs: spec for day levels and turning a marked chart into a strategy)
+
+- **Proposed spec changes:** none
+
 ### 2026-12-30 — strategy language: looking back, statistics and maths; charts and a skill for agents
 - **Type:** feature
 - **Spec:** "Strategy files" and "Cards in agent chat" (added to), "Wider strategy language" (new, not built); owner confirmed: asked for on

@@ -2,7 +2,7 @@ import { bpsOf } from "../model/fixed.js";
 import { decide, isPast, NEW_MEMORY, opened, signalOf, type CloseReason, type Memory } from "./decide.js";
 import { floorsOf, type Policy, type ProgramRules } from "./guardrails.js";
 import { applyLimits, bestDayShareBps, hasPassed, openPaper, paperClose, paperEquity, paperOpen, rollDay, viewPaper, type PaperAccount } from "./paper.js";
-import { BAR_MS, type Candle, type Playbook } from "./playbook.js";
+import { BAR_MS, readsOf, usesOf, type Candle, type Others, type Playbook } from "./playbook.js";
 import { step as logged, threadOf } from "./step-log.js";
 import type { LogStep } from "../model/steps.js";
 
@@ -55,7 +55,7 @@ export interface BacktestInput {
   readonly playbook: Playbook;
   readonly rules: ProgramRules;
   readonly policy: Policy;
-  /** Bars for the playbook's universe. */
+  /** Bars for the playbook's universe, and for any other market it reads. */
   readonly markets: readonly Market[];
   /** Trade from this time on; earlier bars only feed the indicators. */
   readonly from?: number;
@@ -78,6 +78,7 @@ export function timeline(markets: readonly Pick<Market, "candles">[]): readonly 
 }
 
 const CURVE_POINTS = 240;
+const NOTHING_CAME: Others = new Map();
 
 const bpsBelow = (from: bigint, to: bigint): number => (to >= from || from <= 0n ? 0 : Number(((from - to) * 10_000n + from - 1n) / from));
 
@@ -87,8 +88,37 @@ interface Cursor {
   next: number;
 }
 
+/** The markets' bars by symbol, one map a list, so a sweep's tests share the lines worked out over it. */
+const mapped = new WeakMap<readonly Market[], Others>();
+export function othersOf(markets: readonly Market[]): Others {
+  const kept = mapped.get(markets) ?? new Map(markets.map((m) => [m.symbol, m.candles]));
+  mapped.set(markets, kept);
+  return kept;
+}
+
+/**
+ * A market from the first bar after which every bar's volume is known, and where that is when bars
+ * before it had to go. A test then never runs over one without (MN-WL-1).
+ */
+export function measured<M extends Market>(m: M): { readonly market: M; readonly from: number | null } {
+  let last = m.candles.length - 1;
+  while (last >= 0 && m.candles[last]?.volume !== undefined) last -= 1;
+  const bar = m.candles[last];
+  return bar === undefined ? { market: m, from: null } : { market: { ...m, candles: m.candles.slice(last + 1) }, from: m.candles[last + 1]?.time ?? bar.time + 1 };
+}
+
+/** The first bar without a volume, for a file that reads it: no test may run over one (MN-WL-1). */
+export const unknownVolume = (markets: readonly Market[]): { readonly symbol: string; readonly time: number } | null =>
+  markets.flatMap((m) => m.candles.filter((c) => c.volume === undefined).slice(0, 1).map((c) => ({ symbol: m.symbol, time: c.time })))[0] ?? null;
+
 export function runBacktest(input: BacktestInput): BacktestResult {
-  const { playbook, rules, policy, markets } = input;
+  const { playbook, rules, policy } = input;
+  const missing = usesOf(playbook).volume ? unknownVolume(input.markets) : null;
+  if (missing !== null) throw new Error(`no volume is known for ${missing.symbol} at ${new Date(missing.time).toISOString()}`);
+  // The ones it trades set the pace; the ones it only reads are beside them.
+  const reads = readsOf(playbook);
+  const markets = reads.length === 0 ? input.markets : input.markets.filter((m) => playbook.universe.includes(m.symbol));
+  const others = othersOf(input.markets);
   const barMs = BAR_MS[playbook.timeframe];
   const all = timeline(markets);
   const begin = input.from ?? -Infinity;
@@ -225,6 +255,8 @@ export function runBacktest(input: BacktestInput): BacktestResult {
       account: viewPaper(account, rules, mark),
       memory,
       now: end - 1,
+      // A market that is only read, and is silent now, is one whose bar has not come.
+      others: input.silent !== undefined && reads.some((s) => input.silent?.(s, time) === true) ? NOTHING_CAME : others,
       log: log !== undefined,
     });
     memory = step.memory;

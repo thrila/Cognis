@@ -15,8 +15,12 @@ export const MAX_RECORD_BARS = 3_200;
 
 /** Bars exactly as the CSV download has them, so its SHA-256 can be worked out without Cognis. */
 export const CSV_HEAD = "time,open,high,low,close\n";
-export const csvLine = (c: Candle, text: (v: bigint) => string = price): string => `${new Date(c.time).toISOString()},${text(c.open)},${text(c.high)},${text(c.low)},${text(c.close)}\n`;
-export const csvOf = (candles: readonly Candle[]): string => CSV_HEAD + candles.map((c) => csvLine(c)).join("");
+const CSV_HEAD_VOLUME = "time,open,high,low,close,volume\n";
+export const csvHead = (volume: boolean): string => (volume ? CSV_HEAD_VOLUME : CSV_HEAD);
+export const csvLine = (c: Candle, text: (v: bigint) => string = price, volume = false): string =>
+  `${new Date(c.time).toISOString()},${text(c.open)},${text(c.high)},${text(c.low)},${text(c.close)}${volume ? `,${c.volume === undefined ? "" : text(c.volume)}` : ""}\n`;
+/** `volume` for a strategy that reads it: only then is it part of what the test ran on, so older records keep their SHA-256. */
+export const csvOf = (candles: readonly Candle[], volume = false): string => csvHead(volume) + candles.map((c) => csvLine(c, price, volume)).join("");
 
 const Hash = z.string().regex(/^[0-9a-f]{64}$/);
 const Ms = z.number().int().min(0).max(8_640_000_000_000_000);

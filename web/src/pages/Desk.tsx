@@ -4,6 +4,7 @@ import type { Deployment, DeploymentDetail, Guardrails, Hunt, Playbook } from ".
 import { Facts, Meter, PageHead, Problem } from "../components/controls.js";
 import { DeploymentFacts, deskMarks, levelsOf, ModeBadge, money, PnlOf, running, StatusBadge } from "../components/deployment.js";
 import { GuardrailSliders } from "../components/guardrails.js";
+import { TradeSize } from "./SizePanel.js";
 import { HuntBadges, hunting, Sol } from "../components/hunt.js";
 import { AskAgent } from "../components/agent.js";
 import { PumpTrack, StepTrack } from "../components/path.js";
@@ -22,7 +23,7 @@ import { StartPage } from "./Start.js";
 import { Terminal } from "./Terminal.js";
 import { LogPanel } from "./LogPanel.js";
 import { PricePanel } from "./PricePanel.js";
-import { useDeployment, useDeployments, useHunts, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
+import { useDeployment, useDeployments, useHedges, useHunts, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
 
 // Home: what needs you, what is running, and where each strategy stands. Then one run up close,
 // with its guardrails and its stop button.
@@ -98,7 +99,9 @@ function HomeLoading(): ReactNode {
 function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
   const asks = props.hunts.flatMap((h) => h.asks.map((a) => ({ h, a })));
   const ready = props.hunts.filter((h) => h.trial?.passed === true && h.live_open && h.status === "active");
-  if (asks.length + ready.length === 0) return null;
+  const hedges = useHedges("all");
+  const loose = hedges.state === "ready" ? hedges.data.hedges.filter((h) => h.status === "open" && h.covered_closed) : [];
+  if (asks.length + ready.length + loose.length === 0) return null;
   return (
     <section aria-labelledby="need-h" className="home-need">
       <h2 id="need-h" className="section-h">
@@ -115,6 +118,16 @@ function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
             </span>
             <Button kind="primary" href={strategyPath(h.id)}>
               Open
+            </Button>
+          </li>
+        ))}
+        {loose.map((h) => (
+          <li key={h.hedge} className="need-row">
+            <span>
+              <b>Your {h.symbol} hedge</b> covers nothing now: its trade has closed
+            </span>
+            <Button kind="primary" href="/app/portfolio">
+              Look at it
             </Button>
           </li>
         ))}
@@ -353,6 +366,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
 
       {d.timeframe === null ? null : <Prices d={d} timeframe={d.timeframe} live={live} />}
       <LogPanel run={d.id} live={live} unit="USD" />
+      <TradeSize run={d.id} sizing={d.sizing} live={d.status === "active"} refresh={refresh} />
       <Limits d={d} live={d.status === "active"} refresh={refresh} />
 
       <div className="grid gap-8 lg:grid-cols-2">

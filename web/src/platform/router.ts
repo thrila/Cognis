@@ -26,6 +26,30 @@ if (!DRAWING) window.addEventListener("popstate", emit);
 
 const inApp = (path: string): boolean => path === "/app" || path.startsWith("/app/");
 
+/** Which way a move goes: into a page below this one, back up to one above it, or across to another. */
+export function wayOf(from: string, to: string): "in" | "out" | "across" {
+  const [a, b] = [from, to].map((p) => `${p.replace(/\/+$/, "")}/`);
+  if (a === undefined || b === undefined || a === b) return "across";
+  return b.startsWith(a) ? "in" : a.startsWith(b) ? "out" : "across";
+}
+
+/** The picture beside the link that was followed grows into the one at the head of the page (styles/editor.css). */
+const carry = (to: string): boolean => {
+  const shown = [...document.querySelectorAll<HTMLElement>("[data-carry]")];
+  // Two with the name at once and the browser moves nothing.
+  for (const e of shown) e.style.removeProperty("view-transition-name");
+  const all = shown.filter((e) => e.dataset["carry"] === to);
+  // The same market can be on a list twice: the one under the pointer is the one followed.
+  const one = all.find((e) => e.closest("li")?.matches(":hover") === true) ?? all[0];
+  one?.style.setProperty("view-transition-name", "carried");
+  return one !== undefined;
+};
+
+/** Waits for the next page's own picture, for as long as nobody would notice, so there is something to grow into. */
+const arrived = async (): Promise<void> => {
+  for (let i = 0; i < 8 && document.querySelector("[data-carried]") === null; i++) await new Promise((r) => setTimeout(r, 15));
+};
+
 export const router = {
   get: (): Location => current,
   subscribe: (l: Listener): (() => void) => {
@@ -46,8 +70,19 @@ export const router = {
     // who asked for less motion, it is a plain change.
     const calm = document.visibilityState !== "visible" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!app || !inApp(current.path) || calm || !("startViewTransition" in document) || to.split("?")[0] === current.path) return move();
+    const path = to.split(/[?#]/)[0] ?? "";
+    document.documentElement.dataset["way"] = path === "/app" || current.path === "/app" ? "across" : wayOf(current.path, path);
+    const from = current.path;
+    const carried = carry(to);
     // A second move while one is fading ends the first; that is not an error to report.
-    document.startViewTransition(move).ready.catch(() => undefined);
+    document
+      .startViewTransition(async () => {
+        move();
+        if (carried) return arrived();
+        await new Promise((r) => setTimeout(r));
+        carry(from);
+      })
+      .ready.catch(() => undefined);
   },
   /** Writes the address without moving: the page is already showing what it says. */
   note(to: string): void {

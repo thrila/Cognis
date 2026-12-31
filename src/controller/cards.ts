@@ -29,6 +29,7 @@ const CARDS: Readonly<Record<string, string>> = {
   get_strategy_phases: "phases",
   set_variables: "variables",
   inspect_playbook: "inspect",
+  read_setup: "setup",
   optimize_playbook: "optimise",
   check_backtest: "check",
   run_scenario: "scenario",
@@ -47,6 +48,8 @@ const Frame = z.enum(TIMEFRAMES);
 const Tested = z.object({ symbol: z.string(), timeframe: Frame, result: z.object({ from: z.number(), to: z.number() }) });
 const Running = z.object({ symbol: z.string(), timeframe: Frame, created_at: z.number(), ended_at: z.number().nullable(), last: z.object({ at: z.number() }).nullable() });
 const Looked = z.object({ symbol: z.string(), timeframe: Frame });
+const Levelled = z.object({ symbol: z.string(), timeframe: Frame, candles: z.array(z.tuple([z.number()], z.number())), levels: z.object({}) });
+const Marked = z.object({ symbol: z.string(), timeframe: Frame, marks: z.array(z.object({ time: z.number() })).min(1) });
 /** As many bars as check_pattern lists hits for. */
 const LOOKED_BARS = 300;
 /** Bars of context before a deployment began. */
@@ -63,6 +66,20 @@ async function pricesFor(ctx: OpContext, tool: string, value: unknown): Promise<
   const looked = tool === "check_pattern" ? Looked.safeParse(value) : null;
   if (looked?.success === true) {
     const r = await ctx.services.execution.chart({ ...looked.data, bars: LOOKED_BARS });
+    return r.ok ? r.value : null;
+  }
+  const drawn = tool === "get_candles" ? Levelled.safeParse(value) : null;
+  if (drawn?.success === true) {
+    const { symbol, timeframe, candles } = drawn.data;
+    const r = await ctx.services.execution.chart({ symbol, timeframe, bars: Math.max(10, candles.length), to: (candles.at(-1)?.[0] ?? 0) + 1, levels: true }, true);
+    return r.ok ? r.value : null;
+  }
+  const marked = tool === "read_setup" ? Marked.safeParse(value) : null;
+  if (marked?.success === true) {
+    const { symbol, timeframe, marks } = marked.data;
+    const times = marks.map((m) => m.time);
+    const [first, last] = [Math.min(...times), Math.max(...times)];
+    const r = await ctx.services.execution.chart({ symbol, timeframe, bars: Math.min(600, Math.max(200, Math.ceil((last - first) / BAR_MS[timeframe]) + 120)), to: last + 40 * BAR_MS[timeframe], levels: true }, true);
     return r.ok ? r.value : null;
   }
   const running = tool === "get_deployment" ? Running.safeParse(value) : null;
@@ -97,13 +114,14 @@ export function fitted(prices: unknown, room: number): unknown {
     if (kept.candles.length < 20) return null;
     kept = halved(kept);
   }
-  return kept;
+  // The day's levels are one value a bar: once bars are joined they would stand at the wrong ones (MN-DL-3).
+  return kept.candles.length === read.data.candles.length ? kept : { ...kept, levels: undefined };
 }
 
 const Ref = z.string().regex(/^[A-Za-z0-9_-]{1,80}(@\d{1,9})?$/);
 const Shown = z.object({ playbook: Ref.optional().catch(undefined), deployment: Ref.optional().catch(undefined), id: Ref.optional().catch(undefined), symbol: Ref.optional().catch(undefined) });
 const RUNS: ReadonlySet<string> = new Set(["get_deployment", "start_deployment", "restart_deployment", "stop_deployment"]);
-const LOOKS: ReadonlySet<string> = new Set(["get_candles", "check_pattern"]);
+const LOOKS: ReadonlySet<string> = new Set(["get_candles", "check_pattern", "read_setup"]);
 const PAGES: Readonly<Record<string, string>> = { get_portfolio: "/app/portfolio", get_leaderboard: "/app/leaderboard", list_deployments: "/app/desk", list_alerts: "/app/alerts", test_product: "/app/baskets" };
 
 /** The page of the app that shows a result, for people whose chat draws no card. Null when it has none. */

@@ -1,3 +1,4 @@
+import { SetupService } from "../service/setups.js";
 import { AlertService } from "../service/alerts.js";
 import { LifecycleService } from "../service/lifecycle.js";
 import { PushService } from "../service/push.js";
@@ -33,6 +34,11 @@ import { newCatalogService } from "../service/catalog.js";
 import { EvidenceService } from "../service/evidence.js";
 import { HistoryService } from "../service/history.js";
 import { ScenarioService } from "../service/scenarios.js";
+import { HedgeRepository } from "../repository/hedges.js";
+import { HedgeService } from "../service/hedges.js";
+import { CopyRepository } from "../repository/copies.js";
+import { CopyService } from "../service/copies.js";
+import { StreamService } from "../service/stream.js";
 import { StrategyLogService } from "../service/strategy-log.js";
 import { PoolSignalService } from "../service/pool-signals.js";
 import { PromoService } from "../service/promos.js";
@@ -131,11 +137,12 @@ beforeEach(async () => {
   const executionRepo = new ExecutionRepository(db);
   const execution = new ExecutionService({ repo: executionRepo, venue: garuda, data, store: new MarketStore(new MarketStoreDao(db), data, garuda, clock), vault: await newVault("cd".repeat(32)), clock, random, notify, refCode: "COGNIS", reads: newAccountReads(clock), wake: () => undefined });
   const assetRepo = new AssetRepository(db);
-  const hunts = new HuntService({ repo: new HuntRepository(db), feed: jupiter, lists: new TokenLists(jupiter, clock), chain: null, clock, random, notify, wake: () => undefined });
+  const hunts = new HuntService({ repo: new HuntRepository(db), feed: jupiter, lists: new TokenLists(jupiter, clock), chain: null, wallets: null, clock, random, notify, wake: () => undefined });
   const profile = new ProfileService({ repo: new ProfileRepository(db), clock });
   const portfolio = new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, curves: new CurveRepository(db), clock });
   services = {
     ...base,
+    setups: new SetupService(execution),
     studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random, notify: null }),
     notify,
     watches: newWatchService({ watches: newWatchRepository(db), notify, clock, random }),
@@ -147,6 +154,9 @@ beforeEach(async () => {
     evidence: new EvidenceService(execution, { range: () => Promise.resolve([]) }),
     history: new HistoryService(executionRepo.playbooks, new EvidenceService(execution, { range: () => Promise.resolve([]) })),
     logs: new StrategyLogService(new StrategyLogRepository(db), clock),
+    hedges: new HedgeService({ repo: new HedgeRepository(db), data, store: new MarketStore(new MarketStoreDao(db), data, garuda, clock), funding: () => Promise.resolve(0.01), clock, random, notify, wake: () => undefined }),
+    copies: new CopyService({ repo: new CopyRepository(db), phoenix: { walletTrades: () => Promise.reject(new Error("down")) }, data, hunts, clock, random, notify, wake: () => undefined }),
+    stream: new StreamService(new StrategyLogRepository(db)),
     poolSignals: new PoolSignalService({ adapters: [], clock }),
     promos: new PromoService({ clock, entries: [], configs: [] }),
     profile,
@@ -198,6 +208,21 @@ describe("HTTP API", () => {
     expect((await call(`/api/v1/share/${"0".repeat(32)}`)).status).toBe(404);
     for (const method of ["POST", "PUT", "DELETE"]) expect((await call(`/api/v1/share/${"0".repeat(32)}`, { method, body: {} })).status, method).toBe(401);
     expect(String((await call("/api/v1/guide")).json)).toContain("Data by Coingecko API");
+  });
+
+  // MN-HG-1, MN-KS-2: opening or closing a hedge and raising a size have no tool, only the person's own routes.
+  it("keeps hedges and larger sizes out of the tool table", async () => {
+    const { key } = await services.auth.createUser(null, "test");
+    expect(OPERATIONS.map((o) => o.name).filter((n) => /hedge|exposure|trade_size/.test(n)).sort((a, b) => a.localeCompare(b))).toEqual(["get_exposure", "lower_trade_size"]);
+    for (const [method, path] of [["GET", "/hedges"], ["POST", "/hedges"], ["POST", "/hedges/hedge_aaaaaaaaaa/close"], ["POST", "/deployments/dep_aaaaaaaaaa/size"]] as const) expect((await call(`/api/v1${path}`, method === "GET" ? {} : { method, body: {} })).status, path).toBe(401);
+    expect((await call("/api/v1/hedges", { key })).json).toMatchObject({ data: { hedges: [] } });
+    expect((await call("/api/v1/tools/get_exposure", { method: "POST", key, body: {} })).json).toMatchObject({ data: { offer: null, hedge: null, paper: { net_usd: "0.00" } } });
+    expect((await call("/api/v1/hedges", { method: "POST", key, body: { market: "BTC", side: "up" } })).status).toBe(400);
+    expect((await call("/api/v1/hedges", { method: "POST", key, body: { market: "SOL", side: "short", size: "1", price: "100", loss_limit_usd: "5" } })).status).toBe(409);
+    expect((await call("/api/v1/hedges/nope/close", { method: "POST", key })).status).toBe(400);
+    expect((await call("/api/v1/hedges/hedge_aaaaaaaaaa/close", { method: "POST", key })).status).toBe(404);
+    expect((await call("/api/v1/deployments/dep_aaaaaaaaaa/size", { method: "POST", key, body: { risk_bps: "5" } })).status).toBe(400);
+    expect((await call("/api/v1/deployments/dep_aaaaaaaaaa/size", { method: "POST", key, body: { risk_bps: 5 } })).status).toBe(404);
   });
 
   it("runs the agent workflow over HTTP", async () => {
@@ -409,6 +434,21 @@ describe("public profiles over HTTP", () => {
   });
 });
 
+describe("following strategies over HTTP", () => {
+  it("MN-WL-6: streams with a key only, resumes by the last id, and refuses another's run", async () => {
+    const { key } = await services.auth.createUser(null, "s");
+    const get = (path: string, headers: Record<string, string> = {}) => app.request(`/api/v1/stream${path}`, { headers: { authorization: `Bearer ${key}`, ...headers } });
+    expect((await app.request("/api/v1/stream")).status).toBe(401);
+    const s = await get("?max_s=0");
+    expect(s.headers.get("content-type")).toContain("text/event-stream");
+    expect(await s.text()).toMatch(/event: from\ndata: \{"cursor":0\}\nid: 0/);
+    expect(await (await get("?max_s=0&after=3", { "last-event-id": "7" })).text()).toContain("id: 7");
+    expect((await get("?run=dep_aaaaaaaaaa")).status).toBe(404);
+    expect((await get("?after=-1")).status).toBe(400);
+    expect((await call("/api/v1/tools/watch_strategies", { method: "POST", key, body: {} })).status).toBe(200);
+  });
+});
+
 describe("notifications over HTTP", () => {
   it("notifies, lists the inbox, marks read, and links Telegram only with the bot secret", async () => {
     const { key } = await services.auth.createUser(null, "n");
@@ -617,6 +657,34 @@ describe("venue execution over HTTP and MCP", () => {
     const saved = z.object({ playbook: z.string() }).parse(JSON.parse(made.content[0]?.text ?? "null")).playbook;
     const again = Called.parse(await send(5, "tools/call", { name: "backtest_playbook", arguments: { playbook: saved } })).result;
     expect(JSON.stringify(shown(again.content))).toMatch(new RegExp(`/app/playbooks/${saved.split("@")[0] ?? ""}"}$`));
+  });
+
+  // SPEC.md "Day levels": the page and the agent's card get the same levels, and the model is spared each day's whole profile.
+  it("reads marked bars over MCP, saves nothing, and draws the levels on its card", async () => {
+    const key = await signIn();
+    const plain = garuda.candles;
+    garuda.candles = async (...asked) => (await plain(...asked)).map((c, i) => ({ ...c, high: c.high + 1_000_000n * BigInt(i % 7), volume: 100_000_000n }));
+    const Levels = z.object({ vwap: z.array(z.number().nullable()), days: z.array(z.object({ rows: z.array(z.unknown()).optional() })) });
+    const Chart = z.object({ candles: z.array(z.tuple([z.number()], z.number())), levels: Levels.optional() });
+    const chart = Data(Chart).parse((await call("/api/v1/chart?symbol=SOL&timeframe=1h&bars=200&levels=1", { key })).json).data;
+    expect(chart.levels?.vwap).toHaveLength(chart.candles.length);
+    expect(chart.levels?.days.length).toBeGreaterThan(1);
+    expect(chart.levels?.days.every((d) => (d.rows?.length ?? 0) > 0)).toBe(true);
+    expect(Data(Chart).parse((await call("/api/v1/chart?symbol=SOL&timeframe=1h&bars=200", { key })).json).data.levels).toBeUndefined();
+    expect((await call("/api/v1/chart?symbol=SOL&levels=yes", { key })).status).toBe(400);
+    const send = async (name: string, args: unknown) => (await call("/mcp", { method: "POST", key, headers: { accept: "application/json, text/event-stream" }, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } } })).json;
+    const Called = Rpc(z.object({ content: z.array(z.object({ text: z.string() })), _meta: z.object({ [CARD_META]: z.object({ kind: z.string(), prices: Chart }) }) }));
+    const bars = Called.parse(await send("get_candles", { symbol: "SOL", timeframe: "1h", bars: 200, levels: true })).result;
+    expect(bars.content[0]?.text).toContain("vwap");
+    expect(bars.content[0]?.text).not.toContain('"rows"');
+    expect(bars._meta[CARD_META]?.prices.levels?.days.some((d) => (d.rows?.length ?? 0) > 0)).toBe(true);
+    const time = chart.candles[45]?.[0] ?? 0;
+    const read = Called.parse(await send("read_setup", { symbol: "SOL", timeframe: "1h", marks: [{ time, side: "long" }], line: "sma(low, 1) - 0.01" })).result;
+    expect(read._meta[CARD_META]?.kind).toBe("setup");
+    expect(read._meta[CARD_META]?.prices.candles.some((c) => c[0] === time)).toBe(true);
+    expect(read.content[0]?.text).toContain("every_time");
+    // MN-DL-4: reading makes nothing.
+    expect(JSON.stringify((await call("/api/v1/playbooks", { key })).json)).not.toContain("own line");
   });
 
   it("serves stored bars as a CSV file, to signed-in people only", async () => {

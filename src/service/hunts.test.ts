@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { FakeChain, FakeJupiter, MINT, signing, token } from "../../test/fake-jupiter.js";
 import { sqliteDb, type TestDb } from "../../test/sqlite-db.js";
-import { decodeHunt, HuntInput, type Token } from "../core/hunt.js";
+import { SOL_MINT, type WalletReader } from "../platform/jupiter.js";
+import { decodeHunt, HuntInput, type Token, type TokenTrade } from "../core/hunt.js";
 import { seededRandom } from "../core/random.js";
 import { fixedClock } from "../platform/clock.js";
 import { HuntRepository } from "../repository/hunts.js";
@@ -41,7 +42,7 @@ afterEach(() => {
   db.close();
 });
 const fresh = (over: Partial<Token> = {}): Token => token({ createdAt: clock.now() - 1_800_000, ...over });
-const make = (over: Partial<HuntDeps> = {}): HuntService => new HuntService({ repo: new HuntRepository(db), feed, lists: new TokenLists(feed, clock), chain, clock, random: () => seededRandom(seed++), notify: { system: (_u, n) => (told.push(n), Promise.resolve("ntf_aaaaaaaaaa")) }, wake: () => undefined, ...over });
+const make = (over: Partial<HuntDeps> = {}): HuntService => new HuntService({ repo: new HuntRepository(db), feed, lists: new TokenLists(feed, clock), chain, wallets: null, clock, random: () => seededRandom(seed++), notify: { system: (_u, n) => (told.push(n), Promise.resolve("ntf_aaaaaaaaaa")) }, wake: () => undefined, ...over });
 const value = <T extends z.ZodType>(schema: T, r: { ok: boolean; value?: unknown; error?: unknown }): z.output<T> => {
   if (!r.ok) throw new Error(JSON.stringify(r.error));
   return schema.parse(r.value);
@@ -514,4 +515,122 @@ describe("live hunts", () => {
 
 it("writes SOL plainly", () => {
   expect([0n, 1_000_000_000n, -103_000_000n, 1_234_567_899n, 5n].map(sol)).toEqual(["0.00", "1.00", "-0.103", "1.234567", "0.000000"]);
+});
+
+describe("copying a wallet's tokens", () => {
+  const THEM = "9".repeat(40);
+  type Read = Awaited<ReturnType<WalletReader["trades"]>>;
+  let reads: (Read | Error)[];
+  let afters: (string | null)[];
+  const wallets: WalletReader = { trades: (_w, after) => (afters.push(after), ((r) => (r instanceof Error ? Promise.reject(r) : Promise.resolve(r)))(reads.shift() ?? { trades: [], missed: false, newest: null })) };
+  // The fake pays 0.1 SOL's worth at the token's price; the wallet paid the same rate.
+  const rate = async (): Promise<{ paid: bigint; got: bigint }> => ({ paid: 100_000_000n, got: (await feed.quote(SOL_MINT, MINT, 100_000_000n)).out });
+  const bought = async (over: Partial<TokenTrade> = {}): Promise<Read> => {
+    const r = await rate();
+    return { trades: [{ mint: MINT, at: clock.now(), before: 0n, after: r.got, paid: r.paid, ...over }], missed: false, newest: "s2" };
+  };
+  const start = async (s: HuntService, over: object = {}): Promise<string> => value(z.object({ hunt: z.string() }), await s.launchCopy(U, HuntInput.parse({ ...HUNT, exit: { ...HUNT.exit, max_hold_min: 1_000 }, follow: { wallet: THEM, max_delay_s: 60, max_gap_pct: 5, ...over } }))).hunt;
+  const first: Read = { trades: [], missed: false, newest: "s1" };
+  beforeEach(() => {
+    reads = [first];
+    afters = [];
+  });
+  const held = async (s: HuntService, id: string) => (await look(s, id)).held.map((h) => h.mint);
+
+  it("buys only what the wallet has just bought, and sells when it sells half", async () => {
+    const s = make({ wallets });
+    const id = await start(s);
+    await step(s);
+    // A token that matches every filter is left alone: the wallet has not bought it.
+    expect(await held(s, id)).toEqual([]);
+    reads = [await bought()];
+    await step(s, 10_000);
+    expect(await held(s, id)).toEqual([MINT]);
+    expect(afters).toEqual([null, "s1"]);
+    reads = [{ trades: [{ mint: MINT, at: clock.now(), before: 100n, after: 51n, paid: -5n }], missed: false, newest: "s3" }];
+    await step(s, 10_000);
+    expect(await held(s, id)).toEqual([MINT]);
+    reads = [{ trades: [{ mint: MINT, at: clock.now(), before: 100n, after: 50n, paid: -5n }], missed: false, newest: "s4" }];
+    await step(s, 10_000);
+    expect((await look(s, id)).trades.map((t) => t.exit)).toEqual(["signal"]);
+  });
+  it("never copies what the wallet did before the copy began", async () => {
+    const s = make({ wallets });
+    const id = await start(s);
+    reads = [{ ...(await bought()), newest: "s1" }];
+    await step(s);
+    await step(s, 10_000);
+    expect(await held(s, id)).toEqual([]);
+  });
+  it("MN-WL-5: leaves a trade that is too old, too far in price, topped up, or already sold", async () => {
+    const { paid, got } = await rate();
+    // The copy's own 1% slippage counts: it pays 1/0.99 of the rate, so with 5% allowed the wallet's
+    // price may be as low as 1/(0.99 x 1.05) = 0.96201 of it, and as high as 1/(0.99 x 0.95) = 1.06326.
+    const cases: [Partial<TokenTrade>, number][] = [
+      [{}, 1],
+      [{ paid: (paid * 9_621n) / 10_000n }, 1],
+      [{ paid: (paid * 9_619n) / 10_000n }, 0],
+      [{ paid: (paid * 10_632n) / 10_000n }, 1],
+      [{ paid: (paid * 10_634n) / 10_000n }, 0],
+      [{ paid: null }, 0],
+      [{ paid: 0n }, 0],
+      [{ before: 1n }, 0],
+      [{ at: T0 - 100_000 }, 0],
+      [{ at: T0 + 900_000 }, 0],
+    ];
+    for (const [over, want] of cases) {
+      db.close();
+      db = sqliteDb();
+      await db.prepare("INSERT INTO users (id, created_at) VALUES (?, 0)").bind(U).run();
+      const s = make({ wallets });
+      reads = [first];
+      const id = await start(s);
+      await step(s);
+      const b = await bought(over);
+      reads = [{ ...b, trades: b.trades.map((t) => ({ ...t, after: t.after === 0n ? 0n : got })) }];
+      await step(s, 10_000);
+      expect(await held(s, id), JSON.stringify(Object.keys(over))).toHaveLength(want);
+    }
+    const s = make({ wallets });
+    reads = [first];
+    const id = await start(s);
+    await step(s);
+    const b = await bought();
+    reads = [{ ...b, trades: [...b.trades, { mint: MINT, at: clock.now(), before: got, after: 0n, paid: -1n }] }];
+    await step(s, 10_000);
+    expect(await held(s, id)).toEqual([]);
+  });
+  it("MN-WL-5: counts the time its own quotes take towards the delay", async () => {
+    const waits = { list: feed.list.bind(feed), swap: feed.swap.bind(feed), tokens: feed.tokens.bind(feed), quote: async (...a: Parameters<FakeJupiter["quote"]>) => (clock.advance(31_000), feed.quote(...a)) };
+    const s = make({ wallets, feed: waits });
+    const id = await start(s);
+    await step(s);
+    const b = await bought();
+    reads = [b];
+    await step(s, 10_000);
+    expect(await held(s, id)).toEqual([]);
+  });
+  it("keeps its own stop when the wallet cannot be read, and lets go when trades were missed", async () => {
+    const s = make({ wallets });
+    const id = await start(s);
+    await step(s);
+    reads = [await bought()];
+    await step(s, 10_000);
+    reads = [new Error("down"), new Error("down")];
+    await step(s, 20_000);
+    expect(await held(s, id)).toEqual([MINT]);
+    const log = z.array(z.object({ name: z.string() })).parse((await db.prepare("SELECT name FROM strategy_log WHERE run_id = ? AND kind = 'note'").bind(id).all()).results);
+    expect(log.map((l) => l.name)).toEqual(["wallet not read"]);
+    reads = [{ trades: [], missed: true, newest: "s9" }];
+    await step(s, 20_000);
+    expect(await held(s, id)).toEqual([]);
+  });
+  it("MN-WL-4: can never go live, and says so when wallets cannot be read here", async () => {
+    const s = make({ wallets });
+    const id = await start(s);
+    await db.prepare("UPDATE hunts SET state_json = json_set(state_json, '$.ranMs', 999999999, '$.closed', 99, '$.net', '5') WHERE id = ?").bind(id).run();
+    expect(await s.startLive(U, { trial: id, wallet: THEM, confirm: LIVE_CONFIRMATION })).toMatchObject({ ok: false, error: { code: "conflict" } });
+    expect(await s.get(U, id)).toMatchObject({ ok: true, value: { mode: "paper", live_open: false, trial: null } });
+    expect(await make().launchCopy(U, HuntInput.parse({ ...HUNT, follow: { wallet: THEM } }))).toMatchObject({ ok: false, error: { code: "conflict", path: "wallet" } });
+  });
 });

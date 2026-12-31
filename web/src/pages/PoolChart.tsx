@@ -40,7 +40,7 @@ export function PoolChart(props: { pool: Pool; tapes: readonly Tape[] }): ReactN
       </div>
       {res.state === "loading" ? <Skeleton className="h-64 w-full" /> : null}
       {res.state === "error" ? <Failure what="This pool's prices" error={res.error} retry={res.retry} /> : null}
-      {res.state === "ready" ? <PriceChart title={pairLabel(pool) ?? "Pool"} look="line" format={of === "price" ? tokenPrice : shortUsd} bars={bars} height={260} source={`${on.some((t) => t.id === tape && isSynthetic(t.started_at)) ? "Made up for testing" : "Recorded from CoinGecko"}, a reading every ${String(res.data.tick_seconds)} s. The newest ${String(bars.length)} readings.`} summary={`${String(bars.length)} readings of the pool's ${of}.`} /> : null}
+      {res.state === "ready" ? <PriceChart title={pairLabel(pool) ?? "Pool"} look="line" format={of === "price" ? tokenPrice : shortUsd} bars={bars} height={260} source={`${on.some((t) => t.id === tape && isSynthetic(t.started_at)) ? "Simulated" : "Recorded from CoinGecko"}, a reading every ${String(res.data.tick_seconds)} s. The newest ${String(bars.length)} readings.`} summary={`${String(bars.length)} readings of the pool's ${of}.`} /> : null}
     </div>
   );
 }

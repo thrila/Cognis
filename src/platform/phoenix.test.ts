@@ -91,7 +91,7 @@ describe("Garuda with Phoenix beside it", () => {
   const candle = (close: bigint): Candle => ({ time: H, open: close, high: close, low: close, close });
   const no = (why: string) => () => Promise.reject(new VenueError(503, why));
   const garuda = (candles: Venue["candles"]): Venue => ({ rules: () => Promise.resolve([{ ...OWN_ACCOUNT, id: "squire", name: "Squire" }]), markets: () => Promise.resolve([]), candles, key: no("key"), account: no("account"), order: () => Promise.resolve({ kind: "unknown", reason: "garuda" }) });
-  const phoenix = (candles: Venue["candles"]) => ({ assets: () => Promise.resolve([]), prices: () => Promise.resolve([]), depth: () => Promise.reject(new Error("no book")), candles });
+  const phoenix = (candles: Venue["candles"]) => ({ assets: () => Promise.resolve([]), prices: () => Promise.resolve([]), depth: () => Promise.reject(new Error("no book")), candles, walletTrades: () => Promise.reject(new Error("no wallet")) });
   const [g, p] = [() => Promise.resolve([candle(1n)]), () => Promise.resolve([candle(2n)])];
   it("asks Garuda first and Phoenix when it fails, the other way round to fill the store", async () => {
     const close = async (v: Pick<Venue, "candles">) => (await v.candles("SOL", "1h", 0, H))[0]?.close;
@@ -104,5 +104,51 @@ describe("Garuda with Phoenix beside it", () => {
     expect((await v.rules()).map((r) => r.id)).toEqual(["squire", "phoenix"]);
     await expect(v.account({ secret: "s", accountId: null })).rejects.toThrow("account");
     expect(await v.order({ secret: "s", accountId: null }, { symbol: "SOL", side: "buy", size: 1n, reduceOnly: false, stop: null, take: null }, "i")).toEqual({ kind: "unknown", reason: "garuda" });
+  });
+});
+
+describe("a wallet's trades on Phoenix", () => {
+  const W = "9".repeat(40);
+  // The shape in Phoenix's published schema. Its API did not answer on the day this was written.
+  const fill = (slot: number, before: string, after: string, delta: string, over: object = {}) => ({ userId: 1, traderId: 2, traderPdaIndex: 0, subaccountIndex: 1, marketSymbol: "SOL", timestamp: "2026-12-31T10:00:00.250Z", slot, slotIndex: 3, eventIndex: 4, instructionIndex: 5, instructionType: "PlaceMarketOrder", baseLotsBefore: before, baseLotsAfter: after, baseLotsDelta: delta, price: "123.456789015", realizedPnl: "0", fees: "0.1", liquidity: "taker", tradeType: "market", ...over });
+  const pages = (...bodies: object[]): { fetcher: VenueFetch; asked: string[] } => {
+    const asked: string[] = [];
+    return { asked, fetcher: (url) => (asked.push(url), Promise.resolve({ status: 200, text: () => Promise.resolve(JSON.stringify(bodies[asked.length - 1] ?? { data: [], hasMore: false })) })) };
+  };
+  it("reads each fill exactly, oldest first, and only those after the last seen", async () => {
+    const { fetcher, asked } = pages({ data: [fill(9, "0.5", "-0.25", "-0.75"), fill(8, "0", "0.5", "0.5"), fill(7, "1", "0", "-1")], hasMore: true, nextCursor: "x" });
+    const r = await newPhoenix(fetcher).walletTrades(W, [7, 3, 5, 4]);
+    expect(r.missed).toBe(false);
+    expect(r.trades.map((t) => t.place)).toEqual([[8, 3, 5, 4], [9, 3, 5, 4]]);
+    expect(r.trades[1]).toEqual({ place: [9, 3, 5, 4], at: Date.UTC(2026, 11, 31, 10, 0, 0, 250), symbol: "SOL", book: "0/1", before: 5n * 10n ** 17n, after: -25n * 10n ** 16n, price: 12_345_678_902n });
+    expect(asked).toEqual([`https://perp-api.phoenix.trade/v1/trader/${W}/trades-history?limit=100`]);
+  });
+  it("starts from the newest alone", async () => {
+    const start = pages({ data: [fill(8, "0", "1", "1"), fill(9, "1", "2", "1")], hasMore: true, nextCursor: "x" });
+    expect((await newPhoenix(start.fetcher).walletTrades(W, null)).trades.map((t) => t.place[0])).toEqual([9]);
+    expect(start.asked).toHaveLength(1);
+    expect(await newPhoenix(pages().fetcher).walletTrades(W, null)).toEqual({ trades: [], missed: false });
+  });
+  it("goes back page by page, once for each trade, and says when it could not reach the last one seen", async () => {
+    const page = (n: number, next: string | null) => ({ data: [fill(n, "0", "1", "1"), fill(n - 1, "1", "0", "-1")], hasMore: next !== null, nextCursor: next });
+    const two = pages(page(9, "a b"), page(8, "c"));
+    const r = await newPhoenix(two.fetcher).walletTrades(W, [7, 3, 5, 4]);
+    expect([r.trades.map((t) => t.place[0]), r.missed, two.asked[1]?.split("&")[1]]).toEqual([[8, 9], false, "cursor=a%20b"]);
+    const far = pages(page(9, "a"), page(7, "b"), page(5, "c"), page(3, null));
+    expect(await newPhoenix(far.fetcher).walletTrades(W, [1, 0, 0, 0])).toMatchObject({ missed: true });
+    expect(far.asked).toHaveLength(3);
+    expect(await newPhoenix(pages({ ...page(9, null), hasMore: true }).fetcher).walletTrades(W, [1, 0, 0, 0])).toMatchObject({ missed: true });
+  });
+  // Invariant: a fill whose amounts do not add up is never read as a trade, so its side is never guessed.
+  it("refuses a record it cannot make sense of", async () => {
+    const bad = [fill(1, "0", "5", "-5"), fill(1, "x", "5", "5"), fill(1, "0", "5", "5", { price: "0" }), fill(1, "0", "5", "5", { timestamp: "soon" }), fill(1, "0", "5", "5", { slot: null })];
+    for (const f of bad) await expect(newPhoenix(pages({ data: [f], hasMore: false }).fetcher).walletTrades(W, null)).rejects.toThrow(VenueError);
+    await fc.assert(
+      fc.asyncProperty(fc.integer({ min: -1_000_000_000, max: 1_000_000_000 }), fc.integer({ min: -1_000_000_000, max: 1_000_000_000 }), fc.integer({ min: -3, max: 3 }), async (b, d, off) => {
+        const text = (v: number): string => `${v < 0 ? "-" : ""}${String(Math.floor(Math.abs(v) / 1_000))}.${String(Math.abs(v) % 1_000).padStart(3, "0")}`;
+        const got = await newPhoenix(pages({ data: [fill(1, text(b), text(b + d + off), text(d))], hasMore: false }).fetcher).walletTrades(W, null).then((r) => r.trades[0], () => null);
+        expect(got === null ? null : [got?.before, got?.after]).toEqual(off === 0 ? [BigInt(b) * 10n ** 15n, BigInt(b + d) * 10n ** 15n] : null);
+      }),
+    );
   });
 });

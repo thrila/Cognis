@@ -16,6 +16,8 @@ export interface Candle {
   readonly high: bigint;
   readonly low: bigint;
   readonly close: bigint;
+  /** What traded in the bar, 1e-8 of the market's own unit. Left out when it is not known, which is not the same as none. */
+  readonly volume?: bigint;
 }
 
 export interface Market {
@@ -117,7 +119,7 @@ export const GarudaMarkets = z
   .transform((r): Market[] => r.markets.filter((m) => m !== null).filter((m) => !(m.symbol.startsWith("USD") && m.symbol.length === 6)));
 
 export const GarudaCandles = z
-  .object({ candles: z.array(z.object({ time: z.number().int().positive(), open: Price, high: Price, low: Price, close: Price })) })
+  .object({ candles: z.array(z.object({ time: z.number().int().positive(), open: Price, high: Price, low: Price, close: Price, volume: scaled(PRICE_SCALE).nullish().catch(null) })) })
   .transform((r): Candle[] => {
     // One bar per time, oldest first; a high or low that misses the body is widened to it.
     const byTime = new Map(r.candles.map((c) => [c.time, c]));
@@ -126,7 +128,11 @@ export const GarudaCandles = z
       .map((c) => {
         const top = c.open > c.close ? c.open : c.close;
         const bottom = c.open < c.close ? c.open : c.close;
-        return { time: c.time, open: c.open, close: c.close, high: c.high > top ? c.high : top, low: c.low < bottom ? c.low : bottom };
+        const [high, low] = [c.high > top ? c.high : top, c.low < bottom ? c.low : bottom];
+        // Bars from before Phoenix listed a market come from elsewhere with a volume of 0. A price
+        // cannot move without a trade, so a bar that moved on 0 is one whose volume is not known.
+        const known = c.volume != null && (c.volume > 0n || (c.volume === 0n && high === low));
+        return { time: c.time, open: c.open, close: c.close, high, low, ...(known && c.volume != null ? { volume: c.volume } : {}) };
       });
   });
 

@@ -246,6 +246,26 @@
   ::view-transition-new(root) {
     animation: page-fade 240ms ease-out both;
   }
+  /* Into a page the view moves closer, out of it the view moves back. */
+  [data-way="in"]::view-transition-old(root) {
+    animation-name: page-pass;
+  }
+  [data-way="in"]::view-transition-new(root) {
+    animation-name: page-near;
+  }
+  [data-way="out"]::view-transition-old(root) {
+    animation-name: page-drop;
+  }
+  [data-way="out"]::view-transition-new(root) {
+    animation-name: page-far;
+  }
+  ::view-transition-group(carried) {
+    animation-duration: 280ms;
+    animation-timing-function: var(--ease-out);
+  }
+  .page-head [data-carried] {
+    view-transition-name: carried;
+  }
   ::view-transition-group(frame),
   ::view-transition-group(topbar) {
     animation-duration: 1ms;
@@ -258,6 +278,18 @@
 }
 @keyframes page-in {
   from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes page-pass {
+  to { opacity: 0; transform: scale(1.03); }
+}
+@keyframes page-near {
+  from { opacity: 0; transform: scale(0.97); }
+}
+@keyframes page-drop {
+  to { opacity: 0; transform: scale(0.97); }
+}
+@keyframes page-far {
+  from { opacity: 0; transform: scale(1.03); }
 }
 @keyframes page-out {
   to { opacity: 0; }
@@ -476,6 +508,94 @@
 .chart-key .line {
   width: 16px;
   height: 2px;
+}
+.chart-key .line.dashed {
+  background: repeating-linear-gradient(90deg, var(--text-2) 0 4px, transparent 4px 7px);
+}
+.chart-box:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 4px;
+  border-radius: var(--r-item);
+}
+figure:fullscreen {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  background: var(--bg);
+}
+figure:fullscreen .chart-box {
+  flex: 1;
+  min-height: 0;
+}
+figure:fullscreen .chart-canvas {
+  height: 100% !important;
+}
+.standouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.standout {
+  display: grid;
+  gap: 12px;
+  transition: border-color var(--dur-fast);
+}
+.standout:hover {
+  border-color: var(--accent-line);
+}
+.setup-levels {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.setup-level {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  text-align: left;
+}
+button.setup-level:hover {
+  border-color: var(--control-border);
+}
+.setup-level[aria-pressed="true"],
+.setup-level[data-on="true"] {
+  border-color: var(--accent-line);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.setup-times {
+  max-height: 260px;
+  overflow: auto;
+  border-block: 1px solid var(--border);
+}
+.setup-times table {
+  width: 100%;
+  font-size: var(--fs-note);
+}
+.setup-times :is(th, td) {
+  padding: 6px 12px 6px 0;
+  text-align: right;
+}
+.setup-times :is(th, td):first-child {
+  text-align: left;
+}
+.setup-times th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--text-2);
+  font-weight: 500;
 }
 .chart-key .dot {
   width: 8px;

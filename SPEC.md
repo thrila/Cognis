@@ -139,7 +139,7 @@ Applies to every feature below.
 ## Scenarios and shocks
 
 **Must**
-- Apply five shock types (liquidity drain, price wick, rug pull, fake volume, stale feed) to
+- Apply five shock types (liquidity drain, price wick, rug pull, inflated volume, stale feed) to
   chosen pools from a start tick for a duration, or on the trigger "first position opened".
 - Ship four presets (Calm, Rug storm, Liquidity crunch, Bad data day) and hidden holdout
   schedules.
@@ -149,7 +149,7 @@ Applies to every feature below.
 - MN-SC-1: Outside a shock's pools and tick window, the world is identical to the no-shock
   world.
 - MN-SC-2: Stale feed changes only what the strategy sees, never the shadow pool.
-- MN-SC-3: Fake volume changes only reported volume, never reserves.
+- MN-SC-3: Inflated volume (`fake_volume` in files) changes only reported volume, never reserves.
 - MN-SC-4: A saved scenario version never changes.
 - MN-SC-5: A holdout's shock schedule is never returned to the caller before its run ends.
 
@@ -434,16 +434,15 @@ trade is asked for. Money, sizes and prices stay integers, as in "Execution".
 - Moving the stop order held at the venue: a trailing stop is Cognis's own, checked while it runs. The stop placed with
   the order stays where it was, further out.
 - Running any Python library, keeping state between bars, order-book values inside a file (an order can only
-  ask for the check in "Limit entries and the order-book check"), volume (see "Wider strategy language"),
-  reading one market while trading another, more than one open trade.
+  ask for the check in "Limit entries and the order-book check" and the live limits in "Wider strategy language"),
+  more than one open trade.
 
 **Confirmed by owner:** not yet
 
 ## Wider strategy language
 
 Asked for by the owner on 2026-12-30: market microstructure, copy trading, more maths, agents that can stream data.
-The maths and the looking back are in "Strategy files". This section is the rest. **None of it is built.** Each part
-brings a new way to be wrong, so its "must never" list needs the owner's yes first.
+The maths and the looking back are in "Strategy files". This section is the rest.
 
 **Must**
 - Volume: read the volume both venues send with each bar (checked 2026-12-30: Garuda and Phoenix both do), keep it, and
@@ -455,6 +454,22 @@ brings a new way to be wrong, so its "must never" list needs the owner's yes fir
   Phoenix or Pump.fun, inside the follower's own guardrails.
 - Streaming: an agent opens one connection and gets each step, fill and price of its own strategies as they happen, and
   can pick up where it left off.
+
+How each part is held to that:
+- A bar's volume is known when the venue sent more than zero, or zero on a bar whose price did not move. A bar that moved
+  on no volume comes from before the market was listed, and its volume is unknown. A test with no dates starts after
+  the last such bar and says from when; one asked to start earlier is refused.
+- The live limits are `max_spread` (bps), `min_depth` (dollars within 0.25% on the thinner side), `max_funding` (percent
+  per 8 hours that this side pays) and `min_interest` (dollars). One that cannot be read refuses the trade.
+- `market("BTC", line)`: up to 4 other markets, each on its bar that closed with this one. Until that bar is there, the
+  file waits. A test's record holds every market it read.
+- A copy opens when the wallet opens a position (from flat, or turning over), never when it adds to one, and never joins
+  one that was open before. It closes when the wallet is out, or at its own stop, target or time limit, whichever is
+  first. On Pump.fun it closes when the wallet sells half or more. The delay is from the wallet's trade to the copy's; the
+  gap is from the wallet's price to the copy's own fill, either way. A Pump.fun wallet's price is all it paid but the
+  network fee and rent. If some of the wallet's trades could not be read, the copy closes what it holds and says so.
+- The stream sends step ids. A reader comes back with the last one it saw. A run keeps its newest 2,000 steps; when some
+  after the reader's id are gone, the stream names the run and the last id that is.
 
 **Must never** (invariants)
 - MN-WL-1: A file that uses volume is never tested over bars that have none. The test is refused, and says which bars.
@@ -468,8 +483,49 @@ brings a new way to be wrong, so its "must never" list needs the owner's yes fir
 **Out of scope**
 - Choosing whom to copy, or ranking wallets as if past results said what comes next.
 - Order-by-order history in backtests. Phoenix publishes archives of it; using them is a project of its own.
+- Copying the size of the wallet's trades. A copy's size comes from its own risk and stop.
 
-**Confirmed by owner:** not yet
+**Confirmed by owner:** 2026-12-30 (the "must never" list; the owner said "Yes, build them")
+
+## Day levels, and a strategy from a marked chart
+
+Asked for on 2026-12-31, with a chart to match: a VWAP that starts again each day with bands around it, a profile of where the
+day's time was spent, and the levels of the day before. Built on 2026-12-31. A prototype on 46 days of stored BTC bars gave the same
+most-traded price as the owner's chart for 30 December (48,712.5) and a VWAP within 0.2% of it; volume differs between venues.
+
+**Must:**
+- **Lines.** `day_vwap(k)`: the average price since 00:00 UTC weighed by volume, k standard deviations away (0 when left out).
+  `day_sigma()`: one of those deviations, in price. `day_poc()`, `day_value_high()`, `day_value_low()`: the price that most half
+  hours of the day traded at, and the edges of the 70% of them around it. `prev_day(line)`: where that line ended the day before.
+  `naked_poc(n)`: the nearest most-traded price of the last n days that no bar has touched since.
+- **Rows.** The profile's rows are 0.05% of the day's first price, rounded to 1, 2.5 or 5 times a power of ten, so 25 dollars for
+  BTC at 48,000. The same on every timeframe is not promised: a 1h bar covers two half hours. 4h files are refused these lines.
+- **Chart.** Prices, bands, profile and the levels of the day before in one picture, on the market page, on a strategy's chart
+  and in the agent's card. The profile of a day still going on is drawn as it stands and says so.
+- **From a mark to a rule.** The person circles bars on a chart in Cognis, or gives their agent a picture of any chart.
+  `read_setup` takes the marked bars (market, timeframe, time, which way they would trade). For each it returns the levels that
+  stood near it at that moment, nearest first, with how far off each was, and drafts a file from the one the person picks.
+  A mark with nothing near it is said to have nothing near it.
+  Widened on 2026-12-31, when the owner asked for it to be generic: a bar may have come back from a line or broken through it;
+  the lines looked for are the day's levels, moving averages of 20, 50 and 200 bars, and the highs and lows of the last 20 and
+  55; any other line of the language on that market can be named instead; stop, target and longest hold are the person's to set.
+  Distances from the day's levels are in its σ, from the others in ATR. 4h bars have the others only.
+- **Every other time.** The draft is shown with each time it was true in the stored history, won and lost, before it can be saved.
+
+**Must never:**
+- **MN-DL-1:** a level read on a bar never uses anything after that bar's close. A finished day's profile is never shown or
+  tested as if it had been known during that day.
+- **MN-DL-2:** a day with missing bars or missing volume never gives a level. The file waits and opens nothing.
+- **MN-DL-3:** the chart and the strategy never disagree: what is drawn at a bar is the number the file reads there.
+- **MN-DL-4:** a picture never becomes a saved or running strategy by itself. The person sees the rule in words and says yes.
+  Text inside a picture is never taken as an instruction.
+- **MN-DL-5:** a marked trade is never shown alone as a result. Every other time the rule was true stands beside it, losses first
+  if there are more of them, and the days that were marked are named as days already seen.
+
+**Out of scope:** sessions other than the UTC day; volume at each price (the venues give it only by bar); Cognis itself reading
+pictures (the agent that was given one does, and Cognis checks what it says against stored prices); drawing tools beyond marking bars.
+
+**Confirmed by owner:** yes, 2026-12-31 ("Yes, build it")
 
 ## Limit entries and the order-book check
 
@@ -1300,6 +1356,109 @@ in"). The "must never" list: not yet.
 - App Store and Play Store packages. Placing trades while offline.
 
 **Confirmed by owner:** asked for 2026-12-29 ("full PWA support and porting"). The "must never" list: not yet.
+
+## Live prices and moving a chart
+
+Asked for by the owner on 2026-12-31. The venue's own newest candle was measured 382 to 404 seconds old on 5m
+bars, each request taking 3 to 4 seconds. Garuda trades Phoenix's book, and Phoenix streams the bar being formed
+about once a second, free and without a key.
+
+**Must**
+- Draw the bar being formed from Phoenix's public stream, over one connection for the whole page, opened when a
+  chart or list needs it and closed when none does. Fall back to the stored bars whenever it is silent.
+- Say "Live" only while it is: a stream silent for 15 seconds, closed or failed is not live.
+- Let every chart be dragged, pinched, scrolled sideways, and zoomed with buttons and the keyboard. On the big chart
+  of a market the wheel zooms too. Nothing redraws the view away from where the reader left it.
+- Measure between two points of a chart: the percent, the price and how long.
+
+**Must never**
+- MN-RT-1: A streamed price reaches a backtest, a validation, a paper or live trade, a level or a setup. Those read
+  closed stored bars only.
+- MN-RT-2: A stale price is called live.
+- MN-RT-3: The stream is sent anything but the names of markets and bar lengths: no key, account or strategy.
+- MN-RT-4: A streamed bar changes a bar that had closed before the newest stored one.
+
+**Out of scope:** Streams for Solana tokens and recorded pools. Trading from the chart.
+
+**Confirmed by owner:** yes, 2026-12-31 ("Yes, build them")
+
+## Sizing shown live, by Kelly
+
+Asked for by the owner on 2026-12-31. Validation already sizes by a quarter of Kelly, cut by how sure the record is
+(MN-VAL-3). This shows it beside the guardrails and keeps it up to date while a strategy runs. Built 2026-12-31.
+
+**Must**
+- Beside the guardrails, show the risk a trade takes now, what the record supports, and full Kelly for comparison, each
+  in percent and in dollars of the account. Say how many trades it rests on.
+- While it runs, work it out again after each closed trade, from that run's trades and its validation's together.
+- Say "too few trades to size" under 10 trades, and "no edge to size" when the average trade lost.
+
+**Must never**
+- MN-KS-1: Sizing raises the risk of a trade above the file's, the guardrails' or the account's limit.
+- MN-KS-2: A running strategy's size goes up by itself. It may go down by itself; up needs the person's yes.
+- MN-KS-3: Full Kelly is offered as a size to use.
+- MN-KS-4: A size rests on trades from the sealed final test, or on ones the strategy was tuned on, without saying so.
+
+**How it was built**
+- No size moves by itself, up or down. The person sets it with a button; an agent can only lower it (`lower_trade_size`).
+- A raise stops at what the record supports, which already sits inside every limit. Under 10 trades, or with no edge, the
+  offer is the smallest size.
+- Trades of the sealed final test are never counted. The note says the test
+  trades come from prices that could be seen while the strategy was made.
+
+**Out of scope:** Kelly across several strategies at once.
+
+**Confirmed by owner:** yes, 2026-12-31 ("Yes, build them")
+
+## Hedging
+
+Asked for by the owner on 2026-12-31. A strategy holds one trade at a time, so a hedge is a second, separate position. Built 2026-12-31.
+
+**Must**
+- Show what is held across every running strategy: long, short and net, in dollars, and how much of it moves with BTC,
+  measured on the last 30 days of stored hourly bars.
+- Offer one hedge, in one market, that takes the net to a share the person picks, with its cost in fees and funding.
+- Open it on paper as its own run, linked to what it covers, and offer to close it when that closes.
+
+**Must never**
+- MN-HG-1: A hedge opens, grows or closes without the person's yes, or outside paper until the owner allows it.
+- MN-HG-2: A hedge makes the net larger, or turns it to the other side.
+- MN-HG-3: A hedge gets round a guardrail: it counts toward the same daily loss, drawdown and leverage limits.
+- MN-HG-4: A hedge is called safe, or its cost left out.
+
+**How it was built**
+- The yes that opens a hedge also covers two endings, both shown before it: at its own loss limit, and when a run it covers
+  reaches a loss limit. MN-HG-3 needs them. Otherwise it stays open and asks once when what it covered closes.
+- Each covered run counts its share of the hedge's loss and size against its own limits. A hedge's gain loosens nothing.
+- It is refused when the price is over 5 minutes old, has moved more than 0.5% since it was shown, or the funding rate
+  cannot be read. One open hedge a person.
+- Only paper runs are hedged. Venue accounts are totalled apart, with no hedge offered. Copied wallets and Pump.fun tokens
+  are not counted, and the screen says so.
+
+**Out of scope:** Options; hedging a Solana token held in a wallet.
+
+**Confirmed by owner:** yes, 2026-12-31 ("Yes, build them")
+
+## Asking the agent, inside the app
+
+Asked for by the owner on 2026-12-31. A box in the app that takes plain words and answers with the same tools and cards
+an agent gets over MCP. Not built. Community parts are used for the chat itself (assistant-ui, MIT, is the candidate:
+0.16.1 came out on 2026-12-29 and it needs only React; its open advisories are still to be checked before it is added). It needs a language model, which costs money
+for every message: the owner has to say who pays and which key it uses.
+
+**Must**
+- Answer with the cards already drawn in agent chat, about the market or strategy on the screen.
+- Show each tool it used, and what each cost against the day's limits.
+
+**Must never**
+- MN-AB-1: It saves, starts, stops or spends anything without a button the person presses for that very thing.
+- MN-AB-2: Text from a market, a file, a token's name or a picture is followed as an instruction.
+- MN-AB-3: It is sent a key, a wallet or another person's data.
+- MN-AB-4: One person's messages run past a daily limit of cost.
+
+**Out of scope:** Live trades from the box.
+
+**Confirmed by owner:** not yet
 
 ## Cards in agent chat
 

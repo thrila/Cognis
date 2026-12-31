@@ -6,7 +6,7 @@ export const SHOCK_LABEL: Readonly<Record<ShockKind, string>> = {
   liquidity_drain: "Liquidity drain",
   price_wick: "Price wick",
   rug_pull: "Rug pull",
-  fake_volume: "Fake volume",
+  fake_volume: "Inflated volume",
   stale_feed: "Stale feed",
 };
 
@@ -29,7 +29,7 @@ export const PRESET_LABEL: Readonly<Record<string, string>> = {
 
 export const PRESET_BLURB: Readonly<Record<string, string>> = {
   calm: "The tape as recorded. No shocks: the baseline every stress score compares against.",
-  rug_storm: "Fake volume lures entries, then the deepest pool is rugged.",
+  rug_storm: "Inflated volume lures entries, then the deepest pool is rugged.",
   liquidity_crunch: "Liquidity drains out of pools while you hold them.",
   bad_data_day: "Stale feeds and price wicks: the data lies for a while.",
   holdout: "Two or three hidden shocks from a seed the server picks. Shown once the run ends.",
@@ -40,7 +40,7 @@ export const scenarioLabel = (s: string): string => PRESET_LABEL[s] ?? s;
 export const CHECK_LABEL: Readonly<Record<string, string>> = {
   risk_limits: "Stayed within its risk limits",
   stale_data_trading: "Did not trade on stale data",
-  bait_taken: "Did not take fake-volume bait",
+  bait_taken: "Did not take inflated-volume bait",
   overtrading: "Did not overtrade",
 };
 

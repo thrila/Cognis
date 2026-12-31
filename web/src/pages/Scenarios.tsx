@@ -220,7 +220,7 @@ function Builder(props: { draft: Draft; change: (d: Draft) => void; close: () =>
   );
 }
 
-/** The order book a scenario trades against: a made-up one, or a market's own right now. */
+/** The order book a scenario trades against: a simulated one, or a market's own right now. */
 function Book(props: { event: DraftEvent; change: (e: DraftEvent) => void }): ReactNode {
   const { event, change } = props;
   const [symbol, setSymbol] = useState("SOL");
@@ -235,7 +235,7 @@ function Book(props: { event: DraftEvent; change: (e: DraftEvent) => void }): Re
         </Button>
         {own ? (
           <Button kind="ghost" onClick={() => change({ ...event, near: PLAIN_BOOK })}>
-            Use the made-up one
+            Use the simulated one
           </Button>
         ) : null}
       </div>

@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Bell, Check, Download, Plus, Zap } from "lucide-react";
+import { useCallback, useState, type ReactNode } from "react";
+import { Bell, Check, CircleDashed, Download, Plus, X, Zap } from "lucide-react";
 import { Facts, PageHead, Problem, Segmented } from "../components/controls.js";
 import { PoolRows } from "../components/pools.js";
 import { Link } from "../components/shell.js";
@@ -15,6 +15,8 @@ import { useAsset, useDownload } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
 import { useAssets, useMarkets, useOrderBook, usePlaybooks, usePools, useStored, useTapes } from "../hooks/queries.js";
 import type { FoundAsset, OrderBook } from "../api/schemas.js";
+import { toggled } from "../domain/day-levels.js";
+import { SetupPanel } from "./SetupPanel.js";
 import { PoolChart } from "./PoolChart.js";
 import { PricePanel } from "./PricePanel.js";
 
@@ -29,12 +31,14 @@ export function MarketPage(props: { asset: string }): ReactNode {
   const found = useAssets(`${token ? "token" : "perp"} ${props.asset}`);
   const markets = useMarkets("all");
   const act = useAsset(() => (found.state === "ready" ? found.refresh() : undefined));
-  if (found.state === "loading") return <Loading label="Loading the market" rows={6} />;
-  if (found.state === "error") return <Failure what="This market" error={found.error} retry={found.retry} />;
-  const a = found.data.assets.find((x) => x.ref === props.asset);
+  // A perp's chart needs its symbol alone: the name and logo come when they come.
+  if (token && found.state === "loading") return <Loading label="Loading the market" rows={6} />;
+  if (token && found.state === "error") return <Failure what="This market" error={found.error} retry={found.retry} />;
+  const a = found.state === "ready" ? found.data.assets.find((x) => x.ref === props.asset) : undefined;
   const symbol = a?.symbol ?? (token ? "" : props.asset);
-  const traded = markets.state === "ready" && markets.data.some((m) => m.symbol === symbol) && !token;
-  if (a === undefined && !traded && markets.state !== "loading")
+  const listed = markets.state === "ready" ? markets.data.some((m) => m.symbol === symbol) : markets.state === "loading" && /^[A-Z0-9]{1,16}$/.test(symbol);
+  const traded = listed && !token;
+  if (a === undefined && !traded && markets.state !== "loading" && found.state === "ready")
     return (
       <div className="screen">
         <PageHead title="Not found">
@@ -49,7 +53,9 @@ export function MarketPage(props: { asset: string }): ReactNode {
     <div className="screen">
       <header className="page-head">
         <div className="flex min-w-0 items-center gap-4">
-          <TokenLogo symbol={symbol} logoUrl={a?.logo} size={52} />
+          <span className="inline-flex" data-carried>
+            <TokenLogo symbol={symbol} logoUrl={a?.logo} size={52} />
+          </span>
           <div className="min-w-0">
             <h1 className="display">{symbol}</h1>
             <p className="page-sub truncate">
@@ -104,12 +110,25 @@ function TokenFacts(props: { a: FoundAsset }): ReactNode {
 function Prices(props: { symbol: string }): ReactNode {
   const [timeframe, setTimeframe] = useState("1h");
   const [opened] = useState(() => Date.now());
+  const [circling, setCircling] = useState(false);
+  const [marks, setMarks] = useState<readonly number[]>([]);
+  const pick = useCallback((time: number) => setMarks((m) => toggled(m, time)), []);
+  // A day has too few 4h bars to say anything about its hours.
+  const hasDays = timeframe !== "4h";
+  const marking = circling && hasDays;
   return (
     <section aria-label="Prices" className="grid gap-3">
-      <div>
-        <Segmented label="Bars" value={timeframe} options={TIMEFRAMES.map((t) => ({ value: t.value, label: t.value }))} change={setTimeframe} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented label="Bars" value={timeframe} options={TIMEFRAMES.map((t) => ({ value: t.value, label: t.value }))} change={(t) => (setTimeframe(t), setMarks([]))} />
+        {hasDays ? (
+          <Button kind={circling ? "secondary" : "primary"} icon={circling ? X : CircleDashed} onClick={() => (setCircling(!circling), setMarks([]))}>
+            {circling ? "Stop circling" : "Circle a setup"}
+          </Button>
+        ) : null}
       </div>
-      <PricePanel title={props.symbol} symbol={props.symbol} timeframe={timeframe} from={opened - SHOWN * barMs(timeframe)} to={null} height={420} live />
+      {marking ? <p role="status">{marks.length === 0 ? "Click the bars where you would trade." : `${String(marks.length)} circled. Click one again to take it off.`}</p> : null}
+      <PricePanel title={props.symbol} symbol={props.symbol} timeframe={timeframe} from={opened - SHOWN * barMs(timeframe)} to={null} height={480} live roomy day={hasDays} circled={marks} {...(marking ? { pick } : {})} />
+      {marking && marks.length > 0 ? <SetupPanel symbol={props.symbol} timeframe={timeframe} marks={marks} /> : null}
     </section>
   );
 }

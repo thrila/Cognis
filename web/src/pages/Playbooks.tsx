@@ -27,6 +27,7 @@ import { bodyOf, fitParams, TIMEFRAMES, valueOf, withPlace, withTimeframe, withU
 import { hoursOf, isStep, lockedWords, passed, share, STEPS, timeLeft, type Step } from "../domain/steps.js";
 import type { Test } from "../domain/sweep.js";
 import { navigate, proofKey, replaceUrl, useCheck, useLaunch, useMap, useOptimise, useProve, useSavedPlaybook, useSaveStrategy, useSweep, useValidate, type Launch } from "../hooks/actions.js";
+import { drafts } from "../platform/drafts.js";
 import { usePolling } from "../hooks/data.js";
 import { useConnections, useDeployments, useHunts, useLanguage, useMarkets, usePlaybook, usePlaybooks, usePrograms, useReadiness, useStrategies } from "../hooks/queries.js";
 
@@ -115,6 +116,9 @@ export function NewPlaybookPage(props: { search: string }): ReactNode {
   const market = asked !== null && /^[A-Z0-9]{1,20}$/.test(asked) ? asked : null;
   if (lang.state === "loading") return <Loading label="Loading the editor" rows={8} />;
   if (lang.state === "error") return <Failure what="The editor" error={lang.error} retry={lang.retry} />;
+  // A rule drafted from circled bars: in the editor, and not saved until the person does.
+  const drafted = from === "setup" ? drafts.get() : null;
+  if (drafted !== null) return <Builder key="setup" title="From your chart" initial={{ source: drafted, params: {} }} saved={null} older={false} at="garuda" tier={firstProgram("garuda")} step="build" stage="test" />;
   const first = lang.data.examples.find((e) => e.id === from) ?? lang.data.examples[0];
   return first === undefined ? null : <Builder key={first.id} title={first.title} initial={{ source: market === null ? first.source : withUniverse(first.source, [market]), params: {} }} saved={null} older={false} at={venueIn(props.search)} tier={firstProgram(venueIn(props.search))} step="build" stage="test" />;
 }

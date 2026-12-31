@@ -446,7 +446,53 @@ export const Deployment = z.object({
   min_trading_days: z.number(),
 });
 export type Deployment = z.infer<typeof Deployment>;
+const RiskPart = z.object({ bps: z.number(), usd: z.string() });
+/** What a trade risks, and what the record of its trades supports. */
+export const TradeSizing = z.object({ now: RiskPart, supports: RiskPart.nullable(), full_kelly: RiskPart.nullable(), limit: RiskPart, use: RiskPart, say: z.string().nullable(), test_trades: z.number(), run_trades: z.number(), note: z.string() });
+export type TradeSizing = z.infer<typeof TradeSizing>;
+const Way = z.enum(["long", "short"]);
+const NetView = z.object({
+  long_usd: z.string(),
+  short_usd: z.string(),
+  net_usd: z.string(),
+  btc_usd: z.string().nullable(),
+  items: z.array(z.object({ deployment: z.string(), name: z.string(), mode: z.string(), symbol: z.string(), side: Way, value_usd: z.string() })),
+});
+export type NetView = z.infer<typeof NetView>;
+export const HedgeView = z.object({
+  hedge: z.string(),
+  status: z.enum(["open", "closed"]),
+  symbol: z.string(),
+  side: Way,
+  size: z.string(),
+  value_usd: z.string(),
+  entry: z.string(),
+  pnl_usd: z.string(),
+  funding_paid_usd: z.string(),
+  close_cost_usd: z.string().nullable(),
+  loss_limit_usd: z.string(),
+  covered_closed: z.boolean(),
+});
+export type HedgeView = z.infer<typeof HedgeView>;
+const HedgeOffer = z.object({
+  ok: z.literal(true),
+  market: z.string(),
+  side: Way,
+  size: z.string(),
+  price: z.string(),
+  value_usd: z.string(),
+  net_after_usd: z.string(),
+  held_by: z.enum(["leverage", "btc"]).nullable(),
+  fees_usd: z.string(),
+  slippage_usd: z.string(),
+  funding_day_usd: z.string(),
+  loss_limit_usd: z.string(),
+});
+export type HedgeOffer = z.infer<typeof HedgeOffer>;
+export const Exposure = z.object({ paper: NetView, venue: NetView.nullable(), hedge: HedgeView.nullable(), offer: z.union([HedgeOffer, z.object({ ok: z.literal(false), why: z.string() })]).nullable(), choices: z.array(z.string()), note: z.string() });
+export type Exposure = z.infer<typeof Exposure>;
 export const DeploymentDetail = Deployment.extend({
+  sizing: TradeSizing,
   orders: z.array(z.object({ id: z.string(), kind: z.string(), side: z.string(), size: z.string(), status: z.string(), price: z.string().nullable(), pnl: z.string().nullable(), reason: z.string(), note: z.string().nullable(), created_at: z.number() })),
   events: z.array(z.object({ at: z.number(), kind: z.string(), text: z.string() })),
   points: z.array(z.object({ at: z.number(), equity: z.string(), start_of_day: z.string() })),
@@ -454,8 +500,32 @@ export const DeploymentDetail = Deployment.extend({
 export type DeploymentDetail = z.infer<typeof DeploymentDetail>;
 export const Started = z.object({ deployment: z.string() });
 
+const PerBar = z.array(z.number().nullable());
+/** The day's levels, one value a bar, as each stood when that bar closed (SPEC.md "Day levels"). */
+export const DayLevels = z.object({
+  vwap: PerBar,
+  sigma: PerBar,
+  before: z.object({ poc: PerBar, high: PerBar, low: PerBar }),
+  days: z.array(z.object({ from: z.number(), to: z.number(), done: z.boolean(), poc: z.number(), high: z.number(), low: z.number(), row: z.number().optional(), rows: z.array(z.tuple([z.number(), z.number()])).optional() })),
+});
+export type DayLevels = z.infer<typeof DayLevels>;
+const SetupTally = z.object({ times: z.number(), won: z.number(), lost: z.number(), not_ended: z.number(), added_up_pct: z.number() });
+/** Circled bars, read: the levels near them, and the rule once a level is picked. */
+export const SetupRead = z.object({
+  symbol: z.string(),
+  timeframe: z.string(),
+  marks: z.array(z.object({ time: z.number(), side: z.enum(["long", "short"]), unclear: z.string().optional() })),
+  levels: z.array(z.object({ level: z.string(), name: z.string(), marks: z.number(), distance: z.number(), unit: z.string() })),
+  exits: z.object({ room: z.number(), reward: z.number(), hold: z.number(), unit: z.string() }).optional(),
+  level: z.string().optional(),
+  rule: z.string().optional(),
+  draft: z.object({ source: z.string() }).optional(),
+  every_time: SetupTally.extend({ from: z.number(), to: z.number(), outside_marked_days: SetupTally, rows: z.array(z.tuple([z.number(), z.number(), z.number().nullable(), z.number().nullable()])) }).optional(),
+  seen_days: z.array(z.string()).optional(),
+});
+export type SetupRead = z.infer<typeof SetupRead>;
 /** Bars as [time, open, high, low, close], oldest first. */
-export const Chart = z.object({ symbol: z.string(), timeframe: z.string(), candles: z.array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()])) });
+export const Chart = z.object({ levels: DayLevels.optional(), symbol: z.string(), timeframe: z.string(), candles: z.array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()])) });
 export type Chart = z.infer<typeof Chart>;
 export const Stored = z.object({ bars: z.number(), series: z.array(z.object({ symbol: z.string(), timeframe: z.string(), bars: z.number(), first: z.number(), last: z.number() })) });
 export type Stored = z.infer<typeof Stored>;
@@ -547,6 +617,8 @@ export const HuntSpec = z.object({
     total_loss_sol: z.number(),
     max_round_trip_pct: z.number(),
   }),
+  /** Copies this wallet, on paper only. */
+  follow: z.object({ wallet: z.string(), max_delay_s: z.number(), max_gap_pct: z.number() }).optional(),
 });
 export type HuntSpec = z.infer<typeof HuntSpec>;
 export const HuntPreview = z.object({

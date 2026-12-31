@@ -33,6 +33,17 @@ export interface Said {
   readonly text: string;
   readonly value: number | null;
 }
+/** Bounds on live facts, checked just before an order (SPEC.md "Wider strategy language"). Each can only refuse it. */
+export interface Facts {
+  /** The widest spread, bps. */
+  readonly spread?: number;
+  /** The fewest dollars waiting within 0.25% on the thinner side. */
+  readonly depth?: number;
+  /** The most the trade may pay in funding, percent per 8 hours. */
+  readonly funding?: number;
+  /** The least open interest, dollars. */
+  readonly interest?: number;
+}
 export interface Limit {
   readonly bps: number;
   readonly bars: number;
@@ -50,6 +61,8 @@ export interface Ask {
   readonly limit?: Limit;
   /** How far the order book must lean towards the trade. Left out: it is not asked. */
   readonly book?: number;
+  /** What must be true of the market at that moment. Left out: nothing is asked. */
+  readonly facts?: Facts;
   readonly score: number;
   /** The signals that were true. */
   readonly because: readonly string[];
@@ -114,7 +127,11 @@ export class Budget {
   readonly sides = new Set<"long" | "short">();
   readonly signals: string[] = [];
   /** What its orders use beyond a market order. */
-  readonly uses = new Set<"limit" | "book">();
+  readonly uses = new Set<"limit" | "book" | "facts" | "volume">();
+  /** How long the file's bars are, when it says so. */
+  barMs: number | null = null;
+  /** Other markets it reads, in the order they are named. */
+  readonly markets = new Set<string>();
 
   /** The bit of a signal, by name: used twice, or in a loop, it is the same one. */
   signal(at: At, name: string): number {

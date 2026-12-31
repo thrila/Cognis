@@ -1,16 +1,17 @@
-import { closedCandles, usesOf, type Playbook } from "../core/playbook.js";
+import { besideOf, closedCandles, usesOf, type Others, type Playbook } from "../core/playbook.js";
 import { booked, decide, heldSymbol, opened, signalOf, type Action, type MarketView, type Memory } from "../core/decide.js";
 import { decodeState, encodeState, type ExecState } from "../core/exec-state.js";
+import { carrying, type Carried } from "../core/hedge.js";
 import type { BookView } from "../core/book.js";
 import { applyLimits, paperClose, paperOpen, rollDay, viewPaper } from "../core/paper.js";
 import type { Policy } from "../core/guardrails.js";
 import { step as logged, threadOf } from "../core/step-log.js";
 import type { LogStep } from "../model/steps.js";
 import { newId } from "../model/ids.js";
-import type { AccountView, ProgramRules } from "../model/venue.js";
+import type { AccountView, Candle, ProgramRules } from "../model/venue.js";
 import { VENUE_TIMEOUT_MS, VenueError, type VenueKey } from "../platform/garuda.js";
 import type { DeploymentRow, EventRow, OrderEnd, OrderRow, StepWrite } from "../repository/execution.js";
-import { parseKey, playbookOf, policyOf, programOf, price, sealedFor, usd, type ExecutionDeps } from "./execution.js";
+import { parseKey, playbookOf, sizedPolicy, programOf, price, sealedFor, usd, type ExecutionDeps } from "./execution.js";
 
 // The worker that trades. tickDue() claims each due deployment for one step: read the account
 // and the closed bars, ask decide(), act, write, release.
@@ -29,8 +30,13 @@ const POINT_MS = 300_000;
 const MAX_REJECTIONS = 3;
 const TELL_AFTER_FAILURES = 5;
 
-export type ExecutorDeps = Omit<ExecutionDeps, "wake" | "refCode" | "reads" | "pumpLive"> & { token: () => string; /** A market's order book, for files that ask for it. */ depth?: (symbol: string) => Promise<BookView> };
+export type ExecutorDeps = Omit<ExecutionDeps, "wake" | "refCode" | "reads" | "pumpLive"> & { token: () => string; /** A market's order book, for files that ask for it. */ depth?: (symbol: string) => Promise<BookView>; /** What the hedges that covered a run mean for its limits. */ hedges?: (deploymentId: string) => Promise<readonly Carried[]> };
 type Seen = MarketView & { readonly book: BookView | null };
+/** What one step reads: the markets it may act on, and the closed bars of every one the file looks at. */
+interface Read {
+  readonly markets: Seen[];
+  readonly others: Others;
+}
 
 type Tell = { severity: "info" | "notable" | "urgent"; title: string; body: string };
 interface Ctx {
@@ -39,6 +45,8 @@ interface Ctx {
   playbook: Playbook;
   rules: ProgramRules;
   policy: Policy;
+  /** Its part of each hedge that covered it (MN-HG-3). */
+  hedges: readonly Carried[];
   /** When this worker's lease ends. */
   until: number;
   /** The state as last written in this step. */
@@ -88,7 +96,7 @@ export class Executor {
     const row = await this.x.repo.playbooks.runnable(d.userId, d.playbookId, d.playbookVersion, d.mode);
     if (row === null) throw new Error("its playbook is missing");
     const state = decodeState(d.stateJson);
-    const c: Ctx = { d, token, playbook: row.userId === d.userId ? playbookOf(row) : hushed(playbookOf(row)), rules: programOf(d), policy: policyOf(d), until: now + LEASE_MS, saved: state, log: [] };
+    const c: Ctx = { d, token, playbook: row.userId === d.userId ? playbookOf(row) : hushed(playbookOf(row)), rules: programOf(d), policy: sizedPolicy(d), hedges: d.mode === "paper" ? ((await this.x.hedges?.(d.id)) ?? []) : [], until: now + LEASE_MS, saved: state, log: [] };
     try {
       await (d.mode === "paper" ? this.paper(c, state) : this.venue(c, state));
     } catch (e) {
@@ -148,7 +156,7 @@ export class Executor {
    * The part both kinds of account share: decide on this account, and do everything except
    * trade. Returns the order to place, or null when the step is finished.
    */
-  private async judge(c: Ctx, state: ExecState, account: AccountView, markets: readonly MarketView[]): Promise<{ state: ExecState; act: Opening | Closing; events: EventRow[]; bar: number; price: bigint } | null> {
+  private async judge(c: Ctx, state: ExecState, account: AccountView, { markets, others }: { readonly markets: readonly MarketView[]; readonly others: Others }): Promise<{ state: ExecState; act: Opening | Closing; events: EventRow[]; bar: number; price: bigint } | null> {
     const { playbook, rules, policy, d } = c;
     const now = this.x.clock.now();
     const held = heldSymbol(playbook, state.memory);
@@ -170,7 +178,8 @@ export class Executor {
       return { state: after, act: { kind: "close", reason: "requested", size: own.size, why: "You stopped the deployment." }, events: [], bar, price };
     }
 
-    const step = decide({ playbook, rules, policy, markets, account, memory: state.memory, now, log: true });
+    const under = carrying(account, policy, c.hedges);
+    const step = decide({ playbook, rules, policy: under.policy, markets, others, account: under.account, memory: state.memory, now, log: true });
     const { action } = step;
     c.log.push(...step.log);
     const next = this.seen({ ...state, memory: step.memory }, account, price, action.why);
@@ -200,7 +209,7 @@ export class Executor {
    * The markets this step needs: the open trade's, or the whole universe when flat. A market that
    * cannot be read is left out while another can; with none, the step fails and is tried again.
    */
-  private async markets(c: Ctx, state: ExecState): Promise<Seen[]> {
+  private async markets(c: Ctx, state: ExecState): Promise<Read> {
     const { playbook } = c;
     const held = heldSymbol(playbook, state.memory);
     const listed = await this.x.data.markets();
@@ -213,7 +222,7 @@ export class Executor {
         if (last === undefined || market === undefined) throw new VenueError(502, `Garuda has no ${symbol} prices`);
         const closed = closedCandles(candles, playbook.timeframe, this.x.clock.now());
         // Asked only when a bar is about to be judged. Not asked is null, which refuses a trade (MN-LO-5).
-        const due = held === null && usesOf(playbook).book && (closed.at(-1)?.time ?? -1) > (state.memory.judged[symbol] ?? -1);
+        const due = held === null && (usesOf(playbook).book || usesOf(playbook).facts) && (closed.at(-1)?.time ?? -1) > (state.memory.judged[symbol] ?? -1);
         const book = due ? await this.book(symbol) : null;
         return { symbol, maxLeverage: market.maxLeverage, tradable: market.tradable, closed, price: last.close, book };
       }),
@@ -221,7 +230,10 @@ export class Executor {
     const got = read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
     const failed = read.find((r) => r.status === "rejected");
     if (got.length === 0 && failed !== undefined) throw failed.reason;
-    return got;
+    const beside = besideOf(playbook).filter((s) => !wanted.includes(s));
+    // One that cannot be read is left out: the file waits for it, and an open trade keeps its stop.
+    const more = await Promise.allSettled(beside.map(async (s): Promise<[string, Candle[]]> => [s, closedCandles(await this.x.data.live(s, playbook.timeframe, playbook.lookback), playbook.timeframe, this.x.clock.now())]));
+    return { markets: got, others: new Map([...got.map((m): [string, readonly Candle[]] => [m.symbol, m.closed]), ...more.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))]) };
   }
 
   private book = async (symbol: string): Promise<BookView | null> => (this.x.depth === undefined ? null : this.x.depth(symbol).catch(() => null));
@@ -277,13 +289,14 @@ export class Executor {
 
   private async paper(c: Ctx, state: ExecState): Promise<void> {
     if (state.paper === null) throw new Error("a paper deployment without its account");
-    const markets = await this.markets(c, state);
+    const read = await this.markets(c, state);
+    const { markets } = read;
     // What the open trade is worth. With none open the price changes nothing.
     const mark = markets.find((m) => m.symbol === state.paper?.position?.symbol)?.price ?? markets[0]?.price ?? 0n;
     const now = this.x.clock.now();
     const book = applyLimits(rollDay(state.paper, now), c.rules, mark);
     const account = viewPaper(book, c.rules, mark);
-    const j = await this.judge(c, { ...state, paper: book }, account, markets);
+    const j = await this.judge(c, { ...state, paper: book }, account, read);
     if (j === null) return;
     // On paper the fill is Cognis's own, so the order and its result are one write.
     const r = j.act.kind === "open" ? (j.act.limit === undefined ? paperOpen(book, j.act, j.price, now) : paperOpen(book, j.act, j.act.limit, now, 0)) : paperClose(book, mark, now);
@@ -322,8 +335,9 @@ export class Executor {
       now = await this.reconcile(c, state, pending, account);
     }
 
-    const markets = (await this.markets(c, now)).map((m) => ({ ...m, price: account.positions.find((p) => p.symbol === m.symbol)?.mark ?? m.price }));
-    const j = await this.judge(c, now, account, markets);
+    const read = await this.markets(c, now);
+    const markets = read.markets.map((m) => ({ ...m, price: account.positions.find((p) => p.symbol === m.symbol)?.mark ?? m.price }));
+    const j = await this.judge(c, now, account, { ...read, markets });
     if (j === null) return;
     const order = this.orderRow(c, now, j.act, account, j.bar, "sending");
     const about = j.act.kind === "open" ? { symbol: j.act.symbol, bar: j.bar, thread: threadOf(j.act.symbol, j.bar) } : { symbol: heldSymbol(c.playbook, now.memory), bar: j.bar };

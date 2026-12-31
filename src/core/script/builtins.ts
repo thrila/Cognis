@@ -1,5 +1,6 @@
 import { ScriptError } from "./lexer.js";
 import type { At } from "./parser.js";
+import { DAY_MS, dayLines, lastOfDayBefore, nakedPoc, type DayLines } from "./day.js";
 import * as T from "./tape.js";
 import { type Ask, asker, type Budget, MAX_NOTES, reader, type Line, type Run, type Val } from "./values.js";
 
@@ -21,6 +22,7 @@ export const NAMES: ReadonlyMap<string, Val> = new Map<string, Val>([
   ["high", price("high", (t) => t.high)],
   ["low", price("low", (t) => t.low)],
   ["close", price("close", (t) => t.close)],
+  ["volume", price("volume", (t) => t.volume)],
   ["hl2", made("hl2", (t) => (i) => (T.at(t.high, i) + T.at(t.low, i)) / 2)],
   ["hlc3", made("hlc3", (t) => (i) => (T.at(t.high, i) + T.at(t.low, i) + T.at(t.close, i)) / 3)],
   // UTC, of the bar's opening. The first of January 1970 was a Thursday; Monday is 0.
@@ -68,7 +70,7 @@ const STUDIES: ReadonlyMap<string, Study> = new Map<string, Study>([
 
 /** Added after files were first saved: a file that already uses one of these names keeps its own. */
 export const LATER: ReadonlySet<string> = new Set(["rank", "stoch", "adx", "macd", "upper_band", "lower_band", "signal", "plot", "note",
-  "sum", "wma", "median", "quantile", "efficiency", "since_high", "since_low", "corr", "beta", "pressure", "range_vol", "count", "since", "value_when", "exp", "sign", "floor", "ceil", "round", "sin", "cos", "tanh", "clip"]);
+  "sum", "wma", "median", "quantile", "efficiency", "since_high", "since_low", "corr", "beta", "pressure", "range_vol", "count", "since", "value_when", "exp", "sign", "floor", "ceil", "round", "sin", "cos", "tanh", "clip", "volume", "vwap", "money_flow", "day_vwap", "day_sigma", "day_poc", "day_value_high", "day_value_low", "prev_day", "naked_poc", "market"]);
 /** Python's round: a half goes to the even neighbour. */
 const even = (v: number): number => (Math.abs(v % 1) === 0.5 ? 2 * Math.round(v / 2) : Math.round(v));
 const EACH: ReadonlyMap<string, { readonly args: 1 | 2; readonly of: (a: number, b: number) => number }> = new Map([
@@ -143,12 +145,22 @@ const SIZE = { least: 0.1, most: 1 };
 const LIMIT = { least: 0, most: 10 };
 const MAX_WAIT = 100;
 const MAX_BOOK = 0.9;
-const ORDER_NAMES = ["stop", "target", "hold", "score", "trail", "size", "limit", "wait", "book"];
+const ORDER_NAMES = ["stop", "target", "hold", "score", "trail", "size", "limit", "wait", "book", "max_spread", "min_depth", "max_funding", "min_interest"];
+/** What may be asked of the market just before an order: its name in a file, in a plan, and its bounds. */
+const FACTS = [
+  { name: "max_spread", key: "spread", least: 0, most: 1_000 },
+  { name: "min_depth", key: "depth", least: 0, most: 1e12 },
+  { name: "max_funding", key: "funding", least: -100, most: 100 },
+  { name: "min_interest", key: "interest", least: 0, most: 1e12 },
+] as const;
+/** Other markets one file may read. */
+export const MAX_OTHERS = 4;
+const SYMBOL = /^[A-Z0-9]{2,20}$/;
 
 function order(b: Budget, g: Given, side: "long" | "short"): Val {
   const name = `go_${side}`;
   if (g.args.length > 0) throw new ScriptError(g.at, `name what you give ${name}, as in ${name}(stop=1.5, target=3)`);
-  for (const key of g.named.keys()) if (!ORDER_NAMES.includes(key)) throw new ScriptError(g.at, `${name} takes stop, target, trail, hold, size, limit, wait, book and score, not \`${key}\``);
+  for (const key of g.named.keys()) if (!ORDER_NAMES.includes(key)) throw new ScriptError(g.at, `${name} takes stop, target, trail, hold, size, limit, wait, book, max_spread, min_depth, max_funding, min_interest and score, not \`${key}\``);
   const get = (key: string): Extract<Val, { kind: "const" | "num" }> | null => {
     const v = g.named.get(key);
     return v === undefined || v.kind === "none" ? null : b.number(v, g.at);
@@ -173,6 +185,16 @@ function order(b: Budget, g: Given, side: "long" | "short"): Val {
     percent(l, "limit", LIMIT) ??
     (Number.isInteger(w) && w >= 1 && w <= MAX_WAIT ? null : `${line} asked to wait for ${String(w)} bars: it must be a whole number from 1 to ${String(MAX_WAIT)}.`) ??
     (k >= 0 && k <= MAX_BOOK ? null : `${line} asked for a book of ${String(k)}: it must be from 0 to ${String(MAX_BOOK)}.`);
+  const asked = FACTS.flatMap((f) => {
+    const v = get(f.name);
+    if (v === null) return [];
+    if (v.kind === "const" && !(v.value >= f.least && v.value <= f.most)) throw new ScriptError(g.at, `${f.name} must be from ${String(f.least)} to ${String(f.most)}`);
+    return [{ ...f, read: reader(v) }];
+  });
+  const wrongFacts = (all: readonly { readonly name: string; readonly least: number; readonly most: number; readonly value: number }[]): string | null => {
+    const bad = all.find((a) => !(a.value >= a.least && a.value <= a.most));
+    return bad === undefined ? null : `${line} asked for a ${bad.name} of ${String(bad.value)}: it must be from ${String(bad.least)} to ${String(bad.most)}.`;
+  };
   // What is known already is checked already.
   const known = (v: ReturnType<typeof get>, or: number): number => (v?.kind === "const" ? v.value : or);
   const early = wrong(known(stop, 1), target === null ? null : known(target, 1), hold === null ? null : known(hold, 1), trail === null ? null : known(trail, 1), size === null ? 1 : known(size, 1)) ?? wrongEntry(limit === null ? 0 : known(limit, 0), wait === null ? 1 : known(wait, 1), book === null ? 0 : known(book, 0));
@@ -180,6 +202,7 @@ function order(b: Budget, g: Given, side: "long" | "short"): Val {
   b.sides.add(side);
   if (limit !== null) b.uses.add("limit");
   if (book !== null) b.uses.add("book");
+  if (asked.length > 0) b.uses.add("facts");
   const entry = { limit: limit === null ? null : reader(limit), wait: wait === null ? null : reader(wait), book: book === null ? null : reader(book) };
   const read = { stop: reader(stop), target: target === null ? null : reader(target), hold: hold === null ? null : reader(hold), score: score === null ? null : reader(score), trail: trail === null ? null : reader(trail), size: size === null ? null : reader(size) };
   return {
@@ -188,9 +211,10 @@ function order(b: Budget, g: Given, side: "long" | "short"): Val {
       const [s, t, h, w] = [read.stop(r), read.target === null ? null : read.target(r), read.hold === null ? null : read.hold(r), read.score === null ? 0 : read.score(r)];
       const [f, z] = [read.trail === null ? null : read.trail(r), read.size === null ? 1 : read.size(r)];
       const [l, n, k] = [entry.limit === null ? 0 : entry.limit(r), entry.wait === null ? 1 : entry.wait(r), entry.book === null ? null : entry.book(r)];
-      const why = wrong(s, t, h, f, z) ?? wrongEntry(l, n, k ?? 0);
+      const facts = asked.map((a) => ({ ...a, value: a.read(r) }));
+      const why = wrong(s, t, h, f, z) ?? wrongEntry(l, n, k ?? 0) ?? wrongFacts(facts);
       const bps = Math.round(l * 100);
-      const ask: Ask = { side, stopBps: Math.round(s * 100), takeBps: t === null ? null : Math.round(t * 100), holdBars: h, trailBps: f === null ? null : Math.round(f * 100), sizePct: Math.round(z * 100), ...(bps > 0 ? { limit: { bps, bars: n } } : {}), ...(k === null ? {} : { book: k }), score: w, because: [] };
+      const ask: Ask = { side, stopBps: Math.round(s * 100), takeBps: t === null ? null : Math.round(t * 100), holdBars: h, trailBps: f === null ? null : Math.round(f * 100), sizePct: Math.round(z * 100), ...(bps > 0 ? { limit: { bps, bars: n } } : {}), ...(k === null ? {} : { book: k }), ...(facts.length === 0 ? {} : { facts: Object.fromEntries(facts.map((a) => [a.key, a.value])) }), score: w, because: [] };
       r.act = why === null ? { kind: "go", ask } : { kind: "none", why };
     },
   };
@@ -229,6 +253,31 @@ const barsOver =
     const n = whole(g, g.args[0], 1);
     return b.line(g.at, `${name}(${String(n)})`, n - 1, n * 2, (t) => (i) => of(t, i, n));
   };
+/** A call that reads volume, so a test of its file refuses bars that have none (MN-WL-1). */
+const traded =
+  (call: Call): Call =>
+  (b, g) => {
+    b.uses.add("volume");
+    return call(b, g);
+  };
+/** Bars in a UTC day of this file, for a line that starts again at midnight. */
+const perDay = (b: Budget, g: Given, name: string): number => {
+  if (b.barMs === null || b.barMs > MOST_DAY_BAR) throw new ScriptError(g.at, `${name} needs bars of 1h or shorter: set timeframe to "5m", "15m" or "1h"`);
+  return DAY_MS / b.barMs;
+};
+const MOST_DAY_BAR = 3_600_000;
+/** A line of the day so far (SPEC.md "Day levels"). */
+const ofDay =
+  (name: string, pick: (d: DayLines) => T.Values): Call =>
+  (b, g) => {
+    only(g, name, "nothing", g.args.length === 0);
+    const bars = perDay(b, g, name);
+    return b.line(g.at, `${name}()`, bars - 1, DAY_WORK, (t) => {
+      const v = pick(dayLines(t, DAY_MS / bars));
+      return (i) => T.at(v, i);
+    });
+  };
+const DAY_WORK = 50;
 /** A line about how a test went over n bars. */
 const lookBack =
   (name: string, of: (v: T.Values, i: number, n: number) => number): Call =>
@@ -382,6 +431,83 @@ export const CALLS: ReadonlyMap<string, Call> = new Map<string, Call>([
   ],
   ["corr", pair("corr", T.corr)],
   ["beta", pair("beta", T.beta)],
+  ["vwap", traded(barsOver("vwap", T.vwap))],
+  [
+    "money_flow",
+    traded((b, g) => {
+      only(g, "money_flow", "a length, as in money_flow(14)", g.args.length === 1);
+      const n = whole(g, g.args[0], 1);
+      return b.line(g.at, `money_flow(${String(n)})`, n, n * 3, (t) => (i) => T.moneyFlow(t, i, n));
+    }),
+  ],
+  [
+    "day_vwap",
+    traded((b, g) => {
+      only(g, "day_vwap", "how many deviations away, or nothing, as in day_vwap(-1)", g.args.length <= 1);
+      const bars = perDay(b, g, "day_vwap");
+      const away = g.args[0] ?? { kind: "const", value: 0 };
+      if (away.kind !== "const" || !(Math.abs(away.value) <= 10)) throw new ScriptError(g.at, "the deviations are a number from -10 to 10, known before the file runs");
+      const k = away.value;
+      return b.line(g.at, `day_vwap(${String(k)})`, bars - 1, DAY_WORK, (t) => {
+        const d = dayLines(t, DAY_MS / bars);
+        return (i) => T.at(d.vwap, i) + k * T.at(d.sigma, i);
+      });
+    }),
+  ],
+  ["day_sigma", traded(ofDay("day_sigma", (d) => d.sigma))],
+  ["day_poc", traded(ofDay("day_poc", (d) => d.poc))],
+  ["day_value_high", traded(ofDay("day_value_high", (d) => d.high))],
+  ["day_value_low", traded(ofDay("day_value_low", (d) => d.low))],
+  // Where a line stood when the day before ended. That day is over, so it says the same all day.
+  [
+    "prev_day",
+    (b, g) => {
+      only(g, "prev_day", "one line, as in prev_day(day_poc())", g.args.length === 1);
+      const line = b.asLine(g.args[0] ?? NOT, g.at);
+      const bars = perDay(b, g, "prev_day");
+      return b.line(g.at, `prev_day(${line.key})`, Math.max(line.need + bars, 2 * bars - 1), 2, (t) => {
+        const v = line.values(t);
+        return (i) => {
+          const last = lastOfDayBefore(t, i, DAY_MS / bars);
+          return last < line.need ? NaN : T.at(v, last);
+        };
+      });
+    },
+  ],
+  [
+    "naked_poc",
+    traded((b, g) => {
+      only(g, "naked_poc", "how many days back, as in naked_poc(3)", g.args.length === 1);
+      const n = whole(g, g.args[0], 1);
+      const bars = perDay(b, g, "naked_poc");
+      return b.line(g.at, `naked_poc(${String(n)})`, (n + 1) * bars - 1, DAY_WORK, (t) => nakedPoc(t, n, DAY_MS / bars));
+    }),
+  ],
+  // Another market's line, at its bar that opened, and so closed, with this one (MN-WL-3).
+  [
+    "market",
+    (b, g) => {
+      only(g, "market", 'a market and a line, as in market("BTC", ema(close, 50))', g.args.length === 2);
+      const [name, what] = g.args;
+      const symbol = name?.kind === "text" ? name.value : "";
+      if (!SYMBOL.test(symbol)) throw new ScriptError(g.at, 'market starts with a market symbol in capitals, as in market("BTC", close)');
+      const line = b.asLine(what ?? NOT, g.at);
+      if (line.key.includes("market(")) throw new ScriptError(g.at, "one market(...) cannot be inside another");
+      b.markets.add(symbol);
+      if (b.markets.size > MAX_OTHERS) throw new ScriptError(g.at, `a file reads at most ${String(MAX_OTHERS)} other markets`);
+      return b.line(g.at, `market(${symbol},${line.key})`, line.need, 1, (t) => {
+        const other = t.other(symbol);
+        if (other === null) return () => NaN;
+        const v = line.values(other);
+        const at = new Map(Array.from(other.time, (time, k) => [time, k]));
+        return (i) => {
+          const k = at.get(T.at(t.time, i));
+          // Its own first bars have too little behind them, whatever this market has.
+          return k === undefined || k < line.need ? NaN : T.at(v, k);
+        };
+      });
+    },
+  ],
   ["pressure", barsOver("pressure", T.pressure)],
   ["range_vol", barsOver("range_vol", T.rangeVol)],
   ["count", lookBack("count", T.total)],

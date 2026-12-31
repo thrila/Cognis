@@ -1,7 +1,7 @@
 import { step as logged, tidy } from "../core/step-log.js";
 import type { LogStep } from "../model/steps.js";
 import { z } from "zod";
-import { ask, ASK_MS, chainFill, declined, decodeHunt, encodeHunt, entryFor, equityOf, factsOf, FILTERS, HuntInput, LAMPORTS, lossLine, mayGoLive, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Closed, type Filter, type Hunt, type HuntState, type Token } from "../core/hunt.js";
+import { mayCopy, watched, ask, ASK_MS, chainFill, declined, decodeHunt, encodeHunt, entryFor, equityOf, factsOf, FILTERS, HuntInput, LAMPORTS, lossLine, mayGoLive, newHunt, next, observe, paperBuy, paperSell, refusedBy, roundTripBps, skipped, stuck, TRIAL_MS, TRIAL_TRADES, trialNeeds, type Ask, type Closed, type Filter, type Hunt, type HuntState, type Token } from "../core/hunt.js";
 import type { HuntFigure } from "../core/portfolio.js";
 import { MAX_SOURCE } from "../core/script/lexer.js";
 import { parseTokenFile, toTokenSource } from "../core/token-file.js";
@@ -9,7 +9,7 @@ import type { Random } from "../core/random.js";
 import { appError, fail, ok, type AppError, type Result } from "../model/errors.js";
 import { newId } from "../model/ids.js";
 import type { Clock } from "../platform/clock.js";
-import { FeedError, LISTS, NoRoute, signedSwap, SOL_MINT, type ChainReader, type ListName, type TokenFeed } from "../platform/jupiter.js";
+import { FeedError, LISTS, NoRoute, signedSwap, SOL_MINT, type ChainReader, type ListName, type TokenFeed, type WalletReader } from "../platform/jupiter.js";
 import type { HuntRepository, HuntRow, HuntWrite } from "../repository/hunts.js";
 import { LIVE_CONFIRMATION } from "./execution.js";
 import type { NotifyService } from "./notify.js";
@@ -21,6 +21,8 @@ const MAX_HUNTS = 3;
 const STEP_MS = 20_000;
 /** Sooner, and off the beat of the other hunts, when the feed's limit cut a purchase short. */
 const RETRY_MS = 7_000;
+/** A copy looks twice as often: what it follows is timed. */
+const COPY_MS = 10_000;
 const LIST_MS = 60_000;
 const POINT_MS = 300_000;
 /** Trades one step may make before it lets the others have a turn. */
@@ -80,6 +82,8 @@ export interface HuntDeps {
   lists: TokenLists;
   /** Null: live hunts are off on this server. */
   chain: ChainReader | null;
+  /** Reads what any wallet did. Null: tokens cannot be copied on this server. */
+  wallets: WalletReader | null;
   clock: Clock;
   random: () => Random;
   notify: Pick<NotifyService, "system">;
@@ -137,6 +141,12 @@ export function changesOf(a: HuntState, b: HuntState, closed: Closed | null): Lo
   ];
 }
 
+/** Losing sight of the wallet, and finding it again, said once each. */
+const sightOf = (a: HuntState, b: HuntState, first: boolean): LogStep[] =>
+  !first || a.follow === null || b.follow === null || a.follow.blind === b.follow.blind
+    ? []
+    : [b.follow.blind ? logged("note", "wallet not read", "The wallet's trades could not be read. What is held keeps its stop, and nothing new is copied.") : logged("note", "wallet read again", "The wallet's trades can be read again.")];
+
 export class HuntService {
   constructor(private readonly d: HuntDeps) {}
 
@@ -182,7 +192,7 @@ export class HuntService {
       label: r.mode === "paper" ? "Simulated" : "Live, signed by you",
       status: r.status,
       reason: r.reason,
-      hunt: HuntInput.parse({ name: h.name, filters: h.filters, entry: h.entry, exit: h.exit, guardrails: h.guardrails }),
+      hunt: HuntInput.parse({ name: h.name, filters: h.filters, entry: h.entry, exit: h.exit, guardrails: h.guardrails, ...(h.follow === undefined ? {} : { follow: h.follow }) }),
       file: fileOfHunt(r, h),
       wallet: r.wallet,
       created_at: r.createdAt,
@@ -204,12 +214,14 @@ export class HuntService {
       wins: s.wins,
       held: s.held.map((p) => ({ mint: p.mint, symbol: p.symbol, cost_sol: sol(p.cost), change_pct: Number((p.markBps / 100 - 100).toFixed(1)), opened_at: p.openedAt, priced: p.missingSince === null && p.stuckSince === null, because: p.plan?.because ?? [] })),
       asks: r.status === "stopped" ? [] : s.asks.map((a) => ({ id: a.id, kind: a.kind, mint: a.mint, symbol: a.symbol, amount_sol: a.kind === "buy" ? sol(a.amount) : null, exit: a.exit, at: a.at, expires_at: a.kind === "buy" ? a.at + ASK_MS : null })),
-      trial: r.mode === "live" ? null : { ran_ms: s.ranMs, needs_ms: TRIAL_MS, trades: s.closed, needs_trades: TRIAL_TRADES, needs, passed: needs.length === 0 },
+      trial: r.mode === "live" || h.follow !== undefined ? null : { ran_ms: s.ranMs, needs_ms: TRIAL_MS, trades: s.closed, needs_trades: TRIAL_TRADES, needs, passed: needs.length === 0 },
       live_open: this.d.chain !== null && mayGoLive(h),
     };
   }
 
   list = async (userId: string) => (await this.d.repo.list(userId)).map((r) => this.view(r));
+  /** Those that copy a wallet. */
+  copies = async (userId: string) => (await this.list(userId)).filter((v) => v.hunt.follow !== undefined);
 
   /** Each hunt's recorded bankroll and equity in lamports, for the portfolio. No feed or chain call. */
   async huntFigures(userId: string): Promise<HuntFigure[]> {
@@ -231,7 +243,8 @@ export class HuntService {
     });
   }
 
-  private async launch(userId: string, { hunt: h, specJson }: Spec, mode: "paper" | "live", wallet: string | null, trialId: string | null): Promise<Result<unknown>> {
+  private async launch(userId: string, { hunt: h, specJson }: Spec, mode: "paper" | "live", wallet: string | null, trialId: string | null): Promise<Result<{ hunt: string; mode: "paper" | "live" }>> {
+    if (h.follow !== undefined && this.d.wallets === null) return fail(appError("conflict", "copying a wallet on Pump.fun is not set up on this server: it needs a Solana RPC address", { path: "wallet", fix: "copy a wallet on Phoenix instead" }));
     const now = this.d.clock.now();
     const id = newId("hunt", this.d.random());
     const started = await this.d.repo.start({ id, userId, name: h.name, specJson, mode, wallet, trialId, stateJson: encodeHunt(newHunt(h, now)), createdAt: now }, MAX_HUNTS);
@@ -239,6 +252,9 @@ export class HuntService {
     this.d.wake();
     return ok({ hunt: id, mode });
   }
+
+  /** A hunt that buys only what a wallet buys. Paper, whatever happens later (MN-WL-4). */
+  launchCopy = (userId: string, hunt: Hunt) => this.launch(userId, { hunt, specJson: JSON.stringify(hunt) }, "paper", null, null);
 
   async start(userId: string, i: z.output<typeof StartHuntInput>): Promise<Result<unknown>> {
     const s = specFrom(i);
@@ -366,13 +382,23 @@ export class HuntService {
   private async step(row: HuntRow, tokens: readonly Token[], held: ReadonlyMap<string, Token> | null): Promise<void> {
     const prices = held === null ? null : new Map([...held].map(([mint, t]) => [mint, t.usd]));
     const h = specOf(row);
+    const before = decodeHunt(row.stateJson);
+    const { follow } = h;
+    let copying: ReturnType<typeof watched> = before;
+    if (follow !== undefined) {
+      const read = await this.wallet(follow.wallet, before.follow?.newest ?? null);
+      copying = watched(h, before, read, this.d.clock.now());
+      const mints = (copying.follow?.buys ?? []).map((b) => b.mint);
+      // What it bought may be on none of the lists; its facts are asked for by name.
+      tokens = mints.length === 0 ? [] : await this.d.feed.tokens(mints).catch(() => []);
+    }
     const now = this.d.clock.now();
     let at = { id: row.id, rev: row.rev };
-    let s: HuntState = { ...observe(decodeHunt(row.stateJson), prices, now), scanned: prices === null ? 0 : tokens.length, matched: tokens.filter((t) => refusedBy(h, t, now) === null).length };
+    let s: HuntState = { ...observe(copying, prices, now), scanned: prices === null ? 0 : tokens.length, matched: tokens.filter((t) => refusedBy(h, t, now) === null).length };
     /** One write per change (MN-PF-5). False: another writer got there first, so this step is over. */
     const save = async (state: HuntState, more: Partial<HuntWrite> = {}): Promise<boolean> => {
-      const steps = [...changesOf(s, state, more.closed ?? null), ...(more.end === undefined ? [] : [logged("limit", "stopped", more.end)])];
-      const done = await this.d.repo.write(at, { stateJson: encodeHunt(state), nextAt: now + STEP_MS, log: { at: now, steps }, ...more });
+      const steps = [...sightOf(before, state, at.rev === row.rev), ...changesOf(s, state, more.closed ?? null), ...(more.end === undefined ? [] : [logged("limit", "stopped", more.end)])];
+      const done = await this.d.repo.write(at, { stateJson: encodeHunt(state), nextAt: now + (follow === undefined ? STEP_MS : COPY_MS), log: { at: now, steps }, ...more });
       at = { id: at.id, rev: at.rev + 1 };
       s = state;
       return done;
@@ -396,6 +422,14 @@ export class HuntService {
     }
     await save(s, { point: { at: now - (now % POINT_MS), equity: equityOf(s) } });
   }
+
+  private wallet = async (wallet: string, newest: string | null): Promise<Awaited<ReturnType<WalletReader["trades"]>> | null> => {
+    if (this.d.wallets === null) return null;
+    return this.d.wallets.trades(wallet, newest).catch((e: unknown) => {
+      console.error("hunts: wallet", e instanceof Error ? e.message : "failed");
+      return null;
+    });
+  };
 
   private async sell(row: HuntRow, mint: string, exit: NonNullable<Ask["exit"]>, s: HuntState, now: number, save: (s: HuntState, more?: { closed?: Closed | null }) => Promise<boolean>): Promise<boolean> {
     const p = s.held.find((q) => q.mint === mint);
@@ -430,7 +464,10 @@ export class HuntService {
       const q = await this.d.feed.quote(SOL_MINT, t.mint, size, SLIPPAGE_BPS);
       const back = await this.d.feed.quote(t.mint, SOL_MINT, q.out, SLIPPAGE_BPS);
       if (roundTripBps(size, back.out) > h.guardrails.max_round_trip_pct * 100) return await save(skipped(s, t.mint, now));
+      // Asked last, with the clock as it is after every wait.
+      if (!mayCopy(h, s, t.mint, size, q.out, this.d.clock.now())) return await save(skipped(s, t.mint, now));
       if (row.mode === "paper") return await save({ ...paperBuy(s, fresh, size, q.out, now, plan), why: `Bought ${fresh.symbol}.${why}`.slice(0, 300) });
+      if (!mayGoLive(h)) throw new Error("this one may only trade on paper");
       const a: Ask = { id: newId("ask", this.d.random()), kind: "buy", mint: fresh.mint, symbol: fresh.symbol, amount: size, usd: fresh.usd, exit: null, at: now, plan };
       if (!(await save({ ...ask(s, a), why: `Waiting for you to sign the purchase of ${fresh.symbol}.` }))) return false;
       await this.tell(row, "urgent", `sign to buy ${fresh.symbol}`, `${sol(size)} SOL. The request lasts 90 seconds.${why}`);

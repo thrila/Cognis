@@ -1,6 +1,6 @@
 import { verifyEd25519 } from "./solana.js";
 import { z } from "zod";
-import type { Token } from "../core/hunt.js";
+import type { Token, TokenTrade } from "../core/hunt.js";
 import { isLaunchpad } from "../model/launchpads.js";
 import { base58Decode, base58Encode } from "../model/base58.js";
 
@@ -260,13 +260,13 @@ const SentReply = z.union([z.object({ result: z.string() }), z.object({ error: z
 /** The simulation failed, or the transaction is too old: it was not taken and changed nothing. */
 const NOT_TAKEN = -32002;
 
-const Held = z.object({ mint: z.string(), owner: z.string().optional(), uiTokenAmount: z.object({ amount: z.string().regex(/^\d{1,30}$/) }) });
+const Held = z.object({ accountIndex: z.number().int().min(0).optional(), mint: z.string(), owner: z.string().optional(), uiTokenAmount: z.object({ amount: z.string().regex(/^\d{1,30}$/) }) });
 const Lamports = z.array(z.number().int().min(0).max(Number.MAX_SAFE_INTEGER));
 const Reply = z.object({
   result: z
     .object({
       blockTime: z.number().nullable(),
-      meta: z.object({ err: z.unknown(), preBalances: Lamports, postBalances: Lamports, preTokenBalances: z.array(Held).nullish(), postTokenBalances: z.array(Held).nullish() }).nullable(),
+      meta: z.object({ err: z.unknown(), fee: z.number().int().min(0).optional(), preBalances: Lamports, postBalances: Lamports, preTokenBalances: z.array(Held).nullish(), postTokenBalances: z.array(Held).nullish() }).nullable(),
       transaction: z.object({ message: z.object({ accountKeys: z.array(z.object({ pubkey: z.string() })) }) }),
     })
     .nullable(),
@@ -306,6 +306,66 @@ export function newChainReader(rpcUrl: string, fetchFn: SwapFetch): ChainReader 
       // Only the wallet that pays and signs is first; anyone else's transaction is not this trade.
       if (i !== 0) return { failed: true, at: 0, lamports: 0n, tokens: 0n };
       return { failed: tx.meta.err !== null && tx.meta.err !== undefined, at: (tx.blockTime ?? 0) * 1_000, lamports: BigInt(tx.meta.postBalances[0] ?? 0) - BigInt(tx.meta.preBalances[0] ?? 0), tokens: held(tx.meta.postTokenBalances) - held(tx.meta.preTokenBalances) };
+    },
+  };
+}
+
+export interface WalletReader {
+  /**
+   * What a wallet bought and sold since transaction `after`, oldest first. `missed`: there was more
+   * than could be read. With no `after`, only where to start from.
+   */
+  trades(wallet: string, after: string | null): Promise<{ trades: TokenTrade[]; missed: boolean; newest: string | null }>;
+}
+const Signatures = z.object({ result: z.array(z.object({ signature: z.string().min(64).max(100), err: z.unknown() })).max(1_000) });
+const LISTED = 50;
+/** Transactions read in one look. */
+const READ = 10;
+
+/** What one transaction did to a wallet's tokens. */
+export function tokenTrades(tx: NonNullable<z.output<typeof Reply>["result"]>, wallet: string): TokenTrade[] {
+  const { meta } = tx;
+  const me = tx.transaction.message.accountKeys.findIndex((k) => k.pubkey === wallet);
+  if (meta === null || me === -1 || (meta.err !== null && meta.err !== undefined)) return [];
+  const mine = (list: z.output<typeof Held>[] | null | undefined) => (list ?? []).filter((h) => h.owner === wallet);
+  const [pre, post] = [mine(meta.preTokenBalances), mine(meta.postTokenBalances)];
+  const sum = (list: typeof pre, mint: string): bigint => list.filter((h) => h.mint === mint).reduce((n, h) => n + BigInt(h.uiTokenAmount.amount), 0n);
+  const moved = [...new Set([...pre, ...post].map((h) => h.mint))].filter((m) => m !== SOL_MINT && sum(pre, m) !== sum(post, m));
+  const change = (i: number): bigint => BigInt(meta.postBalances[i] ?? 0) - BigInt(meta.preBalances[i] ?? 0);
+  // SOL is the wallet's own and what its wrapped-SOL accounts hold. Rent put into its token accounts is not a price.
+  const accounts = new Set([...pre, ...post].map((h) => h.accountIndex));
+  let spent = -change(me) - (me === 0 ? BigInt(meta.fee ?? 0) : 0n);
+  for (const i of accounts) if (i !== undefined && i !== me) spent -= change(i);
+  return moved.map((mint) => ({ mint, at: (tx.blockTime ?? 0) * 1_000, before: sum(pre, mint), after: sum(post, mint), paid: moved.length === 1 ? spent : null }));
+}
+
+export function newWalletReader(rpcUrl: string, fetchFn: SwapFetch): WalletReader {
+  const call = async (method: string, params: unknown): Promise<unknown> => {
+    const res = await fetchFn(rpcUrl, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+    if (res.status !== 200) throw new FeedError("Solana did not answer");
+    return res.json();
+  };
+  return {
+    trades: async (wallet, after) => {
+      const list = Signatures.safeParse(await call("getSignaturesForAddress", [wallet, { limit: after === null ? 1 : LISTED, commitment: "confirmed", ...(after === null || after === "" ? {} : { until: after }) }]));
+      if (!list.success) throw new FeedError("Solana did not answer as expected");
+      const all = list.data.result;
+      if (after === null) return { trades: [], missed: false, newest: all[0]?.signature ?? "" };
+      // One that failed changed nothing, so it is not worth a read.
+      const good = all.filter((s) => s.err === null || s.err === undefined);
+      const read = good.slice(0, READ).reverse();
+      const missed = all.length >= LISTED || good.length > READ;
+      const trades: TokenTrade[] = [];
+      let newest: string | null = null;
+      for (const s of read) {
+        const r = Reply.safeParse(await call("getTransaction", [s.signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }]));
+        if (!r.success) throw new FeedError("Solana did not answer as expected");
+        // Listed and not there yet: go on from here next time, so it is not skipped.
+        if (r.data.result === null) return { trades, missed, newest };
+        trades.push(...tokenTrades(r.data.result, wallet));
+        newest = s.signature;
+      }
+      return { trades, missed, newest: all[0]?.signature ?? null };
     },
   };
 }

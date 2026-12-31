@@ -26,7 +26,7 @@ const MemoryJson = z.object({
   pausedDay: z.number().int().nullable(),
   days: z.array(z.number().int()),
 }).transform(({ judgedBar, ...m }): Memory => (judgedBar === undefined ? m : { ...m, judged: { [ANY_MARKET]: judgedBar, ...m.judged } }));
-const PaperJson = z.object({
+export const PaperJson = z.object({
   starting: Big,
   balance: Big,
   startOfDay: Big,

@@ -1,4 +1,4 @@
-import { TIMEFRAMES, type Timeframe } from "../../model/venue.js";
+import { BAR_MS, TIMEFRAMES, type Timeframe } from "../../model/venue.js";
 import { CALLS, combine, earlier, LATER, NAMES, POSITION, wasOf, type Call } from "./builtins.js";
 import { ScriptError, type Issue } from "./lexer.js";
 import { parse, type Arith, type At, type Compare, type Expr, type Stmt } from "./parser.js";
@@ -31,8 +31,10 @@ export interface Script {
   /** Bars before the one being judged that it reads. */
   readonly need: number;
   readonly sides: readonly ("long" | "short")[];
-  /** Whether any of its orders can rest at a limit, or ask for the order book. */
-  readonly uses: { readonly limit: boolean; readonly book: boolean };
+  /** Whether any of its orders can rest at a limit, ask for the order book or for live facts, and whether it reads volume. */
+  readonly uses: { readonly limit: boolean; readonly book: boolean; readonly facts: boolean; readonly volume: boolean };
+  /** Other markets it reads while it trades its own. */
+  readonly markets: readonly string[];
   /** What the file does at bar `i`. */
   readonly judge: (tape: Tape, i: number, symbol: string, position: Position | null) => Act;
   /** The same, with what it saw and said on the way: the signals that were true and its notes. */
@@ -433,6 +435,7 @@ export class Reader {
     }
     if (frame.sets.has(name)) throw new ScriptError(at, `\`${name}\` may have no value here: set it first, on every path`);
     const outer = this.top.get(name) ?? this.d.names.get(name);
+    if (name === "volume" && outer === this.d.names.get(name)) this.budget.uses.add("volume");
     if (outer !== undefined) return outer;
     if (this.functions.has(name) || this.d.calls.has(name)) throw new ScriptError(at, `\`${name}\` is a function: call it, as in ${name}(...)`);
     throw new ScriptError(at, name === "position" ? `use ${[...this.d.position.keys()].map((k) => `position.${k}`).join(", ")}` : `\`${name}\` is not set anywhere`);
@@ -610,6 +613,11 @@ export function topOf(source: string, params: Readonly<Record<string, unknown>>,
   const body = parse(source);
   const lineOf = (name: string): At => body.find((s) => s.kind === "set" && s.name === name) ?? { line: 1, column: 1 };
   const r = new Reader(params, dialect);
+  // Lines of the day need it before the settings are read, wherever in the file it stands.
+  const said = body.find((s) => s.kind === "set" && s.name === "timeframe");
+  const frame = said?.kind === "set" && said.value.kind === "text" ? said.value.value.trim() : "";
+  const known = TIMEFRAMES.find((t) => t === frame);
+  if (known !== undefined) r.budget.barMs = BAR_MS[known];
   r.file(body);
   const stranger = r.strangers()[0];
   if (stranger !== undefined) throw new ScriptError({ line: 1, column: 1 }, `the file has no variable called \`${stranger.slice(0, 40)}\``);
@@ -687,7 +695,8 @@ function build(source: string, passed: Passed): Script {
     params: r.params,
     need,
     sides: [...r.budget.sides].sort(),
-    uses: { limit: r.budget.uses.has("limit"), book: r.budget.uses.has("book") },
+    uses: { limit: r.budget.uses.has("limit"), book: r.budget.uses.has("book"), facts: r.budget.uses.has("facts"), volume: r.budget.uses.has("volume") },
+    markets: [...r.budget.markets],
     read,
     judge: (tape, i, symbol, position) => read(tape, i, symbol, position).act,
     look: (tape, from, to, symbol) => {

@@ -133,7 +133,7 @@ function Canvas(props: { names: Names; run: Run; report: Report; timeline: Retur
 
       {props.live}
       {/* Prices per pool and the plain-English timeline exist once a run has finished. */}
-      {timeline.state === "loading" && props.live === null ? <Loading label="Loading prices" rows={4} /> : null}
+      {timeline.state === "loading" && props.live === null ? <Loading label="Loading prices" rows={4} shape="chart" /> : null}
       {timeline.state === "error" ? <Failure what="Prices" error={timeline.error} retry={timeline.retry} /> : null}
       {timeline.state === "ready"
         ? timeline.data.pools.map((p) => {

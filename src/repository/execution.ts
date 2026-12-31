@@ -71,6 +71,8 @@ export class ExecutionRepository {
   requestStop = async (userId: string, id: string): Promise<boolean> => (await this.dao.requestStop(userId, id).run()).meta.changes === 1;
   /** The new guardrails and the note of them, together. False when they changed under us. */
   replacePolicy = async (userId: string, id: string, was: string, next: string, event: EventRow): Promise<boolean> => (await this.db.batch([this.dao.policyEvent(userId, id, was, event), this.dao.replacePolicy(userId, id, was, next)])).at(-1)?.meta.changes === 1;
+  /** False when the size changed under us, or it is no longer running. */
+  resize = async (userId: string, id: string, was: number | null, next: number, event: EventRow): Promise<boolean> => (await this.db.batch(this.dao.resize(userId, id, was, next, event))).at(-1)?.meta.changes === 1;
   due = (now: number, limit: number) => this.dao.due(now, limit);
   anyRunning = () => this.dao.anyRunning();
   claim = (id: string, token: string, now: number, until: number): Promise<DeploymentRow | null> => this.dao.claim(id, token, now, until);

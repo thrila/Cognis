@@ -32,6 +32,7 @@ const Deployment = z
     status: z.enum(DEPLOYMENT_STATUSES),
     status_reason: z.string().nullable(),
     state_json: z.string(),
+    risk_bps: z.number().int().nullable(),
     created_at: z.number().int(),
     ended_at: z.number().int().nullable(),
   })
@@ -48,11 +49,12 @@ const Deployment = z
     status: r.status,
     statusReason: r.status_reason,
     stateJson: r.state_json,
+    riskBps: r.risk_bps,
     createdAt: r.created_at,
     endedAt: r.ended_at,
   }));
 export type DeploymentRow = z.output<typeof Deployment>;
-export type NewDeployment = Omit<DeploymentRow, "status" | "statusReason" | "endedAt">;
+export type NewDeployment = Omit<DeploymentRow, "status" | "statusReason" | "endedAt" | "riskBps">;
 
 const Order = z
   .object({
@@ -180,6 +182,15 @@ export class ExecutionDao {
     return this.db
       .prepare("INSERT INTO execution_events (deployment_id, at, kind, text) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM deployments WHERE user_id = ? AND id = ? AND status = 'active' AND policy_json = ?)")
       .bind(id, e.at, e.kind, e.text, userId, id, was);
+  }
+
+  /** The new size and the note of it, only while the size is still `was`. */
+  resize(userId: string, id: string, was: number | null, next: number, e: EventRow): SqlStatement[] {
+    const where = "user_id = ? AND id = ? AND status = 'active' AND risk_bps IS ?";
+    return [
+      this.db.prepare(`INSERT INTO execution_events (deployment_id, at, kind, text) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM deployments WHERE ${where})`).bind(id, e.at, e.kind, e.text, userId, id, was),
+      this.db.prepare(`UPDATE deployments SET risk_bps = ? WHERE ${where}`).bind(next, userId, id, was),
+    ];
   }
 
   async due(now: number, limit: number): Promise<string[]> {

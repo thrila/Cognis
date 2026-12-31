@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { z } from "zod";
-import { Backtest, Basket, Board, Chart, Comparison, Deployment, DeploymentDetail, Hunt, HuntDetail, HuntPreview, Inspection, MarketAlert, Match, OptimisePart, PatternLook, Phases, Portfolio, Programs, Readiness, RecordCheck, ScenarioRun, StartedRun, StoppedRun, Sweep, Validation, VariablesSet } from "../api/schemas.js";
+import { Backtest, Basket, Board, Chart, Comparison, Deployment, DeploymentDetail, Hunt, HuntDetail, HuntPreview, Inspection, MarketAlert, Match, OptimisePart, PatternLook, Phases, Portfolio, Programs, SetupRead, Readiness, RecordCheck, ScenarioRun, StartedRun, StoppedRun, Sweep, Validation, VariablesSet } from "../api/schemas.js";
 import { AlertRow, SureView } from "../components/alerts.js";
 import { BacktestView, marksOf, money, VERDICT } from "../components/backtest.js";
 import { BasketView } from "../components/basket.js";
@@ -14,6 +14,7 @@ import { VersionCell } from "../components/optimise.js";
 import { PhasesView, VariableSpace } from "../components/phases.js";
 import { ScenarioView } from "../components/scenario-view.js";
 import { ComparisonGrid } from "../components/scenario.js";
+import { LevelChoice, RuleView } from "../components/setup.js";
 import { SpaceView } from "../components/space.js";
 import { Funnel, HuntBadges, HuntFacts, Sol, Trial } from "../components/hunt.js";
 import PriceChart from "../components/price-chart.js";
@@ -35,7 +36,7 @@ import "./card.css";
 
 const Envelope = z.object({ kind: z.string(), home: z.string(), data: z.unknown(), prices: Chart.nullable().catch(null) });
 
-function Prices(props: { title: string; chart: z.infer<typeof Chart> | null; marks?: ReturnType<typeof marksOf>; levels?: ReturnType<typeof levelsOf>; spots?: readonly number[]; spotName?: string }): ReactNode {
+function Prices(props: { title: string; chart: z.infer<typeof Chart> | null; marks?: ReturnType<typeof marksOf>; levels?: ReturnType<typeof levelsOf>; spots?: readonly number[]; spotName?: string; circled?: readonly number[] }): ReactNode {
   const { chart } = props;
   const first = chart?.candles[0];
   const last = chart?.candles.at(-1);
@@ -45,6 +46,8 @@ function Prices(props: { title: string; chart: z.infer<typeof Chart> | null; mar
       title={props.title}
       bars={chart.candles}
       height={260}
+      day={chart.levels}
+      {...(props.circled === undefined ? {} : { circled: props.circled })}
       {...(props.marks === undefined ? {} : { marks: props.marks })}
       {...(props.levels === undefined ? {} : { levels: props.levels })}
       {...(props.spots === undefined ? {} : { spots: props.spots, spotName: props.spotName ?? "" })}
@@ -261,7 +264,7 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
       );
     case "candles": {
       const c = Chart.parse(data);
-      return <Prices title={c.symbol} chart={c} />;
+      return <Prices title={c.symbol} chart={prices?.levels === undefined ? c : prices} />;
     }
     case "leaderboard": {
       const b = Board.parse(data);
@@ -318,6 +321,15 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
           <Head title={v.saved === null ? "A draft, not saved" : "Saved as a new version"}>{v.note}</Head>
           <VariableSpace variables={v.variables} />
         </>
+      );
+    }
+    case "setup": {
+      const s = SetupRead.parse(data);
+      return (
+        <div className="grid gap-6">
+          <Prices title={s.symbol} chart={prices} circled={s.marks.map((m) => m.time)} />
+          {s.rule === undefined ? <LevelChoice read={s} chosen={null} /> : <RuleView read={s} />}
+        </div>
       );
     }
     case "inspect":

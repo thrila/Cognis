@@ -1,4 +1,5 @@
 import { SLIP_BPS } from "./guardrails.js";
+import type { Facts } from "./script/values.js";
 
 // What an order book says about a trade, SPEC.md "Limit entries and the order-book check". Pure.
 // It can only refuse a trade. No book history exists, so no test ever uses it (MN-LO-6).
@@ -7,6 +8,8 @@ import { SLIP_BPS } from "./guardrails.js";
 export interface BookView {
   readonly spreadBps: number;
   readonly bands: readonly { readonly bps: number; readonly bidUsd: number; readonly askUsd: number }[];
+  readonly fundingEightHourPct?: number;
+  readonly openInterestUsd?: number;
 }
 export type BookAnswer = { readonly ok: true; readonly lean: number } | { readonly ok: false; readonly lean: number | null; readonly why: string };
 
@@ -65,4 +68,23 @@ export function askBook(book: BookView | null, side: "long" | "short", need: num
 export function fitsBook(book: BookView, side: "long" | "short", usd: number): boolean {
   const near = ringsOf(book)[0];
   return near !== undefined && usd <= SHARE * (side === "long" ? near.ask : near.bid);
+}
+
+/** Where the dollars that `min_depth` asks for must be waiting. */
+const DEPTH_BPS = 25;
+/**
+ * Why the market as it is now refuses a trade, or null. It has no way to say more than no: a fact
+ * can stop a trade and never start one or make it larger (MN-WL-2). One that is missing refuses.
+ */
+export function askFacts(now: BookView | null, side: "long" | "short", facts: Facts): string | null {
+  if (now === null) return "The market's live numbers could not be read.";
+  const near = now.bands.filter((b) => b.bps <= DEPTH_BPS);
+  const thin = near.length === 0 ? NaN : Math.min(Math.max(...near.map((b) => b.bidUsd)), Math.max(...near.map((b) => b.askUsd)));
+  const pays = (side === "long" ? 1 : -1) * (now.fundingEightHourPct ?? NaN);
+  // Each is written so that a number that is missing fails it.
+  if (facts.spread !== undefined && !(now.spreadBps <= facts.spread)) return `The spread is ${now.spreadBps.toFixed(1)} bps: the file allows ${String(facts.spread)}.`;
+  if (facts.depth !== undefined && !(thin >= facts.depth)) return Number.isFinite(thin) ? `${whole(thin)} waits near the price on the thinner side: the file asks for ${whole(facts.depth)}.` : "How much waits near the price could not be read.";
+  if (facts.funding !== undefined && !(pays <= facts.funding)) return Number.isFinite(pays) ? `The trade would pay ${pays.toFixed(4)}% funding every 8 hours: the file allows ${String(facts.funding)}%.` : "Funding could not be read.";
+  if (facts.interest !== undefined && !((now.openInterestUsd ?? NaN) >= facts.interest)) return now.openInterestUsd === undefined ? "Open interest could not be read." : `Open interest is ${whole(now.openInterestUsd)}: the file asks for ${whole(facts.interest)}.`;
+  return null;
 }

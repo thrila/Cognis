@@ -44,3 +44,20 @@ export function decodeCandles(text: string, first: number, barMs: number): Candl
     return { time, open: o, high: o + parse(high), low: o + parse(low), close: last };
   });
 }
+
+/**
+ * The bars' volumes, kept beside a page and not in it: pages written before volume was read stay
+ * as they are, and get theirs once. One base-36 integer a bar, empty where it is not known.
+ */
+export const encodeVolumes = (candles: readonly Candle[]): string => candles.map((c) => c.volume?.toString(36) ?? "").join(";");
+
+/** Null is a page whose volumes were never asked for: none of its bars has one. */
+export function withVolumes(candles: readonly Candle[], text: string | null): Candle[] {
+  if (text === null) return [...candles];
+  const all = text.split(";");
+  if (candles.length > 0 && all.length !== candles.length) throw new Error("candle page is damaged");
+  return candles.map((c, i) => {
+    const v = all[i] ?? "";
+    return v === "" ? c : { ...c, volume: parse(v) };
+  });
+}
