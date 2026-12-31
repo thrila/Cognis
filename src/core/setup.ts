@@ -70,7 +70,7 @@ const CHART_LINES: readonly Level[] = [
 /** The lines that are looked for by themselves. Any other line of the language can be named: ownLine. */
 export const levelsFor = (timeframe: Timeframe): readonly Level[] => [...dayLevels(timeframe), ...CHART_LINES];
 /** A line someone wrote themselves, in the words of a strategy file. */
-export const ownLine = (code: string): Level => line("own", code, `line ${code}`, "own line");
+export const ownLine = (code: string): Level => line("own", code, `line ${code}`, "chosen line");
 
 const PER_FILE = 6;
 const probes = new Map<Timeframe, readonly Script[]>();

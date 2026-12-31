@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { runs } from "../../test/runs.js";
 import { BAR_MS, type Candle, type ProgramRules, type Timeframe } from "../model/venue.js";
 import { runBacktest } from "./backtest.js";
-import { dayView, leadFor } from "./day-view.js";
+import { dayView, hasDays, leadFor } from "./day-view.js";
 import { defaultPolicy } from "./guardrails.js";
 import { parseFile, tapeFor, type ScriptPlaybook } from "./playbook.js";
 import { DAY_MS } from "./script/day.js";
@@ -58,7 +58,8 @@ describe("the lines near a marked bar", () => {
         const [bar, was] = [candles[i], n8(candles[i - 1]?.close)];
         const want = [...linesAt(candles, i - 1, i)].flatMap(([id, { at, unit }]) => {
           const [before, now, u] = [at[0] ?? null, at[1] ?? null, unit[1] ?? null];
-          if (now === null || u === null) return [];
+          // No spread yet, as on a day's first bar: no distance to give, so the line is not offered.
+          if (now === null || u === null || u === 0) return [];
           const long = side === "long";
           const units = (long ? n8(bar?.low) - now : now - n8(bar?.high)) / u;
           const right = long ? n8(bar?.close) > now : n8(bar?.close) < now;
@@ -86,10 +87,31 @@ describe("the lines near a marked bar", () => {
     expect(kinds(flat.map((c, i) => ({ ...c, time: T0 + i * BAR_MS["4h"] })), "4h")).toEqual([false, true]);
     expect(nearest(flat, 0, "long", "1h")).toEqual([]);
   });
+  // Found by the property above on 2026-12-31, seed 2091892295.
+  it("offers no line of the day on its first bar, which has no spread to measure by", () => {
+    const flat = Array.from({ length: 241 }, (_, i): Candle => ({ time: T0 + i * BAR_MS["1h"], open: e8(100), high: e8(100), low: e8(100), close: e8(100), volume: e8(0.01) }));
+    const jump = flat.map((c, i): Candle => (i === 240 ? { ...c, high: e8(102), close: e8(101) } : c));
+    expect(nearest(jump, 240, "long", "1h").filter((n) => n.level.startsWith("vwap"))).toEqual([]);
+  });
   it("takes any line of the language", () => {
     const flat = Array.from({ length: 60 }, (_, i): Candle => ({ time: T0 + i * BAR_MS["1h"], open: e8(100), high: e8(101), low: e8(99), close: e8(100.5), volume: e8(1) }));
     expect(nearest(flat, 59, "long", "1h", ownLine("sma(low, 34)")).find((n) => n.level === "own")).toMatchObject({ price: 99, did: ["bounce"] });
     expect(nearest(flat, 59, "long", "1h", ownLine("sma(low, 34) * 2")).some((n) => n.level === "own")).toBe(false);
+  });
+  it("knows a bar that broke a line from one that came back to it, by hand", () => {
+    // Twenty bars of 99 to 101 closing at 100, then one that ends beyond them all.
+    const flat = Array.from({ length: 60 }, (_, i): Candle => ({ time: T0 + i * BAR_MS["1h"], open: e8(100), high: e8(101), low: e8(99), close: e8(100), volume: e8(1) }));
+    const then = (low: number, high: number, close: number): Candle[] => [...flat, { time: T0 + 60 * BAR_MS["1h"], open: e8(100), high: e8(high), low: e8(low), close: e8(close), volume: e8(1) }];
+    const did = (bars: readonly Candle[], side: "long" | "short", id: string) => nearest(bars, 60, side, "1h").find((n) => n.level === id)?.did;
+    expect(did(then(100, 110, 109), "long", "high20")).toEqual(["bounce", "break"]);
+    expect(did(then(91, 100, 92), "short", "low20")).toEqual(["bounce", "break"]);
+    // It closed where the line stands: neither.
+    expect(did(then(100, 110, 101), "long", "high20")).toEqual([]);
+    // The bar before had closed above already, so nothing was broken: it held, or is too far to say.
+    const above = (low: number): Candle[] => [...then(100, 110, 109), { time: T0 + 61 * BAR_MS["1h"], open: e8(109), high: e8(112), low: e8(low), close: e8(111), volume: e8(1) }];
+    const last = (low: number) => nearest(above(low), 61, "long", "1h", ownLine("sma(low, 34) + 5")).find((n) => n.level === "own")?.did;
+    expect(last(104)).toEqual(["bounce"]);
+    expect(last(108)).toBeUndefined();
   });
   it("sets the least reach that takes in every mark that came back", () => {
     const near = (units: number, did: readonly ("bounce" | "break")[] = ["bounce"]) => ({ level: "poc", name: "", price: 1, off: 0, units, unit: "σ", did });
@@ -116,6 +138,88 @@ describe("a drafted file", () => {
     expect(tried).toBeGreaterThan(200);
     const said = (hold: number, timeframe: Timeframe) => wordsOf({ symbol: "SOL", timeframe, side: "long", level: ownLine("x"), way: "break", reach: 0.1, exits: { room: 1, reward: 2, hold } });
     expect([said(24, "1h"), said(1, "1h"), said(3, "5m"), said(12, "4h")].map((w) => /Out after (.*)\.$/.exec(w)?.[1])).toEqual(["1 day", "1 hour", "15 minutes", "2 days"]);
+  });
+  // Word for word: this is what the person says yes to (MN-DL-4).
+  it("is written like this", () => {
+    const poc = levelsFor("1h").find((l) => l.id === "poc");
+    if (poc === undefined) throw new Error("poc");
+    expect(draftOf({ symbol: "BTC", timeframe: "1h", side: "long", level: poc, way: "bounce", reach: 0.15, exits: { room: 0.5, reward: 1.5, hold: 24 } })).toMatchInlineSnapshot(`
+      """"Buy BTC when a 1h bar dips to within 0.15σ of the day's most-traded price so far, or through it, and closes back above it. From 02:00 UTC, once the day has something behind it. Stop 0.5σ past the wick. Target 1.5 times the stop. Out after 1 day."""
+
+      name = "BTC off the day's POC"
+      universe = ["BTC"]
+      timeframe = "1h"
+
+      reach = param(0.15, min=0, max=1, step=0.05, label="How near counts, in σ")
+      room = param(0.5, min=0, max=3, step=0.1, label="Stop past the wick, in σ")
+      reward = param(1.5, min=0.5, max=5, step=0.1, label="Target, times the stop")
+
+      level = day_poc()
+      unit = day_sigma()
+      plot(level, label="The line")
+
+
+      def on_bar():
+          ready = signal("held the line", low <= level + reach * unit and close > level)
+          if hour >= 2 and ready:
+              stop = max(0.1, min(15, pct(close - low + room * unit)))
+              go_long(stop=stop, target=min(75, stop * reward), hold=24)
+      "
+    `);
+    expect(draftOf({ symbol: "SOL", timeframe: "4h", side: "short", level: ownLine("sma(close, 34)"), way: "break", reach: 0.15, exits: { room: 1, reward: 2, hold: 3 } })).toMatchInlineSnapshot(`
+      """"Sell short SOL when a 4h bar closes below the line sma(close, 34), after one that did not. Stop 1 ATR past the wick. Target 2 times the stop. Out after 12 hours."""
+
+      name = "SOL through the chosen line"
+      universe = ["SOL"]
+      timeframe = "4h"
+
+      room = param(1, min=0, max=3, step=0.1, label="Stop past the wick, in ATR")
+      reward = param(2, min=0.5, max=5, step=0.1, label="Target, times the stop")
+
+      level = sma(close, 34)
+      unit = atr(14)
+      plot(level, label="The line")
+
+
+      def on_bar():
+          ready = signal("broke the line", close < level and close[1] >= level[1])
+          if ready:
+              stop = max(0.1, min(15, pct(high - close + room * unit)))
+              go_short(stop=stop, target=min(75, stop * reward), hold=3)
+      "
+    `);
+    const under = draftOf({ symbol: "SOL", timeframe: "1h", side: "short", level: poc, way: "bounce", reach: 0.05, exits: EXITS });
+    expect(under).toContain('name = "SOL under the day\'s POC"');
+    expect(levelsFor("15m").map((l) => `${l.id} | ${l.code} | ${l.name} | ${l.short}`)).toMatchInlineSnapshot(`
+      [
+        "vwap-3 | day_vwap(-3) | −3σ band of the day's VWAP | −3σ band",
+        "vwap-2 | day_vwap(-2) | −2σ band of the day's VWAP | −2σ band",
+        "vwap-1 | day_vwap(-1) | −1σ band of the day's VWAP | −1σ band",
+        "vwap | day_vwap() | day's VWAP | VWAP",
+        "vwap+1 | day_vwap(1) | +1σ band of the day's VWAP | +1σ band",
+        "vwap+2 | day_vwap(2) | +2σ band of the day's VWAP | +2σ band",
+        "vwap+3 | day_vwap(3) | +3σ band of the day's VWAP | +3σ band",
+        "poc | day_poc() | day's most-traded price so far | day's POC",
+        "value_high | day_value_high() | top of the day's value area so far | day's value high",
+        "value_low | day_value_low() | bottom of the day's value area so far | day's value low",
+        "prev_vwap | prev_day(day_vwap()) | closing VWAP of the day before | last VWAP",
+        "prev_poc | prev_day(day_poc()) | most-traded price of the day before | last POC",
+        "prev_value_high | prev_day(day_value_high()) | top of the value area of the day before | last value high",
+        "prev_value_low | prev_day(day_value_low()) | bottom of the value area of the day before | last value low",
+        "naked_poc | naked_poc(5) | nearest most-traded price of the last 5 days not touched since | untouched POC",
+        "ema20 | ema(close, 20) | 20-bar moving average | 20 EMA",
+        "ema50 | ema(close, 50) | 50-bar moving average | 50 EMA",
+        "ema200 | ema(close, 200) | 200-bar moving average | 200 EMA",
+        "high20 | highest(high, 20)[1] | high of the last 20 bars | 20-bar high",
+        "low20 | lowest(low, 20)[1] | low of the last 20 bars | 20-bar low",
+        "high55 | highest(high, 55)[1] | high of the last 55 bars | 55-bar high",
+        "low55 | lowest(low, 55)[1] | low of the last 55 bars | 55-bar low",
+      ]
+    `);
+    expect(levelsFor("5m").find((l) => l.id === "naked_poc")?.name).toBe("nearest most-traded price of the last day not touched since");
+    expect(ownLine("vwap(20)")).toMatchObject({ name: "line vwap(20)", short: "chosen line", today: false });
+    // Said to the wick: the stop is past the end the price came from.
+    expect(under).toContain("pct(high - close + room * unit)");
   });
   // Reference: the rule written out by hand on the lines a file reads.
   it("trades exactly where its words say", () => {
@@ -177,12 +281,33 @@ describe("every time a rule was true", () => {
     expect(everyTime(p.script, Array.from({ length: 6 }, (_, i) => flat(i)), "SOL")).toMatchObject([{ exit: null, pct: null }]);
     expect(everyTime(p.script, Array.from({ length: 4 }, (_, i) => flat(i)), "SOL")).toEqual([]);
   });
+  it("is out at the open when the price jumps past the stop, and at a target or stop it only touches", () => {
+    const at = (i: number, open: number, high = open, low = open): Candle => ({ time: T0 + i * BAR_MS["1h"], open: e8(open), high: e8(high), low: e8(low), close: e8(open), volume: e8(1) });
+    const out = (side: "long" | "short", ends: string, after: (entry: bigint) => Candle) => {
+      const p = book(`name = "J"\nuniverse = ["SOL"]\ntimeframe = "1h"\ndef on_bar():\n    if hour == 3:\n        go_${side}(${ends})\n`);
+      const calm = Array.from({ length: 6 }, (_, i) => at(i, 100));
+      const entry = everyTime(p.script, calm, "SOL")[0]?.entry ?? 0n;
+      return { entry, exit: n8(everyTime(p.script, [...calm, after(entry)], "SOL")[0]?.exit ?? undefined) };
+    };
+    // Slippage is 5 bps, against the trade.
+    expect(out("long", "stop=1", () => at(6, 90)).exit).toBeCloseTo(90 * 0.9995, 4);
+    expect(out("short", "stop=1", () => at(6, 110)).exit).toBeCloseTo(110 * 1.0005, 4);
+    const touch = (entry: bigint, by: number): bigint => (entry * BigInt(10_000 + by)) / 10_000n;
+    const only = (entry: bigint, by: number): Candle => ({ ...at(6, 100), high: by > 0 ? touch(entry, by) : e8(100), low: by < 0 ? touch(entry, by) : e8(100) });
+    for (const [side, ends, by] of [["long", "stop=1", -100], ["short", "stop=1", 100], ["long", "stop=9, target=1", 100], ["short", "stop=9, target=1", -100]] as const) {
+      const t = out(side, ends, (entry) => only(entry, by));
+      expect(t.exit, `${side} ${ends}`).toBeCloseTo(n8(touch(t.entry, by)) * (side === "long" ? 0.9995 : 1.0005), 4);
+    }
+  });
 });
 
 describe("what a chart draws", () => {
   it("keeps today's profile while the newest bar has no volume yet, and shows none for a day with a hole", () => {
     const bars = Array.from({ length: 60 }, (_, i): Candle => ({ time: T0 + i * BAR_MS["1h"], open: e8(100), high: e8(100 + (i % 3)), low: e8(99), close: e8(100), volume: e8(1) }));
     const bare = (gone: readonly number[]): Candle[] => bars.map((c, i) => (gone.includes(i) ? { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close } : c));
+    // Two days to read before the first bar shown, and none on bars too long to share a day out.
+    expect([leadFor("5m"), leadFor("15m"), leadFor("1h")]).toEqual([576, 192, 48]);
+    expect((["5m", "15m", "1h", "4h"] as const).map(hasDays)).toEqual([true, true, true, false]);
     const whole = dayView(bars.slice(0, 59), "1h", 24).days;
     expect(whole.map((d) => d.done)).toEqual([true, false]);
     expect(dayView(bare([59]), "1h", 24).days).toEqual(whole);

@@ -42,6 +42,46 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — day levels, setups from circled bars, live prices, and charts that move
+- **Type:** feature
+- **Spec:** "Day levels, and a strategy from a marked chart" (built; widened the same day to any line, bounced or broke through); owner confirmed: yes
+  ("Yes, build it"). "Live prices and moving a chart" (new, built); owner confirmed: asked for, the "must never" list: **not yet**.
+  "Sizing shown live, by Kelly", "Hedging" and "Asking the agent, inside the app" (new, not built); owner confirmed: not yet.
+- **What changed:**
+  - Language: `day_vwap`, `day_sigma`, `day_poc`, `day_value_high`, `day_value_low`, `prev_day`, `naked_poc`.
+  - `read_setup`, and `levels` on `get_candles` and `/chart`. Web: circle bars, pick the line, set stop, target and hold, see every time it was true, open the draft.
+  - The bar being formed comes from Phoenix's public stream, straight to the browser. Measured first: Garuda's newest 5m bar was 382 to 404 s old.
+  - Charts: drag, pinch, wheel on the big one, buttons, keyboard, a ruler, full screen. The view stays put across redraws.
+  - Markets: what stands out, order by, live numbers, and the list at once from the stream. A perp's chart no longer waits for its name.
+  - Moving between pages zooms in or out, the market's logo goes with it, and loaders have the outline of what is coming.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | several | a second `down` in one scope; missing services in test wiring |
+  | oxlint | yes | several | unbound methods in props; `as` |
+  | zod parse at boundary | yes | 0 | every message of the stream is parsed; one that does not read is dropped |
+  | property tests (fast-check) | yes | 2 | today's profile vanished when the newest bar had no volume yet; the reference of `nearest` offered lines on a day's first bar, where σ is 0 and the code rightly does not (seed 2091892295, kept as an example) |
+  | reference model | yes | 0 | a day's levels the long way round; the rule by hand on the lines a file reads; the backtester for each trade's end |
+  | race test (fc.scheduler) | no | | no check-then-act across an await was added; the stream is driven by a hand-set clock in random order of events |
+  | crash / fault tests | no | | nothing durable is written |
+  | Stryker | yes | many gaps | day.ts and day-view.ts 77.48 to 91.77; setup.ts 75.71 to 89.28; setups.ts 70.30 to 82.83; live.ts, day-levels.ts, movers.ts 80.23 to 87.21 |
+  | npm audit | yes | 0 | |
+  | full suite | yes | 2 | two corners written in pixels (house style test); an old language copy in the skill |
+  | tried by hand | yes | 6 | a second quick click was dropped by the chart library; a drag counted as a click; 20 s redraws; page 49 px too wide on a phone with the toolbar over the price; logo did not travel; more wins said first though more were lost (MN-DL-5) |
+- **What Stryker showed:** the untouched-price property had missing bars in nearly every market, so it hardly ever reached an answer; half are whole now
+  and it counts its answers. Ties between rows, a price that jumps past the stop, and every sentence a person or an agent is told had no test.
+- **Shown to fail on a planted bug:** the tests of the files above by the mutants they kill; the router's by hand (`/ab` taken for a page inside `/a`);
+  live.ts by hand twice, prices.ts once. By hand for none of: the MCP card test (it went red once by itself, on a fake market with no volume).
+- **Rules bent or disabled:** live prices were built before the owner confirmed their "must never" list (section 0). Pictures were taken with the app's
+  built-in browser: Blood Browser has no build for Intel Macs (section 15.2). No lint rule was disabled.
+- **Not verified:** pinch and touch dragging on a real phone. The new card in a real agent chat. The page moves by eye: their parts were read from the
+  browser, not watched. Mutation runs used a sixth of the random cases with shrinking off. The stream over hours.
+- **Known and left:** Garuda's `open` for the first bar of a page differs from the one it gives further into a page, so a level can differ slightly
+  from another chart's (value area top on 29 December: 48,825 against 48,875).
+- **Time:** one long session. About an hour lost to mutation runs: endless loops with a 20 s limit, and shrinking counted as a timeout (196 of 405).
+- **Proposed spec changes:** section 10: run Stryker with fast-check's `endOnFailure`. The same run went from 27 minutes unfinished with 196 timeouts to
+  6.5 minutes with 2, and a timeout then means a loop.
+
 ### 2026-12-31 — day levels and marked charts: the spec, and a prototype
 - **Type:** setup
 - **Spec:** "Day levels, and a strategy from a marked chart" (new, not built); owner confirmed: asked for on 2026-12-31; the "must never" list: not yet

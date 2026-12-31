@@ -102,7 +102,7 @@ export class SetupService {
           unclear > 0
             ? "Ask the person about the marks that are unclear, then send them again. Do not guess."
             : shared.length === 0
-              ? `No line these bars ${i.way === "bounce" ? "came back from" : "broke through"} was found. Say so, and ask what they saw: way can be "${i.way === "bounce" ? "break" : "bounce"}", and line takes any line of the language, such as ema(close, 34). A rule from here would be a guess.`
+              ? `No line was found that these bars ${i.way === "bounce" ? "came back from" : "broke through"}. Say so, and ask what they saw: way can be "${i.way === "bounce" ? "break" : "bounce"}", and line takes any line of the language, such as ema(close, 34). A rule from here would be a guess.`
               : "Tell the person which lines these are and ask which one they meant. Then call again with that level, and with the stop, target and hold they want, if they said.",
       });
     if (unclear > 0) return fail(appError("conflict", marks.flatMap((m) => ("unclear" in m ? [m.unclear] : [])).join("; "), { path: "marks", fix: "ask the person, and send the marks again" }));

@@ -1426,8 +1426,8 @@ Asked for by the owner on 2026-12-31. A strategy holds one trade at a time, so a
 ## Asking the agent, inside the app
 
 Asked for by the owner on 2026-12-31. A box in the app that takes plain words and answers with the same tools and cards
-an agent gets over MCP. Not built. Community parts are used for the chat itself (assistant-ui, MIT, is the candidate;
-its release history and advisories are to be checked before it is added). It needs a language model, which costs money
+an agent gets over MCP. Not built. Community parts are used for the chat itself (assistant-ui, MIT, is the candidate:
+0.16.1 came out on 2026-12-29 and it needs only React; its open advisories are still to be checked before it is added). It needs a language model, which costs money
 for every message: the owner has to say who pays and which key it uses.
 
 **Must**

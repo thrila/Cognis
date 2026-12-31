@@ -85,6 +85,17 @@ describe("one connection for the page", () => {
     w.pass(200_000);
     expect(w.conns).toHaveLength(1);
   });
+  it("gives each listener its own kind of message", () => {
+    const w = world();
+    const [bars, sizes]: [LiveBar[], number[]] = [[], []];
+    w.live.stats((m) => sizes.push(m.size));
+    w.live.bars("BTC", "5m", (b) => bars.push(b));
+    w.last()?.h.open();
+    w.last()?.h.message(bar());
+    expect([bars.length, sizes]).toEqual([1, []]);
+    w.last()?.h.message(JSON.stringify({ channel: "marketStatsV2", stats: [] }));
+    expect([bars.length, sizes]).toEqual([1, [0]]);
+  });
   // MN-RT-2. Invariant: whatever the network does, prices are called live only when one came within the last 15
   // seconds on the open connection; no more than one connection is ever open; and while anything listens, a
   // connection is open again within 30 seconds of any moment, asking for everything listened to.

@@ -131,6 +131,51 @@ describe("reading marked bars", () => {
     }
     throw new Error("nothing broke a line");
   });
+  // Word for word: an agent acts on these, so each must name what is wrong and what to do.
+  it("says what is wrong and what to do about it", async () => {
+    const { marks } = await good("long", 60, 120);
+    const [m] = marks;
+    if (m === undefined) throw new Error("no mark");
+    const no = async (over: object) => {
+      const r = await ask(over);
+      return r.ok ? "answered" : `${r.error.code} | ${r.error.path ?? ""} | ${r.error.message} | ${r.error.fix ?? ""}`;
+    };
+    expect([
+      await no({ marks, line: "ema(close, 5)", level: "vwap" }),
+      await no({ marks, line: "wizard(close, 3)" }),
+      await no({ marks: [m, { ...m, side: "short" }], level: "vwap" }),
+      await no({ marks: [m, { ...m, time: T0 - DAY }, { ...m, price: 250 }], level: "vwap" }),
+      await no({ marks, line: "highest(high, 50) * 2" }),
+      await no({ marks, line: "highest(high, 50) * 2", way: "break" }),
+    ]).toMatchInlineSnapshot(`
+      [
+        "invalid_input | line | either a level or a line, not both | send one of them",
+        "invalid_input | line | that line does not read: there is no \`wizard\` here. Built in: sma, ema, rsi, stdev, zscore, highest, lowest, change, slope, rank, sum, wma, median, efficiency, since_high, since_low, abs, sqrt, log, exp, sign, floor, ceil, round, sin, cos, tanh, min, max, atr, stoch, adx, macd, upper_band, lower_band, signal, note, plot, pct, corr, beta, vwap, money_flow, day_vwap, day_sigma, day_poc, day_value_high, day_value_low, prev_day, naked_poc, market, pressure, range_vol, count, since, value_when, quantile, clip, crossed_above, crossed_below, go_long, go_short, go_flat | get_playbook_schema lists the lines there are",
+        "invalid_input | marks | one rule trades one way | send the longs and the shorts in two calls",
+        "conflict | marks | there is no closed 1h bar of SOL at 2024-10-03 00:00 UTC: Cognis has them from 2024-10-04 00:00 UTC to 2024-10-13 23:00 UTC; SOL traded from 99.16315462 to 100.99637875 at 2024-10-06 12:00 UTC, not at 250: check the market, the date and the chart's time zone | ask the person, and send the marks again",
+        "conflict | line | none of the marked bars reached that line and closed back | no level fits these marks",
+        "conflict | line | none of the marked bars closed through that line | no level fits these marks",
+      ]
+    `);
+    const far = candles.map((c, i): Candle => (i === 100 ? { ...c, open: e8(140), high: e8(141), low: e8(139), close: e8(140) } : c));
+    const next = async (way: string) => (await see({ marks: [{ time: T0 + 100 * HOUR, side: "short" }], way }, service(far))).next;
+    expect([await next("bounce"), await next("break")]).toMatchInlineSnapshot(`
+      [
+        "No line was found that these bars came back from. Say so, and ask what they saw: way can be "break", and line takes any line of the language, such as ema(close, 34). A rule from here would be a guess.",
+        "No line was found that these bars broke through. Say so, and ask what they saw: way can be "bounce", and line takes any line of the language, such as ema(close, 34). A rule from here would be a guess.",
+      ]
+    `);
+  });
+  // Invariant: a level's distance is the average over the marks that used it, and no others.
+  it("averages how far the marks were from a level they share", async () => {
+    const v = await see({ marks: Array.from({ length: 10 }, (_, i) => ({ time: T0 + (70 + i * 7) * HOUR, side: "long" })) });
+    expect(v.levels.some((l) => l.marks > 1)).toBe(true);
+    for (const l of v.levels) {
+      const used = v.marks.flatMap((x) => (x.near ?? []).filter((y) => y.level === l.level && y.did.includes("bounce")));
+      expect(used).toHaveLength(l.marks);
+      expect(Math.abs(l.distance - used.reduce((sum, y) => sum + Math.abs(y.distance), 0) / used.length)).toBeLessThanOrEqual(0.0101);
+    }
+  });
   it("passes on why there are no bars", async () => {
     const s = new SetupService({ bars: () => Promise.resolve(fail(appError("conflict", "volumes are still being collected"))) });
     expect(await ask({ marks: [{ time: T0, side: "long" }] }, s)).toMatchObject({ ok: false, error: { message: "volumes are still being collected" } });
@@ -176,6 +221,6 @@ describe("a rule from marked bars", () => {
       }),
       { numRuns: runs(80) },
     );
-    expect(drafted).toBeGreaterThan(5);
+    expect(drafted).toBeGreaterThan(runs(80) / 16);
   });
 });

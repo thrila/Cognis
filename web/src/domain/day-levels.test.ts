@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { DayLevels } from "../api/schemas.js";
-import { countWords, dayParts, MOST_MARKS, toggled } from "./day-levels.js";
+import { countWords, dayParts, dayRows, MOST_MARKS, toggled } from "./day-levels.js";
 import type { Bar } from "./prices.js";
 
 const HOUR = 3_600_000;
@@ -38,6 +38,14 @@ describe("a day's levels, cut into days", () => {
     const none = { vwap: [1], sigma: [1], before: { poc: [null], high: [null], low: [null] }, days: [] };
     expect(dayParts([bar(0)], none)[0]?.before).toBeNull();
     expect(dayParts([], none)).toEqual([]);
+    // One of the three missing: none is drawn. A first bar that did not say yet does not hide the rest.
+    const day = (poc: (number | null)[], high: (number | null)[], low: (number | null)[]) => dayParts([bar(0), bar(HOUR)], { ...none, vwap: [1, 2], sigma: [null, 1], before: { poc, high, low } })[0];
+    expect(day([5, 5], [null, 6], [4, 4])?.before).toBeNull();
+    expect(day([5, 5], [6, 6], [null, 4])?.before).toBeNull();
+    expect(day([null, 5], [null, 6], [null, 4])).toEqual({ from: 0, to: 1, bands: [null, { mid: 2, sigma: 1 }], before: { poc: 5, high: 6, low: 4 } });
+  });
+  it("names each number for the box beside the pointer", () => {
+    expect(dayRows({ vwap: [1], sigma: [2], before: { poc: [3], high: [4], low: [5] }, days: [] })).toEqual([{ label: "Day VWAP", values: [1] }, { label: "1σ", values: [2] }, { label: "Last POC", values: [3] }]);
   });
 });
 
@@ -53,6 +61,12 @@ describe("circling bars", () => {
         else expect(toggled(marks, last)).toBe(marks);
       }),
     );
+  });
+  it("takes ten and no more", () => {
+    const ten = Array.from({ length: 10 }, (_, i) => i);
+    expect(ten.reduce<readonly number[]>(toggled, [])).toEqual(ten);
+    expect(toggled(ten, 50)).toEqual(ten);
+    expect(toggled(ten.slice(1), 50)).toEqual([...ten.slice(1), 50]);
   });
   it("MN-DL-5: says the losses beside the wins, and first when there are more", () => {
     const say = (won: number, lost: number, not_ended = 0) => countWords({ times: won + lost + not_ended, won, lost, not_ended });

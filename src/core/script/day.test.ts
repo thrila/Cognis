@@ -163,6 +163,44 @@ describe("the levels of a day", () => {
     );
   });
 
+  // The same reference on bars a few rows wide, where rows are as busy as each other all the time. The
+  // cases are fixed, so they are all tried even when a run asks for a share of the random ones.
+  it("agree with the long way round when rows tie", () => {
+    const step = BAR_MS["15m"];
+    const narrow = fc.array(fc.tuple(fc.nat({ max: 9 }), fc.nat({ max: 3 })), { minLength: 14, maxLength: 14 });
+    let ties = 0;
+    for (const day of fc.sample(narrow, { numRuns: 250, seed: 7 })) {
+      // Around 100 a row is 0.05.
+      const candles = bars([{ low: 100, high: 100, close: 100, volume: 1 }, ...day.map(([from, wide]) => ({ low: 100 + from * 0.05, high: 100 + (from + wide) * 0.05, close: 100, volume: 1 }))], "15m");
+      const last = candles.length - 1;
+      const want = slow(candles, last, step);
+      const got = profileAt(new Tape(candles), last, step);
+      near(got?.poc, want?.poc);
+      near(got?.high, want?.high);
+      near(got?.low, want?.low);
+      // What is drawn: each row's low edge, and the half hours it traded in, counted by hand.
+      const rows = Array.from({ length: 14 }, (_, r): [number, number] => {
+        const halves = [[0, 0], ...day].flatMap(([from = 0, wide = 0], k) => (from <= r && r <= from + wide ? [Math.floor(k / 2)] : []));
+        return [Math.round((100 + r * 0.05) * 100) / 100, new Set(halves).size];
+      }).filter(([, n]) => n > 0);
+      expect(got?.row).toBe(0.05);
+      expect(got?.rows.map(([price, n]) => [Math.round(price * 100) / 100, n])).toEqual(rows);
+      const most = Math.max(...rows.map(([, n]) => n));
+      if (rows.filter(([, n]) => n === most).length > 1) ties += 1;
+    }
+    expect(ties).toBeGreaterThan(50);
+  });
+
+  // MN-DL-2: a bar that cannot be a real one ends the day's levels, and the next day starts again.
+  it("stop at a price that cannot be", () => {
+    const fine: Bar = { low: 100, high: 100.1, close: 100, volume: 1 };
+    for (const broken of [{ ...fine, low: 0 }, { ...fine, low: 101 }, { ...fine, high: 301 }]) {
+      const d = dayLines(new Tape(bars([fine, broken, ...Array.from({ length: 23 }, () => fine)])), BAR_MS["1h"]);
+      expect([d.poc[0], d.poc[1], d.poc[2], d.poc[23], d.poc[24]].map((v) => Number.isFinite(v))).toEqual([true, false, false, false, true]);
+    }
+    expect(dayLines(new Tape([]), BAR_MS["1h"]).bars).toBe(24);
+  });
+
   const WORDS = ["day_vwap()", "day_vwap(1.5)", "day_sigma()", "day_poc()", "day_value_high()", "day_value_low()", "prev_day(day_poc())", "prev_day(day_vwap(1))", "prev_day(close)", "naked_poc(1)", "naked_poc(2)"];
   // MN-DL-1. Invariant: what a line says at a bar is the same whatever comes after that bar, and
   // whatever history was loaded before the bars it needs.
@@ -219,8 +257,10 @@ describe("a most-traded price not touched since", () => {
   });
   // Reference model: every day's price tried against every bar since.
   it("agrees with trying every one", () => {
+    let answers = 0;
     fc.assert(
-      fc.property(market(96, true), fc.integer({ min: 1, max: 3 }), (rows, n) => {
+      // Half of them whole: two missing bars in a hundred leave few markets with four full days.
+      fc.property(fc.boolean().chain((holes) => market(96, holes)), fc.integer({ min: 1, max: 3 }), (rows, n) => {
         const candles = bars(rows);
         const got = line(`naked_poc(${String(n)})`, candles);
         const step = BAR_MS["1h"];
@@ -245,12 +285,14 @@ describe("a most-traded price not touched since", () => {
           }
           const price = (v: bigint): number => Number(v) / 1e8;
           const left = known.flatMap((k) => (k?.poc == null || candles.slice(k.last + 1, i + 1).some((x) => price(x.low) <= (k.poc ?? 0) && price(x.high) >= (k.poc ?? 0)) ? [] : [k.poc]));
+          answers += 1;
           if (left.length === 0) expect(got[i]).toBeNull();
           else expect(Math.abs((got[i] ?? NaN) - price(c.close))).toBeCloseTo(Math.min(...left.map((p) => Math.abs(p - price(c.close)))), 9);
         }
       }),
       { numRuns: runs(150) },
     );
+    expect(answers).toBeGreaterThan(runs(150));
   });
 });
 
