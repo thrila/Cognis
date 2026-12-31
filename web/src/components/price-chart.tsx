@@ -1,5 +1,8 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { AreaSeries, CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, HistogramSeries, LineSeries, LineStyle, type SeriesMarker, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts";
+import type { DayLevels } from "../api/schemas.js";
+import { dayRows } from "../domain/day-levels.js";
+import { dayLayer } from "./day-layer.js";
 import { axisTime, barTime, legsOf, pctText, placeMarks, priceText, tipAt, type Bar, type TradeMark } from "../domain/prices.js";
 import { onThemeChange, token } from "../platform/theme.js";
 import { cx } from "./ui.js";
@@ -34,6 +37,10 @@ export interface PriceChartProps {
   readonly format?: (v: number) => string;
   /** One line on what to look for. */
   readonly about?: string;
+  /** The day's VWAP, bands, profile and what the day before ended with. */
+  readonly day?: DayLevels | undefined;
+  /** Bars someone circled, by time. */
+  readonly circled?: readonly number[];
   /** Called with the time of a bar that is clicked. */
   readonly pick?: (time: number) => void;
 }
@@ -55,6 +62,8 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
   const lines = props.lines ?? NONE;
   const spots = props.spots ?? NONE;
   const zones = props.zones ?? NONE;
+  const circled = props.circled ?? NONE;
+  const day = props.day ?? null;
   const { pick, spotName } = props;
   const line = props.look === "line";
   const latest = props.latest === true;
@@ -64,6 +73,9 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
   const [table, setTable] = useState(false);
   const [theme, setTheme] = useState(0);
   const id = useId();
+  // Where the reader left the view, kept while the same bars are drawn again (a circle, a new price, the theme).
+  const left = useRef<{ readonly of: string; readonly count: number; readonly from: number; readonly to: number } | null>(null);
+  const drawn = `${props.title} ${String(bars[0]?.[0])} ${String((bars[1]?.[0] ?? 0) - (bars[0]?.[0] ?? 0))}`;
   useEffect(() => onThemeChange(() => setTheme((n) => n + 1)), []);
 
   const byTime = useMemo(() => new Map(bars.map((b, i) => [b[0], i])), [bars]);
@@ -118,6 +130,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
         return isTimestamp(time) ? [line ? { time, value: close } : { time, open, high, low, close }] : [];
       }),
     );
+    if (day !== null || circled.length > 0) series.attachPrimitive(dayLayer(bars, day, circled));
     const width = el.clientWidth;
     chart.subscribeCrosshairMove((e) => {
       const at = typeof e.time === "number" && e.point !== undefined ? byTime.get(e.time * 1_000) : undefined;
@@ -161,15 +174,24 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
     for (const l of levels) series.createPriceLine({ price: l.value, color: token(TONE[l.tone]), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: l.name });
     // Too many bars to tell apart: a chart being followed opens on the newest, the rest a drag away.
     const fits = Math.floor(el.clientWidth / 4);
-    if (latest && bars.length > fits) chart.timeScale().setVisibleLogicalRange({ from: bars.length - fits, to: bars.length + 2 });
+    const kept = left.current;
+    if (kept !== null && kept.of === drawn) {
+      // A view that reached the newest bar follows it.
+      const more = kept.to >= kept.count - 1 ? bars.length - kept.count : 0;
+      chart.timeScale().setVisibleLogicalRange({ from: kept.from + more, to: kept.to + more });
+    } else if (latest && bars.length > fits) chart.timeScale().setVisibleLogicalRange({ from: bars.length - fits, to: bars.length + 2 });
     else chart.timeScale().fitContent();
-    return () => chart.remove();
-  }, [el, table, bars, marks, levels, lines, spots, pick, theme, zones, line, latest, format, byTime]);
+    return () => {
+      const now = chart.timeScale().getVisibleLogicalRange();
+      left.current = now === null ? null : { of: drawn, count: bars.length, from: now.from, to: now.to };
+      chart.remove();
+    };
+  }, [el, table, bars, marks, levels, lines, spots, pick, theme, zones, line, latest, format, byTime, day, circled, drawn]);
 
   const every = Math.max(1, Math.ceil(bars.length / 60));
   const [first, last] = [bars[0], bars.at(-1)];
   const moved = first === undefined || last === undefined || first[1] === 0 ? null : (last[4] / first[1] - 1) * 100;
-  const tip = over === null ? null : tipAt(bars, over.at, { lines, deals, spots, zones, line, format, ...(spotName === undefined ? {} : { spotName }) });
+  const tip = over === null ? null : tipAt(bars, over.at, { lines: day === null ? lines : [...lines, ...dayRows(day)], deals, spots, zones, line, format, ...(spotName === undefined ? {} : { spotName }) });
   const sides = new Set(marks.map((m) => m.kind));
   return (
     <figure aria-labelledby={`${id}-t`} aria-describedby={`${id}-s`}>
@@ -189,7 +211,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
       <p id={`${id}-s`} className="sr-only">
         {props.summary}
       </p>
-      {table || lines.length + marks.length + spots.length + zones.length === 0 ? null : (
+      {table || (day === null && lines.length + marks.length + spots.length + zones.length === 0) ? null : (
         <ul className="chart-key" aria-label="What the marks mean">
           {lines.map((l, n) => (
             <li key={l.label}>
@@ -197,6 +219,28 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
               {l.label}
             </li>
           ))}
+          {day === null ? null : (
+            <>
+              <li>
+                <i aria-hidden className="line" style={{ background: "var(--text)" }} />
+                Day VWAP, 1σ and 2σ
+              </li>
+              <li>
+                <i aria-hidden className="line" style={{ background: "var(--loss)" }} />
+                Last day's POC
+              </li>
+              <li>
+                <i aria-hidden className="line dashed" />
+                Last day's value area
+              </li>
+              {day.days.some((d) => d.rows !== undefined) ? (
+                <li>
+                  <i aria-hidden className="zone" style={{ background: "color-mix(in srgb, var(--text-2) 40%, transparent)" }} />
+                  Time at each price, known {day.days.at(-1)?.done === false ? "once a day ends; today so far" : "once a day ends"}
+                </li>
+              ) : null}
+            </>
+          )}
           {spots.length === 0 ? null : (
             <li>
               <i aria-hidden className="dot" style={{ background: "var(--series-1)" }} />

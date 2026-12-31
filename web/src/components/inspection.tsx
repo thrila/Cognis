@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
-import type { Inspection } from "../api/schemas.js";
+import type { DayLevels, Inspection } from "../api/schemas.js";
 import { askWords, indexOf, quietWords, seenAt } from "../domain/inspect.js";
 import { barTime, priceText } from "../domain/prices.js";
 import { SliderField } from "./controls.js";
@@ -11,7 +11,7 @@ import type { PriceChartProps } from "./price-chart.js";
 
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
-export function InspectionView(props: { x: Inspection; Chart: ComponentType<PriceChartProps> }): ReactNode {
+export function InspectionView(props: { x: Inspection; Chart: ComponentType<PriceChartProps>; day?: DayLevels | undefined }): ReactNode {
   const { x, Chart } = props;
   const [name, setName] = useState<string | null>(null);
   const [time, setTime] = useState<number | null>(null);
@@ -38,6 +38,7 @@ export function InspectionView(props: { x: Inspection; Chart: ComponentType<Pric
         lines={x.plots}
         {...(signal === null ? {} : { spots: signal.times, spotName: signal.name })}
         pick={setTime}
+        day={props.day}
         height={360}
         source={`Ends ${DAY.format(x.sealed_from)}. Newer bars stay sealed for the final test. Click a bar to see what the file saw.`}
         summary={`${x.symbol} over ${String(x.candles.length)} bars. The file would ask for a trade on ${String(x.asks.length)} of them.`}

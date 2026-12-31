@@ -153,6 +153,18 @@ describe("every time a rule was true", () => {
 });
 
 describe("what a chart draws", () => {
+  it("keeps today's profile while the newest bar has no volume yet, and shows none for a day with a hole", () => {
+    const bars = Array.from({ length: 60 }, (_, i): Candle => ({ time: T0 + i * BAR_MS["1h"], open: e8(100), high: e8(100 + (i % 3)), low: e8(99), close: e8(100), volume: e8(1) }));
+    const bare = (gone: readonly number[]): Candle[] => bars.map((c, i) => (gone.includes(i) ? { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close } : c));
+    const whole = dayView(bars.slice(0, 59), "1h", 24).days;
+    expect(whole.map((d) => d.done)).toEqual([true, false]);
+    expect(dayView(bare([59]), "1h", 24).days).toEqual(whole);
+    expect(dayView(bare([58, 59]), "1h", 24).days).toHaveLength(1);
+    expect(dayView(bare([50]), "1h", 24).days).toHaveLength(1);
+    expect(dayView(bare([47]), "1h", 24).days).toHaveLength(1);
+    // The day had only just begun.
+    expect(dayView(bare([48]).slice(0, 49), "1h", 24).days).toHaveLength(1);
+  });
   // MN-DL-3 and MN-DL-1. Invariant: at every bar the chart holds the number a file reads there; yesterday's
   // levels stand over today only, and a profile is called done only when its day has ended.
   it("is what a file reads at the same bar", () => {
@@ -166,6 +178,7 @@ describe("what a chart draws", () => {
         expect([view.vwap, view.sigma, view.before.poc, view.before.high, view.before.low]).toEqual(read.slice(0, 5));
         for (const d of view.days) {
           const i = candles.findIndex((c) => c.time + BAR_MS["1h"] === d.to);
+          expect(d.from).toBe(Math.floor((candles[i]?.time ?? 0) / DAY_MS) * DAY_MS);
           expect(d.poc).toBe(read[5]?.[i - from]);
           expect(d.done).toBe(d.to % DAY_MS === 0);
           expect(d.rows.reduce((s, r) => s + r[1], 0)).toBeGreaterThan(0);

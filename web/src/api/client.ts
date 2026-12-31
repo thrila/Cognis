@@ -2,7 +2,7 @@ import { z } from "zod";
 import { apiKey, keyStore, type KeyStorage } from "./key.js";
 import type { periodBody } from "../domain/period.js";
 import { InboxItem, MarketAlert, NotifyChannel, PatternLook, PushState, type Severity, TelegramCode } from "./schemas.js";
-import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, OptimisePart, Playbook, Pool, Programs, Readiness, History, OpenedTest, Replayed, RecordCheck, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio, PublicProfile, Curves, type Visibility } from "./schemas.js";
+import { Access, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, SetupRead, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, OptimisePart, Playbook, Pool, Programs, Readiness, History, OpenedTest, Replayed, RecordCheck, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio, PublicProfile, Curves, type Visibility } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -154,8 +154,9 @@ export const api = {
   connect: (body: { label: string; key: string; account?: string }) => call("/venue/connections", z.unknown(), { method: "POST", body }),
   disconnect: (id: string) => call(`/venue/connections/${encodeURIComponent(id)}`, z.unknown(), { method: "DELETE" }),
   stateSignup: () => call("/venue/signup", z.unknown(), { method: "POST" }),
-  chart: (q: { symbol: string; timeframe: string; bars: number; to?: number }, signal?: AbortSignal) =>
-    call(`/chart?${new URLSearchParams({ symbol: q.symbol, timeframe: q.timeframe, bars: String(q.bars), ...(q.to === undefined ? {} : { to: String(q.to) }) }).toString()}`, Chart, signal === undefined ? {} : { signal }),
+  chart: (q: { symbol: string; timeframe: string; bars: number; to?: number; levels?: boolean }, signal?: AbortSignal) =>
+    call(`/chart?${new URLSearchParams({ symbol: q.symbol, timeframe: q.timeframe, bars: String(q.bars), ...(q.to === undefined ? {} : { to: String(q.to) }), ...(q.levels === true ? { levels: "1" } : {}) }).toString()}`, Chart, signal === undefined ? {} : { signal }),
+  readSetup: (body: { symbol: string; timeframe: string; marks: readonly { time: number; side: "long" | "short" }[]; level?: string }, signal?: AbortSignal) => call("/tools/read_setup", SetupRead, { method: "POST", body, ...(signal === undefined ? {} : { signal }) }),
   stored: (signal?: AbortSignal) => call("/candles", Stored, signal === undefined ? {} : { signal }),
   candleFile: (symbol: string, timeframe: string, range?: { from: number; to: number }) => file(`/candles/${encodeURIComponent(symbol)}/${encodeURIComponent(timeframe)}${range === undefined ? "" : `?from=${String(range.from)}&to=${String(range.to)}`}`),
   board: (signal?: AbortSignal) => call("/leaderboard", Board, signal === undefined ? {} : { signal }),

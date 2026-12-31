@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Bell, Check, Download, Plus, Zap } from "lucide-react";
+import { useCallback, useState, type ReactNode } from "react";
+import { Bell, Check, CircleDashed, Download, Plus, X, Zap } from "lucide-react";
 import { Facts, PageHead, Problem, Segmented } from "../components/controls.js";
 import { PoolRows } from "../components/pools.js";
 import { Link } from "../components/shell.js";
@@ -15,6 +15,8 @@ import { useAsset, useDownload } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
 import { useAssets, useMarkets, useOrderBook, usePlaybooks, usePools, useStored, useTapes } from "../hooks/queries.js";
 import type { FoundAsset, OrderBook } from "../api/schemas.js";
+import { toggled } from "../domain/day-levels.js";
+import { SetupPanel } from "./SetupPanel.js";
 import { PoolChart } from "./PoolChart.js";
 import { PricePanel } from "./PricePanel.js";
 
@@ -104,12 +106,25 @@ function TokenFacts(props: { a: FoundAsset }): ReactNode {
 function Prices(props: { symbol: string }): ReactNode {
   const [timeframe, setTimeframe] = useState("1h");
   const [opened] = useState(() => Date.now());
+  const [circling, setCircling] = useState(false);
+  const [marks, setMarks] = useState<readonly number[]>([]);
+  const pick = useCallback((time: number) => setMarks((m) => toggled(m, time)), []);
+  // A day has too few 4h bars to say anything about its hours.
+  const hasDays = timeframe !== "4h";
+  const marking = circling && hasDays;
   return (
     <section aria-label="Prices" className="grid gap-3">
-      <div>
-        <Segmented label="Bars" value={timeframe} options={TIMEFRAMES.map((t) => ({ value: t.value, label: t.value }))} change={setTimeframe} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented label="Bars" value={timeframe} options={TIMEFRAMES.map((t) => ({ value: t.value, label: t.value }))} change={(t) => (setTimeframe(t), setMarks([]))} />
+        {hasDays ? (
+          <Button kind={circling ? "secondary" : "primary"} icon={circling ? X : CircleDashed} onClick={() => (setCircling(!circling), setMarks([]))}>
+            {circling ? "Stop circling" : "Circle a setup"}
+          </Button>
+        ) : null}
       </div>
-      <PricePanel title={props.symbol} symbol={props.symbol} timeframe={timeframe} from={opened - SHOWN * barMs(timeframe)} to={null} height={420} live />
+      {marking ? <p role="status">{marks.length === 0 ? "Click the bars where you would trade." : `${String(marks.length)} circled. Click one again to take it off.`}</p> : null}
+      <PricePanel title={props.symbol} symbol={props.symbol} timeframe={timeframe} from={opened - SHOWN * barMs(timeframe)} to={null} height={480} live day={hasDays} circled={marks} {...(marking ? { pick } : {})} />
+      {marking && marks.length > 0 ? <SetupPanel symbol={props.symbol} timeframe={timeframe} marks={marks} /> : null}
     </section>
   );
 }

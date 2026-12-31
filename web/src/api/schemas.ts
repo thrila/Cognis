@@ -454,8 +454,31 @@ export const DeploymentDetail = Deployment.extend({
 export type DeploymentDetail = z.infer<typeof DeploymentDetail>;
 export const Started = z.object({ deployment: z.string() });
 
+const PerBar = z.array(z.number().nullable());
+/** The day's levels, one value a bar, as each stood when that bar closed (SPEC.md "Day levels"). */
+export const DayLevels = z.object({
+  vwap: PerBar,
+  sigma: PerBar,
+  before: z.object({ poc: PerBar, high: PerBar, low: PerBar }),
+  days: z.array(z.object({ from: z.number(), to: z.number(), done: z.boolean(), poc: z.number(), high: z.number(), low: z.number(), row: z.number().optional(), rows: z.array(z.tuple([z.number(), z.number()])).optional() })),
+});
+export type DayLevels = z.infer<typeof DayLevels>;
+const SetupTally = z.object({ times: z.number(), won: z.number(), lost: z.number(), not_ended: z.number(), added_up_pct: z.number() });
+/** Circled bars, read: the levels near them, and the rule once a level is picked. */
+export const SetupRead = z.object({
+  symbol: z.string(),
+  timeframe: z.string(),
+  marks: z.array(z.object({ time: z.number(), side: z.enum(["long", "short"]), unclear: z.string().optional() })),
+  levels: z.array(z.object({ level: z.string(), name: z.string(), marks: z.number(), mean_sigmas: z.number() })),
+  level: z.string().optional(),
+  rule: z.string().optional(),
+  draft: z.object({ source: z.string() }).optional(),
+  every_time: SetupTally.extend({ from: z.number(), to: z.number(), outside_marked_days: SetupTally, rows: z.array(z.tuple([z.number(), z.number(), z.number().nullable(), z.number().nullable()])) }).optional(),
+  seen_days: z.array(z.string()).optional(),
+});
+export type SetupRead = z.infer<typeof SetupRead>;
 /** Bars as [time, open, high, low, close], oldest first. */
-export const Chart = z.object({ symbol: z.string(), timeframe: z.string(), candles: z.array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()])) });
+export const Chart = z.object({ levels: DayLevels.optional(), symbol: z.string(), timeframe: z.string(), candles: z.array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()])) });
 export type Chart = z.infer<typeof Chart>;
 export const Stored = z.object({ bars: z.number(), series: z.array(z.object({ symbol: z.string(), timeframe: z.string(), bars: z.number(), first: z.number(), last: z.number() })) });
 export type Stored = z.infer<typeof Stored>;

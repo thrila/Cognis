@@ -325,7 +325,7 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
   });
 
   // Prices to draw, and the candle store as CSV.
-  const ChartQuery = z.object({ symbol: z.string(), timeframe: z.string().optional(), bars: z.coerce.number().optional(), to: z.coerce.number().optional(), levels: z.enum(["0", "1"]).default("0") }).transform(({ levels, ...q }) => ({ ...q, levels: levels === "1" }));
+  const ChartQuery = z.object({ symbol: z.string(), timeframe: z.string().optional(), bars: z.coerce.number().optional(), to: z.coerce.number().optional(), levels: z.enum(["0", "1"]).transform((v) => v === "1").optional() });
   api.get("/chart", async (c) => {
     const q = ChartQuery.pipe(CandlesInput).safeParse(c.req.query());
     if (!q.success) return send(c, { ok: false, error: inputError(q.error) });

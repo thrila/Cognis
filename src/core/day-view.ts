@@ -33,7 +33,11 @@ export function dayView(candles: readonly Candle[], timeframe: Timeframe, from: 
     vwap: shown.map((i) => known(at(d.vwap, i))),
     sigma: shown.map((i) => known(at(d.sigma, i))),
     before: { poc: before(d.poc), high: before(d.high), low: before(d.low) },
-    days: ends.flatMap((i) => {
+    days: ends.flatMap((end) => {
+      // A bar that has only just opened may have no volume yet: today then stands as of the bar before it.
+      const before = end - 1;
+      const opening = end === candles.length - 1 && !Number.isFinite(at(d.poc, end)) && before >= from && Math.floor(at(tape.time, before) / DAY_MS) === Math.floor(at(tape.time, end) / DAY_MS);
+      const i = opening ? before : end;
       const p = profileAt(tape, i, step);
       const day = Math.floor(at(tape.time, i) / DAY_MS) * DAY_MS;
       const to = at(tape.time, i) + step;
