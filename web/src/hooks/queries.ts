@@ -92,6 +92,8 @@ export const useAlerts = resource((_k, signal) => api.alerts(signal));
 /** Keyed by the market, the bars and the pattern, as JSON. */
 export const usePatternLook = resource((key, signal) => api.lookFor(JSON.parse(key), signal));
 export const useChannels = resource((_k, signal) => api.channels(signal));
+/** The agents that have connected with this account's keys. */
+export const useAgents = resource((_k, signal) => api.agents(signal));
 export const usePushState = resource((_k, signal) => api.push(signal));
 
 const useInboxOnce = resource((_k, signal) => api.inbox(signal));
@@ -111,10 +113,17 @@ export function useInbox(): Resource<InboxItem[]> {
     };
     const id = window.setInterval(look, 30_000);
     document.addEventListener("visibilitychange", look);
+    // The service worker says when a push lands, so an open app shows it at once (public/sw.js).
+    const worker = "serviceWorker" in navigator ? navigator.serviceWorker : null;
+    const pushed = (e: MessageEvent<unknown>): void => {
+      if (e.data === "inbox") again();
+    };
+    worker?.addEventListener("message", pushed);
     inboxHeard.add(again);
     return () => {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", look);
+      worker?.removeEventListener("message", pushed);
       inboxHeard.delete(again);
     };
   }, [again]);

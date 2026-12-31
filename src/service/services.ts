@@ -24,6 +24,7 @@ import type { StrategyLogService } from "./strategy-log.js";
 import type { StudyService } from "./studies.js";
 import type { AlertService } from "./alerts.js";
 import type { LifecycleService } from "./lifecycle.js";
+import type { AgentService } from "./agents.js";
 import type { PushService } from "./push.js";
 import type { WatchService } from "./watches.js";
 
@@ -39,6 +40,7 @@ export interface Services {
   watches: WatchService;
   alerts: AlertService;
   push: PushService;
+  agents: AgentService;
   lifecycle: LifecycleService;
   execution: ExecutionService;
   listings: ListingService;

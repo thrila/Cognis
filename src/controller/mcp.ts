@@ -16,8 +16,7 @@ export function newMcpServer(ctx: OpContext): McpServer {
   const server = new McpServer({ name: "cognis", version: "0.1.0" }, { jsonSchemaValidator: new CfWorkerJsonSchemaValidator(), instructions: "Call get_guide first." });
   for (const op of OPERATIONS) {
     server.registerTool(op.name, { description: op.description, inputSchema: op.wire, ...(hasCard(op.name) ? { _meta: { ui: { resourceUri: CARD_URI } } } : {}) }, async (args: unknown) => {
-      const agent = server.server.getClientVersion()?.name ?? ctx.agent;
-      const r = await op.call({ ...ctx, agent }, args);
+      const r = await op.call(ctx, args);
       const quota = text({ quota: await ctx.services.runs.quota(ctx.caller.keyId) });
       const page = r.ok ? pageFor(ctx.services.home, op.name, r.value) : null;
       return r.ok ? { content: [...text(jsonSafe(r.value)), ...(page === null ? [] : text({ page })), ...quota], ...(await cardMeta(ctx, op.name, r.value)) } : { isError: true, content: [...text({ error: r.error }), ...quota] };

@@ -1,14 +1,19 @@
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { KeyRound, Mail, Wallet, Wrench } from "lucide-react";
+import { ArrowRight, KeyRound, Mail, Wallet, Wrench } from "lucide-react";
+import { GoogleMark, XMark } from "../components/brand.js";
+import { Spinner } from "../components/ui/Spinner.js";
 import { Footer, Logo } from "../components/shell.js";
 import { Button } from "../components/ui.js";
-import { usePasteKey, useDevSignIn, usePrivySignIn, useWalletSignIn } from "../hooks/actions.js";
+import { useDevSignIn, useEmailSignIn, useOutsideSignIn, usePasteKey, useSignInReturn, useWalletSignIn } from "../hooks/actions.js";
 import { usePrivyOffer, useProviders, useSignedOutBecause, useWallets } from "../hooks/data.js";
 import { PRIVY_WALLET } from "../platform/privy.js";
+import type { ApiError } from "../api/schemas.js";
 import { onPhone, openInPhantom } from "../platform/wallet.js";
 
 /** Development keys exist only on a local server with DEV_SIGNUP set; elsewhere the button would only fail. */
 const isLocal = (): boolean => import.meta.env.DEV || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+/** Privy's codes are this long. */
+const CODE = 6;
 const never = (): (() => void) => () => undefined;
 /** What this browser is. The page is drawn at build time without knowing. */
 const useHereIs = (ask: () => boolean): boolean => useSyncExternalStore(never, ask, () => false);
@@ -24,8 +29,8 @@ export function SignInPage(): ReactNode {
   const dev = useDevSignIn();
   const [key, setKey] = useState("");
   const wallets = useWallets().filter((w) => w.name !== PRIVY_WALLET);
-  const privy = usePrivySignIn();
   const { offered } = usePrivyOffer();
+  const back = useSignInReturn(offered);
   const because = useSignedOutBecause();
   const providers = useProviders("providers");
 
@@ -33,6 +38,17 @@ export function SignInPage(): ReactNode {
     e.preventDefault();
     void paste.run(key);
   };
+
+  // Nothing to press while it finishes: a second press would start it all again (MN-PV-7).
+  if (back.busy)
+    return (
+      <main id="canvas" className="grid min-h-full place-items-center bg-bg">
+        <p role="status" className="grid justify-items-center gap-4 text-lead">
+          <Spinner size={44} />
+          Signing you in
+        </p>
+      </main>
+    );
 
   return (
     <div className="flex min-h-full flex-col bg-bg">
@@ -43,7 +59,7 @@ export function SignInPage(): ReactNode {
         <div className="w-full max-w-[400px] space-y-5 card p-6">
           <div>
             <h1 className="text-big font-semibold leading-[30px]">Sign in to Cognis</h1>
-            <p className="mt-1 text-text-2">Your runs and keys belong to the account you sign in with.</p>
+            <p className="mt-1 text-text-2">New here? The same buttons make your account.</p>
           </div>
           {because === null ? null : (
             <p role="status" className="rounded-item border border-warn/40 bg-warn/10 px-3 py-2 text-note">
@@ -52,24 +68,14 @@ export function SignInPage(): ReactNode {
           )}
 
           <div className="space-y-2">
-            {providers.state === "loading" ? (
-              <Button kind="primary" size="large" icon={Mail} busy>
-                Continue with email, Google or X
-              </Button>
-            ) : null}
-            {offered ? (
-              <span className="grid">
-              <Button kind="primary" size="large" icon={Mail} busy={privy.busy} onClick={() => void privy.run()}>
-                Continue with email, Google or X
-              </Button>
-              </span>
-            ) : null}
-            {offered && privy.error === null ? <p className="text-note text-text-2">You also get a Solana wallet of your own.</p> : null}
-            {privy.error === null ? null : (
-              <p role="alert" className="text-note text-loss">
-                {privy.error.message} {privy.error.fix ?? ""}
-              </p>
-            )}
+            {providers.state === "loading" || offered ? <Ways ready={offered} /> : null}
+            {back.error === null ? null : <Said error={back.error} />}
+            <div className="flex items-center gap-3 py-2 text-small text-text-2" aria-hidden>
+            <span className="h-px flex-1 bg-border" />
+            or
+            <span className="h-px flex-1 bg-border" />
+          </div>
+
             {wallets.map((w) => (
               <button
                 key={w.name}
@@ -90,13 +96,10 @@ export function SignInPage(): ReactNode {
                 Open in Phantom
               </a>
             ) : (
-              <p className="text-note text-text-2">
-                No Solana wallet in this browser.{" "}
-                <a className="link-accent" href="https://phantom.app/download" target="_blank" rel="noreferrer">
-                  Get Phantom
-                </a>
-                , or use a key below.
-              </p>
+              <a className="btn btn-quiet btn-lg w-full" href="https://phantom.app/download" target="_blank" rel="noreferrer">
+                <Wallet aria-hidden size={18} strokeWidth={1.75} />
+                Get a Solana wallet
+              </a>
             )}
             {wallet.error === null ? null : (
               <p role="alert" className="text-note text-loss">
@@ -105,14 +108,10 @@ export function SignInPage(): ReactNode {
             )}
           </div>
 
-          <div className="flex items-center gap-3 text-small text-text-2" aria-hidden>
-            <span className="h-px flex-1 bg-border" />
-            or
-            <span className="h-px flex-1 bg-border" />
-          </div>
-
+          <details className="sign-key">
+            <summary>Use an API key</summary>
           <form onSubmit={submit} className="space-y-2" noValidate>
-            <label htmlFor="api-key" className="block text-note font-medium">
+            <label htmlFor="api-key" className="sr-only">
               API key
             </label>
             <input
@@ -140,6 +139,7 @@ export function SignInPage(): ReactNode {
               Sign in with key
             </Button>
           </form>
+          </details>
 
           {local ? (
             <div className="border-t border-border pt-4">
@@ -156,6 +156,98 @@ export function SignInPage(): ReactNode {
         </div>
       </main>
       <Footer />
+    </div>
+  );
+}
+
+function Said(props: { error: ApiError }): ReactNode {
+  return (
+    <p role="alert" className="text-note text-loss">
+      {props.error.message} {props.error.fix ?? ""}
+    </p>
+  );
+}
+
+/** Google, X or a code by email, on our own screen. Privy does the work behind it. */
+function Ways(props: { ready: boolean }): ReactNode {
+  const google = useOutsideSignIn();
+  const x = useOutsideSignIn();
+  const mail = useEmailSignIn();
+  const [address, setAddress] = useState("");
+  const [digits, setDigits] = useState("");
+  const busy = google.busy || x.busy || mail.send.busy || mail.code.busy || !props.ready;
+  if (mail.sentTo !== null)
+    return (
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void mail.code.run(digits);
+        }}
+      >
+        <label htmlFor="code">
+          Enter the code sent to <b className="font-medium break-all">{mail.sentTo}</b>
+        </label>
+        <input
+          id="code"
+          autoFocus
+          className="field sign-code num"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={CODE}
+          value={digits}
+          disabled={mail.code.busy}
+          onChange={(e) => {
+            const next = e.target.value.replace(/\D/g, "").slice(0, CODE);
+            setDigits(next);
+            // The last digit is the press.
+            if (next.length === CODE && next !== digits) void mail.code.run(next);
+          }}
+        />
+        {mail.code.busy ? (
+          <p role="status" className="flex items-center gap-2 text-text-2">
+            <Spinner /> Signing you in
+          </p>
+        ) : null}
+        {mail.code.error === null ? null : <Said error={mail.code.error} />}
+        <button
+          type="button"
+          className="link-accent justify-self-start"
+          disabled={mail.code.busy}
+          onClick={() => {
+            setDigits("");
+            mail.again();
+          }}
+        >
+          Use another address or send a new code
+        </button>
+      </form>
+    );
+  const failed = google.error ?? x.error ?? mail.send.error;
+  return (
+    <div className="grid gap-3">
+      <button type="button" className="btn btn-primary btn-lg w-full" disabled={busy} onClick={() => void google.run("google")}>
+        {google.busy ? <Spinner /> : <GoogleMark />}
+        Continue with Google
+      </button>
+      <button type="button" className="btn btn-quiet btn-lg w-full" disabled={busy} onClick={() => void x.run("twitter")}>
+        {x.busy ? <Spinner /> : <XMark />}
+        Continue with X
+      </button>
+      <form
+        className="flex gap-2"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void mail.send.run(address);
+        }}
+      >
+        <input className="field sign-mail" type="email" autoComplete="email" aria-label="Email" placeholder="you@email.com" value={address} onChange={(e) => setAddress(e.target.value)} />
+        <Button type="submit" icon={address === "" ? Mail : ArrowRight} busy={mail.send.busy} disabled={busy || address.trim() === ""}>
+          Email code
+        </Button>
+      </form>
+      {failed === null ? null : <Said error={failed} />}
     </div>
   );
 }

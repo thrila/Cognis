@@ -1,5 +1,6 @@
 import { Ground } from "./components/ground.js";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { Toasts } from "./Toasts.js";
 import { Loading } from "./components/ui.js";
 import { navigate } from "./hooks/actions.js";
 import { useApiKey, useLocation, usePrivyOffer } from "./hooks/data.js";
@@ -90,6 +91,7 @@ export default function WorkspaceApp(): ReactNode {
     <div className="workspace">
       <Ground />
       {wantsSignIn || !signedIn ? <SignIn /> : <Pages path={path} search={search} />}
+      {signedIn && !wantsSignIn ? <Toasts path={path} /> : null}
       {privyApp === null ? null : (
         <Suspense fallback={null}>
           <PrivyHost appId={privyApp} />

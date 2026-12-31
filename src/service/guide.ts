@@ -129,7 +129,11 @@ It cannot play the book, says so in not_tested, and only a paper run shows what 
    tighten_guardrails makes a running deployment stricter; nothing can loosen one.
    lower_trade_size makes it risk less per trade when get_deployment's sizing says so; only the user raises it.
    get_exposure totals what every run holds and prices one paper hedge; the user opens and closes it.
-The paper run in step 4 needs at least twelve hours.
+The paper run in step 4 needs twelve hours or six bars, whichever is longer: a day on 4h bars. It judges the last closed
+bar as soon as it starts, so it may open a trade at once: say so before you start one.
+Passing a validation means the version may go to paper. It does not mean the strategy is good: say how much it made, over
+how many trades, and what sizing says. Garuda trades a challenge account the user pays a fee for, never their own balance:
+when they name a sum of their own, tell them so. When they name the most they can lose, set drawdown_stop_bps under it.
 
 The database keeps each version's stage (test, validating, failed, paper, live) and moves it one way. A failed version
 can be validated again, never tested again. list_backtests shows every version and its kept backtests at any stage;

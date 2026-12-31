@@ -116,6 +116,14 @@ describe("auth", () => {
     expect((await w.auth.authenticate(`Bearer ${second.key}`)).ok).toBe(true);
     expect((await w.auth.revokeKey(a.userId, a.keyId)).ok).toBe(false);
   });
+  // MN-WEB-2: a sign-in ends when its time is up; an agent's key does not.
+  it("ends a sign-in on time, and leaves an agent's key alone", async () => {
+    const a = await w.auth.createUser(null, "agent");
+    const signedIn = await w.auth.addKey(a.userId, "privy", 1_000);
+    const over = await w.auth.addKey(a.userId, "privy", 0);
+    const works = async (key: string): Promise<boolean> => (await w.auth.authenticate(`Bearer ${key}`)).ok;
+    expect([await works(a.key), await works(signedIn.key), await works(over.key)]).toEqual([true, true, false]);
+  });
 });
 
 describe("strategies and runs", () => {

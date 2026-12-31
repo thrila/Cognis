@@ -828,5 +828,7 @@ export const NotifyChannel = z.object({ kind: z.enum(["telegram", "webhook", "pu
 export type NotifyChannel = z.infer<typeof NotifyChannel>;
 export const PushState = z.object({ key: z.string().nullable(), devices: z.array(z.object({ id: z.string(), label: z.string(), created_at: z.number() })) });
 export type PushState = z.infer<typeof PushState>;
+export const SeenAgent = z.object({ name: z.string(), version: z.string().nullable(), first_seen_at: z.number(), last_seen_at: z.number() });
+export type SeenAgent = z.infer<typeof SeenAgent>;
 export const TelegramCode = z.object({ code: z.string(), expires_at: z.number(), send: z.string() });
 export type TelegramCode = z.infer<typeof TelegramCode>;

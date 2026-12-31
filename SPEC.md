@@ -358,7 +358,8 @@ Requested by the owner on 2026-12-27: sign in with Privy and trade Pump.fun for 
 it makes. On 2026-12-29 the owner moved it from the app Sparta uses to an app of its own, "cognis".
 
 **Must**
-- Sign a person in with email, Google or X through Privy, and give them a Solana wallet of their own.
+- Sign a person in with email, Google or X through Privy, and give them a Solana wallet of their own. The buttons and the email
+  code are on Cognis's own screen; Privy's window is left only for a wallet picked while signed out of Privy.
 - Check Privy's access token on the server with Privy's published keys. No Privy secret is needed or asked for.
 - Offer the Privy wallet wherever a Solana wallet can be picked, so a live Pump.fun trade can be signed with it.
 
@@ -368,6 +369,8 @@ it makes. On 2026-12-29 the owner moved it from the app Sparta uses to an app of
 - MN-PV-2: A token signed with another algorithm, by an unknown key or for another app is refused.
 - MN-PV-3: The Privy token is never stored or logged. It is swapped at once for a Cognis key.
 - MN-PV-4: Privy's code is loaded only when it is asked for, so a visitor's page never fetches it.
+- MN-PV-7: Someone back from Google or X never has to press again: the sign-in ends by itself, with no button shown meanwhile.
+  Owner, 2026-12-31: "teh hook resoluiton still need scedin clingin".
 - MN-PV-5: Cognis passes on a transaction only when its person signed it, and the server signs none.
 - MN-PV-6: No screen sends a person to GitHub or Google directly: that needs every address registered with the provider. The
   server keeps its routes, unused. Owner, 2026-12-31: "ok jut remove them or use privy hook with it".
@@ -670,6 +673,8 @@ on an account the user owns at the venue. It never holds funds.
 - MN-EX-8: At most one deployment is active on a venue account.
 - MN-EX-9: Cognis never closes a position it did not open; if one appears on the account, the
   deployment halts and says so.
+- MN-EX-10: A fill, a stop or a value never uses the close of a bar that ended while Garuda has a newer 5m price for that
+  market. When that price cannot be read, the market waits for the next step.
 
 **Validation**
 - The tape is cut in time order: four equal blocks, then a sealed last fifth. Round k sizes the
@@ -1090,6 +1095,22 @@ Requested by the owner on 2026-12-27: people browse assets and add their own.
 
 **Confirmed by owner:** not yet
 
+## Connected agents
+
+Asked for by the owner on 2026-12-31 ("log conected agent identityand compact setup aegtn promts on teh home page").
+
+**Must**
+- Keep the name and version an agent gives when it connects, when it first came and when it was last here, and show them on Home.
+- Log what an agent does (its notes, notifications and strategies) under that name.
+- Home is a summary: what is running, the agent, what happened, what is moving, and four short actions. Each line opens the thing.
+- Set an agent up from Home in two presses, and copy a ready prompt in one.
+
+**Must never** (invariants)
+- MN-AG-1: An agent's name never decides what it may do. It is its own word, cut to one line of 60 characters.
+- MN-AG-2: Nobody sees the agents of another account.
+
+**Confirmed by owner:** the request, 2026-12-31. The "must never" list: not yet.
+
 ## Profiles and portfolio
 
 **Must**
@@ -1344,6 +1365,10 @@ in"). The "must never" list: not yet.
 - Push a notification to every device the user turned it on for, through the same outbox as Telegram and
   webhooks, encrypted for that device (RFC 8291) and signed (RFC 8292). Off when the server has no key pair.
 - Forget a device its push service says is gone.
+- Offer notifications once in the installed app, and show one from the device as soon as they are on. A closed question is not
+  called blocked, and a service worker still starting is not called unsupported.
+- While the app is open, show what lands in the inbox as a toast: at most three, each once, never what was there before
+  the page was. An urgent one stays until closed. Asked for by the owner on 2026-12-31.
 
 **Must never** (invariants)
 - MN-PWA-1: The service worker never stores or answers from store anything under `/api`, `/mcp` or `/admin`,
@@ -1588,8 +1613,9 @@ for every message: the owner has to say who pays and which key it uses.
 **Must never** (invariants)
 - MN-WEB-1: A visitor without an account never sees another user's runs, keys, strategies,
   scenarios or notifications.
-- MN-WEB-2: A Cognis API key is never stored in `localStorage`, in the bundle or in source
-  maps; it lives in memory for the session, with `sessionStorage` as the only persisted copy.
+- MN-WEB-2: A sign-in lasts five days, then ends on the server and in the browser. Its key is never in the bundle or in source
+  maps. It is kept in `localStorage` so closing the tab or the app does not sign anyone out (owner, 2026-12-31: "make login
+  sessions 5 days"; before that it ended with the tab). A key made for an agent lasts until it is turned off.
 - MN-WEB-3: Illustrative chart data is never presented as live or realized P&L; it carries
   "Simulated" where the series is shown.
 - MN-WEB-4: An unconfigured or offline sign-in provider never blocks reading a public page.

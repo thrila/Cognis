@@ -56,7 +56,7 @@ beforeEach(async () => {
   watchRepo = newWatchRepository(db);
   clock = fixedClock(1_700_000_000_000);
   jobs = [];
-  await newAccountRepository(db).createUserWithKey({ id: USER, walletPubkey: null, createdAt: 0 }, { id: "key_aaaaaaaaaa", userId: USER, keyHash: "h".repeat(64), label: "k", createdAt: 0, revokedAt: null });
+  await newAccountRepository(db).createUserWithKey({ id: USER, walletPubkey: null, createdAt: 0 }, { id: "key_aaaaaaaaaa", userId: USER, keyHash: "h".repeat(64), label: "k", createdAt: 0, revokedAt: null, expiresAt: null });
   await repo.setChannel({ userId: USER, kind: "webhook", target: "https://hooks.example.org/x", secret: "whsec_test", minSeverity: "info", createdAt: 0 });
   watches = serviceOver(watchRepo);
 });

@@ -64,11 +64,13 @@ function world() {
   const on = new Map<string, Handler>();
   const shown: unknown[][] = [];
   const opened: string[] = [];
+  const heard: unknown[] = [];
+  const pages: { postMessage: (m: unknown) => void }[] = [];
   const self = {
     location: { origin: SITE },
     addEventListener: (k: string, f: Handler) => void on.set(k, f),
     skipWaiting: () => Promise.resolve(),
-    clients: { claim: () => Promise.resolve(), matchAll: () => Promise.resolve([]), openWindow: (u: string) => Promise.resolve(void opened.push(u)) },
+    clients: { claim: () => Promise.resolve(), matchAll: () => Promise.resolve(pages), openWindow: (u: string) => Promise.resolve(void opened.push(u)) },
     registration: { showNotification: (...a: unknown[]) => Promise.resolve(void shown.push(a)) },
   };
   const caches = {
@@ -94,10 +96,20 @@ function world() {
     return got;
   };
   const get = (path: string, mode = "cors", method = "GET", origin = SITE) => fire("fetch", { request: { url: `${origin}${path}`, method, mode } });
-  return { w, asked, stores, shown, opened, fire, get, visit: (path = "/app/desk") => get(path, "navigate") };
+  return { w, asked, stores, shown, opened, heard, pages, fire, get, visit: (path = "/app/desk") => get(path, "navigate") };
 }
 
 describe("the service worker", () => {
+  it("shows a push and tells the open pages, and shows it even when a page cannot be told", async () => {
+    const s = world();
+    s.pages.push({ postMessage: (m) => void s.heard.push(m) });
+    await s.fire("push", { data: { json: () => ({ id: "n1", title: "SOL broke out" }) } });
+    expect(s.shown).toHaveLength(1);
+    expect(s.heard).toEqual(["inbox"]);
+    s.pages.unshift({ postMessage: () => { throw new Error("gone"); } });
+    await s.fire("push", { data: { json: () => ({ id: "n2", title: "SOL fell" }) } });
+    expect(s.shown).toHaveLength(2);
+  });
   // MN-PWA-1: whatever the path, method or mode, the server's own answers are not its business.
   it("never answers or keeps anything of the API, another site, or a change", async () => {
     const s = world();

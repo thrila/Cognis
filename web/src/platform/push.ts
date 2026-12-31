@@ -28,6 +28,18 @@ export function keyBytes(key: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+const LATER = "cognis.push";
+const later = (): boolean => {
+  try {
+    return localStorage.getItem(LATER) === "no";
+  } catch {
+    return false;
+  }
+};
+const READY_MS = 10_000;
+/** The service worker once it runs. `ready` alone waits for ever where there is none. */
+const ready = (): Promise<ServiceWorkerRegistration | null> => Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), READY_MS))]);
+
 const subscription = async (): Promise<PushSubscription | null> => {
   if (!able()) return null;
   try {
@@ -43,7 +55,8 @@ const read = (s: PushSubscription): Device | null => {
 
 export const push = {
   async state(): Promise<PushHere> {
-    if (!able() || (await navigator.serviceWorker.getRegistration()) === undefined) return "unsupported";
+    // The worker is registered just after the first page loads. Not there yet is not "cannot": `on` waits for it.
+    if (!able()) return "unsupported";
     if (Notification.permission === "denied") return "blocked";
     return (await subscription()) === null ? "off" : "on";
   },
@@ -54,15 +67,32 @@ export const push = {
   /** Asks the person, then the browser's push service. */
   async on(key: string): Promise<{ ok: true; device: Device } | { ok: false; message: string }> {
     if (!able()) return { ok: false, message: "This browser cannot show notifications here." };
-    if ((await Notification.requestPermission()) !== "granted") return { ok: false, message: "Notifications are blocked for Cognis. Allow them in the browser's settings for this site." };
+    // First, with nothing awaited before it: an iPhone only asks straight after a press.
+    const said = await Notification.requestPermission();
+    if (said === "denied") return { ok: false, message: "Notifications are blocked for Cognis. Allow them in your phone's or browser's settings, then come back." };
+    if (said !== "granted") return { ok: false, message: "The question was closed without an answer. Press Turn on again and choose Allow." };
     try {
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await ready();
+      if (reg === null) return { ok: false, message: "Cognis is still getting ready here. Close it, open it again and press Turn on." };
       // One made for another key pair would never be heard from again.
       await (await reg.pushManager.getSubscription())?.unsubscribe();
       const device = read(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) }));
       return device === null ? { ok: false, message: "The browser gave no address to send to." } : { ok: true, device };
     } catch {
       return { ok: false, message: "The browser could not turn notifications on. Try again, or use Telegram." };
+    }
+  },
+  /** Shows one from this device, so the person sees that it works. */
+  async hello(): Promise<void> {
+    await (await ready())?.showNotification("Notifications are on", { body: "This is how Cognis reaches you.", icon: "/brand/icon-192.png", badge: "/brand/badge-96.png", tag: "hello" }).catch(() => undefined);
+  },
+  /** Whether to offer it unasked: in the installed app, once, while the browser has not been answered. */
+  asks: (installed: boolean): boolean => installed && able() && Notification.permission === "default" && !later(),
+  later(): void {
+    try {
+      localStorage.setItem(LATER, "no");
+    } catch {
+      // Storage off: it may be offered again.
     }
   },
   async off(): Promise<void> {

@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { AGENTS, askFor, KEY_PLACEHOLDER, mcpUrl, urlConfig } from "./agents.js";
+import { agentKnownAs, AGENTS, askFor, KEY_PLACEHOLDER, mcpUrl, urlConfig } from "./agents.js";
 
 describe("connecting an agent", () => {
   // Invariant: what is copied carries this server's address and this key, and JSON stays JSON.
@@ -25,5 +25,9 @@ describe("connecting an agent", () => {
   it("gives the home page and docs the live address", () => {
     const parsed: unknown = JSON.parse(urlConfig(mcpUrl("https://cognislabs.xyz"), KEY_PLACEHOLDER));
     expect(parsed).toEqual({ mcpServers: { cognis: { url: "https://cognislabs.xyz/mcp", headers: { Authorization: "Bearer YOUR_API_KEY" } } } });
+  });
+  it("knows the agents it helps set up, and shows any other by its own name", () => {
+    expect(["claude-code", "claude-ai", "Anthropic/Toolbox", "codex-mcp-client", "cursor-vscode", "gemini-cli-mcp-client", "my-bot"].map((n) => agentKnownAs(n).name)).toEqual(["Claude Code", "Claude", "Claude", "Codex", "Cursor", "Gemini", "my-bot"]);
+    fc.assert(fc.property(fc.string({ minLength: 1 }), (n) => agentKnownAs(n).mark !== "mcp" || agentKnownAs(n).name === n));
   });
 });

@@ -1,6 +1,6 @@
 import { Bell, BellRing, Bot, CandlestickChart, Check, Copy, Send, Smartphone, Trash2, Webhook, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import type { InboxItem, MarketAlert } from "../api/schemas.js";
+import type { MarketAlert } from "../api/schemas.js";
 import { AlertRow, SureView } from "../components/alerts.js";
 import { PageHead, Problem, Segmented, SliderField, Tabs } from "../components/controls.js";
 import { PriceChart } from "../components/price-chart-lazy.js";
@@ -8,6 +8,7 @@ import { Link } from "../components/shell.js";
 import { Button, cx, Empty, Failure, Loading, Skeleton } from "../components/ui.js";
 import { ago } from "../domain/format.js";
 import { draftOf, partsOf, PATTERNS, patternWire, SIDE, type PatternDraft } from "../domain/pattern.js";
+import { leadsTo } from "../domain/toasts.js";
 import { TIMEFRAMES } from "../domain/strategy-file.js";
 import { useAddAlert, useDropAlert, useDropChannel, useInstall, useMarkRead, usePushHere, useTelegram, useWebhook } from "../hooks/actions.js";
 import { useAlerts, useChannels, useChart, useInbox, useMarkets, usePatternLook, usePushState } from "../hooks/queries.js";
@@ -23,7 +24,7 @@ const VIEWS = [
 
 export function AlertsPage(props: { search: string }): ReactNode {
   const market = new URLSearchParams(props.search).get("market");
-  const [view, setView] = useState<View>(market === null ? "inbox" : "watching");
+  const [view, setView] = useState<View>(market === null && new URLSearchParams(props.search).get("view") !== "watching" ? "inbox" : "watching");
   return (
     <div className="screen">
       <PageHead
@@ -47,7 +48,6 @@ export function AlertsPage(props: { search: string }): ReactNode {
 }
 
 const ICON: Readonly<Record<string, LucideIcon>> = { agent: Bot, alert: CandlestickChart, watch: CandlestickChart };
-const target = (n: InboxItem): string | null => (n.links === null ? null : n.links.run !== undefined ? `/app/runs/${n.links.run}` : n.links.market !== undefined ? `/app/markets/${n.links.market}` : null);
 
 function Inbox(): ReactNode {
   const inbox = useInbox();
@@ -75,7 +75,7 @@ function Inbox(): ReactNode {
       <ul className="inbox">
         {inbox.data.map((n) => {
           const Icon = ICON[n.source] ?? Bell;
-          const to = target(n);
+          const to = leadsTo(n);
           return (
             <li key={n.id} data-unread={n.read ? undefined : ""} data-severity={n.severity}>
               <i>

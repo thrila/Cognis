@@ -8,7 +8,7 @@ import type { Policy } from "../core/guardrails.js";
 import { step as logged, threadOf } from "../core/step-log.js";
 import type { LogStep } from "../model/steps.js";
 import { newId } from "../model/ids.js";
-import type { AccountView, Candle, ProgramRules } from "../model/venue.js";
+import { BAR_MS, type AccountView, type Candle, type ProgramRules, type Timeframe } from "../model/venue.js";
 import { VENUE_TIMEOUT_MS, VenueError, type VenueKey } from "../platform/garuda.js";
 import type { DeploymentRow, EventRow, OrderEnd, OrderRow, StepWrite } from "../repository/execution.js";
 import { parseKey, playbookOf, sizedPolicy, programOf, price, sealedFor, usd, type ExecutionDeps } from "./execution.js";
@@ -57,6 +57,8 @@ interface Ctx {
 type Opening = Extract<Action, { kind: "open" }>;
 type Closing = Extract<Action, { kind: "close" }>;
 type Fill = { price: bigint; account: AccountView };
+/** The shortest bar Garuda has: the freshest price it gives. */
+const FINEST: Timeframe = "5m";
 
 /** Someone else's strategy, followed: its trades are shown, never its signals or notes (MN-LG-5). */
 function hushed(p: Playbook): Playbook {
@@ -224,7 +226,7 @@ export class Executor {
         // Asked only when a bar is about to be judged. Not asked is null, which refuses a trade (MN-LO-5).
         const due = held === null && (usesOf(playbook).book || usesOf(playbook).facts) && (closed.at(-1)?.time ?? -1) > (state.memory.judged[symbol] ?? -1);
         const book = due ? await this.book(symbol) : null;
-        return { symbol, maxLeverage: market.maxLeverage, tradable: market.tradable, closed, price: last.close, book };
+        return { symbol, maxLeverage: market.maxLeverage, tradable: market.tradable, closed, price: await this.priceNow(symbol, playbook.timeframe, last), book };
       }),
     );
     const got = read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
@@ -234,6 +236,16 @@ export class Executor {
     // One that cannot be read is left out: the file waits for it, and an open trade keeps its stop.
     const more = await Promise.allSettled(beside.map(async (s): Promise<[string, Candle[]]> => [s, closedCandles(await this.x.data.live(s, playbook.timeframe, playbook.lookback), playbook.timeframe, this.x.clock.now())]));
     return { markets: got, others: new Map([...got.map((m): [string, readonly Candle[]] => [m.symbol, m.closed]), ...more.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))]) };
+  }
+
+  /**
+   * The price now (MN-EX-10). Garuda sometimes leaves out the bar that is still forming, and the last one it has then closed
+   * up to a whole bar ago: hours, on 4h. A 5m bar is asked for instead. A closed market has none newer, and keeps its last.
+   */
+  private async priceNow(symbol: string, timeframe: Timeframe, last: Candle): Promise<bigint> {
+    if (last.time + BAR_MS[timeframe] > this.x.clock.now() || timeframe === FINEST) return last.close;
+    const fine = (await this.x.data.live(symbol, FINEST)).at(-1);
+    return fine !== undefined && fine.time >= last.time + BAR_MS[timeframe] ? fine.close : last.close;
   }
 
   private book = async (symbol: string): Promise<BookView | null> => (this.x.depth === undefined ? null : this.x.depth(symbol).catch(() => null));

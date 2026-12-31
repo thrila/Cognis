@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { strategyPath } from "../domain/venue.js";
 import { venueWallet } from "../platform/venue-wallet.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -10,7 +11,7 @@ import { router } from "../platform/router.js";
 import { squarePicture } from "../platform/picture.js";
 import { saveFile } from "../platform/files.js";
 import { sentTrades } from "../platform/sent.js";
-import { privy } from "../platform/privy.js";
+import { privy, type Outside } from "../platform/privy.js";
 import { push } from "../platform/push.js";
 import { connectWallet, type Account } from "../platform/wallet.js";
 import { install, type InstallOffer } from "../platform/install.js";
@@ -704,23 +705,83 @@ export const usePasteKey = (): Action<[string]> =>
     }, []),
   );
 
-/** Email, Google or X through Privy: its token is swapped for a key at once (MN-PV-3). */
-export const usePrivySignIn = (): Action<[]> =>
+const NOT_THROUGH: ApiError = { code: "privy", message: "The sign-in did not go through.", fix: "Try again, or use another way." };
+const NO_START: ApiError = { code: "privy", message: "Sign-in could not start.", fix: "Check your connection and try again." };
+/** The browser is on its way to Google or X by then; a button that comes back sooner invites a second press. */
+const LEAVING_MS = 10_000;
+
+/** Privy's token is swapped for a key at once (MN-PV-3), and the person is in. */
+const enter = async (token: string | null): Promise<ApiError | null> => {
+  if (token === null) return NOT_THROUGH;
+  const r = await api.privy(token);
+  if (!r.ok) return r.error;
+  privy.prepare();
+  session.set(r.data.key);
+  return null;
+};
+
+/** Sign in with Google or X: one press, there and back. */
+export const useOutsideSignIn = (): Action<[Outside]> =>
   useAction(
-    useCallback(async () => {
-      let token: string | null;
+    useCallback(async (to: Outside) => {
       try {
-        token = await privy.login();
+        await privy.leave(to);
+        await new Promise((r) => setTimeout(r, LEAVING_MS));
+        return null;
       } catch {
-        return { code: "privy", message: "Privy did not open on this site.", fix: "Reload the page, or sign in another way." };
+        return NO_START;
       }
-      if (token === null) return { code: "privy", message: "The sign-in was closed." };
-      const r = await api.privy(token);
-      if (!r.ok) return r.error;
-      session.set(r.data.key);
+    }, []),
+  );
+
+/** Back from Google or X: ends the sign-in with nothing more to press (MN-PV-7). `ready` once Privy may be used. */
+export function useSignInReturn(ready: boolean): { busy: boolean; error: ApiError | null } {
+  const back = useSyncExternalStore(privy.subscribe, privy.back, () => false);
+  const started = useRef(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  useEffect(() => {
+    if (!back || !ready || started.current) return;
+    started.current = true;
+    void privy
+      .finish()
+      .then(enter, () => NOT_THROUGH)
+      .then((e) => {
+        setError(e);
+        privy.ended();
+      });
+  }, [back, ready]);
+  return { busy: back, error };
+}
+
+/** Sign in with a code sent by email. `sentTo` once it is on its way. */
+export function useEmailSignIn(): { send: Action<[string]>; code: Action<[string]>; sentTo: string | null; again: () => void } {
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const send = useAction(
+    useCallback(async (address: string) => {
+      const email = z.email().safeParse(address.trim());
+      if (!email.success) return { code: "privy", message: "That is not a whole email address." };
+      try {
+        await privy.sendCode(email.data);
+      } catch {
+        return { code: "privy", message: "The code could not be sent.", fix: "Check the address and try again." };
+      }
+      setSentTo(email.data);
       return null;
     }, []),
   );
+  const code = useAction(
+    useCallback(async (digits: string) => {
+      let token: string | null;
+      try {
+        token = await privy.enterCode(digits);
+      } catch {
+        return { code: "privy", message: "That code did not work.", fix: "Check it, or have a new one sent." };
+      }
+      return enter(token);
+    }, []),
+  );
+  return { send, code, sentTo, again: useCallback(() => setSentTo(null), []) };
+}
 
 export const useWalletSignIn = (): Action<[string]> =>
   useAction(
@@ -840,6 +901,7 @@ export function usePushHere(key: string | null, then: () => void): { here: PushH
         return added.error;
       }
       setHere("on");
+      void push.hello();
       then();
       return null;
     }, [key, then]),
@@ -855,6 +917,18 @@ export function usePushHere(key: string | null, then: () => void): { here: PushH
     }, [then]),
   );
   return { here, on, off };
+}
+
+/** Whether to offer notifications unasked, and putting it off for good. */
+export function usePushAsk(): { asks: boolean; later: () => void } {
+  const [asks, setAsks] = useState(() => push.asks(install.way() === "done"));
+  return {
+    asks,
+    later: useCallback(() => {
+      push.later();
+      setAsks(false);
+    }, []),
+  };
 }
 
 /** Whether the browser can install Cognis, and doing it. */

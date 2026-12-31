@@ -516,3 +516,106 @@
   mask-composite: intersect;
 }
 
+
+/* News in the corner, over the page and clear of the phone's tab bar. */
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 40;
+  display: grid;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.toasts > ul {
+  display: grid;
+  gap: 8px;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 14px 14px 16px;
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  box-shadow: inset 3px 0 0 var(--accent), 0 12px 32px rgb(0 0 0 / 0.35);
+  pointer-events: auto;
+  animation: toast-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.toast[data-severity="urgent"] {
+  box-shadow: inset 3px 0 0 var(--loss), 0 12px 32px rgb(0 0 0 / 0.35);
+}
+.toast b {
+  font-weight: 600;
+}
+.toast-to {
+  display: grid;
+  gap: 2px;
+}
+.toast-to > span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--fs-note);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.toast-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px -6px -6px 0;
+  border-radius: var(--r-item);
+  color: var(--text-2);
+}
+.toast-x:hover {
+  color: var(--text);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+@media (max-width: 1023px) {
+  .toasts {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Signing in. */
+.sign-mail {
+  flex: 1;
+  min-width: 0;
+}
+.sign-code {
+  height: 56px;
+  font-size: var(--fs-big);
+  letter-spacing: 0.35em;
+  text-align: center;
+}
+.sign-key > summary {
+  cursor: pointer;
+  color: var(--text-2);
+  text-align: center;
+  list-style: none;
+}
+.sign-key > summary::-webkit-details-marker {
+  display: none;
+}
+.sign-key > summary:hover,
+.sign-key[open] > summary {
+  color: var(--text);
+}
+.sign-key > form {
+  margin-top: 12px;
+}

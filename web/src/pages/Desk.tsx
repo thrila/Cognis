@@ -1,25 +1,24 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, OctagonX, Plus, ShieldCheck } from "lucide-react";
 import type { Deployment, DeploymentDetail, Guardrails, Hunt, Playbook } from "../api/schemas.js";
-import { Facts, Meter, PageHead, Problem } from "../components/controls.js";
+import { Facts, PageHead, Problem } from "../components/controls.js";
 import { DeploymentFacts, deskMarks, levelsOf, ModeBadge, money, PnlOf, running, StatusBadge } from "../components/deployment.js";
 import { GuardrailSliders } from "../components/guardrails.js";
 import { TradeSize } from "./SizePanel.js";
 import { HuntBadges, hunting, Sol } from "../components/hunt.js";
-import { AskAgent } from "../components/agent.js";
 import { PumpTrack, StepTrack } from "../components/path.js";
 import { Link } from "../components/shell.js";
 import { Button, cx, Failure, Loading, Signed, Skeleton, Stale } from "../components/ui.js";
 import { ago } from "../domain/format.js";
 import { controlsFor, same } from "../domain/guardrails.js";
-import { trialWords } from "../domain/hunt.js";
-import { nextStep, nextWords, passed, share, timeLeft, type Standing } from "../domain/steps.js";
+import { nextStep, nextWords, passed, type Standing } from "../domain/steps.js";
 import { pumpStanding, pumpWords, strategyPath } from "../domain/venue.js";
 import { useStopDeployment, useTighten } from "../hooks/actions.js";
 import { usePolling } from "../hooks/data.js";
 import { barMs, priceText } from "../domain/prices.js";
 import { LogoStack } from "../components/ui/TokenLogo.js";
 import { StartPage } from "./Start.js";
+import { AgentPanel } from "./AgentPanel.js";
 import { Terminal } from "./Terminal.js";
 import { LogPanel } from "./LogPanel.js";
 import { PricePanel } from "./PricePanel.js";
@@ -47,7 +46,7 @@ export function DeskPage(): ReactNode {
   const needs = <NeedsYou hunts={hunts.data} />;
   return (
     <>
-      {any ? <Terminal runs={on} hunts={huntsOn} over={ended} needs={needs} trial={(h) => <TrialMeter h={h} />} /> : null}
+      {any ? <Terminal runs={on} hunts={huntsOn} over={ended} needs={needs} /> : null}
       <div className={cx("screen", any && "home-below")}>
         {any ? null : (
           <>
@@ -65,7 +64,11 @@ export function DeskPage(): ReactNode {
           </>
         )}
         <Stale error={list.stale ?? hunts.stale} />
-        <AskAgent title="Ask your agent" />
+        {any ? null : (
+          <section aria-label="Your agent" className="panel">
+            <AgentPanel />
+          </section>
+        )}
         {books.data.length + hunts.data.length === 0 ? null : <Strategies books={books.data} hunts={hunts.data} runs={list.data} />}
         {over.length === 0 ? null : (
           <details className="group">
@@ -148,8 +151,6 @@ function NeedsYou(props: { hunts: readonly Hunt[] }): ReactNode {
 
 /** The market it holds, or all it watches. */
 const marketsOf = (d: Deployment): readonly string[] => (d.position === null && d.universe.length > 0 ? d.universe : [d.symbol]);
-
-const TrialMeter = ({ h }: { h: Hunt }): ReactNode => (h.trial === null ? null : <Meter label="Trial time" live value={share(h.trial.ran_ms, h.trial.needs_ms)} done={h.trial.passed} left={trialWords(h.trial)} right={timeLeft(h.trial.ran_ms, h.trial.needs_ms)} />);
 
 const SHOWN = 5;
 function Strategies(props: { books: readonly Playbook[]; hunts: readonly Hunt[]; runs: readonly Deployment[] }): ReactNode {

@@ -21,8 +21,8 @@ const found = (pattern: RegExp, allowed: readonly string[] = []): string[] =>
 
 describe("one look", () => {
   it("writes no colour, pixel text size or pixel corner into a screen", () => {
-    // #000 is a mask or ink on a shock's chip, #fff a switch's knob.
-    expect(found(/#(?!000\b|fff\b)[0-9a-f]{3,8}\b(?![\w-])/gi, ["styles/tokens.css"])).toEqual([]);
+    // Google's own mark keeps its colours; #000 is a mask or ink on a shock's chip, #fff a switch's knob.
+    expect(found(/#(?!000\b|fff\b)[0-9a-f]{3,8}\b(?![\w-])/gi, ["styles/tokens.css", "components/brand.tsx"])).toEqual([]);
     expect(found(/\btext-\[\d+px\]|\brounded-\[\d+px\]/g)).toEqual([]);
     // 16px keeps an iPhone from zooming into a field.
     expect(found(/font-size: (?!16px)\d+px|border-radius: (?!999px)\d+px/g, ["styles/tokens.css"])).toEqual([]);

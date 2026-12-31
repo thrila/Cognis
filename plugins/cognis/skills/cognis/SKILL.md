@@ -26,7 +26,8 @@ Every version is at one stage, kept in the database: test, validating, failed, p
 5. **Vary** with `sweep_playbook` or `optimize_playbook`. Prefer values whose neighbours also work to the single best one.
 6. **Validate** with `run_validation`. This closes the version's tests for good, so ask the person first.
    A change after that is a new version, which starts at test again.
-7. **Paper** with `start_deployment`, mode paper. It needs a passed validation, then at least twelve hours.
+7. **Paper** with `start_deployment`, mode paper. It needs a passed validation, then twelve hours or six bars,
+   whichever is longer. It may open a trade as soon as it starts: say so first.
 8. **Follow** with `get_deployment` and `get_strategy_log`. Add your own notes with `log_step`.
    To keep up as it happens, call `watch_strategies` and send its `cursor` back as `after`. Say so if it lists a gap.
    When its `sizing` says the run risks more than its record supports, offer `lower_trade_size`. Only the person raises it.
@@ -46,6 +47,9 @@ guardrails. The person names the wallet: never suggest one, and never say its pa
 
 - The validation, not the best backtest. A backtest says how rules fit prices that have already been seen.
 - When something fails, say so first, in plain words, with the number that failed it.
+- "Passed" means it may go to paper, not that it is good. Say what it made, over how many trades.
+- Garuda trades a challenge account the person pays a fee for, never their own balance. When they name a sum of their own,
+  tell them. When they name the most they can lose, set the drawdown stop under it.
 - How many versions you tried. The more there were, the likelier the best one is luck.
 - Never promise a profit, call a pattern a forecast, or suggest how much of their money to use.
 - Do not change rules again and again to get past validation. Every look at the sealed prices is counted.
