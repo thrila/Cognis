@@ -11,6 +11,7 @@ import { CreateStudyInput } from "../service/studies.js";
 import { AssetInput, BrowseInput } from "../service/assets.js";
 import { CheckRecordInput, OptimiseInput } from "../service/evidence.js";
 import { CompareInput, RunScenarioInput } from "../service/scenarios.js";
+import { WatchStrategiesInput } from "../service/stream.js";
 import { ReadLogInput, WriteLogInput } from "../service/strategy-log.js";
 import { PoolEdgeInput, PoolEdgeWire } from "../service/pool-signals.js";
 import { ProfilePatch } from "../model/profile.js";
@@ -60,6 +61,7 @@ const patternWire = {
     .looseObject({ kind: z.enum(["breakout", "trend_cross", "big_move", "squeeze", "stretched", "engulfing", "price"]) })
     .describe('one of {kind:"breakout",side,length 5-200} {kind:"trend_cross",side,fast,slow} {kind:"big_move",side up|down|either,size 1-20 times the usual range} {kind:"squeeze",length 30-200} {kind:"stretched",side,level 55-95 (RSI)} {kind:"engulfing",side} {kind:"price",side,level}. side is up or down'),
 };
+const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const runWire = z.string().describe("a dep_ or hunt_ id");
 
 const op = <W extends z.ZodObject, P extends z.ZodType>(
@@ -237,6 +239,13 @@ export const OPERATIONS: readonly Operation[] = [
     z.strictObject({ run: runWire, kind: z.string().optional().describe("signal, decision, order, fill, track, limit or note"), symbol: z.string().optional(), thread: z.string().optional(), before: z.number().int().optional().describe("the `more` of the last reply, for older steps"), limit: z.number().int().optional().describe("1 to 500 (default 100)") }),
     ReadLogInput,
     (ctx, i) => ctx.services.logs.read(ctx.caller.userId, i),
+  ),
+  op(
+    "watch_strategies",
+    "Follow your running strategies as they happen, oldest first: every step, order and fill since your cursor, with the price each last saw and what its account is worth. Send the returned cursor back as after, and nothing is missed; steps no longer kept are listed under gaps. wait_s waits up to 20 seconds for something new. To hold one connection open instead, GET /api/v1/stream with the same key (server-sent events).",
+    z.strictObject({ run: runWire.optional().describe("one run; all of yours if omitted"), after: z.number().int().optional().describe("the cursor from an earlier answer; from now on if omitted, 0 for everything kept"), wait_s: z.number().int().optional().describe("0 to 20, default 0") }),
+    WatchStrategiesInput,
+    (ctx, i) => ctx.services.stream.watch(ctx.caller.userId, i, sleep),
   ),
   op(
     "log_step",

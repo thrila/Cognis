@@ -8,6 +8,7 @@ import type { Services } from "../service/services.js";
 import { DeviceInput, EndpointInput } from "../service/push.js";
 import { WebhookInput } from "../service/notify.js";
 import { jsonSafe } from "../service/views.js";
+import { StreamQuery as RunStreamQuery } from "../service/stream.js";
 import { CandlesInput, ConnectionInput, StartLiveInput } from "../service/execution.js";
 import { AnswerInput, AskInput, ListInput } from "../service/listings.js";
 import { AnswerAskInput, LiveHuntInput } from "../service/hunts.js";
@@ -405,6 +406,23 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
         const last = items.at(-1);
         if (last !== undefined) since = last.created_at + 1;
         if (round + 1 < rounds) await stream.sleep(POLL_MS);
+      }
+    });
+  });
+  // Your own running strategies, as they happen. The same shape as the inbox's: it ends after
+  // `max_s` seconds, and the reader comes back with Last-Event-ID and misses nothing (MN-WL-6).
+  api.get("/stream", async (c) => {
+    const seen = c.req.header("last-event-id") ?? "";
+    const q = RunStreamQuery.safeParse({ ...c.req.query(), ...(/^[0-9]{1,15}$/.test(seen) ? { after: seen } : {}) });
+    if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
+    const { userId } = c.get("caller");
+    const { stream: runs } = c.get("services");
+    const may = await runs.allowed(userId, q.data.run);
+    if (!may.ok) return send(c, may);
+    return streamSSE(c, async (stream) => {
+      for await (const e of runs.events(userId, q.data, (ms) => stream.sleep(ms))) {
+        if (stream.aborted) return;
+        await stream.writeSSE({ event: e.event, data: JSON.stringify(jsonSafe(e.data)), ...("id" in e ? { id: String(e.id) } : {}) });
       }
     });
   });

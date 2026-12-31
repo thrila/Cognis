@@ -33,6 +33,7 @@ import { newCatalogService } from "../service/catalog.js";
 import { EvidenceService } from "../service/evidence.js";
 import { HistoryService } from "../service/history.js";
 import { ScenarioService } from "../service/scenarios.js";
+import { StreamService } from "../service/stream.js";
 import { StrategyLogService } from "../service/strategy-log.js";
 import { PoolSignalService } from "../service/pool-signals.js";
 import { PromoService } from "../service/promos.js";
@@ -147,6 +148,7 @@ beforeEach(async () => {
     evidence: new EvidenceService(execution, { range: () => Promise.resolve([]) }),
     history: new HistoryService(executionRepo.playbooks, new EvidenceService(execution, { range: () => Promise.resolve([]) })),
     logs: new StrategyLogService(new StrategyLogRepository(db), clock),
+    stream: new StreamService(new StrategyLogRepository(db)),
     poolSignals: new PoolSignalService({ adapters: [], clock }),
     promos: new PromoService({ clock, entries: [], configs: [] }),
     profile,
@@ -406,6 +408,21 @@ describe("public profiles over HTTP", () => {
     for (const bad of [{ picture: "PHN2Zz4=" }, { picture: "not base64!" }, { picture: "A".repeat(90_000) }, {}, { picture, type: "image/svg+xml" }]) expect((await call("/api/v1/profile/picture", { method: "PUT", key: a.key, body: bad })).status).toBe(400);
     expect(profileOf((await call("/api/v1/profile/picture", { method: "PUT", key: a.key, body: { picture } })).json).picture_at).toBe(clock.now());
     expect(profileOf((await call("/api/v1/profile/picture", { method: "DELETE", key: a.key })).json).picture_at).toBeNull();
+  });
+});
+
+describe("following strategies over HTTP", () => {
+  it("MN-WL-6: streams with a key only, resumes by the last id, and refuses another's run", async () => {
+    const { key } = await services.auth.createUser(null, "s");
+    const get = (path: string, headers: Record<string, string> = {}) => app.request(`/api/v1/stream${path}`, { headers: { authorization: `Bearer ${key}`, ...headers } });
+    expect((await app.request("/api/v1/stream")).status).toBe(401);
+    const s = await get("?max_s=0");
+    expect(s.headers.get("content-type")).toContain("text/event-stream");
+    expect(await s.text()).toMatch(/event: from\ndata: \{"cursor":0\}\nid: 0/);
+    expect(await (await get("?max_s=0&after=3", { "last-event-id": "7" })).text()).toContain("id: 7");
+    expect((await get("?run=dep_aaaaaaaaaa")).status).toBe(404);
+    expect((await get("?after=-1")).status).toBe(400);
+    expect((await call("/api/v1/tools/watch_strategies", { method: "POST", key, body: {} })).status).toBe(200);
   });
 });
 
