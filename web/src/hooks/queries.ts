@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { api } from "../api/client.js";
+import { apiKey } from "../api/key.js";
 import { scenarioLabel } from "../domain/runs.js";
+import { together } from "../domain/together.js";
 import { resource, type Resource } from "./data.js";
 import { useEffect } from "react";
 import type { InboxItem } from "../api/schemas.js";
@@ -96,37 +98,45 @@ export const useChannels = resource((_k, signal) => api.channels(signal));
 export const useAgents = resource((_k, signal) => api.agents(signal));
 export const usePushState = resource((_k, signal) => api.push(signal));
 
-const useInboxOnce = resource((_k, signal) => api.inbox(signal));
+// Home, the bell and the toasts all show the inbox: they ask once between them. Not cancelled with one of them.
+const inboxAsk = together<Awaited<ReturnType<typeof api.inbox>>>(1_000, () => Date.now());
+const useInboxOnce = resource(() => inboxAsk.ask(apiKey.get() ?? "", () => api.inbox()));
 const inboxHeard = new Set<() => void>();
 /** Something in the inbox changed here: every place that shows it asks again. */
 export const inboxChanged = (): void => {
+  inboxAsk.forget();
   for (const f of inboxHeard) f();
+};
+const look = (): void => {
+  if (document.visibilityState === "visible") inboxChanged();
+};
+// The service worker says when a push lands, so an open app shows it at once (public/sw.js).
+const pushed = (e: MessageEvent<unknown>): void => {
+  if (e.data === "inbox") inboxChanged();
+};
+let looking = 0;
+/** One clock for everything that shows the inbox, running while something does. */
+const hearInbox = (f: () => void): (() => void) => {
+  const worker = "serviceWorker" in navigator ? navigator.serviceWorker : null;
+  if (inboxHeard.size === 0) {
+    looking = window.setInterval(look, 30_000);
+    document.addEventListener("visibilitychange", look);
+    worker?.addEventListener("message", pushed);
+  }
+  inboxHeard.add(f);
+  return () => {
+    inboxHeard.delete(f);
+    if (inboxHeard.size > 0) return;
+    window.clearInterval(looking);
+    document.removeEventListener("visibilitychange", look);
+    worker?.removeEventListener("message", pushed);
+  };
 };
 /** The inbox, asked for again twice a minute while the page can be seen. */
 export function useInbox(): Resource<InboxItem[]> {
   const inbox = useInboxOnce("all");
   const again = inbox.state === "ready" ? inbox.refresh : inbox.state === "error" ? inbox.retry : null;
-  useEffect(() => {
-    if (again === null) return;
-    const look = (): void => {
-      if (document.visibilityState === "visible") again();
-    };
-    const id = window.setInterval(look, 30_000);
-    document.addEventListener("visibilitychange", look);
-    // The service worker says when a push lands, so an open app shows it at once (public/sw.js).
-    const worker = "serviceWorker" in navigator ? navigator.serviceWorker : null;
-    const pushed = (e: MessageEvent<unknown>): void => {
-      if (e.data === "inbox") again();
-    };
-    worker?.addEventListener("message", pushed);
-    inboxHeard.add(again);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", look);
-      worker?.removeEventListener("message", pushed);
-      inboxHeard.delete(again);
-    };
-  }, [again]);
+  useEffect(() => (again === null ? undefined : hearInbox(again)), [again]);
   return inbox;
 }
 

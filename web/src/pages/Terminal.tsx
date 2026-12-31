@@ -8,7 +8,8 @@ import { Button, cx, Failure, Signed, Skeleton } from "../components/ui.js";
 import { TokenLogo } from "../components/ui/TokenLogo.js";
 import { ago } from "../domain/format.js";
 import { priceText } from "../domain/prices.js";
-import { movers, totals } from "../domain/terminal.js";
+import { marketsOf, movers, totals } from "../domain/terminal.js";
+import { leadsTo } from "../domain/toasts.js";
 import { strategyPath } from "../domain/venue.js";
 import { usePolling } from "../hooks/data.js";
 import { useAssets, useInbox } from "../hooks/queries.js";
@@ -86,7 +87,7 @@ function RunList(props: { runs: readonly Deployment[]; hunts: readonly Hunt[]; o
       </Link>
     </li>
   );
-  const line = (d: Deployment): ReactNode => row(d.id, `/app/desk/${d.id}`, d.symbol, d.name, `${d.symbol} ${d.timeframe ?? ""} · ${d.mode}${d.ended_at === null ? "" : `, ${STATUS[d.status].label.toLowerCase()}`}`, <PnlOf d={d} />);
+  const line = (d: Deployment): ReactNode => row(d.id, `/app/desk/${d.id}`, d.position?.symbol ?? d.symbol, d.name, `${marketsOf(d)} ${d.timeframe ?? ""} · ${d.mode}${d.ended_at === null ? "" : `, ${STATUS[d.status].label.toLowerCase()}`}`, <PnlOf d={d} />);
   return (
     <ul className="run-lines">
       {props.runs.map(line)}
@@ -128,12 +129,13 @@ function Inbox(): ReactNode {
   if (res.data.length === 0) return <p className="text-text-2">Nothing yet. Trades, stops and alerts land here.</p>;
   return (
     <ol className="feed">
-      {res.data.slice(0, 7).map((n) => (
+      {res.data.slice(0, 5).map((n) => (
         <li key={n.id} data-severity={n.severity}>
-          <time dateTime={new Date(n.created_at).toISOString()}>{ago(n.created_at, Date.now())}</time>
-          <span>
-            <b>{n.title}</b> {n.body}
-          </span>
+          <Link to={leadsTo(n) ?? "/app/alerts"}>
+            <b>{n.title}</b>
+            <time dateTime={new Date(n.created_at).toISOString()}>{ago(n.created_at, Date.now())}</time>
+            <small>{n.body}</small>
+          </Link>
         </li>
       ))}
     </ol>

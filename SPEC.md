@@ -1103,6 +1103,7 @@ Asked for by the owner on 2026-12-31 ("log conected agent identityand compact se
 - Keep the name and version an agent gives when it connects, when it first came and when it was last here, and show them on Home.
 - Log what an agent does (its notes, notifications and strategies) under that name.
 - Home is a summary: what is running, the agent, what happened, what is moving, and four short actions. Each line opens the thing.
+  What happened is at most five items of two lines. A run in no trade that watches several markets says how many, not one of them.
 - Set an agent up from Home in two presses, and copy a ready prompt in one.
 
 **Must never** (invariants)
