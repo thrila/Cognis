@@ -70,7 +70,8 @@ their own entry, with **Type: escape**.
 - **Shown to fail on a planted bug:** key expiry (server and browser), agent name, account and length, last-seen interval, toasts, return address, push offer,
   push message to open pages. Each was broken by hand in a copy.
 - **Rules bent or disabled:** Stryker was not run on executor.ts, auth.ts or the web files.
-- **Not verified:** a whole sign-in with Google, X or email (needs the live address); a push arriving on a phone (the server has no push keys yet).
+- **Not verified:** a whole sign-in with Google, X or email (needs the live address); a push arriving on a phone (the push
+  keys were added to the live server after the deploy; no device has turned it on yet).
   The agent test spoke MCP through a script, not a real client.
 - **Known, not fixed:** a new run judges the last closed bar at once, so it can open a trade on an old signal; Garuda's forming 4h bar can have a wrong open.
 - **Time:** not measured
