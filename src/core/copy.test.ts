@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { runs } from "../../test/runs.js";
 import { OWN_ACCOUNT } from "../platform/phoenix.js";
 import { decodeCopy, encodeCopy, follow, newCopy, opensOf, tooFar, type CopyLook, type CopyRules, type CopyState, type CopyStep, type Mark } from "./copy.js";
-import type { WalletTrade } from "../model/wallet.js";
+import { later, type WalletTrade } from "../model/wallet.js";
+import { bpsOf } from "../model/fixed.js";
 import { defaultPolicy, floorsOf, SLIP_BPS } from "./guardrails.js";
 
 // SPEC.md "Wider strategy language", copying.
@@ -105,6 +106,85 @@ describe("copying a wallet", () => {
     expect(go(worth(f.daily + 1n), { marks: flat }).state.held).not.toBeNull();
     expect(go(worth(f.drawdown), { marks: flat }).end).toMatch(/drawdown stop/);
     expect(go(day.state, { trades: [trade(0, 5, { at: T0 + 86_400_000 })], now: T0 + 86_400_000 }).state.held).not.toBeNull();
+  });
+  it("MN-WL-5: opens nothing once today's profit cap is reached", () => {
+    const cap = { ...RULES, policy: { ...RULES.policy, daily_profit_cap_bps: 100 } };
+    const s = ready();
+    const line = bpsOf(s.account.starting, 100);
+    const up = (won: bigint): string => said(go({ ...s, account: { ...s.account, balance: s.account.startOfDay + won } }, { trades: [trade(0, 5)] }, cap));
+    expect(up(line)).toMatch(/Not copied: today's profit cap is reached/);
+    expect(up(line - 1n)).toMatch(/Bought/);
+  });
+  it("minds a short trade the other way up, and one with no target or time only by its stop", () => {
+    const s = go(ready(), { trades: [trade(0, -5)] }).state;
+    const at = (from: CopyState, price: bigint, now = T0, c = RULES): string => said(go(from, { marks: new Map([["SOL", mark(price)]]), now }, c));
+    const [stop, take] = [s.held?.stop ?? 0n, s.held?.take ?? 0n];
+    expect([stop > 100n * P, take < 100n * P]).toEqual([true, true]);
+    expect([at(s, stop - 1n), at(s, take + 1n)]).toEqual(["", ""]);
+    expect(at(s, stop)).toMatch(/stop loss/);
+    expect(at(s, take)).toMatch(/take profit/);
+    const bare = { ...RULES, takeBps: null, maxHoldMs: null };
+    const open = go(ready(), { trades: [trade(0, 5)] }, bare).state;
+    expect(open.held?.take).toBeNull();
+    expect(at(open, 150n * P, T0 + 7_200_000, bare)).toBe("");
+    expect(at(open, 98n * P, T0, bare)).toMatch(/stop loss/);
+  });
+  it("counts what it copied, passed over, won and lost, and keeps the last trades", () => {
+    const s = opened();
+    expect(s).toMatchObject({ copied: 1, passed: 0, tradesToday: 1, wins: 0, lossesInRow: 0 });
+    const out = (from: CopyState, price: bigint): CopyState => go(from, { trades: [trade(5, 0)], marks: new Map([["SOL", mark(price)]]) }).state;
+    const won = out(s, 102n * P);
+    expect(won).toMatchObject({ wins: 1, lossesInRow: 0, recent: [{ symbol: "SOL", side: "long", entry: 10_005_000_000n, openedAt: T0, closedAt: T0, why: "The wallet closed its trade." }] });
+    expect(won.recent[0]?.pnl).toBeGreaterThan(0n);
+    const lost = out(s, 99n * P);
+    expect(lost).toMatchObject({ wins: 0, lossesInRow: 1 });
+    expect(out({ ...s, lossesInRow: 3 }, 102n * P).lossesInRow).toBe(0);
+    const again = out(go(lost, { trades: [trade(0, 5)] }).state, 99n * P);
+    expect([again.copied, again.tradesToday, again.lossesInRow, again.recent.length]).toEqual([2, 2, 2, 2]);
+    expect(go(s, { trades: [trade(0, 5, { book: "1/0" })] }).state.passed).toBe(1);
+  });
+  it("writes each step with the numbers behind it", () => {
+    const s = go(ready(), { trades: [trade(0, 5)], now: T0 + 20_000 });
+    const thread = `SOL@${String(T0 + 20_000)}`;
+    expect(s.log).toMatchObject([
+      { kind: "decision", name: "copy long", text: "The wallet went long SOL at 100.00, 20 seconds ago.", symbol: "SOL", thread, signals: ["wallet"], values: { their_price: 100, delay_s: 20 } },
+      { kind: "fill", name: "opened", symbol: "SOL", thread, signals: ["wallet"], values: { price: 100.05, stop: 98.049 } },
+    ]);
+    expect(s.log[0]?.values["gap_pct"]).toBeCloseTo(0.05, 6);
+    expect((s.log[1]?.values["size"] ?? 0) * 1e6).toBeCloseTo(Number(s.state.account.position?.size), 0);
+    const out = go(s.state, { trades: [trade(5, 0)], marks: new Map([["SOL", mark(102n * P)]]) });
+    expect(out.log).toMatchObject([{ kind: "fill", name: "closed", symbol: "SOL", thread, signals: ["wallet"], values: { pnl: Number(out.state.recent[0]?.pnl) / 1e6 } }]);
+    expect(go(ready(), { trades: [trade(0, -5)] }).log[1]?.text).toMatch(/^Sold SOL/);
+    expect(go(ready(), { trades: [trade(0, 5)], marks: new Map() }).log).toMatchObject([{ kind: "decision", name: "not copied", symbol: "SOL", values: { their_price: 100 } }]);
+    expect(go(opened(), { missed: true }).log.map((l) => [l.kind, l.name])).toEqual([["note", "trades missed"], ["fill", "closed"]]);
+    expect(go(ready(), { stopping: true }).log).toMatchObject([{ kind: "limit", name: "stopped", text: "Stopped by you." }]);
+  });
+  it("says where it stands", () => {
+    expect(newCopy(OWN_ACCOUNT, T0)).toMatchObject({ blind: false, why: "Looking at the wallet for the first time." });
+    expect(ready().why).toBe("Waiting for the wallet to open a trade.");
+    expect(opened().why).toBe("Copying the wallet's long in SOL.");
+    expect(go(ready(), { trades: null }).state.why).toBe("The wallet's trades cannot be read now. Trying again.");
+    const paused = { ...ready(), pausedDay: Math.floor(T0 / 86_400_000) };
+    expect(go(paused).state.why).toBe("Paused until 00:00 UTC.");
+  });
+  it("says it is paused once, and names the line it reached", () => {
+    const s = opened();
+    const f = floorsOf(s.account, OWN_ACCOUNT, RULES.policy);
+    const at = { ...s, account: { ...s.account, balance: f.daily } };
+    const flat = new Map([["SOL", mark(s.account.position?.entry ?? 0n)]]);
+    const day = go(at, { marks: flat });
+    expect(day.log.map((l) => [l.kind, l.name])).toEqual([["limit", "paused"], ["fill", "closed"]]);
+    expect(day.log[0]?.text).toMatch(/^Equity \$.* reached today's stop at \$/);
+    expect(go(day.state, { marks: flat }).log).toEqual([]);
+    const over = go({ ...s, account: { ...s.account, balance: f.drawdown } }, { marks: flat });
+    expect(over.end).toMatch(/^Equity \$.* reached your drawdown stop at \$/);
+    expect(over.log.at(-1)).toMatchObject({ kind: "limit", name: "stopped" });
+  });
+  it("puts any two trades in the order of the chain", () => {
+    const place = fc.tuple(fc.nat(3), fc.nat(3), fc.nat(3), fc.nat(3));
+    // A place read as one number in base 4 is a second way to order them.
+    const one = (p: readonly number[]): number => p.reduce((sum, d) => sum * 4 + d, 0);
+    fc.assert(fc.property(place, place, (a, b) => { expect(Math.sign(later(a, b))).toBe(Math.sign(one(a) - one(b))); }), { numRuns: runs(2_000) });
   });
 });
 

@@ -131,10 +131,10 @@ export function follow(c: CopyRules, r: ProgramRules, was: CopyState, i: CopyLoo
     const equity = paperEquity(s.account, mark);
     const h = s.held;
     if (equity <= floors.drawdown || s.account.breached) {
-      end = `Equity ${usd(equity)} reached your drawdown stop at ${usd(floors.drawdown)}.`;
+      end = `Equity $${usd(equity)} reached your drawdown stop at $${usd(floors.drawdown)}.`;
       leave(end);
     } else if (equity <= floors.daily || s.account.lockedDay === today) {
-      const why = `Equity ${usd(equity)} reached today's stop at ${usd(floors.daily)}.`;
+      const why = `Equity $${usd(equity)} reached today's stop at $${usd(floors.daily)}.`;
       pause(why);
       leave(why);
     } else if (h !== null) {
@@ -214,7 +214,7 @@ export function follow(c: CopyRules, r: ProgramRules, was: CopyState, i: CopyLoo
   if (left !== null) end = null;
   else if (i.stopping) end = "Stopped by you.";
   // A drawdown stop that had no price to close at ends the run once it has closed.
-  else if (end === null && s.equity <= floorsOf(s.account, r, policy).drawdown) end = `Equity ${usd(s.equity)} reached your drawdown stop.`;
+  else if (end === null && s.equity <= floorsOf(s.account, r, policy).drawdown) end = `Equity $${usd(s.equity)} reached your drawdown stop.`;
   if (end !== null) log.push(logged("limit", "stopped", end));
   const why = end ?? (left !== null ? (left.leaving === null ? `Copying the wallet's ${left.side} in ${left.symbol}.` : `Leaving ${left.symbol}: waiting for its price.`) : s.blind ? "The wallet's trades cannot be read now. Trying again." : s.pausedDay === today ? "Paused until 00:00 UTC." : "Waiting for the wallet to open a trade.");
   return { state: { ...s, why }, log, end };
