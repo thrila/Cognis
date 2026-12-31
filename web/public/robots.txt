@@ -1,3 +1,15 @@
+# These fetch a page to show its picture when someone shares a link. Market pages have one (SPEC.md "Shared links").
+User-agent: Twitterbot
+User-agent: facebookexternalhit
+User-agent: LinkedInBot
+User-agent: Slackbot
+User-agent: TelegramBot
+User-agent: Discordbot
+User-agent: WhatsApp
+Allow: /app/markets/
+Disallow: /app/
+Disallow: /api/
+
 User-agent: *
 Disallow: /app/
 Disallow: /api/
