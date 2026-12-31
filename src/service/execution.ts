@@ -1,8 +1,7 @@
 import { TOKEN_VENUE, venueOf, type Param } from "../core/script/script.js";
-import { tapeOf } from "../core/script/tape.js";
 import { parseTokenFile } from "../core/token-file.js";
 import { z } from "zod";
-import { headroomBps, runBacktest, type BacktestResult, type Market as Priced } from "../core/backtest.js";
+import { headroomBps, measured, othersOf, runBacktest, type BacktestResult, type Market } from "../core/backtest.js";
 import { MIN_PERIOD_BARS, within, type Period } from "../core/period.js";
 import { BacktestRecord, csvOf, ENGINE, FORMAT, rangeOf, RecordBody, resultOf } from "../core/record.js";
 import { canonicalJson } from "../core/report.js";
@@ -11,7 +10,7 @@ import { decodeState, encodeState, newState, type ExecState } from "../core/exec
 import type { DeploymentFigure } from "../core/portfolio.js";
 import { defaultPolicy, feeOn, floorsOf, PolicyInput, policyIssues, tighter, type Policy } from "../core/guardrails.js";
 import { openPaper } from "../core/paper.js";
-import { closedCandles, EXAMPLE_PLAYBOOK, FileInput, isFile, MAX_LOOKBACK, parseFile, parsePlaybook, playbookJsonSchema, untested, usesOf, type Playbook, type PlaybookIssue } from "../core/playbook.js";
+import { closedCandles, EXAMPLE_PLAYBOOK, FileInput, isFile, MAX_LOOKBACK, parseFile, parsePlaybook, playbookJsonSchema, readsOf, tapeFor, untested, usesOf, type Playbook, type PlaybookIssue } from "../core/playbook.js";
 import { EXAMPLES, LANGUAGE, TOKEN_EXAMPLES, TOKEN_LANGUAGE } from "../core/library.js";
 import { MAX_UNIVERSE } from "../core/script/script.js";
 import { MAX_NEED } from "../core/script/values.js";
@@ -22,7 +21,7 @@ import { edgeOf, rMultiples, sizeByEdge, type Edge, type Sizing } from "../core/
 import { appError, fail, ok, type AppError, type Result } from "../model/errors.js";
 import { notional, price, size, text, usd } from "../model/fixed.js";
 import { idSchema, newId, versionedRef } from "../model/ids.js";
-import { BAR_MS, TIMEFRAMES, ProgramJson, programJson, type Candle, type Market, type ProgramRules, type Timeframe, type VenueAccount } from "../model/venue.js";
+import { BAR_MS, TIMEFRAMES, ProgramJson, programJson, type Candle, type Market as Listed, type ProgramRules, type Timeframe, type VenueAccount } from "../model/venue.js";
 import { GARUDA, isPaperOnly, PHOENIX, VENUES, type VenueInfo } from "../model/venues.js";
 import type { Clock } from "../platform/clock.js";
 import { VenueError, type Venue, type VenueKey } from "../platform/garuda.js";
@@ -30,9 +29,24 @@ import type { Vault } from "../platform/vault.js";
 import type { VenueAdapterRegistry } from "../platform/venue-adapters.js";
 import type { ConnectionRow, DeploymentRow, ExecutionRepository, Mode, NewDeployment, OrderRow, PlaybookRow, ProofRow, Stage } from "../repository/execution.js";
 import type { NotifyService } from "./notify.js";
-import type { MarketStore } from "./market-store.js";
+import { VolumePending, type MarketStore } from "./market-store.js";
 import { basket, deepestFall } from "../core/product.js";
 import { axisOf, byRegime, coverage, luckBar, MAP_PARTS, mapOf, mapPart, pairsNear, pairsPart, REGIMES, type Axis, MAX_TESTS, MIN_RANKED_TRADES, tOf, variants } from "../core/sweep.js";
+
+/** One market's bars, and from when its volume is known when bars before that were left out. */
+interface Priced extends Market {
+  readonly volumeFrom?: number;
+}
+/** What a playbook reads: asked for whole, so nothing can load its bars and forget the rest. */
+interface Needs {
+  readonly universe: readonly string[];
+  readonly timeframe: Timeframe;
+  readonly beside: readonly string[];
+  readonly volume: boolean;
+}
+const needsOf = (p: Playbook): Needs => ({ universe: p.universe, timeframe: p.timeframe, beside: readsOf(p), volume: usesOf(p).volume });
+const noVolume = (symbol: string, timeframe: Timeframe, from: number): AppError =>
+  appError("conflict", `the ${timeframe} bars of ${symbol} before ${new Date(from).toISOString().slice(0, 16).replace("T", " ")} UTC have no volume, and this file reads volume`, { path: "period", fix: "test from that date on, use a shorter timeframe, or leave volume out" });
 
 // Playbooks, program matching, venue connections and deployments (SPEC.md "Execution"): what a
 // person or agent asks for. The worker that trades is ./executor.ts.
@@ -78,7 +92,7 @@ export function playbookOf(row: PlaybookRow): Playbook {
  */
 export interface MarketData {
   rules(): Promise<ProgramRules[]>;
-  markets(): Promise<Market[]>;
+  markets(): Promise<Listed[]>;
   /** The latest bars, enough for a playbook that reads `lookback`. The last may still be forming. */
   live(symbol: string, timeframe: Timeframe, lookback?: number): Promise<Candle[]>;
   /** The backtest's window. */
@@ -140,7 +154,7 @@ const twice = <T>(ask: () => Promise<T>): Promise<T> => ask().catch(ask);
 
 export function newMarketData(venue: Venue, clock: Clock, join = false): MarketData {
   const rules = new Kept<ProgramRules[]>(clock, join);
-  const markets = new Kept<Market[]>(clock, join);
+  const markets = new Kept<Listed[]>(clock, join);
   const live = new Kept<Candle[]>(clock, join);
   const windows = new Kept<Candle[]>(clock, join);
   return {
@@ -587,16 +601,23 @@ export class ExecutionService {
   }
 
   /** The bars of every market in a universe, oldest first. */
-  private async history(p: { readonly universe: readonly string[]; readonly timeframe: Timeframe }): Promise<Result<Priced[]>> {
+  private async history(p: Needs): Promise<Result<Priced[]>> {
+    const symbols = [...p.universe, ...p.beside];
     try {
       const listed = (await this.d.store.markets()).value;
-      const missing = p.universe.find((s) => !listed.some((m) => m.symbol === s));
+      const missing = symbols.find((s) => !listed.some((m) => m.symbol === s));
       if (missing !== undefined) return fail(notFound(`market ${missing} at Garuda`, "list_venue_markets lists what it trades"));
       const now = this.d.clock.now();
-      const markets = await Promise.all(p.universe.map(async (symbol): Promise<Priced> => ({ symbol, maxLeverage: listed.find((m) => m.symbol === symbol)?.maxLeverage ?? 0, candles: closedCandles(await this.d.store.history(symbol, p.timeframe), p.timeframe, now) })));
+      const markets = await Promise.all(symbols.map(async (symbol): Promise<Priced> => ({ symbol, maxLeverage: listed.find((m) => m.symbol === symbol)?.maxLeverage ?? 0, candles: closedCandles(await this.d.store.history(symbol, p.timeframe, p.volume), p.timeframe, now) })));
+      if (p.volume) for (const [k, m] of markets.entries()) {
+          const { market, from } = measured(m);
+          if (from !== null) markets[k] = { ...market, volumeFrom: from };
+        }
       const short = markets.find((m) => m.candles.length < 40);
+      if (short?.volumeFrom !== undefined) return fail(noVolume(short.symbol, p.timeframe, short.volumeFrom));
       return short === undefined ? ok(markets) : fail(appError("conflict", `Garuda has only ${String(short.candles.length)} closed ${p.timeframe} bars for ${short.symbol}`, { fix: "use a longer timeframe or another market" }));
     } catch (e) {
+      if (e instanceof VolumePending) return fail(appError("conflict", `volumes for ${e.message} are still being collected`, { path: "volume", fix: "try again in a minute" }));
       return fail(unreachable(e));
     }
   }
@@ -621,15 +642,18 @@ export class ExecutionService {
     if (rules === undefined) return fail(notFound(`program ${i.program}`, "list_programs shows the ids"));
     const policy = this.policy(i.policy, rules);
     if (!policy.ok) return policy;
-    const h = await this.seen(playbook, i.period);
+    const h = await this.seen(needsOf(playbook), i.period);
     return h.ok ? ok({ playbook, ref: row === null ? null : `${row.id}@${String(row.version)}`, rules, policy: policy.value, markets: h.value.markets, from: h.value.from, file: picked.value.file, input: picked.value.input }) : h;
   }
 
   /** The bars a test may read: the seal first, on everything, and then the period (MN-PE-1). */
-  private async seen(p: Pick<Playbook, "universe" | "timeframe">, period: Period | undefined): Promise<Result<{ markets: Priced[]; from: number }>> {
+  private async seen(p: Needs, period: Period | undefined): Promise<Result<{ markets: Priced[]; from: number }>> {
     const h = await this.history(p);
     if (!h.ok) return h;
     const open = beforeSeal(h.value);
+    // MN-WL-1: a period asked for by its dates is never quietly shortened.
+    const late = period?.from === undefined ? undefined : h.value.find((m) => m.volumeFrom !== undefined && m.volumeFrom > (period.from ?? 0));
+    if (late?.volumeFrom !== undefined) return fail(noVolume(late.symbol, p.timeframe, late.volumeFrom));
     const span = within(open, period, p.timeframe);
     if (period === undefined || span.bars >= MIN_PERIOD_BARS) return ok(span);
     const all = within(open, undefined, p.timeframe);
@@ -638,8 +662,8 @@ export class ExecutionService {
   }
 
   /** When the sealed bars of these markets start: a check never plays from here on (MN-VF-2). */
-  async sealAt(p: Pick<Playbook, "universe" | "timeframe">): Promise<Result<number>> {
-    const h = await this.history(p);
+  async sealAt(p: Playbook): Promise<Result<number>> {
+    const h = await this.history(needsOf(p));
     return h.ok ? ok(beforeSeal(h.value).reduce((m, x) => Math.max(m, (x.candles.at(-1)?.time ?? 0) + BAR_MS[p.timeframe]), 0)) : h;
   }
 
@@ -649,7 +673,7 @@ export class ExecutionService {
     const bars = await Promise.all(
       b.markets.flatMap((m) => {
         const range = rangeOf(m.candles, timeframe);
-        return range === null ? [] : [sha256Hex(csvOf(m.candles)).then((sha256) => ({ symbol: m.symbol, max_leverage: m.maxLeverage, ...range, sha256 }))];
+        return range === null ? [] : [sha256Hex(csvOf(m.candles, usesOf(b.playbook).volume)).then((sha256) => ({ symbol: m.symbol, max_leverage: m.maxLeverage, ...range, sha256 }))];
       }),
     );
     const body: RecordBody = { format: FORMAT, engine: ENGINE, strategy: b.input, timeframe, program: b.rules, policy: b.policy, period: { from: r.from, to: r.to }, bars, result: resultOf(r) };
@@ -667,7 +691,7 @@ export class ExecutionService {
     const covers = (m: Priced) => coverage(m.candles.filter((c) => c.time >= from), playbook.timeframe);
     const scores = rMultiples(r.trades);
     const { timeframe } = playbook;
-    const each = seen.map((m) => {
+    const each = seen.filter((m) => playbook.universe.includes(m.symbol)).map((m) => {
       const trades = r.trades.filter((t) => t.symbol === m.symbol);
       return { view: { symbol: m.symbol, ...covers(m), trades: trades.length, wins: trades.filter((t) => t.pnl > 0n).length, pnl: usd(trades.reduce((sum, t) => sum + t.pnl, 0n)) }, regimes: byRegime(trades, m.candles, timeframe) };
     });
@@ -722,7 +746,7 @@ export class ExecutionService {
     for (const universe of universes)
       for (const timeframe of timeframes) {
         const symbol = universe.join(", ");
-        const h = await this.seen({ universe, timeframe }, i.period);
+        const h = await this.seen(needsOf({ ...playbook, symbol: universe[0] ?? "", universe, timeframe }), i.period);
         if (!h.ok) {
           skipped.push({ symbol, timeframe, why: h.error.message });
           continue;
@@ -821,12 +845,13 @@ export class ExecutionService {
     const symbol = i.symbol ?? playbook.symbol;
     if (!playbook.universe.includes(symbol)) return fail(appError("invalid_input", `${symbol} is not in this file's universe`, { path: "symbol", fix: `one of ${playbook.universe.join(", ")}` }));
     // The same bars, and the same seal, as a backtest of this universe (MN-SF-10).
-    const h = await this.history(playbook);
+    const h = await this.history(needsOf(playbook));
     if (!h.ok) return h;
-    const all = beforeSeal(h.value).find((m) => m.symbol === symbol)?.candles ?? [];
+    const open = beforeSeal(h.value);
+    const all = open.find((m) => m.symbol === symbol)?.candles ?? [];
     if (all.length === 0) return fail(appError("conflict", `${symbol} has no bars before the sealed fifth`, { fix: "use a longer timeframe or another market" }));
     const from = Math.max(0, all.length - i.bars);
-    const shown = playbook.script.look(tapeOf(all), from, all.length - 1, symbol);
+    const shown = playbook.script.look(tapeFor(playbook, all, othersOf(open)), from, all.length - 1, symbol);
     const n = (v: bigint): number => Number(price(v));
     const time = (k: number): number => all[k]?.time ?? 0;
     return ok({
@@ -859,7 +884,7 @@ export class ExecutionService {
     return { bars: series.reduce((sum, s) => sum + s.bars, 0), series };
   }
 
-  csv = (symbol: string, timeframe: Timeframe, from: number, to: number): AsyncGenerator<string> => this.d.store.csv(symbol, timeframe, from, to, price);
+  csv = (symbol: string, timeframe: Timeframe, from: number, to: number, volume = false): AsyncGenerator<string> => this.d.store.csv(symbol, timeframe, from, to, price, volume);
 
   /** A basket of the user's playbooks with a loss floor, on the bars before the seal (MN-SP-1). */
   async product(userId: string, i: z.output<typeof ProductInput>): Promise<Result<unknown>> {
@@ -875,7 +900,7 @@ export class ExecutionService {
       const row = await this.d.repo.playbooks.get(userId, l.playbook.id, l.playbook.version);
       if (row === null) return fail(notFound("playbook", "list_playbooks shows yours"));
       const playbook = playbookOf(row);
-      const h = await this.history(playbook);
+      const h = await this.history(needsOf(playbook));
       if (!h.ok) return h;
       legs.push({ ref: `${row.id}@${String(row.version)}`, name: row.name, symbol: row.symbol, weight: l.weight_pct / 100, start: rules.accountSize, result: runBacktest({ playbook, rules, policy: defaultPolicy(rules), markets: beforeSeal(h.value) }) });
     }
@@ -953,7 +978,7 @@ export class ExecutionService {
     const closed = await this.closedTo(userId, i.playbook, picked.value.input);
     if (closed !== null) return fail(closed);
     const { playbook, row } = picked.value;
-    const h = await this.seen(playbook, i.period);
+    const h = await this.seen(needsOf(playbook), i.period);
     if (!h.ok) return h;
     let programs: ProgramRules[];
     try {
@@ -999,7 +1024,7 @@ export class ExecutionService {
     const policy = this.policy(i.policy, rules);
     if (!policy.ok) return policy;
     const playbook = playbookOf(row);
-    const h = await this.history(playbook);
+    const h = await this.history(needsOf(playbook));
     if (!h.ok) return h;
     // Everything it needs is here: from now on this version takes no more tests (MN-LP-3).
     if (!(await this.d.repo.playbooks.beginValidation(userId, row.id, row.version))) return passed();

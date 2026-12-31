@@ -322,10 +322,20 @@ def on_bar():                       called for each market when its bar closes
                                     limit=0 if fast else 0.3 chooses. go_flat() cancels it. Paper only
   book=0.1                          on paper and live, open only if the order book leans 0.1 or more towards the
                                     trade (0 to 0.9), with no wall against it and a tight spread. Tests skip it
+  max_spread=5, min_depth=50000, max_funding=0.01, min_interest=1000000
+                                    on paper and live, open only if the spread is at most 5 bps, that many dollars
+                                    wait within 0.25% on the thinner side, the trade pays at most 0.01% funding per
+                                    8 hours, and that many dollars of positions are open. Each can only stop a
+                                    trade. Tests skip them and say so
   go_flat()                         leave the trade. The other side's order leaves it too
 Market orders fill at the next open. One trade is open at a time. The last order on a bar counts.
 
 Prices: open, high, low, close, hl2, hlc3. close[1] is one bar earlier.
+Volume: volume (what traded in the bar, in the market's own units), vwap(n): average price weighed by volume,
+  money_flow(n): share of the money that traded while price rose, 0 to 100. Bars from before a market was
+  listed have no volume. A test starts after them, or is refused if you ask for those dates
+Other markets: market("BTC", ema(close, 50)) is that line, or any other, on BTC's bar that
+  closed with this one. Up to 4 markets. With no such bar yet, the file waits and opens nothing
 Lines: sma(x, n) ema(x, n) rsi(x, n) stdev(x, n) zscore(x, n) highest(x, n) lowest(x, n)
   change(x, n) percent moved, slope(x, n) percent a bar, atr(n) in price
   macd(x, 12, 26), upper_band(x, 20, 2) and lower_band(x, 20, 2), adx(n) 0 to 100,

@@ -164,7 +164,8 @@ export function shaken(symbol: string, candles: readonly Candle[], placed: reado
       if (event.pct < 0) low = small(low, by(small(open, close), PPM + ppm(event.pct)));
       else high = big(high, by(big(open, close), PPM + ppm(event.pct)));
     }
-    out.push({ time: c.time, open, high: big(high, open, close), low: small(low, open, close), close });
+    // What traded stays what it was: an event says what price did, not how much changed hands.
+    out.push({ time: c.time, open, high: big(high, open, close), low: small(low, open, close), close, ...(c.volume === undefined ? {} : { volume: c.volume }) });
   }
   return out;
 }

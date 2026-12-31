@@ -67,9 +67,9 @@ describe("asking for a limit", () => {
     expect(ask("go_long(stop=1, book=close)")).toMatchObject({ kind: "hold" });
   });
   it("knows what a file uses", () => {
-    expect(usesOf(strategy("go_long(stop=1)"))).toEqual({ limit: false, book: false });
-    expect(usesOf(strategy("go_long(stop=1, limit=1)"))).toEqual({ limit: true, book: false });
-    expect(usesOf(strategy("if close > 1:\n    go_long(stop=1)\nelse:\n    go_short(stop=1, book=0)"))).toEqual({ limit: false, book: true });
+    expect(usesOf(strategy("go_long(stop=1)"))).toMatchObject({ limit: false, book: false });
+    expect(usesOf(strategy("go_long(stop=1, limit=1)"))).toMatchObject({ limit: true, book: false });
+    expect(usesOf(strategy("if close > 1:\n    go_long(stop=1)\nelse:\n    go_short(stop=1, book=0)"))).toEqual({ limit: false, book: true, facts: false, volume: false });
     expect(untested(strategy("go_long(stop=1, limit=1)"))).toEqual({});
     expect(untested(strategy("go_long(stop=1, book=0)")).not_tested).toMatch(/not part of this test/);
   });

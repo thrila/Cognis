@@ -7,6 +7,9 @@ import type { Candle } from "../../model/venue.js";
 // tests of one request share them.
 
 export type Values = Float64Array;
+/** Every market a run was given, by symbol, so one can be read while another is judged. */
+export type Others = ReadonlyMap<string, readonly Candle[]>;
+const NO_OTHERS: Others = new Map();
 /** Lines kept per market: with six markets of 3,000 bars, under 20 MB. */
 const KEPT_LINES = 120;
 
@@ -16,8 +19,13 @@ export class Tape {
   readonly high: Values;
   readonly low: Values;
   readonly close: Values;
+  /** NaN where it is not known. */
+  readonly volume: Values;
   private readonly lines = new Map<string, Values>();
-  constructor(candles: readonly Candle[]) {
+  constructor(
+    candles: readonly Candle[],
+    private readonly others: Others = NO_OTHERS,
+  ) {
     const scale = Number(PRICE_SCALE);
     const of = (read: (c: Candle) => bigint): Values => Float64Array.from(candles, (c) => Number(read(c)) / scale);
     this.time = Float64Array.from(candles, (c) => c.time);
@@ -25,6 +33,12 @@ export class Tape {
     this.high = of((c) => c.high);
     this.low = of((c) => c.low);
     this.close = of((c) => c.close);
+    this.volume = Float64Array.from(candles, (c) => (c.volume === undefined ? NaN : Number(c.volume) / scale));
+  }
+  /** Another market's bars, when they were given. */
+  other(symbol: string): Tape | null {
+    const bars = this.others.get(symbol);
+    return bars === undefined ? null : tapeOf(bars);
   }
   get length(): number {
     return this.close.length;
@@ -44,13 +58,29 @@ export class Tape {
   }
 }
 
-const tapes = new WeakMap<readonly Candle[], Tape>();
-export function tapeOf(candles: readonly Candle[]): Tape {
-  const kept = tapes.get(candles);
+const tapes = new WeakMap<Others, WeakMap<readonly Candle[], Tape>>();
+/** One tape per list of bars and markets beside it, so its lines are worked out once. The bars must not change. */
+export function tapeOf(candles: readonly Candle[], others: Others = NO_OTHERS): Tape {
+  const mine = tapes.get(others) ?? new WeakMap<readonly Candle[], Tape>();
+  tapes.set(others, mine);
+  const kept = mine.get(candles);
   if (kept !== undefined) return kept;
-  const made = new Tape(candles);
-  tapes.set(candles, made);
+  const made = new Tape(candles, others);
+  mine.set(candles, made);
   return made;
+}
+
+/** Where a market's bar that opened at `time` is, or -1. */
+export function indexAt(candles: readonly Pick<Candle, "time">[], time: number): number {
+  let [low, high] = [0, candles.length - 1];
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const at = candles[mid]?.time ?? NaN;
+    if (at === time) return mid;
+    if (at < time) low = mid + 1;
+    else high = mid - 1;
+  }
+  return -1;
 }
 
 /** A reading before the first bar is NaN, which no comparison accepts. */
@@ -241,4 +271,28 @@ export const since = (v: Values, i: number, n: number): number => {
     if (x === 1) return k;
   }
   return n;
+};
+
+/** The average price over n bars, each weighed by what traded in it. Nothing traded gives no answer. */
+export const vwap = (t: Tape, i: number, n: number): number => {
+  let [money, traded] = [0, 0];
+  for (let k = i - n + 1; k <= i; k += 1) {
+    const v = at(t.volume, k);
+    money += v * ((at(t.high, k) + at(t.low, k) + at(t.close, k)) / 3);
+    traded += v;
+  }
+  return traded === 0 ? NaN : money / traded;
+};
+/** The share of the money traded over n bars that traded on bars where the typical price rose, 0 to 100. A flat stretch is 50. */
+export const moneyFlow = (t: Tape, i: number, n: number): number => {
+  const typical = (k: number): number => (at(t.high, k) + at(t.low, k) + at(t.close, k)) / 3;
+  let [up, down] = [0, 0];
+  for (let k = i - n + 1; k <= i; k += 1) {
+    const [now, before] = [typical(k), typical(k - 1)];
+    const money = now * at(t.volume, k);
+    if (!Number.isFinite(money) || !Number.isFinite(before)) return NaN;
+    if (now > before) up += money;
+    else if (now < before) down += money;
+  }
+  return up + down === 0 ? 50 : (100 * up) / (up + down);
 };

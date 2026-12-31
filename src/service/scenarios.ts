@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { runBacktest, timeline, type BacktestResult } from "../core/backtest.js";
 import { fillIn, isMarketScenario, MARKET_PRESETS, marketScenarioSchema, parseMarketScenario, place, tradeToMeet, replayOf, shaken, silentIn, type MarketEvent, type MarketScenario, type Placed } from "../core/market-scenario.js";
-import { BAR_MS, untested } from "../core/playbook.js";
+import { BAR_MS, marketsOf, readsOf, untested, usesOf, type Playbook } from "../core/playbook.js";
 import { tally } from "../core/step-log.js";
 import type { LogStep } from "../model/steps.js";
-import { appError, fail, ok, type Result } from "../model/errors.js";
+import { appError, fail, ok, type AppError, type Result } from "../model/errors.js";
 import { versionedRef } from "../model/ids.js";
 import { fromFixed, PRICE_SCALE } from "../model/fixed.js";
 import type { CatalogService } from "./catalog.js";
@@ -93,6 +93,14 @@ export function marketToShow(placed: readonly { readonly at: number | null }[], 
   return met ?? [...universe].sort((x, y) => traded(y) - traded(x))[0];
 }
 
+/** Why made-up prices cannot be played on this file, or null: they come with no volume (MN-WL-1), and a market it reads needs prices too. */
+function unplayable(p: Playbook, s: MarketScenario): AppError | null {
+  if (s.prices.length === 0) return null;
+  if (usesOf(p).volume) return appError("invalid_input", "this file reads volume, and made-up prices have none", { path: "scenario", fix: "use a scenario made of events: moves, gaps, wicks and the rest keep the real volume" });
+  const without = readsOf(p).find((x) => !s.prices.some((q) => q.symbol === x));
+  return without === undefined ? null : appError("invalid_input", `this file also reads ${without}, which has no prices in this scenario`, { path: "scenario.prices", fix: `add prices for ${without}` });
+}
+
 export class ScenarioService {
   constructor(
     private readonly execution: Pick<ExecutionService, "bench">,
@@ -142,8 +150,11 @@ export class ScenarioService {
     const b = await this.execution.bench(userId, i);
     if (!b.ok) return b;
     const { playbook, rules } = b.value;
-    const stranger = s.value.scenario.prices.find((p) => !playbook.universe.includes(p.symbol)) ?? s.value.scenario.events.flatMap((e) => e.symbols ?? []).filter((x) => !playbook.universe.includes(x)).map((symbol) => ({ symbol }))[0];
-    if (stranger !== undefined) return fail(appError("invalid_input", `this strategy does not trade ${stranger.symbol}`, { path: "scenario", fix: `use ${playbook.universe.join(", ")}, or leave the markets out` }));
+    const all = marketsOf(playbook);
+    const stranger = s.value.scenario.prices.find((p) => !all.includes(p.symbol)) ?? s.value.scenario.events.flatMap((e) => e.symbols ?? []).filter((x) => !all.includes(x)).map((symbol) => ({ symbol }))[0];
+    if (stranger !== undefined) return fail(appError("invalid_input", `this strategy does not trade ${stranger.symbol}`, { path: "scenario", fix: `use ${all.join(", ")}, or leave the markets out` }));
+    const cannot = unplayable(playbook, s.value.scenario);
+    if (cannot !== null) return fail(cannot);
     const p = play(b.value, s.value.scenario);
     const start = rules.accountSize;
     const shownOf = marketToShow(p.placed, p.result.trades, playbook.universe) ?? playbook.symbol;
@@ -187,6 +198,8 @@ export class ScenarioService {
     for (const playbook of i.playbooks) {
       const b = await this.execution.bench(userId, { playbook, program: i.program });
       if (!b.ok) return b;
+      const cannot = scenarios.map(({ scenario }) => unplayable(b.value.playbook, scenario)).find((x) => x !== null);
+      if (cannot !== undefined) return fail(cannot);
       rows.push({
         playbook: b.value.ref,
         name: b.value.playbook.name,

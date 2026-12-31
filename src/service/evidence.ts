@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { runBacktest, type Market } from "../core/backtest.js";
+import { runBacktest, unknownVolume, type Market } from "../core/backtest.js";
 import { policyIssues } from "../core/guardrails.js";
 import { axisWithin, judge, MIN_TESTS, MOST_AXES, MOST_TESTS, PART_TESTS, planOf } from "../core/optimise.js";
-import { parseFile, parsePlaybook, untested } from "../core/playbook.js";
+import { parseFile, marketsOf, parsePlaybook, untested, usesOf } from "../core/playbook.js";
 import { BacktestRecord, csvOf, ENGINE, MAX_RECORD_BARS, resultOf } from "../core/record.js";
 import { canonicalJson } from "../core/report.js";
 import { edgeOf, rMultiples } from "../core/sizing.js";
@@ -105,8 +105,10 @@ export class EvidenceService {
     const parsed = parsePlaybook(body.strategy);
     if (!parsed.ok) return bad("the strategy in this record cannot be read", "send the record as it was downloaded");
     const { playbook } = parsed;
-    const { timeframe, universe } = playbook;
-    const sameMarkets = universe.length === body.bars.length && universe.every((s) => body.bars.some((x) => x.symbol === s));
+    const { timeframe } = playbook;
+    const needs = marketsOf(playbook);
+    const { volume } = usesOf(playbook);
+    const sameMarkets = needs.length === body.bars.length && needs.every((s) => body.bars.some((x) => x.symbol === s));
     if (timeframe !== body.timeframe || !sameMarkets || policyIssues(body.policy, body.program).length > 0) return bad("this record does not fit together", "send the record as it was downloaded");
     if (body.bars.some((x) => x.to <= x.from || (x.to - x.from) / BAR_MS[timeframe] > MAX_RECORD_BARS)) return bad(`a check plays at most ${String(MAX_RECORD_BARS)} bars`, "send the record as it was downloaded");
     const seal = await this.execution.sealAt(playbook);
@@ -117,13 +119,14 @@ export class EvidenceService {
     let bars: { symbol: string; same: boolean; bars: number }[];
     let markets: Market[];
     try {
-      const read = await Promise.all(body.bars.map(async (x) => ({ symbol: x.symbol, maxLeverage: x.max_leverage, candles: await this.store.range(x.symbol, timeframe, x.from, x.to) })));
+      const read = await Promise.all(body.bars.map(async (x) => ({ symbol: x.symbol, maxLeverage: x.max_leverage, candles: await this.store.range(x.symbol, timeframe, x.from, x.to, volume) })));
       markets = read;
-      bars = await Promise.all(body.bars.map(async (x, n) => ({ symbol: x.symbol, bars: read[n]?.candles.length ?? 0, same: (await sha256Hex(csvOf(read[n]?.candles ?? []))) === x.sha256 })));
+      bars = await Promise.all(body.bars.map(async (x, n) => ({ symbol: x.symbol, bars: read[n]?.candles.length ?? 0, same: (await sha256Hex(csvOf(read[n]?.candles ?? [], volume))) === x.sha256 })));
     } catch (e) {
       console.error("check", e instanceof Error ? e.message : "");
       return fail(appError("internal", "the prices could not be read", { fix: "try again in a minute" }));
     }
+    if (volume && unknownVolume(markets) !== null) return bad("the volume of some of its bars is not known now, so it cannot be repeated", "try again later");
     const now = resultOf(runBacktest({ playbook, rules: body.program, policy: body.policy, markets, from: body.period.from }));
     const resultSame = canonicalJson(now) === canonicalJson(body.result);
     const engineSame = body.engine === ENGINE;

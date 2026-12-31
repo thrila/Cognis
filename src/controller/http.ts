@@ -331,11 +331,11 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     return send(c, await c.get("services").execution.chart(q.data));
   });
   api.get("/candles", async (c) => send(c, { ok: true, value: await c.get("services").execution.stored() }));
-  const CsvQuery = z.object({ symbol: z.string().regex(/^[A-Z0-9]{1,16}$/), timeframe: z.enum(TIMEFRAMES), from: z.coerce.number().int().min(0).default(0), to: z.coerce.number().int().min(0).default(Number.MAX_SAFE_INTEGER) });
+  const CsvQuery = z.object({ volume: z.enum(["0", "1"]).default("0"), symbol: z.string().regex(/^[A-Z0-9]{1,16}$/), timeframe: z.enum(TIMEFRAMES), from: z.coerce.number().int().min(0).default(0), to: z.coerce.number().int().min(0).default(Number.MAX_SAFE_INTEGER) });
   api.get("/candles/:symbol/:timeframe", (c) => {
     const q = CsvQuery.safeParse({ ...c.req.query(), symbol: c.req.param("symbol"), timeframe: c.req.param("timeframe") });
     if (!q.success) return send(c, { ok: false, error: inputError(q.error) });
-    const rows = c.get("services").execution.csv(q.data.symbol, q.data.timeframe, q.data.from, q.data.to);
+    const rows = c.get("services").execution.csv(q.data.symbol, q.data.timeframe, q.data.from, q.data.to, q.data.volume === "1");
     const encoder = new TextEncoder();
     const body = new ReadableStream<Uint8Array>({
       async pull(out) {

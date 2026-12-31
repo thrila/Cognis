@@ -4,12 +4,12 @@ import { PRICE_SCALE, ratio } from "../model/fixed.js";
 import { BAR_MS, TIMEFRAMES, type Candle, type Timeframe } from "../model/venue.js";
 import { EXAMPLES } from "./library.js";
 import { MAX_SOURCE } from "./script/lexer.js";
-import type { Limit } from "./script/values.js";
+import type { Facts, Limit } from "./script/values.js";
 import { MAX_UNIVERSE, readScript, type Reading, type Script } from "./script/script.js";
-import { tapeOf } from "./script/tape.js";
+import { indexAt, tapeOf, type Others, type Tape } from "./script/tape.js";
 import { formatPath } from "./strategy.js";
 
-export { BAR_MS, TIMEFRAMES, type Candle, type Timeframe };
+export { BAR_MS, TIMEFRAMES, type Candle, type Others, type Timeframe };
 
 // Playbooks: a strategy file with its values (SPEC.md "Strategy files"), or the older form, rules
 // for one market as data (SPEC.md "Execution"). Both are read once, then asked the same two
@@ -116,11 +116,22 @@ export interface Plan {
   readonly limit?: Limit;
   /** How far the order book must lean towards the trade. */
   readonly book?: number;
+  readonly facts?: Facts;
 }
-export const usesOf = (p: Playbook): Script["uses"] => (p.kind === "script" ? p.script.uses : { limit: false, book: false });
-/** Said with every test of a file that asks for the order book: there is no book history to test on (MN-LO-6). */
-export const untested = (p: Playbook): { readonly not_tested?: string } =>
-  usesOf(p).book ? { not_tested: "The order-book check was not part of this test, because no book history exists. On paper and live it can only refuse trades this test took." } : {};
+export const usesOf = (p: Playbook): Script["uses"] => (p.kind === "script" ? p.script.uses : { limit: false, book: false, facts: false, volume: false });
+/** Other markets a file reads that it does not trade. */
+export const readsOf = (p: Playbook): readonly string[] => (p.kind === "script" ? p.script.markets.filter((s) => !p.universe.includes(s)) : []);
+/** Every other market a file names, the ones it also trades among them. */
+export const besideOf = (p: Playbook): readonly string[] => (p.kind === "script" ? p.script.markets : []);
+/** Every market whose bars it needs: the ones it trades, then the ones it only reads. */
+export const marketsOf = (p: Playbook): string[] => [...p.universe, ...readsOf(p)];
+/** Said with every test of a file that asks for something no history holds (MN-LO-6, MN-WL-2). */
+export const untested = (p: Playbook): { readonly not_tested?: string } => {
+  const { book, facts } = usesOf(p);
+  if (!book && !facts) return {};
+  const what = [...(book ? ["order-book check"] : []), ...(facts ? ["live limits (spread, depth, funding, open interest)"] : [])].join(" and the ");
+  return { not_tested: `The ${what} ${facts ? "were" : "was"} not part of this test, because no ${facts ? "history of them" : "book history"} exists. On paper and live ${facts ? "they" : "it"} can only refuse trades this test took.` };
+};
 
 export interface PlaybookIssue {
   readonly path: string;
@@ -278,21 +289,28 @@ export const planOf = (p: RulesPlaybook): Plan => ({ symbol: p.symbol, side: p.s
 export type Heard = Pick<Reading, "signals" | "notes">;
 const SILENT: Heard = { signals: [], notes: [] };
 export type Entry = Heard & ({ readonly plan: Plan; readonly score: number; readonly because: readonly string[] } | { readonly plan: null; readonly why: string | null; readonly flat?: true });
+/** The bars as a file reads them. Only a file that reads other markets is given them, so the rest share one tape. */
+export const tapeFor = (p: ScriptPlaybook, candles: readonly Candle[], others: Others | undefined): Tape => (p.script.markets.length === 0 ? tapeOf(candles) : tapeOf(candles, others));
+
+/** The first market a file reads whose bar for `time` has not come, or null when all are there. */
+export const awaited = (p: Playbook, time: number, others: Others | undefined): string | null =>
+  p.kind === "rules" ? null : (p.script.markets.find((s) => indexAt(others?.get(s) ?? [], time) < 0) ?? null);
+
 /** What to open on `symbol` once candles[index] has closed. */
-export function entryAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number): Entry {
+export function entryAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number, others?: Others): Entry {
   if (p.kind === "rules") return entrySignal(p, candles, index) ? { ...SILENT, plan: planOf(p), score: 0, because: [] } : { ...SILENT, plan: null, why: null };
-  const { act, signals, notes } = p.script.read(tapeOf(candles), index, symbol, null);
+  const { act, signals, notes } = p.script.read(tapeFor(p, candles, others), index, symbol, null);
   if (act.kind !== "go") return { signals, notes, plan: null, why: act.kind === "none" ? act.why : null, ...(act.kind === "flat" ? { flat: true } : {}) };
   const { score, because, ...ask } = act.ask;
   return { signals, notes, plan: { symbol, ...ask }, score, because };
 }
 
 /** Whether the open trade should end now. Asking for the other side ends it too. */
-export function exitAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number, open: { readonly side: "long" | "short"; readonly entry: bigint; readonly bar: number }): Heard & { readonly leave: boolean } {
+export function exitAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number, open: { readonly side: "long" | "short"; readonly entry: bigint; readonly bar: number }, others?: Others): Heard & { readonly leave: boolean } {
   if (p.kind === "rules") return { ...SILENT, leave: exitSignal(p, candles, index) };
   const now = candles[index];
   if (now === undefined || open.entry <= 0n) return { ...SILENT, leave: false };
   const moved = (Number(now.close) / Number(open.entry) - 1) * 100;
-  const { act, signals, notes } = p.script.read(tapeOf(candles), index, symbol, { side: open.side, bars: Math.round((now.time - open.bar) / BAR_MS[p.timeframe]), profit: open.side === "long" ? moved : -moved });
+  const { act, signals, notes } = p.script.read(tapeFor(p, candles, others), index, symbol, { side: open.side, bars: Math.round((now.time - open.bar) / BAR_MS[p.timeframe]), profit: open.side === "long" ? moved : -moved });
   return { signals, notes, leave: act.kind === "flat" || (act.kind === "go" && act.ask.side !== open.side) };
 }

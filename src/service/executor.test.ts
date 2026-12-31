@@ -17,7 +17,7 @@ import { MarketStoreDao } from "../repository/market-store.js";
 import { MarketStore } from "./market-store.js";
 import { StrategyLogService } from "./strategy-log.js";
 import { StrategyLogRepository } from "../repository/strategy-log.js";
-import { Executor, LEASE_MS, SETTLE_MS } from "./executor.js";
+import { Executor, type ExecutorDeps, LEASE_MS, SETTLE_MS } from "./executor.js";
 
 const T0 = 20_000 * 86_400_000 + HOUR;
 const KEY = "gks_supersecretvalue1234";
@@ -1084,5 +1084,49 @@ describe("limit orders and the order book on paper", () => {
     expect(await of(RESTING)).toBeUndefined();
     const p = await save(s, fileOf("book=0.1"));
     expect(Value(Said, await s.prove(U, { playbook: p, program: "squire" })).not_tested).toMatch(/not part of this test/);
+  });
+});
+
+describe("live limits and other markets", () => {
+  const begin = async (body: string, over: Partial<ExecutorDeps> = {}) => {
+    const s = new ExecutionService(deps());
+    const source = `name = "W${String(seed)}"\nuniverse = ["SOL"]\ntimeframe = "1h"\ncooldown = 0\n\ndef on_bar():\n    ${body}\n`;
+    const id = Value(Started, await s.start(U, { playbook: await clear(s, { source }), mode: "paper", program: "squire" })).deployment;
+    return { s, id, x: new Executor({ ...deps(), ...over }) };
+  };
+  const now = { spreadBps: 1, bands: [{ bps: 25, bidUsd: 900_000, askUsd: 300_000 }], fundingEightHourPct: 0.01, openInterestUsd: 5_000_000 };
+
+  it("MN-WL-2: opens when every limit holds, and nothing when one does not or cannot be read", async () => {
+    const wants = "go_long(stop=1, target=50, max_spread=2, min_depth=300000, max_funding=0.01, min_interest=5000000)";
+    const cases: [Partial<ExecutorDeps>, number, RegExp][] = [
+      [{ depth: () => Promise.resolve(now) }, 1, /inside every limit/],
+      [{ depth: () => Promise.resolve({ ...now, fundingEightHourPct: 0.02 }) }, 0, /would pay 0.0200% funding/],
+      [{ depth: () => Promise.reject(new Error("down")) }, 0, /could not be read/],
+      [{}, 0, /could not be read/],
+    ];
+    for (const [over, orders, said] of cases) {
+      const { s, id, x } = await begin(wants, over);
+      await step(x, id);
+      expect((await look(s, id)).orders).toHaveLength(orders);
+      const log = z.array(z.object({ text: z.string() })).parse((await db.prepare("SELECT text FROM strategy_log WHERE run_id = ? AND name = 'live limits'").bind(id).all()).results);
+      expect(log.map((l) => l.text).join()).toMatch(said);
+      await s.stop(U, id);
+      await step(x, id, 0);
+    }
+  });
+  it("MN-WL-3: waits while the other market cannot be read, then trades on its closed bar", async () => {
+    garuda.others.set("BTC", 50_000n * 100_000_000n);
+    garuda.mute.add("BTC");
+    const { s, id, x } = await begin('if market("BTC", close) > 49000 and market("BTC", close) < 51000:\n        go_long(stop=1, target=50)');
+    await step(x, id);
+    expect((await look(s, id)).orders).toEqual([]);
+    garuda.mute.clear();
+    await step(x, id);
+    expect((await look(s, id)).orders).toHaveLength(1);
+    // Its stop is still minded when the other market goes quiet again.
+    garuda.mute.add("BTC");
+    garuda.price = (garuda.price * 95n) / 100n;
+    await step(x, id);
+    expect((await look(s, id)).orders).toHaveLength(2);
   });
 });

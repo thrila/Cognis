@@ -6,7 +6,7 @@ import { MarketStoreDao } from "../repository/market-store.js";
 import type { Candle, Timeframe } from "../model/venue.js";
 import { fixedClock } from "../platform/clock.js";
 import { MAX_BARS_PER_CALL, newGaruda } from "../platform/garuda.js";
-import { HISTORY_BARS, MarketStore, newSpare } from "./market-store.js";
+import { HISTORY_BARS, MarketStore, newSpare, VolumePending } from "./market-store.js";
 
 const START = 20_000 * 86_400_000;
 /** The venue's whole history: one bar an hour from START, a few of them missing. */
@@ -268,5 +268,92 @@ describe("the bars of a range again", () => {
     clock.advance(20 * HOUR);
     const late = START + 3_010 * HOUR;
     expect(await s.range("SOL", "1h", from, late)).toEqual(history(from, late));
+  });
+});
+
+describe("volumes for pages stored without them", () => {
+  /** The same venue, saying what traded: bar n traded n. */
+  const loud = { candles: async (s: string, t: Timeframe, from: number, to: number) => (await source.candles(s, t, from, to)).map((c): Candle => ({ ...c, volume: BigInt(c.time / HOUR) })) };
+  const old = async (over: TestDb = db): Promise<void> => {
+    for (let i = 0; i < 5; i += 1) await storeOn(source, over).fillOne("SOL", "1h");
+    await over.prepare("UPDATE candle_pages SET volumes = NULL").run();
+  };
+  const right = (bars: readonly Candle[]): boolean => bars.length > 0 && bars.every((c) => c.volume === BigInt(c.time / HOUR));
+  const data = async (over: TestDb = db): Promise<unknown> => (await over.prepare("SELECT first, last, bars, data FROM candle_pages ORDER BY first").all()).results;
+
+  it("MN-ST-1: are asked for once and kept beside prices that do not change", async () => {
+    await old();
+    const before = await data();
+    let asked = 0;
+    const venue = { candles: (...a: Parameters<typeof loud.candles>) => ((asked += 1), loud.candles(...a)) };
+    const s = storeOn(venue, db, () => true);
+    expect((await s.history("SOL", "1h")).some((c) => c.volume === undefined)).toBe(true);
+    expect(right(await s.history("SOL", "1h", true))).toBe(true);
+    expect(await data()).toEqual(before);
+    asked = 0;
+    expect(right(await s.history("SOL", "1h", true))).toBe(true);
+    // Only the newest bars, which are never stored while they wait.
+    expect(asked).toBe(1);
+  });
+  it("MN-WL-1: refuses a history that is only partly ready, and finishes it on a later call", async () => {
+    await old();
+    let left = 1;
+    const s = storeOn(loud, db, () => (left -= 1) >= 0);
+    await expect(s.history("SOL", "1h", true)).rejects.toBeInstanceOf(VolumePending);
+    left = 100;
+    expect(right(await s.history("SOL", "1h", true))).toBe(true);
+    // A venue that is down leaves nothing half written.
+    await db.prepare("UPDATE candle_pages SET volumes = NULL").run();
+    await expect(storeOn({ candles: () => Promise.reject(new Error("down")) }, db, () => true).history("SOL", "1h", true)).rejects.toBeInstanceOf(VolumePending);
+    expect((await db.prepare("SELECT 1 FROM candle_pages WHERE volumes IS NOT NULL").all()).results).toEqual([]);
+  });
+  it("keeps a bar the venue no longer has as unknown, and does not ask for ever", async () => {
+    await old();
+    const gone = START + 2_500 * HOUR;
+    const s = storeOn({ candles: async (...a: Parameters<typeof loud.candles>) => (await loud.candles(...a)).filter((c) => c.time !== gone) }, db, () => true);
+    const without = (await s.history("SOL", "1h", true)).filter((c) => c.volume === undefined).map((c) => c.time);
+    expect(without).toEqual([gone]);
+  });
+  it("are filled by the cron with what its other work leaves", async () => {
+    await old();
+    for (let i = 0; i < 12; i += 1) await storeOn(loud).fillOne("SOL", "1h");
+    const waiting = async (): Promise<number> => (await db.prepare("SELECT 1 FROM candle_pages WHERE volumes IS NULL").all()).results.length;
+    const before = await waiting();
+    expect(before).toBeGreaterThan(0);
+    // One market in four lengths: three are new to the store and go first.
+    expect(await storeOn(loud).fill(4)).toBe(4);
+    expect(await waiting()).toBe(before - 1);
+    for (let i = 0; i < 40 && (await waiting()) > 0; i += 1) await storeOn(loud).fill(6);
+    expect(await waiting()).toBe(0);
+  });
+  // Invariant: however two readers' requests interleave, each page ends with its own volumes and the same prices.
+  it("hold when readers race", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.scheduler(), async (sched) => {
+        const own = sqliteDb();
+        await old(own);
+        const before = await data(own);
+        const racing = { candles: (...a: Parameters<typeof loud.candles>) => sched.schedule(loud.candles(...a)) };
+        const read = () => storeOn(racing, own, () => true).history("SOL", "1h", true);
+        const [a, b] = await sched.waitFor(Promise.all([read(), read()]));
+        expect([right(a), right(b)]).toEqual([true, true]);
+        expect(await data(own)).toEqual(before);
+        own.close();
+      }),
+      { numRuns: 15 },
+    );
+  });
+  it("are in the download when asked for", async () => {
+    const s = storeOn(loud);
+    await s.fillOne("SOL", "1h");
+    const all = async (volume?: boolean): Promise<string[]> => {
+      let csv = "";
+      for await (const part of s.csv("SOL", "1h", 0, Number.MAX_SAFE_INTEGER, String, volume)) csv += part;
+      return csv.split("\n");
+    };
+    expect((await all())[0]).toBe("time,open,high,low,close");
+    const [head, first] = await all(true);
+    expect(head).toBe("time,open,high,low,close,volume");
+    expect(first?.split(",")[5]).toBe(String(Date.parse(first?.split(",")[0] ?? "") / HOUR));
   });
 });
