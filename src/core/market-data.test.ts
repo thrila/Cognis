@@ -87,6 +87,12 @@ describe("volume in a file", () => {
     expect(usesOf(own).volume).toBe(false);
     expect(test(own, [market("SOL", rising(10))]).trades.length).toBeGreaterThan(0);
   });
+  it("counts money flow as worked out by hand", () => {
+    // Typical prices 100, 110, 99, 99 with 1, 2, 3, 4 traded: 220 on the way up, 297 on the way down, and the flat bar left out.
+    const bars = [[100, 1], [110, 2], [99, 3], [99, 4]].map(([p, v], i): Candle => ({ time: T0 + i * HOUR, open: e8(p ?? 0), high: e8(p ?? 0), low: e8(p ?? 0), close: e8(p ?? 0), volume: e8(v ?? 0) }));
+    expect(line("money_flow(3)", bars)[3]).toBeCloseTo((100 * 220) / 517, 9);
+    expect(line("vwap(4)", bars)[3]).toBeCloseTo((100 + 220 + 297 + 396) / 10, 9);
+  });
   // Reference model: both studies written the long way from their definitions.
   it("works out vwap and money flow as they are defined", () => {
     fc.assert(
@@ -264,6 +270,17 @@ describe("live facts", () => {
     );
     expect(askFacts({ spreadBps: 1, bands: [] }, "long", { depth: 0 })).toBe("How much waits near the price could not be read.");
     expect(askFacts({ spreadBps: 1, bands: [{ bps: 50, bidUsd: 9, askUsd: 9 }] }, "long", { depth: 1 })).toMatch(/could not be read/);
+    // A market that is exactly at a limit is inside it, and every refusal says what it found.
+    const now: BookView = { spreadBps: 5, bands: [{ bps: 5, bidUsd: 100, askUsd: 90 }, { bps: 25, bidUsd: 400, askUsd: 300 }], fundingEightHourPct: 0.01, openInterestUsd: 1_000 };
+    expect(askFacts(now, "long", { spread: 5, depth: 300, funding: 0.01, interest: 1_000 })).toBeNull();
+    expect(askFacts(now, "short", { funding: -0.01 })).toBeNull();
+    expect(askFacts(now, "long", { depth: 301 })).toMatch(/300 waits near the price on the thinner side: the file asks for .*301/);
+    expect(askFacts(now, "long", { funding: 0.009 })).toBe("The trade would pay 0.0100% funding every 8 hours: the file allows 0.009%.");
+    expect(askFacts(now, "long", { interest: 1_001 })).toMatch(/^Open interest is .*1,?000: the file asks for .*1,?001/);
+    const bare: BookView = { spreadBps: 5, bands: [] };
+    expect(askFacts(bare, "long", { funding: 1 })).toBe("Funding could not be read.");
+    expect(askFacts(bare, "long", { interest: 1 })).toBe("Open interest could not be read.");
+    expect(askFacts(null, "long", {})).toBe("The market's live numbers could not be read.");
     expect(askFacts({ spreadBps: 6, bands: [] }, "long", { spread: 5 })).toBe("The spread is 6.0 bps: the file allows 5.");
   });
   // MN-WL-2. Invariant: with a fact asked, a step does exactly what it would have done without, or

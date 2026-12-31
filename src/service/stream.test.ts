@@ -148,6 +148,18 @@ describe("following strategies", () => {
     expect(await watch({ after: 50 })).toMatchObject({ gaps: [] });
     expect(await watch({ run: RUNS.b, after: 0 })).toMatchObject({ gaps: [], steps: [] });
   });
+  it("names a gap once, however long it is looked at, and again if it grows", async () => {
+    for (let i = 0; i < 3; i += 1) await add(db, RUNS.a);
+    await cut(db, RUNS.a, 3);
+    let looks = 0;
+    const all = await collect(streamOn(db), { after: 0, max_s: 20 }, () => ((looks += 1), Promise.resolve()));
+    expect(gapsIn(all)).toMatchObject([{ run: RUNS.a, after: 0, up_to: 3 }]);
+    // Five looks have four waits between them: none after the last.
+    expect(looks).toBe(4);
+    const plan = [async () => { await add(db, RUNS.a); await cut(db, RUNS.a, 4); }];
+    const grew = await collect(streamOn(db), { after: 0, max_s: 12 }, () => (plan.shift() ?? (() => Promise.resolve()))());
+    expect(gapsIn(grew).map((g) => g.up_to)).toEqual([3, 4]);
+  });
   it("waits for something to happen, and no longer than asked", async () => {
     let slept = 0;
     expect(await watch({ wait_s: 20 }, () => ((slept += 1), Promise.resolve()))).toMatchObject({ steps: [] });
