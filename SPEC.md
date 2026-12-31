@@ -521,7 +521,7 @@ most-traded price as the owner's chart for 30 December (48,712.5) and a VWAP wit
 **Out of scope:** sessions other than the UTC day; volume at each price (the venues give it only by bar); Cognis itself reading
 pictures (the agent that was given one does, and Cognis checks what it says against stored prices); drawing tools beyond marking bars.
 
-**Confirmed by owner:** not yet
+**Confirmed by owner:** yes, 2026-12-31 ("Yes, build it")
 
 ## Limit entries and the order-book check
 

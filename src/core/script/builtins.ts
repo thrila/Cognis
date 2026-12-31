@@ -1,5 +1,6 @@
 import { ScriptError } from "./lexer.js";
 import type { At } from "./parser.js";
+import { DAY_MS, dayLines, lastOfDayBefore, nakedPoc, type DayLines } from "./day.js";
 import * as T from "./tape.js";
 import { type Ask, asker, type Budget, MAX_NOTES, reader, type Line, type Run, type Val } from "./values.js";
 
@@ -69,7 +70,7 @@ const STUDIES: ReadonlyMap<string, Study> = new Map<string, Study>([
 
 /** Added after files were first saved: a file that already uses one of these names keeps its own. */
 export const LATER: ReadonlySet<string> = new Set(["rank", "stoch", "adx", "macd", "upper_band", "lower_band", "signal", "plot", "note",
-  "sum", "wma", "median", "quantile", "efficiency", "since_high", "since_low", "corr", "beta", "pressure", "range_vol", "count", "since", "value_when", "exp", "sign", "floor", "ceil", "round", "sin", "cos", "tanh", "clip", "volume", "vwap", "money_flow", "market"]);
+  "sum", "wma", "median", "quantile", "efficiency", "since_high", "since_low", "corr", "beta", "pressure", "range_vol", "count", "since", "value_when", "exp", "sign", "floor", "ceil", "round", "sin", "cos", "tanh", "clip", "volume", "vwap", "money_flow", "day_vwap", "day_sigma", "day_poc", "day_value_high", "day_value_low", "prev_day", "naked_poc", "market"]);
 /** Python's round: a half goes to the even neighbour. */
 const even = (v: number): number => (Math.abs(v % 1) === 0.5 ? 2 * Math.round(v / 2) : Math.round(v));
 const EACH: ReadonlyMap<string, { readonly args: 1 | 2; readonly of: (a: number, b: number) => number }> = new Map([
@@ -259,6 +260,24 @@ const traded =
     b.uses.add("volume");
     return call(b, g);
   };
+/** Bars in a UTC day of this file, for a line that starts again at midnight. */
+const perDay = (b: Budget, g: Given, name: string): number => {
+  if (b.barMs === null || b.barMs > MOST_DAY_BAR) throw new ScriptError(g.at, `${name} needs bars of 1h or shorter: set timeframe to "5m", "15m" or "1h"`);
+  return DAY_MS / b.barMs;
+};
+const MOST_DAY_BAR = 3_600_000;
+/** A line of the day so far (SPEC.md "Day levels"). */
+const ofDay =
+  (name: string, pick: (d: DayLines) => T.Values): Call =>
+  (b, g) => {
+    only(g, name, "nothing", g.args.length === 0);
+    const bars = perDay(b, g, name);
+    return b.line(g.at, `${name}()`, bars - 1, DAY_WORK, (t) => {
+      const v = pick(dayLines(t, DAY_MS / bars));
+      return (i) => T.at(v, i);
+    });
+  };
+const DAY_WORK = 50;
 /** A line about how a test went over n bars. */
 const lookBack =
   (name: string, of: (v: T.Values, i: number, n: number) => number): Call =>
@@ -419,6 +438,49 @@ export const CALLS: ReadonlyMap<string, Call> = new Map<string, Call>([
       only(g, "money_flow", "a length, as in money_flow(14)", g.args.length === 1);
       const n = whole(g, g.args[0], 1);
       return b.line(g.at, `money_flow(${String(n)})`, n, n * 3, (t) => (i) => T.moneyFlow(t, i, n));
+    }),
+  ],
+  [
+    "day_vwap",
+    traded((b, g) => {
+      only(g, "day_vwap", "how many deviations away, or nothing, as in day_vwap(-1)", g.args.length <= 1);
+      const bars = perDay(b, g, "day_vwap");
+      const away = g.args[0] ?? { kind: "const", value: 0 };
+      if (away.kind !== "const" || !(Math.abs(away.value) <= 10)) throw new ScriptError(g.at, "the deviations are a number from -10 to 10, known before the file runs");
+      const k = away.value;
+      return b.line(g.at, `day_vwap(${String(k)})`, bars - 1, DAY_WORK, (t) => {
+        const d = dayLines(t, DAY_MS / bars);
+        return (i) => T.at(d.vwap, i) + k * T.at(d.sigma, i);
+      });
+    }),
+  ],
+  ["day_sigma", traded(ofDay("day_sigma", (d) => d.sigma))],
+  ["day_poc", traded(ofDay("day_poc", (d) => d.poc))],
+  ["day_value_high", traded(ofDay("day_value_high", (d) => d.high))],
+  ["day_value_low", traded(ofDay("day_value_low", (d) => d.low))],
+  // Where a line stood when the day before ended. That day is over, so it says the same all day.
+  [
+    "prev_day",
+    (b, g) => {
+      only(g, "prev_day", "one line, as in prev_day(day_poc())", g.args.length === 1);
+      const line = b.asLine(g.args[0] ?? NOT, g.at);
+      const bars = perDay(b, g, "prev_day");
+      return b.line(g.at, `prev_day(${line.key})`, Math.max(line.need + bars, 2 * bars - 1), 2, (t) => {
+        const v = line.values(t);
+        return (i) => {
+          const last = lastOfDayBefore(t, i, DAY_MS / bars);
+          return last < line.need ? NaN : T.at(v, last);
+        };
+      });
+    },
+  ],
+  [
+    "naked_poc",
+    traded((b, g) => {
+      only(g, "naked_poc", "how many days back, as in naked_poc(3)", g.args.length === 1);
+      const n = whole(g, g.args[0], 1);
+      const bars = perDay(b, g, "naked_poc");
+      return b.line(g.at, `naked_poc(${String(n)})`, (n + 1) * bars - 1, DAY_WORK, (t) => nakedPoc(t, n, DAY_MS / bars));
     }),
   ],
   // Another market's line, at its bar that opened, and so closed, with this one (MN-WL-3).

@@ -334,6 +334,13 @@ Prices: open, high, low, close, hl2, hlc3. close[1] is one bar earlier.
 Volume: volume (what traded in the bar, in the market's own units), vwap(n): average price weighed by volume,
   money_flow(n): share of the money that traded while price rose, 0 to 100. Bars from before a market was
   listed have no volume. A test starts after them, or is refused if you ask for those dates
+The day, from 00:00 UTC, on bars of 5m, 15m or 1h. Each is what it was at that bar's close:
+  day_vwap(): average price weighed by volume. day_vwap(-1): one deviation below it. day_sigma(): one
+  deviation, in price. day_poc(): the price that traded in the most half hours. day_value_high() and
+  day_value_low(): the edges of the 70% of half hours around it
+  prev_day(day_poc()): that line, or any other, as the day before ended
+  naked_poc(3): the nearest of the last 3 days' day_poc that no bar has touched since. 1 day on 5m bars,
+  up to 5 on 15m, up to 24 on 1h. A day with a bar or a volume missing gives none: the file waits
 Other markets: market("BTC", ema(close, 50)) is that line, or any other, on BTC's bar that
   closed with this one. Up to 4 markets. With no such bar yet, the file waits and opens nothing
 Lines: sma(x, n) ema(x, n) rsi(x, n) stdev(x, n) zscore(x, n) highest(x, n) lowest(x, n)

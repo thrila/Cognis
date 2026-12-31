@@ -128,6 +128,8 @@ export class Budget {
   readonly signals: string[] = [];
   /** What its orders use beyond a market order. */
   readonly uses = new Set<"limit" | "book" | "facts" | "volume">();
+  /** How long the file's bars are, when it says so. */
+  barMs: number | null = null;
   /** Other markets it reads, in the order they are named. */
   readonly markets = new Set<string>();
 

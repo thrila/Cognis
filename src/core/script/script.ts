@@ -1,4 +1,4 @@
-import { TIMEFRAMES, type Timeframe } from "../../model/venue.js";
+import { BAR_MS, TIMEFRAMES, type Timeframe } from "../../model/venue.js";
 import { CALLS, combine, earlier, LATER, NAMES, POSITION, wasOf, type Call } from "./builtins.js";
 import { ScriptError, type Issue } from "./lexer.js";
 import { parse, type Arith, type At, type Compare, type Expr, type Stmt } from "./parser.js";
@@ -613,6 +613,11 @@ export function topOf(source: string, params: Readonly<Record<string, unknown>>,
   const body = parse(source);
   const lineOf = (name: string): At => body.find((s) => s.kind === "set" && s.name === name) ?? { line: 1, column: 1 };
   const r = new Reader(params, dialect);
+  // Lines of the day need it before the settings are read, wherever in the file it stands.
+  const said = body.find((s) => s.kind === "set" && s.name === "timeframe");
+  const frame = said?.kind === "set" && said.value.kind === "text" ? said.value.value.trim() : "";
+  const known = TIMEFRAMES.find((t) => t === frame);
+  if (known !== undefined) r.budget.barMs = BAR_MS[known];
   r.file(body);
   const stranger = r.strangers()[0];
   if (stranger !== undefined) throw new ScriptError({ line: 1, column: 1 }, `the file has no variable called \`${stranger.slice(0, 40)}\``);
