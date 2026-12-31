@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { nearest, pathOf, placeLabels, scaleFor, type CorridorLine, type CorridorPoint } from "../domain/corridor.js";
+import { nearest, pathOf, placeLabels, scaleFor, timesUnder, type CorridorLine, type CorridorPoint } from "../domain/corridor.js";
 
 // The corridor, Cognis's one picture: equity between the floors that stop it and the target that
 // passes it. The same drawing is used for a backtest, a running deployment and the home page.
@@ -16,7 +16,6 @@ const STROKE: Record<LineTone, { color: string; dash?: string }> = {
   program: { color: "var(--loss)" },
 };
 const LABEL_GAP = 19;
-const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 const dollars = (v: number): string => `$${v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 const cents = (v: number): string => `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -161,8 +160,8 @@ export function Corridor(props: CorridorProps): ReactNode {
       </div>
       {points.length < 2 ? null : (
         <div aria-hidden="true" className="corridor-days num">
-          {[0, 0.25, 0.5, 0.75, 1].map((p) => (
-            <span key={p}>{DAY.format(from + (to - from) * p)}</span>
+          {timesUnder(from, to, 5).map((t, i) => (
+            <span key={i}>{t}</span>
           ))}
         </div>
       )}

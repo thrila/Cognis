@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { movers, totals, tradeResults } from "./terminal.js";
+import { marketsOf, movers, totals, tradeResults } from "./terminal.js";
 
 const cash = fc.integer({ min: 0, max: 99_999_999_999 });
 const text = (cents: number): string => (cents / 100).toFixed(2);
@@ -50,5 +50,12 @@ describe("what each trade made", () => {
   it("is every filled close with a result, oldest first", () => {
     const o = (kind: string, status: string, pnl: string | null, created_at: number) => ({ kind, status, pnl, created_at });
     expect(tradeResults([o("close", "filled", "-2.5", 9), o("open", "filled", "1", 1), o("close", "rejected", "7", 2), o("close", "filled", null, 3), o("close", "filled", "4", 4)])).toEqual([{ at: 4, value: 4 }, { at: 9, value: -2.5 }]);
+  });
+});
+
+describe("what a run trades", () => {
+  it("names the market it is in, its only one, or how many it watches", () => {
+    const many = { symbol: "BTC", universe: ["BTC", "ETH", "SOL"], position: null };
+    expect([marketsOf(many), marketsOf({ ...many, position: { symbol: "ETH" } }), marketsOf({ ...many, universe: ["BTC"] })]).toEqual(["3 markets", "ETH", "BTC"]);
   });
 });

@@ -78,3 +78,18 @@ export function nearest(points: readonly CorridorPoint[], from: number, to: numb
   }
   return best;
 }
+
+/** The times under a drawing, in the reader's own zone unless told: a day is named once, then its times. */
+export function timesUnder(from: number, to: number, count: number, timeZone?: string): string[] {
+  const zone = timeZone === undefined ? {} : { timeZone };
+  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", ...zone });
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", ...zone });
+  let last = "";
+  return Array.from({ length: count }, (_, i) => {
+    const at = from + ((to - from) * i) / Math.max(1, count - 1);
+    const named = day.format(at);
+    if (named === last) return time.format(at);
+    last = named;
+    return named;
+  });
+}

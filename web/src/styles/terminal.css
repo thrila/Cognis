@@ -378,12 +378,29 @@
   background: var(--loss);
 }
 .feed li {
-  display: grid;
-  grid-template-columns: 62px minmax(0, 1fr);
-  gap: 10px;
   border-bottom: 1px solid var(--border);
+}
+/* Two lines each, cut to the tile: the whole of it is one press away. */
+.feed a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: baseline;
   padding: 10px 14px;
   color: var(--text-2);
+}
+.feed a:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.feed b,
+.feed small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feed small {
+  grid-column: 1 / -1;
+  font-size: var(--fs-note);
 }
 .feed b {
   font-weight: 500;

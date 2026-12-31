@@ -49,3 +49,7 @@ export const tradeResults = (orders: readonly { readonly kind: string; readonly 
   orders
     .flatMap((o) => (o.kind !== "open" && o.status === "filled" && o.pnl !== null ? [{ at: o.created_at, value: Number(o.pnl) }] : []))
     .sort((a, b) => a.at - b.at);
+
+/** What a run trades, in a word or two: the market it is in, its only one, or how many it watches. */
+export const marketsOf = (run: { readonly symbol: string; readonly universe: readonly string[]; readonly position: { readonly symbol: string } | null }): string =>
+  run.position !== null ? run.position.symbol : run.universe.length > 1 ? `${String(run.universe.length)} markets` : run.symbol;

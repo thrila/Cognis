@@ -42,6 +42,19 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — escape: five faults on Home and the run chart, found by a walk through the live app
+- **Type:** escape
+- **Found by:** QA on the live site, signed in as the owner, reading only
+- **Introduced in:** the compact Home, the bell and the run chart
+- **What was wrong:** "What happened" was 1,027 px tall on a phone; a run that watches six markets was shown as its first one; the unread count covered the
+  bell; the run chart wrote the same date up to three times; the inbox was asked for three times at each refresh.
+- **Should have been caught by:** looking at Home with a full inbox. It had been looked at with one item in it.
+- **Fix and new check:** at most five items of two lines, each a link; `marketsOf`; the count moved beside the bell; `timesUnder`, with a property that no
+  day is written twice; `together`, with a property against the plain rule. 348 px and one request in the built app on a local server.
+- **Gates:** tsc, oxlint, build: 0. Web tests: 230 passed. Server tests: not run again, no server file changed. Stryker: not run on the web files.
+- **Shown to fail on a planted bug:** four, by hand in a copy. A fifth, the exact end of the shared second, passed at first: an exact case was added, now red.
+- **Not verified:** the six-market label on screen (checked by its test only); the bell with two digits.
+
 ### 2026-12-31 — escape: a run on long bars traded at a price up to one bar old
 - **Type:** escape
 - **Found by:** a test with an agent given a user's words and the Cognis tools, on a local server with Garuda's real prices

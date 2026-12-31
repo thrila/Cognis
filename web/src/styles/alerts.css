@@ -329,18 +329,19 @@
   background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text);
 }
+/* Beside the bell, not over it, however many there are. */
 .bell b {
   position: absolute;
-  top: 2px;
-  right: 0;
-  min-width: 18px;
+  top: 0;
+  left: 23px;
+  min-width: 16px;
   border-radius: var(--r-mark);
   background: var(--accent);
   color: var(--accent-ink);
-  padding: 0 5px;
+  padding: 0 4px;
   font-size: var(--fs-micro);
   font-weight: 700;
-  line-height: 18px;
+  line-height: 15px;
   text-align: center;
   box-shadow: 0 0 0 2px var(--bg);
 }

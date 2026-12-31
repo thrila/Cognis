@@ -1,6 +1,24 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { nearest, pathOf, placeLabels, scaleFor } from "./corridor.js";
+import { nearest, pathOf, placeLabels, scaleFor, timesUnder } from "./corridor.js";
+
+describe("the times under a drawing", () => {
+  const HOUR = 3_600_000;
+  const DAWN = Date.UTC(2026, 11, 30, 9);
+  it("names a day once, then its times", () => {
+    expect(timesUnder(DAWN, DAWN + 36 * HOUR, 5, "UTC")).toEqual(["30 Dec", "18:00", "31 Dec", "12:00", "21:00"]);
+    expect(timesUnder(DAWN, DAWN + 96 * HOUR, 5, "UTC")).toEqual(["30 Dec", "31 Dec", "1 Jan", "2 Jan", "3 Jan"]);
+  });
+  // The same day is never written twice, whatever the span (under a year, so no date comes round again).
+  it("never repeats a day", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 4e12 }), fc.integer({ min: 0, max: 8_000 * HOUR }), (from, span) => {
+        const days = timesUnder(from, from + span, 5, "UTC").filter((t) => !t.includes(":"));
+        expect(new Set(days).size).toBe(days.length);
+      }),
+    );
+  });
+});
 
 describe("corridor geometry", () => {
   it("maps the target to the top and the floor to the bottom, and holds what is outside", () => {
