@@ -1,3 +1,4 @@
+import { SetupService } from "../service/setups.js";
 import { AlertService } from "../service/alerts.js";
 import { LifecycleService } from "../service/lifecycle.js";
 import { PushService } from "../service/push.js";
@@ -139,6 +140,7 @@ beforeEach(async () => {
   const portfolio = new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, curves: new CurveRepository(db), clock });
   services = {
     ...base,
+    setups: new SetupService(execution),
     studies: newStudyService({ studies: newStudyRepository(db), tapes: newTapeRepository(db), catalog, runs: base.runs, clock, random, notify: null }),
     notify,
     watches: newWatchService({ watches: newWatchRepository(db), notify, clock, random }),

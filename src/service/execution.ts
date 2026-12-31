@@ -15,6 +15,7 @@ import { EXAMPLES, LANGUAGE, TOKEN_EXAMPLES, TOKEN_LANGUAGE } from "../core/libr
 import { MAX_UNIVERSE } from "../core/script/script.js";
 import { MAX_NEED } from "../core/script/values.js";
 import { sourceOf } from "../core/translate.js";
+import { dayView, hasDays, leadFor, type DayView } from "../core/day-view.js";
 import { beforeSeal, MIN_SEALED_TRADES, MIN_TEST_TRADES, prove, type Proof, type ProofFailure } from "../core/proof.js";
 import type { Random } from "../core/random.js";
 import { edgeOf, rMultiples, sizeByEdge, type Edge, type Sizing } from "../core/sizing.js";
@@ -34,7 +35,7 @@ import { basket, deepestFall } from "../core/product.js";
 import { axisOf, byRegime, coverage, luckBar, MAP_PARTS, mapOf, mapPart, pairsNear, pairsPart, REGIMES, type Axis, MAX_TESTS, MIN_RANKED_TRADES, tOf, variants } from "../core/sweep.js";
 
 /** One market's bars, and from when its volume is known when bars before that were left out. */
-interface Priced extends Market {
+export interface Priced extends Market {
   readonly volumeFrom?: number;
 }
 /** What a playbook reads: asked for whole, so nothing can load its bars and forget the rest. */
@@ -209,7 +210,7 @@ export const TestSummary = z.object({ net_pnl: z.string(), trades: z.number(), w
 type TestSummary = z.output<typeof TestSummary>;
 const StartedReply = z.looseObject({ deployment: z.string() });
 const Symbol = z.string().regex(/^[A-Z0-9]{1,16}$/, "a market symbol, such as SOL");
-export const CandlesInput = z.strictObject({ symbol: Symbol, timeframe: z.enum(TIMEFRAMES).default("1h"), bars: z.number().int().min(10).max(1_000).default(300), to: z.number().int().min(0).optional() });
+export const CandlesInput = z.strictObject({ symbol: Symbol, timeframe: z.enum(TIMEFRAMES).default("1h"), bars: z.number().int().min(10).max(1_000).default(300), to: z.number().int().min(0).optional(), levels: z.boolean().default(false) });
 export const InspectInput = z.strictObject({ ...DraftOrRef, symbol: Symbol.optional(), bars: z.number().int().min(20).max(500).default(200) });
 export const SweepInput = z.strictObject({
   ...DraftOrRef,
@@ -401,6 +402,26 @@ export const resultView = (r: BacktestResult, rules: ProgramRules, detail: boole
       : {}),
   };
 };
+
+/** The day's levels to draw or read: the numbers a file reads, to eight figures. */
+const levelsView = (v: DayView, rows: boolean) => {
+  const short = (all: readonly (number | null)[]): (number | null)[] => all.map((x) => (x === null ? null : Number(x.toPrecision(8))));
+  const one = (x: number): number => Number(x.toPrecision(8));
+  return {
+    vwap: short(v.vwap),
+    sigma: short(v.sigma),
+    before: { poc: short(v.before.poc), high: short(v.before.high), low: short(v.before.low) },
+    days: v.days.map((d) => ({ from: d.from, to: d.to, done: d.done, poc: one(d.poc), high: one(d.high), low: one(d.low), ...(rows ? { row: one(d.row), rows: d.rows.map(([p, k]) => [one(p), k]) } : {}) })),
+    note: "One value a bar, as it stood when that bar closed: vwap and sigma of the UTC day so far, and before: what the day before ended with. days: each day's own profile, which was not known until that day was over. null: a bar or a volume was missing.",
+  };
+};
+interface Drawn {
+  readonly symbol: string;
+  readonly timeframe: Timeframe;
+  readonly columns: string[];
+  readonly candles: [number, number, number, number, number][];
+  readonly levels?: ReturnType<typeof levelsView>;
+}
 
 /** Equity as at most about forty points, bps from the start. */
 export const curveOf = (r: BacktestResult, rules: ProgramRules): number[] => {
@@ -867,13 +888,26 @@ export class ExecutionService {
     });
   }
 
-  /** Prices for a chart: numbers to draw with, never to count money with. */
-  async chart(i: z.output<typeof CandlesInput>): Promise<Result<{ symbol: string; timeframe: Timeframe; columns: string[]; candles: [number, number, number, number, number][] }>> {
+  /** Every closed bar a test of this market would start from, with volumes. */
+  bars = (symbol: string, timeframe: Timeframe): Promise<Result<Priced[]>> => this.history({ universe: [symbol], beside: [], timeframe, volume: true });
+
+  /** Prices for a chart: numbers to draw with, never to count money with. `rows` adds each day's whole profile. */
+  async chart(i: z.input<typeof CandlesInput>, rows = false): Promise<Result<Drawn>> {
     try {
-      const candles = await this.d.store.latest(i.symbol, i.timeframe, i.bars, i.to ?? null);
+      const { symbol, timeframe, bars, to, levels } = CandlesInput.parse(i);
+      const asked = levels && hasDays(timeframe);
+      const all = await this.d.store.latest(symbol, timeframe, bars + (asked ? leadFor(timeframe) : 0), to ?? null);
+      const from = Math.max(0, all.length - bars);
+      const candles = all.slice(from);
       if (candles.length === 0) return fail(notFound(`prices for ${i.symbol}`, "list_venue_markets shows what Garuda trades"));
       const n = (v: bigint): number => Number(price(v));
-      return ok({ symbol: i.symbol, timeframe: i.timeframe, columns: ["time", "open", "high", "low", "close"], candles: candles.map((c) => [c.time, n(c.open), n(c.high), n(c.low), n(c.close)]) });
+      return ok({
+        symbol,
+        timeframe,
+        columns: ["time", "open", "high", "low", "close"],
+        candles: candles.map((c) => [c.time, n(c.open), n(c.high), n(c.low), n(c.close)]),
+        ...(asked ? { levels: levelsView(dayView(all, timeframe, from), rows) } : {}),
+      });
     } catch (e) {
       return fail(unreachable(e));
     }
