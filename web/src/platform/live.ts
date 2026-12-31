@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // Phoenix's public price stream (https://docs.phoenix.trade/api/websocket), the exchange Garuda's prices
 // come from. One connection for the page, shared by whatever is on it, for drawing only (SPEC.md "Live
-// prices"). It is told which markets to send and nothing else (MN-LP-3).
+// prices"). It is told which markets to send and nothing else (MN-RT-3).
 
 const URL_ = "wss://perp-api.phoenix.trade/v1/ws";
 /** Silence after which the prices are no longer called live, and the connection is made again. */

@@ -43,7 +43,9 @@ export function MarketsPage(props: { search: string }): ReactNode {
   });
   const own: FoundAsset[] = mine.state === "ready" ? mine.data.assets.map((a) => ({ ...a, class: a.kind === "perp" ? "perp" : "token", mine: true, in_strategies: false, verified: true })) : [];
   const res = view === "mine" ? mine : found;
-  const all = view === "mine" ? own.filter((a) => `${a.symbol} ${a.name}`.toLowerCase().includes(query.toLowerCase())) : found.state === "ready" ? found.data.assets : [];
+  // The stream names every market before the list is here: it is shown at once, and filled in after.
+  const early: FoundAsset[] = view === "perp" && found.state === "loading" ? [...stats.keys()].filter((s) => s.toLowerCase().includes(query.toLowerCase())).map((s) => ({ kind: "perp", ref: s, symbol: s, name: "", logo: null, class: "perp", mine: false, in_strategies: false, verified: true })) : [];
+  const all = view === "mine" ? own.filter((a) => `${a.symbol} ${a.name}`.toLowerCase().includes(query.toLowerCase())) : found.state === "ready" ? found.data.assets : early;
   const classes = view === "perp" && found.state === "ready" ? (found.data.classes ?? []) : [];
   const some = view === "perp" && kind !== null ? all.filter((a) => a.class === kind) : all;
   const shown = view === "perp" && stats.size > 0 ? sorted(some, stats, by) : some;
@@ -84,13 +86,13 @@ export function MarketsPage(props: { search: string }): ReactNode {
       ) : (
         <>
       <Problem error={act.error} />
-      {res.state === "loading" ? <Loading label="Loading assets" rows={8} /> : null}
+      {res.state === "loading" && shown.length === 0 ? <Loading label="Loading assets" rows={8} /> : null}
       {res.state === "error" ? <Failure what="The assets" error={res.error} retry={res.retry} /> : null}
       {res.state === "ready" && shown.length === 0 ? <p className="panel text-text-2">{view === "mine" && query === "" ? "Nothing here yet. Add something from Perps or Solana tokens." : "Nothing by that name."}</p> : null}
-      {res.state === "ready" && shown.length > 0 ? (
+      {shown.length > 0 ? (
         <ul className="find-list">
           {shown.map((a) => (
-            <Row key={`${a.kind} ${a.ref}`} a={a} stat={a.kind === "perp" ? stats.get(a.symbol) : undefined} busy={act.busy} set={(on) => void act.run(on, a.kind, a.ref)} />
+            <Row key={`${a.kind} ${a.ref}`} a={a} stat={a.kind === "perp" ? stats.get(a.symbol) : undefined} busy={act.busy || res.state !== "ready"} set={(on) => void act.run(on, a.kind, a.ref)} />
           ))}
         </ul>
       ) : null}

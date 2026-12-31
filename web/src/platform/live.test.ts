@@ -85,10 +85,10 @@ describe("one connection for the page", () => {
     w.pass(200_000);
     expect(w.conns).toHaveLength(1);
   });
-  // MN-LP-2. Invariant: whatever the network does, prices are called live only when one came within the last 15
+  // MN-RT-2. Invariant: whatever the network does, prices are called live only when one came within the last 15
   // seconds on the open connection; no more than one connection is ever open; and while anything listens, a
   // connection is open again within 30 seconds of any moment, asking for everything listened to.
-  it("MN-LP-2, MN-LP-3: is never called live when it is silent, and always comes back", () => {
+  it("MN-RT-2, MN-RT-3: is never called live when it is silent, and always comes back", () => {
     const step = fc.oneof(
       fc.record({ do: fc.constantFrom("open", "price", "junk", "close", "oldPrice", "join", "leave") }),
       fc.record({ do: fc.constant("wait" as const), ms: fc.integer({ min: 0, max: 40_000 }) }),

@@ -43,7 +43,7 @@ export interface PriceChartProps {
   readonly day?: DayLevels | undefined;
   /** Bars someone circled, by time. */
   readonly circled?: readonly number[];
-  /** Bars streamed since the chart opened, the newest still forming. Drawn, never tested on (MN-LP-1). */
+  /** Bars streamed since the chart opened, the newest still forming. Drawn, never tested on (MN-RT-1). */
   readonly streamed?: readonly Bar[];
   /** Whether the stream is up now. */
   readonly live?: boolean;
@@ -193,17 +193,31 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
         }),
       );
     }
-    chart.subscribeClick((e) => {
-      if (typeof e.time !== "number") return;
-      const time = e.time * 1_000;
+    // Clicks are read from the page: the chart itself drops a second one that follows quickly.
+    let held: readonly [number, number] | null = null;
+    const press = (e: PointerEvent): void => {
+      held = [e.clientX, e.clientY];
+    };
+    const click = (e: MouseEvent): void => {
+      const was = held;
+      held = null;
+      // The end of a drag is not a click.
+      if (was === null || Math.hypot(e.clientX - was[0], e.clientY - was[1]) > 5) return;
+      const box = el.getBoundingClientRect();
+      const [x, y] = [e.clientX - box.left, e.clientY - box.top];
+      const at = x > chart.timeScale().width() || y > box.height - chart.timeScale().height() ? null : chart.timeScale().coordinateToTime(x);
+      if (typeof at !== "number") return;
+      const time = at * 1_000;
       if (!rule.current.on) return pick?.(time);
-      const price = e.point === undefined ? null : series.coordinateToPrice(e.point.y);
+      const price = series.coordinateToPrice(y);
       if (price === null) return;
       // The first click sets one end, the second the other, and a third starts again.
       const { from } = rule.current;
       ruler.set(from, from === null ? null : { time, price });
       rule.current = { on: true, from: from === null ? { time, price } : null };
-    });
+    };
+    el.addEventListener("pointerdown", press);
+    el.addEventListener("click", click);
     // A pinch and a sideways swipe move the chart; up and down moves the page, unless the chart is the page.
     const wheel = (e: WheelEvent): void => {
       if (!roomy && !e.ctrlKey && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) e.stopPropagation();
@@ -246,6 +260,8 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
       const seen = chart.timeScale().getVisibleLogicalRange();
       left.current = seen === null ? null : { of: drawn, count: now.current.length, from: seen.from, to: seen.to };
       el.removeEventListener("wheel", wheel, { capture: true });
+      el.removeEventListener("pointerdown", press);
+      el.removeEventListener("click", click);
       board.current = null;
       chart.remove();
     };

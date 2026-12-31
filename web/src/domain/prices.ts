@@ -110,7 +110,7 @@ export function keptBars(bars: readonly Bar[], next: Bar): readonly Bar[] {
   if (last === undefined || next[0] > last[0]) return [...bars, next].slice(-MOST_KEPT);
   return next[0] === last[0] ? [...bars.slice(0, -1), next] : bars;
 }
-/** The streamed bars that may be drawn over stored ones: the newest stored bar and later (MN-LP-4). */
+/** The streamed bars that may be drawn over stored ones: the newest stored bar and later (MN-RT-4). */
 export const freshBars = (stored: readonly Bar[], streamed: readonly Bar[]): readonly Bar[] => {
   const last = stored.at(-1);
   return last === undefined ? [] : streamed.filter((b) => b[0] >= last[0]);

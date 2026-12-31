@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { keptBars, type Bar } from "../domain/prices.js";
 import { live, type LiveStat } from "../platform/live.js";
 
-// Streamed prices for the screen, and only for it (MN-LP-1).
+// Streamed prices for the screen, and only for it (MN-RT-1).
 
 export const useLive = (): boolean => useSyncExternalStore(live.onLive, live.isLive, () => false);
 

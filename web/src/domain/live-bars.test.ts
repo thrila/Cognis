@@ -5,9 +5,9 @@ import { keptBars, measured, withLive, type Bar } from "./prices.js";
 const at = (t: number, close = 1): Bar => [t, 1, 9, 0.5, close];
 
 describe("streamed bars over stored ones", () => {
-  // MN-LP-4. Invariant: every stored bar before the newest stays as it was, times only rise, and each bar from the
+  // MN-RT-4. Invariant: every stored bar before the newest stays as it was, times only rise, and each bar from the
   // newest stored one on is the last word streamed about it.
-  it("MN-LP-4: never changes a bar before the newest stored one", () => {
+  it("MN-RT-4: never changes a bar before the newest stored one", () => {
     fc.assert(
       fc.property(fc.integer({ min: 0, max: 30 }), fc.array(fc.tuple(fc.integer({ min: 0, max: 45 }), fc.double({ min: 0.5, max: 9, noNaN: true })), { maxLength: 80 }), (n, said) => {
         const stored = Array.from({ length: n }, (_, i) => at(i));

@@ -15,7 +15,6 @@ export function PricePanel(props: { title: string; symbol: string; timeframe: st
   const need = barsFor(from, to ?? Date.now(), timeframe);
   const bars = to === null ? Math.min(1_000, Math.ceil(need / 50) * 50) : need;
   const res = useChart(`${symbol} ${timeframe} ${String(bars)}${to === null ? "" : ` ${String(to)}`}${props.day === true ? " levels" : ""}`);
-  usePolling(res, props.live === true, 20_000);
   const data = res.state === "ready" ? res.data : null;
   // A refresh that brought the same bars keeps the drawing, and wherever it was dragged to.
   const same = JSON.stringify(data?.candles.at(-1));
@@ -23,6 +22,8 @@ export function PricePanel(props: { title: string; symbol: string; timeframe: st
   const day = useMemo(() => data?.levels, [data?.symbol, data?.timeframe, data?.candles.length, same]);
   const streamed = useLiveBars(symbol, timeframe, props.live === true);
   const live = useLive();
+  // While prices are streamed, only bars that closed are missing, and those can wait.
+  usePolling(res, props.live === true, live ? 60_000 : 20_000);
   if (res.state === "loading") return <Loading label="Loading prices" rows={5} />;
   if (res.state === "error") return <Failure what="The price chart" error={res.error} retry={res.retry} />;
   const first = candles[0];

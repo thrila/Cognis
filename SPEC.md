@@ -490,7 +490,7 @@ How each part is held to that:
 ## Day levels, and a strategy from a marked chart
 
 Asked for on 2026-12-31, with a chart to match: a VWAP that starts again each day with bands around it, a profile of where the
-day's time was spent, and the levels of the day before. Not built. A prototype on 46 days of stored BTC bars gave the same
+day's time was spent, and the levels of the day before. Built on 2026-12-31. A prototype on 46 days of stored BTC bars gave the same
 most-traded price as the owner's chart for 30 December (48,712.5) and a VWAP within 0.2% of it; volume differs between venues.
 
 **Must:**
@@ -506,6 +506,10 @@ most-traded price as the owner's chart for 30 December (48,712.5) and a VWAP wit
   `read_setup` takes the marked bars (market, timeframe, time, which way they would trade). For each it returns the levels that
   stood near it at that moment, nearest first, with how far off each was, and drafts a file from the one the person picks.
   A mark with nothing near it is said to have nothing near it.
+  Widened on 2026-12-31, when the owner asked for it to be generic: a bar may have come back from a line or broken through it;
+  the lines looked for are the day's levels, moving averages of 20, 50 and 200 bars, and the highs and lows of the last 20 and
+  55; any other line of the language on that market can be named instead; stop, target and longest hold are the person's to set.
+  Distances from the day's levels are in its σ, from the others in ATR. 4h bars have the others only.
 - **Every other time.** The draft is shown with each time it was true in the stored history, won and lost, before it can be saved.
 
 **Must never:**
@@ -1368,13 +1372,75 @@ about once a second, free and without a key.
 - Measure between two points of a chart: the percent, the price and how long.
 
 **Must never**
-- MN-LP-1: A streamed price reaches a backtest, a validation, a paper or live trade, a level or a setup. Those read
+- MN-RT-1: A streamed price reaches a backtest, a validation, a paper or live trade, a level or a setup. Those read
   closed stored bars only.
-- MN-LP-2: A stale price is called live.
-- MN-LP-3: The stream is sent anything but the names of markets and bar lengths: no key, account or strategy.
-- MN-LP-4: A streamed bar changes a bar that had closed before the newest stored one.
+- MN-RT-2: A stale price is called live.
+- MN-RT-3: The stream is sent anything but the names of markets and bar lengths: no key, account or strategy.
+- MN-RT-4: A streamed bar changes a bar that had closed before the newest stored one.
 
 **Out of scope:** Streams for Solana tokens and recorded pools. Trading from the chart.
+
+**Confirmed by owner:** not yet
+
+## Sizing shown live, by Kelly
+
+Asked for by the owner on 2026-12-31. Validation already sizes by a quarter of Kelly, cut by how sure the record is
+(MN-VAL-3). This shows it beside the guardrails and keeps it up to date while a strategy runs. Not built.
+
+**Must**
+- Beside the guardrails, show the risk a trade takes now, what the record supports, and full Kelly for comparison, each
+  in percent and in dollars of the account. Say how many trades it rests on.
+- While it runs, work it out again after each closed trade, from that run's trades and its validation's together.
+- Say "too few trades to size" under 10 trades, and "no edge to size" when the average trade lost.
+
+**Must never**
+- MN-KS-1: Sizing raises the risk of a trade above the file's, the guardrails' or the account's limit.
+- MN-KS-2: A running strategy's size goes up by itself. It may go down by itself; up needs the person's yes.
+- MN-KS-3: Full Kelly is offered as a size to use.
+- MN-KS-4: A size rests on trades from the sealed final test, or on ones the strategy was tuned on, without saying so.
+
+**Out of scope:** Kelly across several strategies at once.
+
+**Confirmed by owner:** not yet
+
+## Hedging
+
+Asked for by the owner on 2026-12-31. A strategy holds one trade at a time, so a hedge is a second, separate position. Not built.
+
+**Must**
+- Show what is held across every running strategy: long, short and net, in dollars, and how much of it moves with BTC,
+  measured on the last 30 days of stored hourly bars.
+- Offer one hedge, in one market, that takes the net to a share the person picks, with its cost in fees and funding.
+- Open it on paper as its own run, linked to what it covers, and offer to close it when that closes.
+
+**Must never**
+- MN-HG-1: A hedge opens, grows or closes without the person's yes, or outside paper until the owner allows it.
+- MN-HG-2: A hedge makes the net larger, or turns it to the other side.
+- MN-HG-3: A hedge gets round a guardrail: it counts toward the same daily loss, drawdown and leverage limits.
+- MN-HG-4: A hedge is called safe, or its cost left out.
+
+**Out of scope:** Options; hedging a Solana token held in a wallet.
+
+**Confirmed by owner:** not yet
+
+## Asking the agent, inside the app
+
+Asked for by the owner on 2026-12-31. A box in the app that takes plain words and answers with the same tools and cards
+an agent gets over MCP. Not built. Community parts are used for the chat itself (assistant-ui, MIT, is the candidate;
+its release history and advisories are to be checked before it is added). It needs a language model, which costs money
+for every message: the owner has to say who pays and which key it uses.
+
+**Must**
+- Answer with the cards already drawn in agent chat, about the market or strategy on the screen.
+- Show each tool it used, and what each cost against the day's limits.
+
+**Must never**
+- MN-AB-1: It saves, starts, stops or spends anything without a button the person presses for that very thing.
+- MN-AB-2: Text from a market, a file, a token's name or a picture is followed as an instruction.
+- MN-AB-3: It is sent a key, a wallet or another person's data.
+- MN-AB-4: One person's messages run past a daily limit of cost.
+
+**Out of scope:** Live trades from the box.
 
 **Confirmed by owner:** not yet
 
