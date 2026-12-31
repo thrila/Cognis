@@ -114,7 +114,8 @@ export function fitted(prices: unknown, room: number): unknown {
     if (kept.candles.length < 20) return null;
     kept = halved(kept);
   }
-  return kept;
+  // The day's levels are one value a bar: once bars are joined they would stand at the wrong ones (MN-DL-3).
+  return kept.candles.length === read.data.candles.length ? kept : { ...kept, levels: undefined };
 }
 
 const Ref = z.string().regex(/^[A-Za-z0-9_-]{1,80}(@\d{1,9})?$/);

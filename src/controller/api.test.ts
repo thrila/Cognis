@@ -641,6 +641,34 @@ describe("venue execution over HTTP and MCP", () => {
     expect(JSON.stringify(shown(again.content))).toMatch(new RegExp(`/app/playbooks/${saved.split("@")[0] ?? ""}"}$`));
   });
 
+  // SPEC.md "Day levels": the page and the agent's card get the same levels, and the model is spared each day's whole profile.
+  it("reads marked bars over MCP, saves nothing, and draws the levels on its card", async () => {
+    const key = await signIn();
+    const plain = garuda.candles;
+    garuda.candles = async (...asked) => (await plain(...asked)).map((c, i) => ({ ...c, high: c.high + 1_000_000n * BigInt(i % 7), volume: 100_000_000n }));
+    const Levels = z.object({ vwap: z.array(z.number().nullable()), days: z.array(z.object({ rows: z.array(z.unknown()).optional() })) });
+    const Chart = z.object({ candles: z.array(z.tuple([z.number()], z.number())), levels: Levels.optional() });
+    const chart = Data(Chart).parse((await call("/api/v1/chart?symbol=SOL&timeframe=1h&bars=200&levels=1", { key })).json).data;
+    expect(chart.levels?.vwap).toHaveLength(chart.candles.length);
+    expect(chart.levels?.days.length).toBeGreaterThan(1);
+    expect(chart.levels?.days.every((d) => (d.rows?.length ?? 0) > 0)).toBe(true);
+    expect(Data(Chart).parse((await call("/api/v1/chart?symbol=SOL&timeframe=1h&bars=200", { key })).json).data.levels).toBeUndefined();
+    expect((await call("/api/v1/chart?symbol=SOL&levels=yes", { key })).status).toBe(400);
+    const send = async (name: string, args: unknown) => (await call("/mcp", { method: "POST", key, headers: { accept: "application/json, text/event-stream" }, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } } })).json;
+    const Called = Rpc(z.object({ content: z.array(z.object({ text: z.string() })), _meta: z.object({ [CARD_META]: z.object({ kind: z.string(), prices: Chart }) }) }));
+    const bars = Called.parse(await send("get_candles", { symbol: "SOL", timeframe: "1h", bars: 200, levels: true })).result;
+    expect(bars.content[0]?.text).toContain("vwap");
+    expect(bars.content[0]?.text).not.toContain('"rows"');
+    expect(bars._meta[CARD_META]?.prices.levels?.days.some((d) => (d.rows?.length ?? 0) > 0)).toBe(true);
+    const time = chart.candles[45]?.[0] ?? 0;
+    const read = Called.parse(await send("read_setup", { symbol: "SOL", timeframe: "1h", marks: [{ time, side: "long" }], line: "sma(low, 1) - 0.01" })).result;
+    expect(read._meta[CARD_META]?.kind).toBe("setup");
+    expect(read._meta[CARD_META]?.prices.candles.some((c) => c[0] === time)).toBe(true);
+    expect(read.content[0]?.text).toContain("every_time");
+    // MN-DL-4: reading makes nothing.
+    expect(JSON.stringify((await call("/api/v1/playbooks", { key })).json)).not.toContain("own line");
+  });
+
   it("serves stored bars as a CSV file, to signed-in people only", async () => {
     expect((await call("/api/v1/candles/SOL/1h")).status).toBe(401);
     const key = await signIn();
