@@ -123,6 +123,52 @@ describe("copying a Phoenix wallet", () => {
     const r = await make().get(U, id);
     expect(r.ok && g.parse(r.value).guardrails).toEqual({ risk_per_trade_bps: 50, max_trades_per_day: 1 });
   });
+  it("shows the limits it was given and the money as it stands", async () => {
+    const id = await begin({ name: "Mine", markets: ["SOL", "SOL"], max_delay_s: 45, max_gap_pct: 0.4, stop_pct: 1.5, take_pct: 3, max_hold_h: 6 });
+    await step();
+    const limits = { name: "Mine", label: "Simulated", venue: "phoenix", wallet: THEM, markets: ["SOL"], max_delay_s: 45, max_gap_pct: 0.4, stop_pct: 1.5, take_pct: 3, max_hold_h: 6, starting: "5000.00" };
+    const flat = await make().get(U, id);
+    expect(flat).toMatchObject({ ok: true, value: { ...limits, equity: "5000.00", pnl: "0.00", open: null, closed: 0 } });
+    them(0, 5);
+    await step();
+    expect(await make().get(U, id)).toMatchObject({ ok: true, value: { ...limits, open: { symbol: "SOL", side: "long", entry: "100.05" }, closed: 0 } });
+    price = 101n * P;
+    them(5, 0);
+    await step();
+    const v = await see(id);
+    const r = z.object({ pnl: z.string(), wins: z.number() }).parse(await make().get(U, id).then((x) => (x.ok ? x.value : null)));
+    expect(Number(r.pnl)).toBeCloseTo(Number(v.equity) - 5_000, 2);
+    expect(Number(r.pnl)).toBeCloseTo(Number(v.trades[0]?.pnl), 2);
+    expect([Number(r.pnl) > 0, r.wins]).toEqual([true, 1]);
+    const bare = await begin({ take_pct: null, max_hold_h: null });
+    expect(await make().get(U, bare)).toMatchObject({ ok: true, value: { markets: "any", take_pct: null, max_hold_h: null, name: "Copy of 9999…9999" } });
+  });
+  it("takes a price of nothing, or no price, as no price", async () => {
+    for (const live of [() => Promise.resolve([{ ...candle(), close: 0n }]), () => Promise.resolve([]), () => Promise.reject(new Error("down"))]) {
+      const id = await begin();
+      await step();
+      them(0, 5);
+      await step(10_000, make({ data: { ...data, live } }));
+      expect(await see(id)).toMatchObject({ copied: 0, not_copied: 1 });
+      await make().stop(U, id);
+      await step();
+    }
+  });
+  it("hands a Pump.fun wallet, and what is asked of that copy later, to token runs with the same limits", async () => {
+    const calls: unknown[] = [];
+    const say = (what: string) => (user: string, x: unknown) => (calls.push([what, user, x]), Promise.resolve({ ok: true as const, value: { hunt: "hunt_aaaaaaaaaa", mode: "paper" as const } }));
+    let woken = 0;
+    const s = make({ hunts: { launchCopy: say("start"), copies: () => Promise.resolve([]), get: say("get"), stop: say("stop") }, wake: () => (woken += 1) });
+    expect(await s.start(U, StartCopyInput.parse({ venue: "pumpfun", wallet: THEM, max_delay_s: 30, max_gap_pct: 7, stop_pct: 20, take_pct: 40, max_hold_h: 2 }))).toMatchObject({ ok: true, value: { copy: "hunt_aaaaaaaaaa", mode: "paper", label: "Simulated" } });
+    expect(calls[0]).toMatchObject(["start", U, { name: "Copy of 9999…9999", follow: { wallet: THEM, max_delay_s: 30, max_gap_pct: 7 }, exit: { stop_loss_pct: 20, take_profit_pct: 40, trailing_pct: null, max_hold_min: 120 }, filters: { safe_rights: true } }]);
+    await s.get(U, "hunt_aaaaaaaaaa");
+    await s.stop(U, "hunt_aaaaaaaaaa");
+    expect(calls.slice(1)).toEqual([["get", U, "hunt_aaaaaaaaaa"], ["stop", U, "hunt_aaaaaaaaaa"]]);
+    const id = await begin({}, s);
+    expect(woken).toBe(1);
+    await s.stop(U, id);
+    expect(woken).toBe(2);
+  });
   it("stops when asked, closing what is open", async () => {
     const id = await begin();
     await step();
@@ -196,6 +242,7 @@ describe("copying a Phoenix wallet", () => {
         await seedDb(own);
         theirs = [];
         them(0, 1);
+        told = [];
         const id = await begin({}, make({}, own));
         await step(10_000, make({}, own));
         them(0, 5);
@@ -210,6 +257,7 @@ describe("copying a Phoenix wallet", () => {
         const log = await names(id, own);
         expect(log.filter((n) => n === "opened")).toHaveLength(v.copied);
         expect(v.copied).toBeLessThanOrEqual(1);
+        expect(told.filter((t) => t.endsWith(": opened"))).toHaveLength(v.copied);
         expect(log.filter((n) => n === "closed")).toHaveLength(v.closed);
         if (stopping) {
           await step(20_000, make({}, own));
