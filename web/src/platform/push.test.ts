@@ -1,7 +1,65 @@
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { onIos, wayOf } from "./install.js";
-import { deviceName, keyBytes } from "./push.js";
+import { deviceName, keyBytes, push } from "./push.js";
+
+const KEY = Buffer.alloc(65, 4).toString("base64url");
+/** A browser that answers `said`, with a worker or, when null, one that never starts. */
+function browser(said: NotificationPermission, worker: "runs" | "never" = "runs") {
+  const steps: string[] = [];
+  const pushManager = {
+    getSubscription: () => Promise.resolve(null),
+    subscribe: () => {
+      steps.push("subscribe");
+      return Promise.resolve({ toJSON: () => ({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "k", auth: "a" } }) });
+    },
+  };
+  const reg = { pushManager };
+  vi.stubGlobal("navigator", { userAgent: "Android Chrome/141.0", serviceWorker: { ready: worker === "runs" ? Promise.resolve(reg) : new Promise(() => undefined), getRegistration: () => Promise.resolve(worker === "runs" ? reg : undefined) } });
+  const Notification = { permission: "default", requestPermission: () => { steps.push("ask"); return Promise.resolve(said); } };
+  vi.stubGlobal("Notification", Notification);
+  vi.stubGlobal("window", { PushManager: {}, Notification });
+  return steps;
+}
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("turning notifications on", () => {
+  it("asks before anything else, so an iPhone still counts it as the press", () => {
+    const steps = browser("granted");
+    void push.on(KEY);
+    expect(steps).toEqual(["ask"]);
+  });
+  // Exhaustive over the three answers a browser gives.
+  it("turns on only when allowed, and tells a no from no answer", async () => {
+    browser("granted");
+    expect(await push.on(KEY)).toMatchObject({ ok: true, device: { endpoint: "https://fcm.googleapis.com/x" } });
+    for (const [said, words] of [["denied", /blocked/], ["default", /without an answer/]] as const) {
+      const steps = browser(said);
+      const r = await push.on(KEY);
+      expect(r.ok ? "on" : r.message).toMatch(words);
+      expect(steps).toEqual(["ask"]);
+    }
+  });
+  it("offers it before the worker has started, and does not wait for one for ever", async () => {
+    vi.useFakeTimers();
+    browser("granted", "never");
+    expect(await push.state()).toBe("off");
+    const r = push.on(KEY);
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(await r).toMatchObject({ ok: false });
+  });
+  it("is offered unasked only in the installed app, to someone who has not answered or put it off", () => {
+    browser("granted");
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    expect([push.asks(true), push.asks(false)]).toEqual([true, false]);
+    push.later();
+    expect(push.asks(true)).toBe(false);
+  });
+});
 
 describe("this device", () => {
   it("has a name people know it by", () => {

@@ -358,7 +358,8 @@ Requested by the owner on 2026-12-27: sign in with Privy and trade Pump.fun for 
 it makes. On 2026-12-29 the owner moved it from the app Sparta uses to an app of its own, "cognis".
 
 **Must**
-- Sign a person in with email, Google or X through Privy, and give them a Solana wallet of their own.
+- Sign a person in with email, Google or X through Privy, and give them a Solana wallet of their own. The buttons and the email
+  code are on Cognis's own screen; Privy's window is left only for a wallet picked while signed out of Privy.
 - Check Privy's access token on the server with Privy's published keys. No Privy secret is needed or asked for.
 - Offer the Privy wallet wherever a Solana wallet can be picked, so a live Pump.fun trade can be signed with it.
 
@@ -368,6 +369,8 @@ it makes. On 2026-12-29 the owner moved it from the app Sparta uses to an app of
 - MN-PV-2: A token signed with another algorithm, by an unknown key or for another app is refused.
 - MN-PV-3: The Privy token is never stored or logged. It is swapped at once for a Cognis key.
 - MN-PV-4: Privy's code is loaded only when it is asked for, so a visitor's page never fetches it.
+- MN-PV-7: Someone back from Google or X never has to press again: the sign-in ends by itself, with no button shown meanwhile.
+  Owner, 2026-12-31: "teh hook resoluiton still need scedin clingin".
 - MN-PV-5: Cognis passes on a transaction only when its person signed it, and the server signs none.
 - MN-PV-6: No screen sends a person to GitHub or Google directly: that needs every address registered with the provider. The
   server keeps its routes, unused. Owner, 2026-12-31: "ok jut remove them or use privy hook with it".
@@ -1344,6 +1347,10 @@ in"). The "must never" list: not yet.
 - Push a notification to every device the user turned it on for, through the same outbox as Telegram and
   webhooks, encrypted for that device (RFC 8291) and signed (RFC 8292). Off when the server has no key pair.
 - Forget a device its push service says is gone.
+- Offer notifications once in the installed app, and show one from the device as soon as they are on. A closed question is not
+  called blocked, and a service worker still starting is not called unsupported.
+- While the app is open, show what lands in the inbox as a toast: at most three, each once, never what was there before
+  the page was. An urgent one stays until closed. Asked for by the owner on 2026-12-31.
 
 **Must never** (invariants)
 - MN-PWA-1: The service worker never stores or answers from store anything under `/api`, `/mcp` or `/admin`,

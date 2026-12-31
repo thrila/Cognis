@@ -134,8 +134,8 @@ self.addEventListener("push", (event) => {
     // Something else pushed. A notification must still be shown, or the browser shows its own.
   }
   const body = [text(m.body, ""), text(m.label, "")].filter((x) => x !== "").join("\n");
-  event.waitUntil(
-    self.registration.showNotification(text(m.title, "Cognis"), {
+  const told = self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((all) => all.forEach((c) => c.postMessage("inbox")));
+  const shown = self.registration.showNotification(text(m.title, "Cognis"), {
       body,
       icon: "/brand/icon-192.png",
       badge: "/brand/badge-96.png",
@@ -143,8 +143,9 @@ self.addEventListener("push", (event) => {
       tag: text(m.id, "cognis"),
       timestamp: typeof m.at === "number" ? m.at : Date.now(),
       requireInteraction: m.severity === "urgent",
-    }),
-  );
+    });
+  // An open page hears it too. Showing it never waits for that, or fails with it.
+  event.waitUntil(Promise.all([shown, told.catch(() => undefined)]));
 });
 
 self.addEventListener("notificationclick", (event) => {

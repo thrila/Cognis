@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { PrivyProvider, usePrivy, type PrivyClientConfig } from "@privy-io/react-auth";
-import { useSignMessage, useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
+import { PrivyProvider, useLoginWithEmail, useLoginWithOAuth, usePrivy, type PrivyClientConfig } from "@privy-io/react-auth";
+import { useCreateWallet, useSignMessage, useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
 import { privy } from "../platform/privy.js";
 
 // Privy itself. Loaded on demand (platform/privy.ts): nothing here may be imported directly.
@@ -33,13 +33,43 @@ function Hand(): null {
   const { wallets } = useWallets();
   const signer = useSignTransaction();
   const texter = useSignMessage();
+  // Mounted before Privy is ready, this ends a sign-in that Google or X has just sent back.
+  const outside = useLoginWithOAuth();
+  const email = useLoginWithEmail();
+  const { createWallet } = useCreateWallet();
   // Privy's hooks give new functions as its state changes; the door always uses the newest.
-  const now = useRef({ p, wallets, signer, texter });
-  now.current = { p, wallets, signer, texter };
+  const now = useRef({ p, wallets, signer, texter, outside, email, createWallet });
+  now.current = { p, wallets, signer, texter, outside, email, createWallet };
   const { ready } = p;
   useEffect(() => {
     if (!ready) return;
+    // Privy refuses a second sign-in on top of a first, and the person may be choosing another account.
+    const fresh = async (): Promise<void> => {
+      if (now.current.p.authenticated) await now.current.p.logout();
+    };
+    /** Privy's hooks learn of a sign-in a moment after it is done. */
+    const signedIn = async (): Promise<string | null> => {
+      for (let i = 0; i < TRIES; i += 1) {
+        if (now.current.p.authenticated) return now.current.p.getAccessToken();
+        if (now.current.outside.state.status === "error") return null;
+        await pause();
+      }
+      return null;
+    };
     privy.ready({
+      leave: async (provider) => {
+        await fresh();
+        await now.current.outside.initOAuth({ provider });
+      },
+      finish: signedIn,
+      sendCode: async (address) => {
+        await fresh();
+        await now.current.email.sendCode({ email: address });
+      },
+      enterCode: async (code) => {
+        await now.current.email.loginWithCode({ code });
+        return signedIn();
+      },
       login: async () => {
         if (!now.current.p.authenticated) {
           now.current.p.login();
@@ -56,7 +86,10 @@ function Hand(): null {
         return now.current.p.getAccessToken();
       },
       wallet: async () => {
-        // A new person's wallet is made just after they sign in.
+        // Privy makes a new person's wallet only behind its own window, so it is asked for here.
+        const has = now.current.p.user?.linkedAccounts.some((a) => a.type === "wallet" && a.chainType === "solana" && a.connectorType === "embedded") ?? false;
+        // Made twice at once, the second is refused and the first turns up below.
+        if (!has && now.current.wallets.length === 0) await now.current.createWallet().catch(() => undefined);
         for (let i = 0; i < TRIES && now.current.wallets.length === 0; i += 1) await pause();
         const wallet = now.current.wallets[0];
         if (wallet === undefined) throw new Error("no wallet");
