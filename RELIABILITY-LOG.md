@@ -42,6 +42,17 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — escape: robots.txt kept X from reading a market's link
+- **Type:** escape
+- **Found by:** the check on the live site right after the deploy
+- **Introduced in:** "a roomier Home, and a picture for each shared link"
+- **What was wrong:** `robots.txt` keeps every crawler out of `/app/`, market pages included. X says it follows that file, so a shared market link would
+  show no picture there. Profiles, the leaderboard and the public pages were not affected.
+- **Should have been caught by:** reading `robots.txt` while writing the spec. No test reads it.
+- **Fix and new check:** the crawlers that make previews may read `/app/markets/`; everything else stays as it was. Checked with Python's robots parser,
+  not by a test in the suite.
+- **Not verified:** a real post on X, Telegram or elsewhere.
+
 ### 2026-12-31 — a roomier Home, and a picture for each shared link
 - **Type:** feature
 - **Spec:** "Connected agents" (Home) and the new "Shared links"; owner confirmed: the requests, not the "must never" list
