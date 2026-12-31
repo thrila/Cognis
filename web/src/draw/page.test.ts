@@ -5,8 +5,8 @@ import { drawnPage, scriptsOf, shellPage, type Drawing, type Manifest } from "./
 
 const TEMPLATE = `<!doctype html>
 <html><head>
-    <link rel="canonical" href="https://cognis.thrila.dev/" />
-    <meta property="og:url" content="https://cognis.thrila.dev/" />
+    <link rel="canonical" href="https://cognislabs.xyz/" />
+    <meta property="og:url" content="https://cognislabs.xyz/" />
     <title>Cognis: home</title>
     <script type="module" crossorigin src="/assets/index-1.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/shared-1.js">
@@ -51,7 +51,7 @@ describe("a drawn page", () => {
     const html = drawnPage(TEMPLATE, DRAWING);
     expect(html).toContain('<div id="root" data-drawn="/docs"><h1>Docs</h1></div>');
     expect(html).toContain("<title>Docs — Cognis</title>");
-    expect(html).toContain('<link rel="canonical" href="https://cognis.thrila.dev/docs" />');
+    expect(html).toContain('<link rel="canonical" href="https://cognislabs.xyz/docs" />');
     // Nothing in the page asks for a script or the whole stylesheet by itself.
     expect(html).not.toMatch(/<script[^>]*src=|rel="modulepreload"/);
     expect(html.replace(/<noscript>.*<\/noscript>/, "")).not.toContain('<link rel="stylesheet"');
@@ -91,7 +91,7 @@ describe("a drawn page", () => {
     expect(html).toContain('data-drawn="/docs"><p>x</p></div>');
     expect(html).toContain("<title>Cognis: home</title>");
     expect(html).not.toContain("</script>.js");
-    expect(html).toContain('<meta property="og:url" content="https://cognis.thrila.dev/docs" />');
+    expect(html).toContain('<meta property="og:url" content="https://cognislabs.xyz/docs" />');
     expect(html).toContain('<link rel="preload" as="font" type="font/woff2" href="/assets/onest.woff2" crossorigin>');
     expect(html).toContain('<noscript><link rel="stylesheet" href="/assets/index-1.css"></noscript>');
     expect(html).toContain("#main>section~section{content-visibility:auto");

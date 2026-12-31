@@ -66,7 +66,7 @@ OpenClaw or Hermes' current docs name them differently.
   "mcpServers": {
     "cognis": {
       "type": "http",
-      "url": "https://cognis.thrila.dev/mcp",
+      "url": "https://cognislabs.xyz/mcp",
       "headers": {
         "Authorization": "Bearer ${COGNIS_API_KEY}"
       }

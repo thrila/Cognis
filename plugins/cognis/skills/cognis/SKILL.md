@@ -10,8 +10,8 @@ work through its tools. The person decides, and only they can start anything liv
 
 ## If the tools are missing
 
-They come from the MCP server at `https://cognis.thrila.dev/mcp`. Send the person to
-`https://cognis.thrila.dev/app/connect`, which makes a key and gives the exact line for their app. Never ask them to
+They come from the MCP server at `https://cognislabs.xyz/mcp`. Send the person to
+`https://cognislabs.xyz/app/connect`, which makes a key and gives the exact line for their app. Never ask them to
 paste a key into the chat.
 
 ## The path of a strategy

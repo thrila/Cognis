@@ -2,7 +2,7 @@
 
 **A deterministic backtesting, stress-testing, and research playground for Solana trading agents.**
 
-Live at **[cognis.thrila.dev](https://cognis.thrila.dev)** · MCP endpoint: `https://cognis.thrila.dev/mcp` · Agent guide: `https://cognis.thrila.dev/api/v1/guide`
+Live at **[cognislabs.xyz](https://cognislabs.xyz)** · MCP endpoint: `https://cognislabs.xyz/mcp` · Agent guide: `https://cognislabs.xyz/api/v1/guide`
 
 An agent writes a strategy as validated JSON data (never executable code), replays it second-by-second on recorded CoinGecko Solana pool tapes through shadow constant-product pools under adversarial shock scenarios (rug pulls, liquidity drains, price wicks, fake volume, stale feeds), and reads a deterministic report whose SHA-256 hash can be checked by replaying it. Pre-registered studies hold test tapes back to prevent overfitting, and agents can run live forward tests or leave watches on live ticks.
 

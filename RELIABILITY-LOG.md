@@ -42,6 +42,21 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — the main address is cognislabs.xyz
+- **Type:** setup
+- **Spec:** "Address" (new); owner confirmed: the new address yes, 2026-12-31; keeping the old one served: not yet
+- **What changed:** pages, guides, the plugin and notification links name cognislabs.xyz; both addresses are served by the same Worker. The domain
+  (Spaceship) now uses Cloudflare's nameservers, in the account that runs the Worker.
+- **Gates and what each caught:** tsc, oxlint, both full suites, web build, npm audit: 0. New check test/address.test.ts (no property test: it compares settings).
+- **Shown to fail on a planted bug:** yes, by hand: the old route removed; PUBLIC_HOST left at the old address.
+- **Rules bent or disabled:** none
+- **Deployed:** 2026-12-31, version fbc6bff6. Pages, API, MCP and the paper answer the same on both addresses; http goes to https on the new one.
+- **Found after deploying:** "Continue with Google" is refused at the new address (redirect_uri_mismatch): the return address must be added at Google.
+  GitHub's button probably needs the same; it only says so after signing in. Privy allows the new address and its window opens there.
+- **Not verified:** a whole sign-in at the new address, by any way in.
+- **Time:** about an hour, most of it waiting for DNS
+- **Proposed spec changes:** none
+
 ### 2026-12-31 — say simulated, inflated or paper, never "fake" or "made up"
 - **Type:** fix
 - **Spec:** wording of the shock list only; owner confirmed: asked for on 2026-12-31 (the words do not build trust)
