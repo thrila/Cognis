@@ -26,7 +26,7 @@ const money=n=>`${n<0?"−":""}$${Math.abs(Math.round(n))}`;
 const pump=`<img src="../../web/public/venues/pumpfun.png" width="46" height="46" alt="">`;
 const end=(line,small)=>t=>`<div class="at brand" style="left:80px;top:84px;${rise(t,.1)}"><img src="../../web/public/brand/cognis-mark-light.png" alt="">Cognis</div>
  <h1 class="at" style="left:80px;top:330px;width:920px;font-size:122px;${rise(t,.25,70)}">${line}</h1>
- <div class="at" style="left:80px;bottom:150px;font-size:44px;font-weight:600;${rise(t,.9)}">cognis.thrila.dev</div><div class="foot" style="${rise(t,1.1)}">${small}</div>`;
+ <div class="at" style="left:80px;bottom:150px;font-size:44px;font-weight:600;${rise(t,.9)}">cognislabs.xyz</div><div class="foot" style="${rise(t,1.1)}">${small}</div>`;
 // The account in the "Snap back" test: only its two real results are known, so the line between is a sketch.
 const path=(k,to)=>{const n=60,p=[];for(let i=0;i<=n*k;i++){const x=i/n;p.push([x*860,150+26*Math.sin(x*15)+22*Math.sin(x*37)+x*to])}return "M"+p.map(a=>a.map(v=>v.toFixed(1)).join(" ")).join("L")};
 const C={

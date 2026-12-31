@@ -89,3 +89,9 @@ export function shellPage(template: string, always: readonly string[], screens: 
   const pick = `for(const s of (${js(own)})[location.pathname]??[]){const l=document.createElement("link");l.rel="modulepreload";l.href=s;document.head.append(l)}`;
   return put(template, /<\/head>/, `${links.map((l) => `  ${l}\n`).join("  ")}    <script>${pick}</script>\n  </head>`);
 }
+
+/** For search engines: every public page, by its main address. The app itself is not listed; robots.txt keeps it out. */
+export function sitemap(paths: readonly string[]): string {
+  const urls = paths.filter((p) => !p.startsWith("/app")).map((p) => `  <url><loc>${attr(SITE + p)}</loc></url>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+}

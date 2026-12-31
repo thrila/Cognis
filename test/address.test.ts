@@ -22,6 +22,7 @@ describe("the site's address (SPEC.md Address)", () => {
     expect(config.vars.PUBLIC_HOST).toBe(main);
     expect(read("web/src/platform/site.ts")).toContain(`"https://${main}"`);
     expect(read("web/index.html")).toContain(`<link rel="canonical" href="https://${main}/" />`);
+    expect(read("web/public/robots.txt")).toContain(`Sitemap: https://${main}/sitemap.xml`);
     for (const file of ["web/index.html", "README.md", "docs/AGENT-GUIDE.md", "plugins/cognis/skills/cognis/SKILL.md"]) {
       expect(read(file), file).toContain(`https://${main}`);
       expect(read(file), file).not.toContain("cognis.thrila.dev");
