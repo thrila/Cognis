@@ -69,10 +69,14 @@
   // The only host agent notifications may link to (MN-NT-4): the deployed hostname.
   // COINGECKO_PLAN "demo": the key is a free Demo key, so the recorder polls REST for trades
   // (no stream) on api.coingecko.com. Set it to "pro" with a paid key to use the stream.
-  "vars": { "PUBLIC_HOST": "cognis.thrila.dev", "COINGECKO_PLAN": "demo", "PRIVY_APP_ID": "cmxj9fncy00u90hkznd4g14z5" },
+  "vars": { "PUBLIC_HOST": "cognislabs.xyz", "COINGECKO_PLAN": "demo", "PRIVY_APP_ID": "cmxj9fncy00u90hkznd4g14z5" },
 
-  // Serve on that hostname. Cloudflare makes the DNS record and the certificate.
-  "routes": [{ "pattern": "cognis.thrila.dev", "custom_domain": true }],
+  // Serve on that hostname. Cloudflare makes the DNS record and the certificate. The old address stays: agents
+  // connected before 2026-12-31, the Telegram webhook, installed apps and posted links all use it (SPEC.md MN-AD-1).
+  "routes": [
+    { "pattern": "cognislabs.xyz", "custom_domain": true },
+    { "pattern": "cognis.thrila.dev", "custom_domain": true }
+  ],
   // Keep cognis.thrila.workers.dev too: a fallback while DNS changes, and a host for checks.
   "workers_dev": true,
 

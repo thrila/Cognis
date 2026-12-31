@@ -5,9 +5,9 @@
 // Usage: node scripts/net-probe.mjs [--json]
 
 const PROBES = [
-  { name: "cognis https trace", url: "https://cognis.thrila.dev/cdn-cgi/trace" },
-  { name: "cognis guide", url: "https://cognis.thrila.dev/api/v1/guide" },
-  { name: "cognis tapes (401 expected)", url: "https://cognis.thrila.dev/api/v1/tapes" },
+  { name: "cognis https trace", url: "https://cognislabs.xyz/cdn-cgi/trace" },
+  { name: "cognis guide", url: "https://cognislabs.xyz/api/v1/guide" },
+  { name: "cognis tapes (401 expected)", url: "https://cognislabs.xyz/api/v1/tapes" },
   { name: "cloudflare www", url: "https://www.cloudflare.com/" },
   { name: "garuda markets", url: "https://garuda.markets/" },
   { name: "coingecko ping", url: "https://api.coingecko.com/api/v3/ping" },

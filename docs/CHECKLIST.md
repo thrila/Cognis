@@ -30,7 +30,7 @@ Deadline: 15 Dec 2026, 23:59 UTC. Aim to submit by 20:00 Lagos.
 
 ## Progress (2026-12-12)
 
-Deployed at https://cognis.thrila.dev (Cloudflare Workers, D1, Durable Objects, Queues, Cron).
+Deployed at https://cognislabs.xyz, and at the older https://cognis.thrila.dev (Cloudflare Workers, D1, Durable Objects, Queues, Cron).
 The recorder records live SOL pools by polling CoinGecko with the Demo key. Branches merge
 into `chore/cloudflare-foundation`; the owner merges that into `main`.
 

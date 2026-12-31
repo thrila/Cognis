@@ -23,7 +23,7 @@ describe("connecting an agent", () => {
     expect(askFor("x")).toContain("on paper only. Do not start anything live.");
   });
   it("gives the home page and docs the live address", () => {
-    const parsed: unknown = JSON.parse(urlConfig(mcpUrl("https://cognis.thrila.dev"), KEY_PLACEHOLDER));
-    expect(parsed).toEqual({ mcpServers: { cognis: { url: "https://cognis.thrila.dev/mcp", headers: { Authorization: "Bearer YOUR_API_KEY" } } } });
+    const parsed: unknown = JSON.parse(urlConfig(mcpUrl("https://cognislabs.xyz"), KEY_PLACEHOLDER));
+    expect(parsed).toEqual({ mcpServers: { cognis: { url: "https://cognislabs.xyz/mcp", headers: { Authorization: "Bearer YOUR_API_KEY" } } } });
   });
 });

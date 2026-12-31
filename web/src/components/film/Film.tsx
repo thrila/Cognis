@@ -499,7 +499,7 @@ function End(props: { t: number }): ReactNode {
         Break it before the market does
       </p>
       <p className="film-url" style={{ opacity: out(t, CUES.end.url, CUES.end.url + 0.6) }}>
-        cognis.thrila.dev
+        cognislabs.xyz
       </p>
       <p className="film-note" style={at({ bottom: 84, opacity: out(t, 2.3, 2.9) })}>
         Results shown are simulated. Trading can lose money.

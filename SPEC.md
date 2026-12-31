@@ -1484,6 +1484,21 @@ for every message: the owner has to say who pays and which key it uses.
 
 **Confirmed by owner:** not yet
 
+## Address
+
+**Must**
+- The site, API and MCP endpoint live at `https://cognislabs.xyz`. Pages, guides and notification links name that address.
+- `https://cognis.thrila.dev` keeps serving the same site, API and MCP endpoint.
+
+**Must never** (invariants)
+- MN-AD-1: The old address is never dropped while connected agents, the Telegram webhook, installed apps or posted links use it.
+- MN-AD-2: Two different addresses are never named as the main one.
+
+**Out of scope**
+- Sending people from the old address to the new one. A browser keeps sign-ins and push alerts per address, so that would sign them out.
+
+**Confirmed by owner:** the new address, 2026-12-31 ("we should be on cognislabs.xyz"). Keeping the old one: not yet.
+
 ## Web app
 
 **Must**
