@@ -42,6 +42,18 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — day levels and marked charts: the spec, and a prototype
+- **Type:** setup
+- **Spec:** "Day levels, and a strategy from a marked chart" (new, not built); owner confirmed: asked for on 2026-12-31; the "must never" list: not yet
+- **What changed:** SPEC.md only. The prototype, its bars and the film drawn from it are in `design/circle`, outside the app and outside its checks.
+- **Gates and what each caught:** none ran: no code of the app changed. The prototype was compared with the owner's chart for 30 December:
+  most-traded price 48,712.5 on both; VWAP 48,862.0 against 48,785.4; value area 49,075 to 48,150 against about 48,980 to 48,130.
+- **Shown to fail on a planted bug:** not applicable
+- **Rules bent or disabled:** none
+- **Not verified:** the prototype is plain JavaScript in floating point with no tests. Its counts (245 trades, 118 won, -18.5% added up, 0.1% a
+  trade assumed for costs) come from its own loop, not from the app's tester. One market, 46 days, and the marked day is among them.
+- **Time:** part of one session
+
 ### 2026-12-31 — volume, other markets, live limits, a stream, and copying a wallet on paper
 - **Type:** feature
 - **Spec:** "Wider strategy language" (built; how each part is held to its list added); owner confirmed: yes, 2026-12-30 ("Yes, build them")
@@ -84,6 +96,8 @@ their own entry, with **Type: escape**.
 - **Tried in Cloudflare's own runtime, locally:** the three migrations on a fresh database; a step written while a stream was open arrived
   on it, another account's stream stayed empty, and coming back with Last-Event-ID repeated nothing.
 - **Time:** about one long session over two days, with one wait on Phoenix's API
+||||||| parent of 920480b (docs: spec for day levels and turning a marked chart into a strategy)
+
 - **Proposed spec changes:** none
 
 ### 2026-12-30 — strategy language: looking back, statistics and maths; charts and a skill for agents

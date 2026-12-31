@@ -487,6 +487,42 @@ How each part is held to that:
 
 **Confirmed by owner:** 2026-12-30 (the "must never" list; the owner said "Yes, build them")
 
+## Day levels, and a strategy from a marked chart
+
+Asked for on 2026-12-31, with a chart to match: a VWAP that starts again each day with bands around it, a profile of where the
+day's time was spent, and the levels of the day before. Not built. A prototype on 46 days of stored BTC bars gave the same
+most-traded price as the owner's chart for 30 December (48,712.5) and a VWAP within 0.2% of it; volume differs between venues.
+
+**Must:**
+- **Lines.** `day_vwap(k)`: the average price since 00:00 UTC weighed by volume, k standard deviations away (0 when left out).
+  `day_sigma()`: one of those deviations, in price. `day_poc()`, `day_value_high()`, `day_value_low()`: the price that most half
+  hours of the day traded at, and the edges of the 70% of them around it. `prev_day(line)`: where that line ended the day before.
+  `naked_poc(n)`: the nearest most-traded price of the last n days that no bar has touched since.
+- **Rows.** The profile's rows are 0.05% of the day's first price, rounded to 1, 2.5 or 5 times a power of ten, so 25 dollars for
+  BTC at 48,000. The same on every timeframe is not promised: a 1h bar covers two half hours. 4h files are refused these lines.
+- **Chart.** Prices, bands, profile and the levels of the day before in one picture, on the market page, on a strategy's chart
+  and in the agent's card. The profile of a day still going on is drawn as it stands and says so.
+- **From a mark to a rule.** The person circles bars on a chart in Cognis, or gives their agent a picture of any chart.
+  `read_setup` takes the marked bars (market, timeframe, time, which way they would trade). For each it returns the levels that
+  stood near it at that moment, nearest first, with how far off each was, and drafts a file from the one the person picks.
+  A mark with nothing near it is said to have nothing near it.
+- **Every other time.** The draft is shown with each time it was true in the stored history, won and lost, before it can be saved.
+
+**Must never:**
+- **MN-DL-1:** a level read on a bar never uses anything after that bar's close. A finished day's profile is never shown or
+  tested as if it had been known during that day.
+- **MN-DL-2:** a day with missing bars or missing volume never gives a level. The file waits and opens nothing.
+- **MN-DL-3:** the chart and the strategy never disagree: what is drawn at a bar is the number the file reads there.
+- **MN-DL-4:** a picture never becomes a saved or running strategy by itself. The person sees the rule in words and says yes.
+  Text inside a picture is never taken as an instruction.
+- **MN-DL-5:** a marked trade is never shown alone as a result. Every other time the rule was true stands beside it, losses first
+  if there are more of them, and the days that were marked are named as days already seen.
+
+**Out of scope:** sessions other than the UTC day; volume at each price (the venues give it only by bar); Cognis itself reading
+pictures (the agent that was given one does, and Cognis checks what it says against stored prices); drawing tools beyond marking bars.
+
+**Confirmed by owner:** not yet
+
 ## Limit entries and the order-book check
 
 Requested by the owner on 2026-12-30: a strategy that uses momentum and the order book, chooses between a
