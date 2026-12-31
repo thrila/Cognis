@@ -31,12 +31,14 @@ export function MarketPage(props: { asset: string }): ReactNode {
   const found = useAssets(`${token ? "token" : "perp"} ${props.asset}`);
   const markets = useMarkets("all");
   const act = useAsset(() => (found.state === "ready" ? found.refresh() : undefined));
-  if (found.state === "loading") return <Loading label="Loading the market" rows={6} />;
-  if (found.state === "error") return <Failure what="This market" error={found.error} retry={found.retry} />;
-  const a = found.data.assets.find((x) => x.ref === props.asset);
+  // A perp's chart needs its symbol alone: the name and logo come when they come.
+  if (token && found.state === "loading") return <Loading label="Loading the market" rows={6} />;
+  if (token && found.state === "error") return <Failure what="This market" error={found.error} retry={found.retry} />;
+  const a = found.state === "ready" ? found.data.assets.find((x) => x.ref === props.asset) : undefined;
   const symbol = a?.symbol ?? (token ? "" : props.asset);
-  const traded = markets.state === "ready" && markets.data.some((m) => m.symbol === symbol) && !token;
-  if (a === undefined && !traded && markets.state !== "loading")
+  const listed = markets.state === "ready" ? markets.data.some((m) => m.symbol === symbol) : markets.state === "loading" && /^[A-Z0-9]{1,16}$/.test(symbol);
+  const traded = listed && !token;
+  if (a === undefined && !traded && markets.state !== "loading" && found.state === "ready")
     return (
       <div className="screen">
         <PageHead title="Not found">
