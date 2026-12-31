@@ -27,7 +27,7 @@ export function AgentPanel(): ReactNode {
             const as = agentKnownAs(a.name);
             return (
               <li key={a.name} title={a.version === null ? a.name : `${a.name} ${a.version}`}>
-                <AgentMark name={as.mark} size={22} />
+                <AgentMark name={as.mark} size={28} />
                 <b>{as.name}</b>
                 <span>{ago(a.last_seen_at, Date.now())}</span>
               </li>
@@ -38,7 +38,7 @@ export function AgentPanel(): ReactNode {
       {none || adding ? <Setup /> : null}
       <Prompts />
       {known.length === 0 || adding ? null : (
-        <button type="button" className="link-accent justify-self-start text-note" onClick={() => setAdding(true)}>
+        <button type="button" className="link-accent justify-self-start" onClick={() => setAdding(true)}>
           Connect another
         </button>
       )}
@@ -54,17 +54,20 @@ function Setup(): ReactNode {
   if (agent === undefined) return null;
   const text = agent.text(mcpUrl(window.location.origin), issued?.key ?? KEY_PLACEHOLDER);
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-5">
       <div className="agent-picks" role="group" aria-label="Which agent do you use?">
         {AGENTS.map((a) => (
-          <button key={a.id} type="button" aria-pressed={a.id === id} onClick={() => setId(a.id)}>
-            <AgentMark name={a.mark} size={18} />
-            {a.name}
+          <button key={a.id} type="button" title={a.name} aria-pressed={a.id === id} onClick={() => setId(a.id)}>
+            <AgentMark name={a.mark} size={22} />
+            <span className="sr-only">{a.name}</span>
           </button>
         ))}
       </div>
       <div className="agent-setup">
-        <span className="min-w-0 flex-1 text-text-2">{agent.where}</span>
+        <span className="min-w-0 flex-1">
+          <b>{agent.name}</b>
+          <small>{agent.where}</small>
+        </span>
         {issued === null ? (
           <Button kind="primary" icon={KeyRound} busy={add.busy} onClick={() => void add.run(agent.id)}>
             Make setup
@@ -89,8 +92,8 @@ function Prompts(): ReactNode {
   const { state, copy } = useCopy();
   const [last, setLast] = useState("");
   return (
-    <div className="grid gap-2">
-      <h3 className="text-note text-text-2">Copy, then paste to your agent</h3>
+    <div className="grid gap-1">
+      <h3 className="text-text-2">Copy a prompt for your agent</h3>
       <ul className="agent-asks">
         {ASKS.map((a) => {
           const Icon = state === "yes" && last === a.label ? Check : Copy;
@@ -104,11 +107,8 @@ function Prompts(): ReactNode {
                   copy(askFor(a.text));
                 }}
               >
-                <span>
-                  <b>{a.label}</b>
-                  <small>{a.text}</small>
-                </span>
-                <Icon aria-hidden size={16} />
+                {a.label}
+                <Icon aria-hidden size={18} />
               </button>
             </li>
           );

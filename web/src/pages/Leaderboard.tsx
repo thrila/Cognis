@@ -8,6 +8,7 @@ import { Button, Failure, IconButton, Loading } from "../components/ui.js";
 import { useAccess, useAnswer, useFollow, useList, useWithdraw, type Action } from "../hooks/actions.js";
 import { newStrategy } from "../domain/venue.js";
 import { useBoard, useMine, usePlaybooks } from "../hooks/queries.js";
+import { passed } from "../domain/steps.js";
 
 // The leaderboard for someone signed in: ask for a strategy or pay its author, follow it on
 // paper, list one of your own, and let people in.
@@ -239,7 +240,8 @@ function ListForm(props: { canSell: boolean; refresh: () => void }): ReactNode {
     setAbout("");
     props.refresh();
   });
-  const options = mine.state === "ready" ? mine.data : [];
+  // Only what the server will take: a version that passed.
+  const options = mine.state === "ready" ? mine.data.filter((p) => passed(p.stage)) : [];
   const chosen = playbook === "" ? (options[0] === undefined ? "" : `${options[0].id}@${String(options[0].version)}`) : playbook;
   if (options.length === 0) return null;
   const submit = (e: FormEvent): void => {

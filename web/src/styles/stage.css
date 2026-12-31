@@ -510,8 +510,13 @@ a.glass-card:hover {
   }
 }
 .screen.home-below {
-  max-width: none;
-  padding: 24px clamp(14px, 2.6vw, 40px) 88px;
+  gap: 56px;
+  padding: 56px 20px 96px;
+}
+@media (min-width: 960px) {
+  .screen.home-below {
+    padding: 72px 40px 112px;
+  }
 }
 /* The ridges stay clear of the words over them. */
 .front-words::before {

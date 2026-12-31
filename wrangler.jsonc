@@ -7,6 +7,9 @@
   "compatibility_date": "2026-11-30",
   "compatibility_flags": ["nodejs_compat"],
 
+  // Fonts and the logo for the pictures of shared links (src/wiring/share).
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf", "**/wordmark.png"], "fallthrough": true }],
+
   // The web app (web/, built by `npm run build` there). API and MCP paths reach the Worker
   // first; every other path is a static file. What is not a file comes to the Worker too, which answers with the
   // app's shell, or 404 for a missing script (src/platform/pages.ts).

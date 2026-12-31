@@ -1,0 +1,209 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the picture of a shared link > draws each kind as it was when it was looked at, and says how long it may be kept > /app/markets/BTC 1`] = `
+"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Onest" font-weight="500">
+<defs>
+<linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ff6156" stop-opacity="0.28"/>
+<stop offset="1" stop-color="#ff6156" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect width="1200" height="630" fill="#050705"/>
+<path d="M 0.0 566.0 L 600.0 488.0 L 1200.0 410.0 L 1200 630 L 0 630 Z" fill="url(#under)"/>
+<path d="M 0.0 566.0 L 600.0 488.0 L 1200.0 410.0" fill="none" stroke="#ff6156" stroke-width="5" stroke-linejoin="round"/>
+<text x="72.0" y="196.0" font-size="28" fill="#b4c0bb" >BTC</text>
+<text x="72.0" y="250.0" font-size="44" fill="#ffffff" letter-spacing="-0.02em">Bitcoin</text>
+<text x="72.0" y="366.0" font-size="104" fill="#ffffff" letter-spacing="-0.035em">$50,752.00</text>
+<text x="653.9" y="364.0" font-size="38" fill="#ff6156" >↓ 1.23% today</text>
+<rect y="586" width="1200" height="44" fill="#050705"/>
+<text x="72.0" y="615.0" font-size="22" fill="#b4c0bb" >The last seven days, by the hour.</text>
+<image x="66" y="52" width="192" height="58" href="data:image/png;base64,LOGO"/>
+<text x="1128.0" y="92.0" font-size="26" fill="#b4c0bb" text-anchor="end">cognislabs.xyz</text>
+</svg>"
+`;
+
+exports[`the picture of a shared link > draws each kind as it was when it was looked at, and says how long it may be kept > /app/markets/MON 1`] = `
+"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Onest" font-weight="500">
+<defs>
+<linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#b4ff39" stop-opacity="0.28"/>
+<stop offset="1" stop-color="#b4ff39" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect width="1200" height="630" fill="#050705"/>
+<path d="M 0.0 566.0 L 600.0 488.0 L 1200.0 410.0 L 1200 630 L 0 630 Z" fill="url(#under)"/>
+<path d="M 0.0 566.0 L 600.0 488.0 L 1200.0 410.0" fill="none" stroke="#b4ff39" stroke-width="5" stroke-linejoin="round"/>
+<text x="72.0" y="196.0" font-size="28" fill="#b4c0bb" >MON</text>
+<text x="72.0" y="250.0" font-size="44" fill="#ffffff" letter-spacing="-0.02em">Monad</text>
+<text x="72.0" y="366.0" font-size="104" fill="#ffffff" letter-spacing="-0.035em">$0.008397</text>
+<rect y="586" width="1200" height="44" fill="#050705"/>
+<text x="72.0" y="615.0" font-size="22" fill="#b4c0bb" >The last seven days, by the hour.</text>
+<image x="66" y="52" width="192" height="58" href="data:image/png;base64,LOGO"/>
+<text x="1128.0" y="92.0" font-size="26" fill="#b4c0bb" text-anchor="end">cognislabs.xyz</text>
+</svg>"
+`;
+
+exports[`the picture of a shared link > draws each kind as it was when it was looked at, and says how long it may be kept > /docs 1`] = `
+"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Onest" font-weight="500">
+<defs>
+<linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#b4ff39" stop-opacity="0.28"/>
+<stop offset="1" stop-color="#b4ff39" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect width="1200" height="630" fill="#050705"/>
+<path d="M 883.6 690 L 988 531.6 Q 1026.72 482 1122.8 482 L 1260 482" fill="none" stroke="#25380f" stroke-width="50"/>
+<path d="M 835.2 690 L 944 516.2 Q 995.04 438 1109.6 438 L 1260 438" fill="none" stroke="#4a6b1b" stroke-width="50"/>
+<path d="M 786.8 690 L 900 500.8 Q 963.36 394 1096.4 394 L 1260 394" fill="none" stroke="#7fb42a" stroke-width="50"/>
+<path d="M 738.4 690 L 856 485.4 Q 931.68 350 1083.2 350 L 1260 350" fill="none" stroke="#b4ff39" stroke-width="50"/>
+<path d="M 690 690 L 812 470 Q 900 306 1070 306 L 1260 306" fill="none" stroke="#e6e4b4" stroke-width="50"/>
+<text x="72.0" y="196.0" font-size="28" fill="#b4c0bb" >Docs</text>
+<text x="72.0" y="292.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">How Cognis</text>
+<text x="72.0" y="384.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">works</text>
+<text x="72.0" y="448.0" font-size="30" fill="#b4c0bb" >Set up your agent, write a strategy, test</text>
+<text x="72.0" y="490.0" font-size="30" fill="#b4c0bb" >it, run it on paper.</text>
+<image x="66" y="52" width="192" height="58" href="data:image/png;base64,LOGO"/>
+<text x="1128.0" y="92.0" font-size="26" fill="#b4c0bb" text-anchor="end">cognislabs.xyz</text>
+</svg>"
+`;
+
+exports[`the picture of a shared link > draws each kind as it was when it was looked at, and says how long it may be kept > /leaderboard 1`] = `
+"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Onest" font-weight="500">
+<defs>
+<linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#b4ff39" stop-opacity="0.28"/>
+<stop offset="1" stop-color="#b4ff39" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect width="1200" height="630" fill="#050705"/>
+<path d="M 883.6 690 L 988 531.6 Q 1026.72 482 1122.8 482 L 1260 482" fill="none" stroke="#25380f" stroke-width="50"/>
+<path d="M 835.2 690 L 944 516.2 Q 995.04 438 1109.6 438 L 1260 438" fill="none" stroke="#4a6b1b" stroke-width="50"/>
+<path d="M 786.8 690 L 900 500.8 Q 963.36 394 1096.4 394 L 1260 394" fill="none" stroke="#7fb42a" stroke-width="50"/>
+<path d="M 738.4 690 L 856 485.4 Q 931.68 350 1083.2 350 L 1260 350" fill="none" stroke="#b4ff39" stroke-width="50"/>
+<path d="M 690 690 L 812 470 Q 900 306 1070 306 L 1260 306" fill="none" stroke="#e6e4b4" stroke-width="50"/>
+<text x="72.0" y="196.0" font-size="28" fill="#b4c0bb" >Leaderboard</text>
+<text x="72.0" y="292.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">The first place</text>
+<text x="72.0" y="384.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">is open</text>
+<text x="72.0" y="448.0" font-size="30" fill="#b4c0bb" >Strategies ranked on tests they had</text>
+<text x="72.0" y="490.0" font-size="30" fill="#b4c0bb" >never seen.</text>
+<image x="66" y="52" width="192" height="58" href="data:image/png;base64,LOGO"/>
+<text x="1128.0" y="92.0" font-size="26" fill="#b4c0bb" text-anchor="end">cognislabs.xyz</text>
+</svg>"
+`;
+
+exports[`the picture of a shared link > draws each kind as it was when it was looked at, and says how long it may be kept > /paper 1`] = `
+"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Onest" font-weight="500">
+<defs>
+<linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#b4ff39" stop-opacity="0.28"/>
+<stop offset="1" stop-color="#b4ff39" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect width="1200" height="630" fill="#050705"/>
+<path d="M 883.6 690 L 988 531.6 Q 1026.72 482 1122.8 482 L 1260 482" fill="none" stroke="#25380f" stroke-width="50"/>
+<path d="M 835.2 690 L 944 516.2 Q 995.04 438 1109.6 438 L 1260 438" fill="none" stroke="#4a6b1b" stroke-width="50"/>
+<path d="M 786.8 690 L 900 500.8 Q 963.36 394 1096.4 394 L 1260 394" fill="none" stroke="#7fb42a" stroke-width="50"/>
+<path d="M 738.4 690 L 856 485.4 Q 931.68 350 1083.2 350 L 1260 350" fill="none" stroke="#b4ff39" stroke-width="50"/>
+<path d="M 690 690 L 812 470 Q 900 306 1070 306 L 1260 306" fill="none" stroke="#e6e4b4" stroke-width="50"/>
+<text x="72.0" y="196.0" font-size="28" fill="#b4c0bb" >Lite paper</text>
+<text x="72.0" y="292.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">Break it before</text>
+<text x="72.0" y="384.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">the market</text>
+<text x="72.0" y="476.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">does</text>
+<text x="72.0" y="540.0" font-size="30" fill="#b4c0bb" >Why we test strategies the way we do.</text>
+<image x="66" y="52" width="192" height="58" href="data:image/png;base64,LOGO"/>
+<text x="1128.0" y="92.0" font-size="26" fill="#b4c0bb" text-anchor="end">cognislabs.xyz</text>
+</svg>"
+`;
+
+exports[`the picture of a shared link > draws each kind as it was when it was looked at, and says how long it may be kept > /roadmap 1`] = `
+"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Onest" font-weight="500">
+<defs>
+<linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#b4ff39" stop-opacity="0.28"/>
+<stop offset="1" stop-color="#b4ff39" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect width="1200" height="630" fill="#050705"/>
+<path d="M 883.6 690 L 988 531.6 Q 1026.72 482 1122.8 482 L 1260 482" fill="none" stroke="#25380f" stroke-width="50"/>
+<path d="M 835.2 690 L 944 516.2 Q 995.04 438 1109.6 438 L 1260 438" fill="none" stroke="#4a6b1b" stroke-width="50"/>
+<path d="M 786.8 690 L 900 500.8 Q 963.36 394 1096.4 394 L 1260 394" fill="none" stroke="#7fb42a" stroke-width="50"/>
+<path d="M 738.4 690 L 856 485.4 Q 931.68 350 1083.2 350 L 1260 350" fill="none" stroke="#b4ff39" stroke-width="50"/>
+<path d="M 690 690 L 812 470 Q 900 306 1070 306 L 1260 306" fill="none" stroke="#e6e4b4" stroke-width="50"/>
+<text x="72.0" y="196.0" font-size="28" fill="#b4c0bb" >Roadmap</text>
+<text x="72.0" y="292.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">What we build</text>
+<text x="72.0" y="384.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">next</text>
+<text x="72.0" y="448.0" font-size="30" fill="#b4c0bb" >What is live now, and what comes after.</text>
+<image x="66" y="52" width="192" height="58" href="data:image/png;base64,LOGO"/>
+<text x="1128.0" y="92.0" font-size="26" fill="#b4c0bb" text-anchor="end">cognislabs.xyz</text>
+</svg>"
+`;
+
+exports[`the picture of a shared link > draws each kind as it was when it was looked at, and says how long it may be kept > /tapes 1`] = `
+"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Onest" font-weight="500">
+<defs>
+<linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#b4ff39" stop-opacity="0.28"/>
+<stop offset="1" stop-color="#b4ff39" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect width="1200" height="630" fill="#050705"/>
+<path d="M 883.6 690 L 988 531.6 Q 1026.72 482 1122.8 482 L 1260 482" fill="none" stroke="#25380f" stroke-width="50"/>
+<path d="M 835.2 690 L 944 516.2 Q 995.04 438 1109.6 438 L 1260 438" fill="none" stroke="#4a6b1b" stroke-width="50"/>
+<path d="M 786.8 690 L 900 500.8 Q 963.36 394 1096.4 394 L 1260 394" fill="none" stroke="#7fb42a" stroke-width="50"/>
+<path d="M 738.4 690 L 856 485.4 Q 931.68 350 1083.2 350 L 1260 350" fill="none" stroke="#b4ff39" stroke-width="50"/>
+<path d="M 690 690 L 812 470 Q 900 306 1070 306 L 1260 306" fill="none" stroke="#e6e4b4" stroke-width="50"/>
+<text x="72.0" y="196.0" font-size="28" fill="#b4c0bb" >Tapes</text>
+<text x="72.0" y="292.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">Replay the</text>
+<text x="72.0" y="384.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">worst days</text>
+<text x="72.0" y="448.0" font-size="30" fill="#b4c0bb" >Real market days, tick by tick, to test a</text>
+<text x="72.0" y="490.0" font-size="30" fill="#b4c0bb" >strategy on.</text>
+<image x="66" y="52" width="192" height="58" href="data:image/png;base64,LOGO"/>
+<text x="1128.0" y="92.0" font-size="26" fill="#b4c0bb" text-anchor="end">cognislabs.xyz</text>
+</svg>"
+`;
+
+exports[`the picture of a shared link > draws each kind as it was when it was looked at, and says how long it may be kept > /u/ada_l 1`] = `
+"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Onest" font-weight="500">
+<defs>
+<linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ff6156" stop-opacity="0.28"/>
+<stop offset="1" stop-color="#ff6156" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect width="1200" height="630" fill="#050705"/>
+<path d="M 0.0 440.6 L 600.0 410.0 L 1200.0 566.0 L 1200 630 L 0 630 Z" fill="url(#under)"/>
+<path d="M 0.0 440.6 L 600.0 410.0 L 1200.0 566.0" fill="none" stroke="#ff6156" stroke-width="5" stroke-linejoin="round"/>
+<text x="72.0" y="196.0" font-size="28" fill="#b4c0bb" >@ada_l</text>
+<text x="72.0" y="250.0" font-size="44" fill="#ffffff" letter-spacing="-0.02em">Ada &lt;Lovelace&gt; &amp; Co</text>
+<text x="72.0" y="366.0" font-size="104" fill="#ffffff" letter-spacing="-0.035em">−$51.16</text>
+<text x="450.1" y="364.0" font-size="38" fill="#ff6156" >on paper</text>
+<rect y="586" width="1200" height="44" fill="#050705"/>
+<text x="72.0" y="615.0" font-size="22" fill="#b4c0bb" >Simulated. 3 runs, 1 running now.</text>
+<image x="66" y="52" width="192" height="58" href="data:image/png;base64,LOGO"/>
+<text x="1128.0" y="92.0" font-size="26" fill="#b4c0bb" text-anchor="end">cognislabs.xyz</text>
+</svg>"
+`;
+
+exports[`the picture of a shared link > draws each kind as it was when it was looked at, and says how long it may be kept > /venues 1`] = `
+"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Onest" font-weight="500">
+<defs>
+<linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#b4ff39" stop-opacity="0.28"/>
+<stop offset="1" stop-color="#b4ff39" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect width="1200" height="630" fill="#050705"/>
+<path d="M 883.6 690 L 988 531.6 Q 1026.72 482 1122.8 482 L 1260 482" fill="none" stroke="#25380f" stroke-width="50"/>
+<path d="M 835.2 690 L 944 516.2 Q 995.04 438 1109.6 438 L 1260 438" fill="none" stroke="#4a6b1b" stroke-width="50"/>
+<path d="M 786.8 690 L 900 500.8 Q 963.36 394 1096.4 394 L 1260 394" fill="none" stroke="#7fb42a" stroke-width="50"/>
+<path d="M 738.4 690 L 856 485.4 Q 931.68 350 1083.2 350 L 1260 350" fill="none" stroke="#b4ff39" stroke-width="50"/>
+<path d="M 690 690 L 812 470 Q 900 306 1070 306 L 1260 306" fill="none" stroke="#e6e4b4" stroke-width="50"/>
+<text x="72.0" y="196.0" font-size="28" fill="#b4c0bb" >Venues</text>
+<text x="72.0" y="292.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">Where you can</text>
+<text x="72.0" y="384.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">trade</text>
+<text x="72.0" y="448.0" font-size="30" fill="#b4c0bb" >Each venue's rules, and the tighter limits</text>
+<text x="72.0" y="490.0" font-size="30" fill="#b4c0bb" >we hold you to.</text>
+<image x="66" y="52" width="192" height="58" href="data:image/png;base64,LOGO"/>
+<text x="1128.0" y="92.0" font-size="26" fill="#b4c0bb" text-anchor="end">cognislabs.xyz</text>
+</svg>"
+`;

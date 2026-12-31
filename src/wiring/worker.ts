@@ -5,7 +5,9 @@ import { idSchema } from "../model/ids.js";
 import { randomHex } from "../platform/entropy.js";
 import { sameSecret } from "../platform/hash.js";
 import { pageFor, type Files } from "../platform/pages.js";
+import { isPicture } from "../platform/share-tags.js";
 import { allowBy, tooMany } from "../platform/traffic.js";
+import { sharePicture } from "./share-picture.js";
 import { Bindings, checkAlerts, deliveryFor, marketStoreFor, servicesFor, wakeExecutor } from "./services.js";
 
 // The Worker's entry points: HTTP (API, MCP, the recorder's admin route), the notification
@@ -61,9 +63,11 @@ const QueueJob = z.object({ notification_id: idSchema("ntf"), channel: z.enum(["
 
 export default {
   async fetch(request: Request, env: unknown, ctx: ExecutionContext): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    if (isPicture(pathname)) return (await refusal(request, env)) ?? sharePicture(request, env, filesOf(env));
     const page = await pageFor(request, filesOf(env));
     if (page !== null) return page;
-    if (new URL(request.url).pathname === ADMIN_PATH) return adminRecorder(request, env);
+    if (pathname === ADMIN_PATH) return adminRecorder(request, env);
     return (await refusal(request, env)) ?? app.fetch(request, env, ctx);
   },
 

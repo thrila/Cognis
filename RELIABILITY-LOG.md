@@ -42,6 +42,47 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — a roomier Home, and a picture for each shared link
+- **Type:** feature
+- **Spec:** "Connected agents" (Home) and the new "Shared links"; owner confirmed: the requests, not the "must never" list
+- **What:** Home leads with one number and divides its parts by space. `/og/<page>.png` draws a picture for public profiles, markets, the leaderboard
+  and five pages. The page's head names it from the address alone, with nothing looked up.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 1 | a test's drawing without the new field |
+  | oxlint | yes | 3 | a control character in a pattern; two string spreads. Fixed, 0 now |
+  | zod parse at boundary | yes | 0 | the handle goes through `Handle`; a market must be on Phoenix's list |
+  | property tests (fast-check) | yes | 0 | widths, words that never become markup, the line inside the picture, addresses with no picture, `spanWords` |
+  | reference model (fc.commands) | no | | the kept pictures have exact cases instead |
+  | race test (fc.scheduler) | no | | two first requests may both draw; the later one is kept |
+  | crash / fault tests | yes | 0 | a feed or drawing that fails gives the general picture |
+  | Stryker | yes | 4 files under 80 | first 56 to 72% covered; after more tests: share-card 93.22, share-picture 88.16, share-tags 98.68, shares 86.96 |
+  | npm audit | yes | 0 | |
+- **Tests:** server 1,334 passed, web 232 passed. An earlier server run had one failure, a timeout in `stream.test.ts` with three heavy jobs at once; alone, and in
+  the full run after, it passed.
+- **Looked at:** in the app's built-in browser (Intel Mac). Four sample pictures, three real ones, Home at 1440, 1280 and 375 wide. That caught a dark logo
+  on black, seams in the ribbon, a title cut short, and a score that read as a price.
+- **Shown to fail on a planted bug:** the four files by Stryker; `spanWords` and the drawn page's picture by hand in a copy.
+- **New dependency:** `@resvg/resvg-wasm` 2.6.2 (MPL-2.0), because X and others do not show SVG. Its last release is old; `npm audit` finds nothing. The Worker
+  goes from 558 to 1,556 KiB compressed. Onest, cut to weight 500, and the logo are in `src/wiring/share`.
+- **Rules bent or disabled:** none
+- **Not verified:** how X, Telegram and others show it; drawing time on Cloudflare (about 0.1 s here); a profile with runs and a face through the running
+  app (only as a sample drawing); `src/wiring` has no tests of its own.
+- **Time:** not measured
+- **Proposed spec changes:** none
+
+### 2026-12-31 — escape: two faults found by a second walk through the live site
+- **Type:** escape
+- **Found by:** QA on the live site, signed in as the owner, reading only
+- **Introduced in:** the price chart, and the leaderboard's form
+- **What was wrong:** the chart gave the change over all it had loaded with no word of how long, so BTC said +8.88% there and +1.4% for the day in the list. The
+  form to list a strategy offered versions that had not passed validation, which the server refuses.
+- **Should have been caught by:** reading both pages side by side; no gate compares them.
+- **Fix and new check:** "in 15 days" after the change (`spanWords`, tested); the form offers only versions that passed. The form's filter has no test: it was
+  seen on a local server, where it left the one that passed.
+- **Also seen, not fixed:** `www.cognislabs.xyz` has no DNS record.
+
 ### 2026-12-31 — escape: five faults on Home and the run chart, found by a walk through the live app
 - **Type:** escape
 - **Found by:** QA on the live site, signed in as the owner, reading only

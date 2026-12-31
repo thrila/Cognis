@@ -1,5 +1,7 @@
 // Addresses that are neither the API nor a file. The host serves files by itself; what it does not have comes here.
 
+import { tagsFor, withTags } from "./share-tags.js";
+
 export interface Files {
   fetch(url: string, init: { method: string; headers: Record<string, string> }): Promise<Response>;
 }
@@ -18,5 +20,11 @@ export async function pageFor(request: Request, files: Files | undefined): Promi
   if (SERVER.test(pathname)) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   if (files === undefined || FILE.test(pathname)) return new Response("not found", { status: 404, headers: { "cache-control": "no-store", "content-type": "text/plain" } });
-  return files.fetch(`${origin}/shell`, { method: request.method, headers: Object.fromEntries(request.headers) });
+  const tags = tagsFor(pathname);
+  if (tags === null) return files.fetch(`${origin}/shell`, { method: request.method, headers: Object.fromEntries(request.headers) });
+  // The same shell with other words in its head, so the file's own tag for "not changed" would be wrong.
+  const shell = await files.fetch(`${origin}/shell`, { method: "GET", headers: {} });
+  const headers = new Headers(shell.headers);
+  for (const name of ["etag", "last-modified", "content-length", "content-encoding"]) headers.delete(name);
+  return new Response(request.method === "HEAD" ? null : withTags(await shell.text(), tags), { status: shell.status, headers });
 }

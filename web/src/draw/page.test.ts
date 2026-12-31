@@ -7,6 +7,7 @@ const TEMPLATE = `<!doctype html>
 <html><head>
     <link rel="canonical" href="https://cognislabs.xyz/" />
     <meta property="og:url" content="https://cognislabs.xyz/" />
+${['property="og:title"', 'property="og:image"', 'property="og:image:alt"', 'name="twitter:title"', 'name="twitter:image"', 'name="twitter:image:alt"'].map((n) => `    <meta ${n} content="general" />`).join("\n")}
     <title>Cognis: home</title>
     <script type="module" crossorigin src="/assets/index-1.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/shared-1.js">
@@ -16,7 +17,7 @@ const TEMPLATE = `<!doctype html>
     <div id="root"><div class="boot"><b></b></div></div>
   </body>
 </html>`;
-const DRAWING: Drawing = { path: "/docs", title: "Docs", body: "<h1>Docs</h1>", style: { rules: "h1{color:red}", fonts: "@font-face{font-family:x}" }, font: "/assets/onest.woff2", entry: "/assets/index-1.js", scripts: ["/assets/index-1.js", "/assets/shared-1.js"], css: "/assets/index-1.css" };
+const DRAWING: Drawing = { path: "/docs", title: "Docs", pictured: true, body: "<h1>Docs</h1>", style: { rules: "h1{color:red}", fonts: "@font-face{font-family:x}" }, font: "/assets/onest.woff2", entry: "/assets/index-1.js", scripts: ["/assets/index-1.js", "/assets/shared-1.js"], css: "/assets/index-1.css" };
 
 /** Runs a page's own script against a made-up document, and says what it asked for, in order. */
 function opened(code: string, at: { path?: string; ready?: string } = {}): { asked: string[]; fire: (event: string) => void; tick: () => Promise<void>; left: { ms: number; f: () => void }[]; first: { gone: number } } {
@@ -52,6 +53,10 @@ describe("a drawn page", () => {
     expect(html).toContain('<div id="root" data-drawn="/docs"><h1>Docs</h1></div>');
     expect(html).toContain("<title>Docs — Cognis</title>");
     expect(html).toContain('<link rel="canonical" href="https://cognislabs.xyz/docs" />');
+    // Its own picture for shared links, or the general one.
+    expect(html.match(/content="https:\/\/cognislabs\.xyz\/og\/docs\.png"/g)).toHaveLength(2);
+    expect(html.match(/content="Docs on Cognis"/g)).toHaveLength(4);
+    expect(drawnPage(TEMPLATE, { ...DRAWING, pictured: false }).match(/content="general"/g)).toHaveLength(6);
     // Nothing in the page asks for a script or the whole stylesheet by itself.
     expect(html).not.toMatch(/<script[^>]*src=|rel="modulepreload"/);
     expect(html.replace(/<noscript>.*<\/noscript>/, "")).not.toContain('<link rel="stylesheet"');

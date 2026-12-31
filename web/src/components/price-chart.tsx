@@ -8,6 +8,7 @@ import { newRuler, type Point, type Ruler } from "./ruler.js";
 import { axisTime, barTime, freshBars, legsOf, withLive, pctText, placeMarks, priceText, tipAt, type Bar, type TradeMark } from "../domain/prices.js";
 import { onThemeChange, token } from "../platform/theme.js";
 import { Badge, cx, IconButton } from "./ui.js";
+import { spanWords } from "../domain/format.js";
 
 // Prices with trades on them, on TradingView Lightweight Charts. The same drawing serves the
 // app and the card in agent chat. Loaded through price-chart-lazy.tsx in the app.
@@ -305,7 +306,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
           <h3 id={`${id}-t`} className="text-lead font-semibold">
             {props.title}
             {last === undefined ? null : <span className="ml-3 font-normal num">{format(last[4])}</span>}
-            {moved === null ? null : <span className={cx("ml-2 text-note font-normal num", moved >= 0 ? "text-gain" : "text-loss")}>{pctText(moved)}</span>}
+            {moved === null ? null : <span className={cx("ml-2 text-note font-normal num", moved >= 0 ? "text-gain" : "text-loss")}>{pctText(moved)} <span className="text-text-2">in {spanWords(last === undefined || first === undefined ? 0 : last[0] - first[0])}</span></span>}
             {props.live === true ? (
               <span className="ml-3 align-middle text-note font-normal">
                 <Badge tone="accent" live>

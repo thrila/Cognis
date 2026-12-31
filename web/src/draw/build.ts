@@ -25,7 +25,7 @@ if (font === undefined) throw new Error("the styles have no Onest");
 for (const page of DRAWN_PAGES) {
   const body = await draw(page.path);
   const scripts = [...new Set([...scriptsOf(manifest, "index.html"), ...(page.path.startsWith("/app/") ? scriptsOf(manifest, "src/Workspace.tsx") : []), ...scriptsOf(manifest, page.script)])];
-  const html = drawnPage(template, { path: page.path, title: page.title, body, style: usedCss(styles, body), font, entry: `/${entry.file}`, scripts, css: `/${css}` });
+  const html = drawnPage(template, { path: page.path, title: page.title, pictured: page.pictured === true, body, style: usedCss(styles, body), font, entry: `/${entry.file}`, scripts, css: `/${css}` });
   const file = at(page.path === "/" ? "front.html" : `${page.path.slice(1)}.html`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, html);

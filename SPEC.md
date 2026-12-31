@@ -1102,13 +1102,41 @@ Asked for by the owner on 2026-12-31 ("log conected agent identityand compact se
 **Must**
 - Keep the name and version an agent gives when it connects, when it first came and when it was last here, and show them on Home.
 - Log what an agent does (its notes, notifications and strategies) under that name.
-- Home is a summary: what is running, the agent, what happened, what is moving, and four short actions. Each line opens the thing.
-  What happened is at most five items of two lines. A run in no trade that watches several markets says how many, not one of them.
+- Home is a summary: what is running, the agent, what happened, what is moving, and two actions. One number leads; space, not boxes, divides the rest (owner, 2026-12-31). Each line opens the thing.
+  What happened is at most four items of two lines. A run in no trade that watches several markets says how many, not one of them.
 - Set an agent up from Home in two presses, and copy a ready prompt in one.
 
 **Must never** (invariants)
 - MN-AG-1: An agent's name never decides what it may do. It is its own word, cut to one line of 60 characters.
 - MN-AG-2: Nobody sees the agents of another account.
+
+**Confirmed by owner:** the request, 2026-12-31. The "must never" list: not yet.
+
+## Shared links
+
+Asked for by the owner on 2026-12-31 ("page sharing dynamic OG images please").
+
+**Must**
+- A link pasted into a post or a chat shows a picture of 1200 by 630 made for its page, at `/og/<page>.png`:
+  a public profile's paper result with its line, a market's price with its last seven days, the first three of the
+  leaderboard, and a title for the venues, tapes, docs, lite paper and roadmap pages.
+- Results on a picture say they are simulated or on paper.
+- Every other address, and any failure, gets the site's general picture.
+- A drawn market or leaderboard picture is kept five minutes, a page's title a day, a profile's never.
+
+**Must never** (invariants)
+- MN-SH-1: A picture never shows anything its page does not show signed out. Runs, strategies, balances and the
+  workspace have no picture of their own.
+- MN-SH-2: Neither the page nor the picture tells a private profile from one that does not exist, and going private
+  counts from the next request here.
+- MN-SH-3: Nothing a person wrote (name, bio, strategy title) becomes markup in a page or a picture.
+
+**Known limits**
+- X, Telegram and others keep their own copy of a picture they have fetched. Going private does not take it back.
+- A name in letters our fonts do not have is shown as the handle.
+
+**Out of scope**
+- A public page for one strategy or one run. Pictures for Solana tokens.
 
 **Confirmed by owner:** the request, 2026-12-31. The "must never" list: not yet.
 
