@@ -42,6 +42,40 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — escape: a run on long bars traded at a price up to one bar old
+- **Type:** escape
+- **Found by:** a test with an agent given a user's words and the Cognis tools, on a local server with Garuda's real prices
+- **Introduced in:** the first executor. It took the last candle's close as the price now. Garuda sometimes leaves out the bar still forming.
+- **What happened:** a 4h paper run filled at 59.96 with SOL near 59.4, from a bar that closed 92 minutes before. Stops read the same price.
+- **Should have been caught by:** the test double, which always returned the forming bar.
+- **Fix and new check:** MN-EX-10; the newest 5m bar is read when the forming one is missing, and nothing trades when it cannot be read. Two tests in
+  executor.test.ts, both red with the old line put back. On the local server the same open run then showed 59.51, the newest 5m close.
+
+### 2026-12-31 — our own sign-in, five-day sessions, agents by name, a compact Home, notifications and toasts
+- **Type:** feature
+- **Spec:** "Sign-in with Privy" (MN-PV-7), MN-WEB-2 (changed), "Connected agents" (new, MN-AG-1 and 2), the installed app; owner asked for all of it
+  on 2026-12-31. The "must never" list of "Connected agents": not yet confirmed.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 4 | the new service missing from the Services type; a wrong import in a test |
+  | oxlint | yes | 10 | unused names, void operators, string spreads |
+  | build | yes | 1 | the sign-in page read `window` while drawn at build time |
+  | server tests | yes | 0 | 1,300 passed |
+  | web tests | yes | 0 | 225 passed |
+  | planted bugs | yes | 1 | the 60-character cut of an agent's name was not checked; an exact case was added |
+  | Stryker | yes | 5 left | 90.20% on service/agents.ts and dao/agents.ts, run with their own two test files only. Left: labels and trims |
+  | npm audit | yes | 0 | |
+  | looking at it | yes | 1 | Home's agent tile was wider than a phone |
+- **Shown to fail on a planted bug:** key expiry (server and browser), agent name, account and length, last-seen interval, toasts, return address, push offer,
+  push message to open pages. Each was broken by hand in a copy.
+- **Rules bent or disabled:** Stryker was not run on executor.ts, auth.ts or the web files.
+- **Not verified:** a whole sign-in with Google, X or email (needs the live address); a push arriving on a phone (the server has no push keys yet).
+  The agent test spoke MCP through a script, not a real client.
+- **Known, not fixed:** a new run judges the last closed bar at once, so it can open a trade on an old signal; Garuda's forming 4h bar can have a wrong open.
+- **Time:** not measured
+- **Proposed spec changes:** none
+
 ### 2026-12-31 — one sign-in button, through Privy
 - **Type:** fix
 - **Spec:** "Sign-in with Privy" (MN-PV-6, new) and "Web app"; owner: yes, 2026-12-31 ("ok jut remove them or use privy hook with it")

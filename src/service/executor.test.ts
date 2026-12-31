@@ -738,6 +738,52 @@ describe("MN-EX-3: crashes and races", () => {
   });
 });
 
+describe("the price a run trades at", () => {
+  // MN-EX-10. Found on 2026-12-31: Garuda left the forming 4h bar out, and a paper run filled at a price 92 minutes old.
+  const four = { ...ALWAYS, timeframe: "4h" };
+  const BAR = 14_400_000;
+  const flat = (time: number, price: bigint) => ({ time, open: price, high: price, low: price, close: price });
+  const world = () => {
+    const now = { five: 100n * 100_000_000n, forming: false, fails: false };
+    const d = deps();
+    const coarse = 100n * 100_000_000n;
+    const live = (_s: string, t: string) => {
+      const at = clock.now();
+      if (t === "5m") return now.fails ? Promise.reject(new Error("slow")) : Promise.resolve([flat(Math.floor(at / 300_000) * 300_000, now.five)]);
+      const open = Math.floor(at / BAR) * BAR;
+      const bars = Array.from({ length: 60 }, (_, i) => flat(open - (60 - i) * BAR, coarse));
+      return Promise.resolve(now.forming ? [...bars, flat(open, now.five)] : bars);
+    };
+    const over = { ...d, data: { ...d.data, live } };
+    return { now, s: new ExecutionService(over), x: new Executor(over) };
+  };
+  it("fills and stops at the newest price, whether or not the forming bar is there", async () => {
+    for (const forming of [false, true]) {
+      const { now, s, x } = world();
+      Object.assign(now, { five: 110n * 100_000_000n, forming });
+      const id = Value(Started, await s.start(U, { playbook: await clear(s, { ...four, name: `Four ${String(forming)}` }), mode: "paper", program: "squire" })).deployment;
+      await step(x, id);
+      const seen = Value(z.object({ position: z.object({ entry: z.string() }) }), await s.deployment(U, id));
+      expect(Number(seen.position.entry)).toBeCloseTo(110.055, 6);
+      now.five = 90n * 100_000_000n;
+      await step(x, id);
+      const after = await look(s, id);
+      expect(after.position).toBeNull();
+      expect(after.orders.map((o) => o.kind).sort()).toEqual(["close", "open"]);
+    }
+  });
+  it("waits rather than trade at an old price when the new one cannot be read", async () => {
+    const { now, s, x } = world();
+    now.fails = true;
+    const id = Value(Started, await s.start(U, { playbook: await clear(s, four), mode: "paper", program: "squire" })).deployment;
+    await step(x, id);
+    expect((await look(s, id)).orders).toEqual([]);
+    now.fails = false;
+    await step(x, id);
+    expect((await look(s, id)).position).toMatchObject({ side: "long" });
+  });
+});
+
 describe("market data", () => {
   it("asks Garuda at most 30 times a minute for prices, however many markets are in use, and forgets failures", async () => {
     let asked = 0;

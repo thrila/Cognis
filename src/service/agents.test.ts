@@ -49,6 +49,10 @@ describe("connected agents", () => {
   // MN-AG-1: whatever a client says, what is kept is one line of 1 to 60 characters, or nothing at all.
   it("keeps a short, plain name whatever it is told", async () => {
     const w = await world();
+    for (const [said, kept] of [["x".repeat(60), 60], ["x".repeat(61), 60], ["🦊".repeat(61), 60]] as const) {
+      expect(Array.from(await w.agents.nameOf(w.a, hello(said)))).toHaveLength(kept);
+    }
+    expect(await w.agents.nameOf(w.a, hello("  two\n lines\u0007 "))).toBe("two lines");
     await fc.assert(
       fc.asyncProperty(fc.oneof(fc.string({ unit: "binary", maxLength: 200 }), fc.anything()), async (name) => {
         const got = await w.agents.nameOf(w.a, hello(name));

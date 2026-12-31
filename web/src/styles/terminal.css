@@ -64,6 +64,11 @@
   background: var(--bg);
   padding: 12px 14px;
 }
+/* The prompts are cut to the tile's width: a grid otherwise grows to its longest line. */
+.agent-panel,
+.agent-panel > div {
+  grid-template-columns: minmax(0, 1fr);
+}
 .agent-panel {
   display: grid;
   gap: 16px;
@@ -117,6 +122,7 @@
 }
 .agent-asks {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   border-block: 1px solid var(--border);
 }
 .agent-asks li + li {

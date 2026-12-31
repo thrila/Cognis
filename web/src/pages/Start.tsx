@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { AskAgent } from "../components/agent.js";
+import { AgentPanel } from "./AgentPanel.js";
 import { VenueMark } from "../components/ui/VenueMark.js";
 import { PageHead } from "../components/controls.js";
 import { Starter } from "./Starters.js";
@@ -41,7 +42,12 @@ export function StartPage(props: { venue: Traded | null }): ReactNode {
     <div className="screen !gap-7">
       {stage.at !== "venue" ? null : (
         <>
-          <AskAgent title="What should your agent trade?" />
+          <section aria-labelledby="agent-h" className="panel max-w-3xl">
+            <h1 id="agent-h" className="display mb-4 text-giant leading-tight">
+              Let your agent do it
+            </h1>
+            <AgentPanel />
+          </section>
           <p className="mt-6 text-large text-text-2">Or set it up yourself</p>
         </>
       )}

@@ -673,6 +673,8 @@ on an account the user owns at the venue. It never holds funds.
 - MN-EX-8: At most one deployment is active on a venue account.
 - MN-EX-9: Cognis never closes a position it did not open; if one appears on the account, the
   deployment halts and says so.
+- MN-EX-10: A fill, a stop or a value never uses the close of a bar that ended while Garuda has a newer 5m price for that
+  market. When that price cannot be read, the market waits for the next step.
 
 **Validation**
 - The tape is cut in time order: four equal blocks, then a sealed last fifth. Round k sizes the
