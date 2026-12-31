@@ -246,6 +246,26 @@
   ::view-transition-new(root) {
     animation: page-fade 240ms ease-out both;
   }
+  /* Into a page the view moves closer, out of it the view moves back. */
+  [data-way="in"]::view-transition-old(root) {
+    animation-name: page-pass;
+  }
+  [data-way="in"]::view-transition-new(root) {
+    animation-name: page-near;
+  }
+  [data-way="out"]::view-transition-old(root) {
+    animation-name: page-drop;
+  }
+  [data-way="out"]::view-transition-new(root) {
+    animation-name: page-far;
+  }
+  ::view-transition-group(carried) {
+    animation-duration: 280ms;
+    animation-timing-function: var(--ease-out);
+  }
+  .page-head [data-carried] {
+    view-transition-name: carried;
+  }
   ::view-transition-group(frame),
   ::view-transition-group(topbar) {
     animation-duration: 1ms;
@@ -258,6 +278,18 @@
 }
 @keyframes page-in {
   from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes page-pass {
+  to { opacity: 0; transform: scale(1.03); }
+}
+@keyframes page-near {
+  from { opacity: 0; transform: scale(0.97); }
+}
+@keyframes page-drop {
+  to { opacity: 0; transform: scale(0.97); }
+}
+@keyframes page-far {
+  from { opacity: 0; transform: scale(1.03); }
 }
 @keyframes page-out {
   to { opacity: 0; }
@@ -483,7 +515,7 @@
 .chart-box:focus-visible {
   outline: 2px solid var(--accent-line);
   outline-offset: 4px;
-  border-radius: 6px;
+  border-radius: var(--r-item);
 }
 figure:fullscreen {
   display: flex;
@@ -531,7 +563,7 @@ figure:fullscreen .chart-canvas {
   align-items: center;
   padding: 8px 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   text-align: left;
 }
 button.setup-level:hover {

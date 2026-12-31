@@ -111,7 +111,9 @@ function Standouts(props: { all: readonly Reading[] }): ReactNode {
           <Link to={marketPath({ kind: "perp", ref: r.symbol })} className="panel standout">
             <span className="text-note text-text-2">{r.what}</span>
             <span className="flex items-center gap-3">
-              <TokenLogo symbol={r.symbol} logoUrl={null} size={32} />
+              <span className="inline-flex" data-carry={marketPath({ kind: "perp", ref: r.symbol })}>
+                <TokenLogo symbol={r.symbol} logoUrl={null} size={32} />
+              </span>
               <b className="text-lead font-semibold">{r.symbol}</b>
               <span className={`num ml-auto text-lead ${r.good === null ? "" : r.good ? "text-gain" : "text-loss"}`}>{r.value}</span>
             </span>
@@ -128,7 +130,9 @@ function Row(props: { a: FoundAsset; stat: LiveStat | undefined; busy: boolean; 
   const price = stat?.price ?? a.price_usd;
   return (
     <li className="find-row">
-      <TokenLogo symbol={a.symbol} logoUrl={a.logo} size={40} />
+      <span className="inline-flex" data-carry={marketPath(a)}>
+        <TokenLogo symbol={a.symbol} logoUrl={a.logo} size={40} />
+      </span>
       <span className="min-w-0">
         <span className="flex items-center gap-2 font-semibold">
           <Link to={marketPath(a)} className="truncate hover:underline">

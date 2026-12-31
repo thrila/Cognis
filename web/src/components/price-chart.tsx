@@ -300,7 +300,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
   const sides = new Set(marks.map((m) => m.kind));
   return (
     <figure aria-labelledby={`${id}-t`} aria-describedby={`${id}-s`}>
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
           <h3 id={`${id}-t`} className="text-lead font-semibold">
             {props.title}
@@ -316,7 +316,7 @@ export default function PriceChart(props: PriceChartProps): ReactNode {
           </h3>
           {props.about === undefined ? null : <p className="text-note text-text-2">{props.about}</p>}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
           {table ? null : (
             <div role="toolbar" aria-label={`Move ${props.title}`} className="flex">
               {props.day === undefined ? null : <IconButton icon={Layers} label="Day levels" pressed={layers} onClick={() => setLayers(!layers)} />}

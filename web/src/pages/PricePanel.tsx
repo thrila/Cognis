@@ -24,7 +24,7 @@ export function PricePanel(props: { title: string; symbol: string; timeframe: st
   const live = useLive();
   // While prices are streamed, only bars that closed are missing, and those can wait.
   usePolling(res, props.live === true, live ? 60_000 : 20_000);
-  if (res.state === "loading") return <Loading label="Loading prices" rows={5} />;
+  if (res.state === "loading") return <Loading label="Loading prices" rows={7} shape="chart" />;
   if (res.state === "error") return <Failure what="The price chart" error={res.error} retry={res.retry} />;
   const first = candles[0];
   const last = candles.at(-1);

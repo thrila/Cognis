@@ -193,9 +193,9 @@ export function Skeleton(props: { className: string }): ReactNode {
 }
 
 /** The same, for a page or a panel, as tall as `rows` of what is coming, and saying what it waits for. */
-export function Loading(props: { label: string; rows?: number }): ReactNode {
+export function Loading(props: { label: string; rows?: number; shape?: "rows" | "chart" }): ReactNode {
   return (
-    <div role="status" aria-live="polite" className="wait p-3" style={{ minHeight: 56 + 64 * ((props.rows ?? 5) - 1) }}>
+    <div role="status" aria-live="polite" className="wait p-3" data-shape={props.shape ?? "rows"} style={{ minHeight: 56 + 64 * ((props.rows ?? 5) - 1) }}>
       <Spinner size={36} />
       <p>{props.label}</p>
     </div>

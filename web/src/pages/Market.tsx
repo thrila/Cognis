@@ -53,7 +53,9 @@ export function MarketPage(props: { asset: string }): ReactNode {
     <div className="screen">
       <header className="page-head">
         <div className="flex min-w-0 items-center gap-4">
-          <TokenLogo symbol={symbol} logoUrl={a?.logo} size={52} />
+          <span className="inline-flex" data-carried>
+            <TokenLogo symbol={symbol} logoUrl={a?.logo} size={52} />
+          </span>
           <div className="min-w-0">
             <h1 className="display">{symbol}</h1>
             <p className="page-sub truncate">
