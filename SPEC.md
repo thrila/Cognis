@@ -139,7 +139,7 @@ Applies to every feature below.
 ## Scenarios and shocks
 
 **Must**
-- Apply five shock types (liquidity drain, price wick, rug pull, fake volume, stale feed) to
+- Apply five shock types (liquidity drain, price wick, rug pull, inflated volume, stale feed) to
   chosen pools from a start tick for a duration, or on the trigger "first position opened".
 - Ship four presets (Calm, Rug storm, Liquidity crunch, Bad data day) and hidden holdout
   schedules.
@@ -149,7 +149,7 @@ Applies to every feature below.
 - MN-SC-1: Outside a shock's pools and tick window, the world is identical to the no-shock
   world.
 - MN-SC-2: Stale feed changes only what the strategy sees, never the shadow pool.
-- MN-SC-3: Fake volume changes only reported volume, never reserves.
+- MN-SC-3: Inflated volume (`fake_volume` in files) changes only reported volume, never reserves.
 - MN-SC-4: A saved scenario version never changes.
 - MN-SC-5: A holdout's shock schedule is never returned to the caller before its run ends.
 

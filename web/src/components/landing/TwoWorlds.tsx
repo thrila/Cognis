@@ -29,7 +29,7 @@ export function TwoWorlds() {
               Then break it on purpose.
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted">
-              The stress lab replays recorded Solana pools and injects a rug pull, a drain, a wick, fake volume or a dead feed. Simulated example: naive <code className="font-mono text-text">strat@1</code> looks
+              The stress lab replays recorded Solana pools and injects a rug pull, a drain, a wick, inflated volume or a dead feed. Simulated example: naive <code className="font-mono text-text">strat@1</code> looks
               profitable on a calm tape and breaks under stress; your agent reads the diagnostics, writes{' '}
               <code className="font-mono text-text">strat@2</code>, and runs it again.
             </p>

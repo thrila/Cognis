@@ -57,7 +57,7 @@ export function TapeRows(props: { tapes: readonly Tape[]; now: number }): ReactN
           <span className="font-medium">{t.name}</span>
           <Badge tone={t.status === "done" ? "neutral" : "gain"} live={t.status !== "done"}>{t.status === "done" ? "Finished" : "Recording"}</Badge>
           <span className="text-note text-text-2 num">
-            {t.pools.length} pools · {t.last_tick === null ? "nothing yet" : `${tickClock(t.last_tick + 1)} long`} · {isSynthetic(t.started_at) ? "made up for testing" : ago(t.started_at, props.now)}
+            {t.pools.length} pools · {t.last_tick === null ? "nothing yet" : `${tickClock(t.last_tick + 1)} long`} · {isSynthetic(t.started_at) ? "simulated" : ago(t.started_at, props.now)}
           </span>
         </li>
       ))}

@@ -40,7 +40,7 @@ export interface Draft {
   readonly name: string;
   readonly events: readonly DraftEvent[];
 }
-/** A made-up book for when none was read: $2k within 0.1%, $10k within 0.5%, $40k within 2%. */
+/** A simulated book for when none was read: $2k within 0.1%, $10k within 0.5%, $40k within 2%. */
 export const PLAIN_BOOK: readonly Band[] = [
   { within_pct: 0.1, bid_usd: 2_000, ask_usd: 2_000 },
   { within_pct: 0.5, bid_usd: 10_000, ask_usd: 10_000 },
@@ -68,7 +68,7 @@ export function draftOf(spec: unknown): Draft | null {
 
 const POINTS = 48;
 const START = 0.32;
-/** The outline of a scenario on a quiet made-up line: `[before, after]` heights to draw it small. */
+/** The outline of a scenario on a quiet simulated line: `[before, after]` heights to draw it small. */
 export function sketchOf(d: Draft | null): { readonly line: readonly number[]; readonly broken: readonly (readonly [number, number])[] } {
   const line = Array.from({ length: POINTS }, (_, i) => 1 + 0.012 * Math.sin(i / 2.1) + 0.008 * Math.sin(i / 0.9));
   const broken: [number, number][] = [];

@@ -148,7 +148,7 @@ export function useScenarioBuilderPage(): { canvas: ReactNode; inspector: ReactN
       </header>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Name" hint={`${String(draft.name.length)} / ${String(LIMITS.name)}`}>
-          {(id) => <input id={id} className={FIELD} value={draft.name} maxLength={LIMITS.name + 10} placeholder="Rug after a fake pump" onChange={(e) => change((d) => ({ ...d, name: e.target.value }))} />}
+          {(id) => <input id={id} className={FIELD} value={draft.name} maxLength={LIMITS.name + 10} placeholder="Rug after a sudden pump" onChange={(e) => change((d) => ({ ...d, name: e.target.value }))} />}
         </Field>
         <Field label="Tape" hint={draft.shocks.length > 0 ? "Remove the shocks to pick another tape." : undefined}>
           {(id) => (

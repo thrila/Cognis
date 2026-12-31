@@ -42,6 +42,19 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2026-12-31 — say simulated, inflated or paper, never "fake" or "made up"
+- **Type:** fix
+- **Spec:** wording of the shock list only; owner confirmed: asked for on 2026-12-31 (the words do not build trust)
+- **What changed:** the words on every screen, in agent replies, the README and the lite paper (its PDF was printed again). The saved kind `fake_volume` keeps its
+  name in files and in the tools: saved scenarios use it. Posts already on X were left.
+- **Gates and what each caught:** a new check in styles.test.ts reads every screen, reply, skill and the paper; on its first run it caught one line missed by hand
+  (PoolChart.tsx). tsc, oxlint, both full suites, the web build and npm audit: 0.
+- **Shown to fail on a planted bug:** yes, by that missed line.
+- **Rules bent or disabled:** none
+- **Not verified:** the new PDF by eye; it has the same 11 pages and one sentence differs.
+- **Time:** under an hour
+- **Proposed spec changes:** none
+
 ### 2026-12-31 — trade size by Kelly, and paper hedges
 - **Type:** feature
 - **Spec:** "Sizing shown live, by Kelly" and "Hedging" (built; how each was built added); owner confirmed: yes, 2026-12-31 ("Yes, build them").

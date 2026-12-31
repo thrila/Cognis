@@ -14,7 +14,7 @@ const SHOCKS = [
   ['Rug pull', "Takes 98% of the pool's quote reserve and keeps it gone until the tape ends. Selling out costs almost everything."],
   ['Liquidity drain', 'Pulls a share of both reserves over a few ticks, so every trade moves the price more.'],
   ['Price wick', 'Pushes the price up or down over a few ticks, then lets it recover part of the way.'],
-  ['Fake volume', 'Inflates the volume a strategy sees without real trades behind it: bait for volume-chasing rules.'],
+  ['Inflated volume', 'Raises the volume a strategy sees without real trades behind it: bait for volume-chasing rules.'],
   ['Stale feed', 'Repeats old data for one or more pools for a while. A strategy should not trade on it.'],
 ] as const;
 

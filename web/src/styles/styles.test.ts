@@ -27,6 +27,18 @@ describe("one look", () => {
     // 16px keeps an iPhone from zooming into a field.
     expect(found(/font-size: (?!16px)\d+px|border-radius: (?!999px)\d+px/g, ["styles/tokens.css"])).toEqual([]);
   });
+  // The owner's rule: say paper, simulated or inflated. `fake_volume` is a saved kind and is never shown.
+  it("never says fake or made up to a reader, on a screen, to an agent or in the paper", () => {
+    const words = /\bfake|\bmade[- ]up\b/i;
+    const code = (text: string): string => text.replaceAll("fake_volume", "").split("\n").filter((l) => !/^\s*(\/\/|\/?\*)/.test(l)).join("\n");
+    const files = ["src", "../src", "../plugins", "../design/paper"].flatMap((dir) => {
+      const root = fileURLToPath(new URL(`../../${dir}/`, import.meta.url));
+      return readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => /\.(tsx?|md|html)$/.test(f) && !/\.test\./.test(f)).map((f) => ({ f: `${dir}/${f}`, text: readFileSync(`${root}${f}`, "utf8") }));
+    });
+    expect(files.length).toBeGreaterThan(200);
+    expect(files.filter(({ text }) => words.test(code(text).replace(/data:[\w/+-]+;base64,[A-Za-z0-9+/=]+/g, ""))).map(({ f }) => f)).toEqual([]);
+  });
+
   it("has the sizes /app/ui changes", () => {
     const all = vars(tokens);
     for (const [n, v] of Object.entries(TYPE)) expect(all[`--fs-${n}`]).toBe(`${String(v)}px`);

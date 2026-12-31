@@ -17,7 +17,7 @@ export function PoolScenariosPage(props: { search: string }): ReactNode {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-head font-semibold leading-[26px]">Recorded pools</h1>
-          <p className="text-text-2">Rug pulls, drained liquidity and fake volume, played over a Solana pool as it was recorded.</p>
+          <p className="text-text-2">Rug pulls, drained liquidity and inflated volume, played over a Solana pool as it was recorded.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button kind="ghost" icon={Plus} href="/app/scenarios/pools/new">

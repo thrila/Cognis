@@ -93,10 +93,10 @@ export function marketToShow(placed: readonly { readonly at: number | null }[], 
   return met ?? [...universe].sort((x, y) => traded(y) - traded(x))[0];
 }
 
-/** Why made-up prices cannot be played on this file, or null: they come with no volume (MN-WL-1), and a market it reads needs prices too. */
+/** Why simulated prices cannot be played on this file, or null: they come with no volume (MN-WL-1), and a market it reads needs prices too. */
 function unplayable(p: Playbook, s: MarketScenario): AppError | null {
   if (s.prices.length === 0) return null;
-  if (usesOf(p).volume) return appError("invalid_input", "this file reads volume, and made-up prices have none", { path: "scenario", fix: "use a scenario made of events: moves, gaps, wicks and the rest keep the real volume" });
+  if (usesOf(p).volume) return appError("invalid_input", "this file reads volume, and simulated prices have none", { path: "scenario", fix: "use a scenario made of events: moves, gaps, wicks and the rest keep the real volume" });
   const without = readsOf(p).find((x) => !s.prices.some((q) => q.symbol === x));
   return without === undefined ? null : appError("invalid_input", `this file also reads ${without}, which has no prices in this scenario`, { path: "scenario.prices", fix: `add prices for ${without}` });
 }
