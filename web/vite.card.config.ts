@@ -8,9 +8,13 @@ import { defineConfig, type Plugin } from 'vite';
 const oneFile = (): Plugin => ({
   name: 'one-file',
   enforce: 'post',
-  generateBundle(_options, bundle) {
+  // Last, so that Vite has filled in its own marks in the code first.
+  generateBundle: { order: 'post', handler(_options, bundle) {
     const page = bundle['card.html'];
     if (page === undefined || page.type !== 'asset') throw new Error('card.html was not built');
+    // A piece the page would fetch later never arrives, and React then clears the whole card.
+    const pieces = Object.values(bundle).filter((f) => f.type === 'chunk');
+    if (pieces.length !== 1 || pieces.some((f) => f.code.includes('__VITE_PRELOAD__'))) throw new Error(`the card must be one script, and was built as ${pieces.length}: ${pieces.map((f) => f.fileName).join(', ')}`);
     let html = String(page.source);
     for (const [name, file] of Object.entries(bundle)) {
       if (file === page) continue;
@@ -26,7 +30,7 @@ const oneFile = (): Plugin => ({
     }
     if (/\s(src|href)="\/assets/.test(html)) throw new Error('the card still points at another file');
     page.source = html;
-  },
+  } },
 });
 
 export default defineConfig({
@@ -40,6 +44,6 @@ export default defineConfig({
     modulePreload: false,
     cssCodeSplit: false,
     assetsInlineLimit: 0,
-    rolldownOptions: { input: fileURLToPath(new URL('./card.html', import.meta.url)) },
+    rolldownOptions: { input: fileURLToPath(new URL('./card.html', import.meta.url)), output: { codeSplitting: false } },
   },
 });
