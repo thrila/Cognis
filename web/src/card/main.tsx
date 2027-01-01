@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Component, StrictMode, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { z } from "zod";
 import { Backtest, Basket, Board, Chart, Comparison, Deployment, DeploymentDetail, Hunt, HuntDetail, HuntPreview, Inspection, MarketAlert, Match, OptimisePart, PatternLook, Phases, Portfolio, Programs, SetupRead, Readiness, RecordCheck, ScenarioRun, StartedRun, StoppedRun, Sweep, Validation, VariablesSet } from "../api/schemas.js";
@@ -401,6 +401,19 @@ function draw(kind: string, data: unknown, prices: z.infer<typeof Chart> | null)
   }
 }
 
+const NOTHING = <p className="text-text-2">There is nothing to draw for this one. The answer is in the chat.</p>;
+
+/** Without this, one part that fails to draw leaves the chat an empty box. */
+class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+  override render(): ReactNode {
+    return this.state.failed ? NOTHING : this.props.children;
+  }
+}
+
 function Drawn(props: { result: ToolResult; say: ((text: string) => void) | null }): ReactNode {
   const { say } = props;
   if (props.result.isError === true) return <p className="text-text-2">{props.result.content.find((c) => c.type === "text")?.text ?? "That did not work."}</p>;
@@ -411,11 +424,11 @@ function Drawn(props: { result: ToolResult; say: ((text: string) => void) | null
   } catch {
     body = null;
   }
-  if (body === null) return <p className="text-text-2">There is nothing to draw for this one. The answer is in the chat.</p>;
+  if (body === null) return NOTHING;
   const asks = say === null || !e.success ? [] : asksFor(e.data.kind, e.data.data);
   return (
     <>
-      {body}
+      <Guard>{body}</Guard>
       {asks.length === 0 || say === null ? null : (
         <div role="group" aria-label="Ask next" className="asks">
           {asks.map((a) => (

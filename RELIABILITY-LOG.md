@@ -42,6 +42,19 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2027-01-01 — escape: cards with a bar chart or a coin mark were blank in chats
+- **Type:** escape
+- **Found by:** the owner, in an MCP client; reproduced with the live card page and a real backtest result in a sandboxed frame with no network
+- **Introduced in:** at the latest "draw public pages at build time, split app scripts" (0e4d7a9), which loads the bar chart and coin marks later
+- **What was wrong:** the card's build split those into scripts of their own, then pasted them into the page, where the card could not load them. It
+  also ran before Vite filled in its own marks, so the first such card threw `__VITE_PRELOAD__ is not defined`, and React cleared the page to
+  nothing. Every backtest card was blank. Cards without those parts drew.
+- **Should have been caught by:** looking at each kind of card after that change. The build's own check only looked for `/assets` links.
+- **Fix and new check:** the card builds as one script; the build stops if there is more than one or a Vite mark is left; a part that throws now
+  leaves a line of text, not an empty box. `web/src/card/one-file.test.ts` builds the card and failed on the old setup. The guard caught the
+  second fault (the unfilled mark) while the first was being fixed.
+- **Not verified:** the card inside a real chat client. The fallback text was not seen on a planted throw. Browser: the app's built-in one.
+
 ### 2026-12-31 — escape: robots.txt kept X from reading a market's link
 - **Type:** escape
 - **Found by:** the check on the live site right after the deploy
