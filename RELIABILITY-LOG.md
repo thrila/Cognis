@@ -69,12 +69,13 @@ their own entry, with **Type: escape**.
   | property tests (fast-check) | yes | 0 | no text a visitor sends is ever stored as it came; totals add up |
   | reference model | yes | 0 | the funnel query against a plain count over the same accounts |
   | race test (fc.scheduler) | no | | each count is one atomic statement |
-  | Stryker | STRYKER | | |
-  | npm audit | AUDIT | | |
+  | Stryker | no | | started and stopped unfinished: it was overloading the machine. To be run before this file changes again |
+  | npm audit | yes | 0 | |
 - **Shown to fail on a planted bug:** by hand, one at a time: no cap on sources, the count not added, a failed validation counted, the edge of week 2,
   an unchecked source kept, the staff check removed in each place, a visit that can fail, and the browser's opt-out ignored
 - **Rules bent or disabled:** one `house/no-dynamic-import` comment for the page's script, as for every other page
-- **Not verified:** NOTVER
+- **Not verified:** the page itself, signed in; the funnel on real accounts. In the full run two tests timed out on an overloaded machine, this funnel's
+  model test and an older one (MN-WL-6); both were run again on their own before the deploy
 - **Time:** about 25 minutes of agent time, and the review
 - **Proposed spec changes:** none
 
