@@ -491,7 +491,19 @@ const HedgeOffer = z.object({
 export type HedgeOffer = z.infer<typeof HedgeOffer>;
 export const Exposure = z.object({ paper: NetView, venue: NetView.nullable(), hedge: HedgeView.nullable(), offer: z.union([HedgeOffer, z.object({ ok: z.literal(false), why: z.string() })]).nullable(), choices: z.array(z.string()), note: z.string() });
 export type Exposure = z.infer<typeof Exposure>;
+export const SignalCheck = z.object({
+  name: z.string(),
+  /** Null when the file ended before it got to it. */
+  on: z.boolean().nullable(),
+  any: z.boolean(),
+  parts: z.array(z.object({ left: z.string().nullable(), op: z.string(), right: z.string().nullable(), a: z.number().nullable(), b: z.number().nullable(), yes: z.boolean() })),
+});
+export type SignalCheck = z.infer<typeof SignalCheck>;
+/** One market's signals at its last closed bar. */
+export const Waiting = z.object({ symbol: z.string(), bar: z.number(), signals: z.array(SignalCheck) });
+export type Waiting = z.infer<typeof Waiting>;
 export const DeploymentDetail = Deployment.extend({
+  waiting: z.array(Waiting).default([]),
   sizing: TradeSizing,
   orders: z.array(z.object({ id: z.string(), kind: z.string(), side: z.string(), size: z.string(), status: z.string(), price: z.string().nullable(), pnl: z.string().nullable(), reason: z.string(), note: z.string().nullable(), created_at: z.number() })),
   events: z.array(z.object({ at: z.number(), kind: z.string(), text: z.string() })),

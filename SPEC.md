@@ -599,6 +599,28 @@ queue ahead of an order.
 
 **Confirmed by owner:** asked for on 2026-12-28; the "must never" list: not yet
 
+## What a run is waiting for
+
+**Must**
+- Show, for each market of a strategy file that holds no trade, every signal at the last closed bar: on, off,
+  or not reached, and the numbers it compares ("heat 42.5, needs < 38").
+- Show it on the run's page, in its card, and to agents in `get_deployment` as `waiting`.
+- Write one line to the log when bars were looked at and no trade was asked for: which signals are on, where.
+- Say a reason for waiting once, with every market it is true of.
+
+**Must never** (invariants)
+- MN-WF-1: Looking changes no trade: with or without it, the same bars give the same orders and the same counters.
+- MN-WF-2: The signals of someone else's file are never shown to those who only follow it.
+- MN-WF-3: These lines never crowd out the log: at most one an hour for each run.
+- MN-WF-4: A number that could not be worked out is shown as missing, never as a number.
+
+**Out of scope**
+- Which signals an order needs together: the file decides that, and it is not guessed at.
+- Strategies saved as rules before files, and files that judge new tokens.
+- A signal whose test is not made of plain comparisons, or mixes `and` with `or`: on or off only.
+
+**Confirmed by owner:** asked for on 2027-01-02; the "must never" list: not yet
+
 ## Market scenarios (what if)
 
 **Must**

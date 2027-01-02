@@ -144,7 +144,7 @@ function build(source: string, params: Readonly<Record<string, unknown>>): Token
   const steps = r.main();
   if (r.budget.sides.size === 0) throw new ScriptError({ line: 1, column: 1 }, "the file never buys: call buy(stop=...) in on_token()");
   const { signals } = r.budget;
-  const run: Run = { tape: NO_TAPE, i: 0, symbol: "", side: 0, held: 0, profit: 0, slots: new Float64Array(r.budget.slots), act: NOTHING, bad: 0, signs: 0, notes: [], facts: new Float64Array(0), peak: 0 };
+  const run: Run = { tape: NO_TAPE, i: 0, symbol: "", side: 0, held: 0, profit: 0, slots: new Float64Array(r.budget.slots), act: NOTHING, bad: 0, signs: 0, notes: [], tell: null, facts: new Float64Array(0), peak: 0 };
   const at = (facts: Float64Array, p: TokenPosition | null): string[] => {
     run.facts = facts;
     run.side = p === null ? 0 : 1;

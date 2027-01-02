@@ -72,6 +72,7 @@ function hushed(p: Playbook): Playbook {
         const { act } = script.read(...a);
         return { act: act.kind === "go" ? { kind: "go", ask: { ...act.ask, because: [] } } : act, signals: [], notes: [] };
       },
+      checks: () => [],
     },
   };
 }
@@ -181,7 +182,7 @@ export class Executor {
     }
 
     const under = carrying(account, policy, c.hedges);
-    const step = decide({ playbook, rules, policy: under.policy, markets, others, account: under.account, memory: state.memory, now, log: true });
+    const step = decide({ playbook, rules, policy: under.policy, markets, others, account: under.account, memory: state.memory, now, log: true, look: true });
     const { action } = step;
     c.log.push(...step.log);
     const next = this.seen({ ...state, memory: step.memory }, account, price, action.why);

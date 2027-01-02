@@ -129,6 +129,29 @@ def on_bar():
     expect(log.value.steps.map((s) => s.kind)).toEqual(["fill", "decision"]);
     expect(JSON.stringify([log.value, await execution.deployment(BUYER, run.deployment)])).not.toContain("private");
   });
+  it("MN-WF-2: shows the owner what each signal waits for, and a follower nothing of it", async () => {
+    const source = `name = "Mine"
+timeframe = "1h"
+universe = ["SOL"]
+def on_bar():
+    if signal("private signal", close > close[1]) and not position.open:
+        go_long(stop=1.5, target=3)
+`;
+    const { id, playbook } = await put({}, { source });
+    value(Status, await listings.ask(BUYER, id, ""));
+    await listings.answer(AUTHOR, id, { user: BUYER, allow: true });
+    const theirs = value(z.object({ deployment: z.string() }), await listings.follow(BUYER, id));
+    const [ref = "", version = "1"] = playbook.split("@");
+    const own = value(z.object({ deployment: z.string() }), await execution.start(AUTHOR, { playbook: { id: ref, version: Number(version) }, mode: "paper" }));
+    clock.advance(60_000);
+    await executor.tick(theirs.deployment);
+    await executor.tick(own.deployment);
+    const Seen = z.object({ position: z.null(), waiting: z.array(z.object({ symbol: z.string(), signals: z.array(z.object({ name: z.string(), on: z.boolean().nullable(), parts: z.array(z.object({ left: z.string().nullable(), right: z.string().nullable() })) })) })) });
+    expect(value(Seen, await execution.deployment(AUTHOR, own.deployment)).waiting).toMatchObject([{ symbol: "SOL", signals: [{ name: "private signal", on: false, parts: [{ left: "close", right: "close[1]" }] }] }]);
+    expect(value(Seen, await execution.deployment(BUYER, theirs.deployment)).waiting).toEqual([]);
+    const row = await db.prepare("SELECT state_json FROM deployments WHERE id = ?").bind(theirs.deployment).first();
+    expect(JSON.stringify(row)).not.toContain("private");
+  });
   it("MN-LB-2: runs on paper only, shows trades and not rules, and only once let in", async () => {
     const { id, playbook } = await put();
     const ref = { id: playbook.split("@")[0] ?? "", version: 1 };
