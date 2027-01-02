@@ -844,3 +844,15 @@ export const SeenAgent = z.object({ name: z.string(), version: z.string().nullab
 export type SeenAgent = z.infer<typeof SeenAgent>;
 export const TelegramCode = z.object({ code: z.string(), expires_at: z.number(), send: z.string() });
 export type TelegramCode = z.infer<typeof TelegramCode>;
+
+const Steps = z.object({ signed_up: z.number(), agent: z.number(), tested: z.number(), validated: z.number(), paper: z.number(), week2: z.number(), week2_of: z.number(), week2_early: z.number() });
+export type Steps = z.infer<typeof Steps>;
+export const Growth = z.object({
+  from: z.number(),
+  to: z.number(),
+  funnel: Steps,
+  sources: z.array(Steps.extend({ source: z.string(), visits: z.number() })),
+  weeks: z.array(Steps.extend({ week: z.number() })),
+  days: z.array(z.object({ day: z.number(), visits: z.number() })),
+});
+export type Growth = z.infer<typeof Growth>;
