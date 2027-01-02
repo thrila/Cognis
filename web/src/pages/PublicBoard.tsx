@@ -29,7 +29,7 @@ export function PublicBoardPage() {
           Build one
         </Link>
       </div>
-      <p className="mt-10 max-w-2xl text-note leading-5 text-muted">All results are simulated. A good past says nothing certain about what comes next. Listed strategies run on paper only.</p>
+      <p className="mt-10 max-w-2xl text-note leading-5 text-muted">Results on live prices, with simulated money. Past results don&rsquo;t promise future ones.</p>
     </div>
   );
 }

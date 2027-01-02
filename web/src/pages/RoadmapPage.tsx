@@ -12,7 +12,7 @@ export function RoadmapPage() {
     <Page>
       <header className="max-w-3xl">
         <h1 className="display text-display">Earn each step, then take the next</h1>
-        <p className="mt-5 text-large leading-7 text-muted">There are no dates. Each stage opens when its gate is met.</p>
+        <p className="mt-5 text-large leading-7 text-muted">Proof first, then live trading, then agents that run it for you. Each stage opens when its gate is met.</p>
       </header>
 
       <ol className="m-0 mt-14 list-none p-0">
@@ -51,7 +51,7 @@ export function RoadmapPage() {
 
       <section aria-labelledby="honest-title" className="mt-20 max-w-3xl">
         <h2 id="honest-title" className="text-title font-semibold tracking-tight">
-          What is not true yet
+          Where things stand
         </h2>
         <ul className="mt-5 list-disc space-y-2 pl-5 text-large leading-7 text-muted">
           {NOT_YET.map((t) => (

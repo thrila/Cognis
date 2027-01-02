@@ -562,33 +562,6 @@ a.glass-card:hover {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 -.62'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   opacity: 0.5;
 }
-.tape {
-  overflow: hidden;
-  margin-top: 28px;
-  border-block: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-size: var(--fs-small);
-  line-height: 34px;
-  color: var(--text-2);
-}
-.tape > div {
-  display: flex;
-  width: max-content;
-}
-.tape p {
-  display: flex;
-  margin: 0;
-}
-.tape span {
-  padding: 0 14px;
-  white-space: nowrap;
-}
-.tape b {
-  font-weight: 500;
-}
-.tape [data-won] b {
-  color: var(--accent-text);
-}
 @media (prefers-reduced-motion: no-preference) {
   .stripe {
     stroke-dasharray: 1 1;
@@ -603,9 +576,6 @@ a.glass-card:hover {
   .flaps span {
     transform-origin: 50% 50%;
     animation: flap 420ms ease-in backwards;
-  }
-  .tape > div {
-    animation: tape 90s linear infinite;
   }
   .tape:hover > div {
     animation-play-state: paused;
@@ -624,7 +594,4 @@ a.glass-card:hover {
 }
 @keyframes flap {
   from { transform: rotateX(-90deg); }
-}
-@keyframes tape {
-  to { transform: translateX(-50%); }
 }

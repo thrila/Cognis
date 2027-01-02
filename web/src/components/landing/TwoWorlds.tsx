@@ -26,12 +26,12 @@ export function TwoWorlds() {
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="rise max-w-2xl">
                         <h2 id="two-worlds-title" className="display text-title">
-              Then break it on purpose.
+              Ready for the worst day.
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted">
-              The stress lab replays recorded Solana pools and injects a rug pull, a drain, a wick, inflated volume or a dead feed. Simulated example: naive <code className="font-mono text-text">strat@1</code> looks
-              profitable on a calm tape and breaks under stress; your agent reads the diagnostics, writes{' '}
-              <code className="font-mono text-text">strat@2</code>, and runs it again.
+              The stress lab replays recorded Solana pools and adds a rug pull, a drain, a wick, inflated volume or a dead feed. In this example <code className="font-mono text-text">strat@1</code> looks
+              good on a calm tape, your agent reads what stress does to it, writes{' '}
+              <code className="font-mono text-text">strat@2</code>, and it holds.
             </p>
           </div>
 

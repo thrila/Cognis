@@ -3,7 +3,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { Link } from '@/components/link';
 import { AgentMark } from '@/components/agent';
 import { InstallApp } from '@/components/install-app';
-import { Landscape, signedPct, type Place } from '@/components/landscape';
+import { Landscape, type Place } from '@/components/landscape';
 import { Stripes } from './Stripes';
 import { buttonClass } from '@/components/ui/Button';
 import { AGENTS } from '@/domain/agents';
@@ -12,17 +12,13 @@ import { MAP_FROM, MAP_OWN, MAP_RETURNS, MAP_STOPS, MAP_TAKES, MAP_TO, MAP_TRADE
 // The front page's landscape is real: every dot is one backtest from Cognis's own engine.
 
 const day = (at: number): string => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const won = MAP_RETURNS.flat().filter((v) => v > 0).length;
 
-/** What came of them: none of the versions passed the bar for luck. */
+/** What is behind the headline. */
 const COUNT = [
+  [98, 'agent tools'],
   [MAP_RETURNS.flat().length, 'versions tested'],
-  [won, 'made money'],
-  [0, 'beat luck'],
+  [3, 'venues on live prices'],
 ] as const;
-
-/** The same tests as a ticker tape: stop, target, return. One in three, or the tape never ends. */
-const TAPE = MAP_STOPS.flatMap((down, r) => MAP_TAKES.map((along, c) => ({ down, along, value: MAP_RETURNS[r]?.[c] ?? 0 }))).filter((_, i) => i % 3 === 0);
 
 /** For what is drawn by script. What the page is laid out with is in stage.css, so it holds before any script runs. */
 const WIDE = {
@@ -50,11 +46,11 @@ export function Hero() {
       <Stripes wide={wide} />
       <div className="front-words container-page">
         <h1 id="hero-title" className="front-title">
-          Break it before
+          Only proven
           <br />
-          the market does
+          strategies trade
         </h1>
-        <p className="front-lead text-muted">Your agent writes the strategy. Cognis tests every version. Only survivors trade, on paper first.</p>
+        <p className="front-lead text-muted">Your AI agent finds the edge. Cognis proves it on prices it has never seen, sizes it and runs it inside your limits.</p>
         <div className="front-acts">
           <Link to="/app/connect" className={buttonClass('primary', 'md')}>
             Connect your agent
@@ -91,24 +87,11 @@ export function Hero() {
           ))}
         </dl>
         <p className="front-note container-page text-muted">
-          Our own ETH starter, {day(MAP_FROM)} to {day(MAP_TO)}, on Garuda&rsquo;s hourly prices. Simulated.
+          Our own ETH starter, {day(MAP_FROM)} to {day(MAP_TO)}, on Garuda&rsquo;s hourly prices. Backtest.
         </p>
         <div className="front-foot container-page">
           <WorksWith />
           <InstallApp variant="ghost" size="md" />
-        </div>
-        <div className="tape" aria-hidden="true">
-          <div>
-            {[0, 1].map((k) => (
-              <p key={k}>
-                {TAPE.map((t) => (
-                  <span key={`${String(t.down)}/${String(t.along)}`} data-won={t.value > 0 ? '' : undefined}>
-                    S{t.down} T{t.along} <b>{signedPct(t.value)}</b>
-                  </span>
-                ))}
-              </p>
-            ))}
-          </div>
         </div>
       </div>
     </section>

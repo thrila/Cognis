@@ -42,6 +42,22 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2027-01-02 — stronger public copy, live trading before hosted agents, and a lite paper built on guarantees
+- **Type:** docs (words, one counter and the default line on a chart; nothing the product decides)
+- **Spec:** none; asked for by the owner: confident language, and live trading ahead of hosted agents
+- **What:** the front page, roadmap, lite paper (site and PDF), share texts and link picture. The paper has a chapter of six guarantees, each with why it holds.
+- **Measured, and not claimed:** whether strategies our validation passes do better afterwards. Planned before the run: 921 versions of seven starters on
+  eleven coins, Garuda 4h bars, the last fifth kept from the gate. Passed (71) averaged +0.18 R a trade afterwards, turned away (364) +0.02 R; the 90%
+  range of the difference, resampled by strategy and coin, was -0.06 to +0.36, so it is not shown. Picking by best backtest did as well (+0.22 R). None of
+  769 accounts at 1% risk broke the firm's limits with the guardrails on, and one did with them off. No public page uses these numbers.
+- **Gates and what each caught:** tsc, oxlint and the web tests; see the pull request. The paper's own test holds the site and the PDF to the same words, and
+  the PDF's roadmap and guarantees are now read from the site's data.
+- **Shown to fail on a planted bug:** no new test
+- **Rules bent or disabled:** none
+- **Not verified:** the sizing formula on page 5 is the known result for many small bets with a known edge, derived again by hand, not simulated
+- **Time:** about two hours, much of it an overloaded machine
+- **Proposed spec changes:** none
+
 ### 2027-01-02 — lite paper, roadmap and a design for hosted agents
 - **Type:** docs
 - **Spec:** none; nothing in the product behaves differently

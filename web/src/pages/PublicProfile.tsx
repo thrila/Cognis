@@ -46,7 +46,7 @@ export function PublicProfilePage({ handle }: { readonly handle: string }): Reac
           Test your own strategy
         </Link>
       </header>
-      {books.length === 0 ? <p className="display border-t border-border pt-8 text-title">No paper runs yet.</p> : <Books books={books} />}
+      {books.length === 0 ? <p className="display border-t border-border pt-8 text-title">No runs yet.</p> : <Books books={books} />}
       <p className="text-note text-muted">{p.note}</p>
     </div>
   );

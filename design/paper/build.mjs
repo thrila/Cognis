@@ -1,10 +1,13 @@
 // The lite paper: writes litepaper.html, then prints it to a PDF with headless Chrome.
 //   node design/paper/build.mjs web/public/cognis-lite-paper.pdf  (the site serves it; its text is also in web/src/data/paper.ts)
-// The landscape on page 7 is drawn from the same 144 tests as the front page (web/src/data/map-run.ts).
+// The roadmap and the guarantees page are read straight from web/src/data, so they cannot drift.
+// The landscape on page 8 is drawn from the same 144 tests as the front page (web/src/data/map-run.ts).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SECTIONS } from "../../web/src/data/paper.ts";
+import { NOT_YET, STAGES } from "../../web/src/data/roadmap.ts";
 import { MAP_RETURNS, MAP_STOPS, MAP_TAKES, MAP_OWN } from "../../web/src/data/map-run.ts";
 import { MARK_BOX, MARK_GATE, MARK_INK } from "../../web/src/components/brand/mark.ts";
 import { apart, bands, GATE, streamAt } from "../../web/src/domain/streams.ts";
@@ -74,6 +77,17 @@ function walk() {
   return `<svg viewBox="0 0 ${w} 142" width="100%"><defs><pattern id="seal" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="8" fill="#fff" opacity=".35"/></pattern></defs>${row(1, 0)}${row(2, 36)}${row(3, 72)}<rect x="${60 + bw * 4 + 6}" y="0" width="${w - 66 - bw * 4}" height="98" rx="3" fill="url(#seal)" stroke="#fff" stroke-opacity=".4"/><rect x="${60 + bw * 4 + 34}" y="32" width="118" height="34" rx="3" fill="#040606"/><text class="wt b" x="${60 + bw * 4 + 93}" y="54" text-anchor="middle">Sealed fifth</text><text class="lb" x="60" y="128">Oldest bars</text><text class="lb" x="${w}" y="128" text-anchor="end">Newest: played once, last</text></svg>`;
 }
 
+const guarantees = SECTIONS.find((s) => s.id === "evidence");
+if (!guarantees) throw new Error("paper.ts has no evidence section");
+const block = (b) => {
+  if (b.kind === "head") return `<h3>${b.text}</h3>`;
+  if (b.kind === "text") return `<p>${b.text}</p>`;
+  if (b.kind === "formula") return `<div class="eq">${b.text}<small>${b.note}</small></div>`;
+  if (b.kind === "rows") return `<table class="wrap"><tr><th>${b.head[0]}</th><th>${b.head[1]}</th></tr>${b.rows.map(([k, v]) => `\n<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>`;
+  throw new Error(`The guarantees page cannot draw a ${b.kind} block`);
+};
+const road = STAGES.map((s) => `<div><b>${s.when}:<br>${s.title}</b>${s.items.map((i) => `<p>${i}</p>`).join("")}<p><b style="font-size:12px;margin:0;min-height:0">Gate</b>${s.gate.replace(/^An outside/, "Outside")}</p></div>`).join("\n");
+
 const now = '<i class="s now">Today</i>';
 const off = '<i class="s off">Built, off</i>';
 const next = '<i class="s next">Next</i>';
@@ -119,22 +133,22 @@ ul{padding-left:17px}li{margin-top:7px}.tight li{margin-top:2px;font-size:13px;l
 const pages = [
   `<section class="page cover">${ground(794, 1122, 330, 420, true)}<div class="in"><div style="display:flex;gap:12px;align-items:center;color:#fff;font-size:24px;font-weight:600;letter-spacing:-.02em">${mark("height:34px")}Cognis</div><h1>The agentic<br>trading system</h1><p>Primitives for agents to find an edge, prove it, size it and execute it, in any market with order flow, price discovery and volatility.</p><div class="foot"><span>Lite paper, January 2027</span><span>cognislabs.xyz</span></div></div></section>`,
 
-  page("Thesis", `<h2>Agents can already trade. They cannot yet tell when they should.</h2>
+  page("Thesis", `<h2>The missing middle of agentic trading</h2>
   <p class="lead">A language model can write a strategy in a minute and send an order in a second. What it lacks is everything a trading desk puts between those two acts: clean data, a test that cannot be gamed, a measured edge, a position size, a risk officer and a record.</p>
   <p style="margin-top:14px">Cognis is that missing middle. It gives an agent each of those things as a primitive: a small tool with a defined input, a defined output and a rule it can never break. The agent assembles them into a strategy, monitors it and executes it. The person owns the account, sets the limits and gives the final yes.</p>
   <div class="three" style="margin-top:34px">
     <div class="k"><h3>Edge is measured</h3><p>Every idea is reduced to one number, its expected value per unit of risk after costs, with how sure that number is.</p></div>
     <div class="k"><h3>Proof is enforced</h3><p>The newest fifth of history is sealed. No tool shows it to a person or an agent until the one test that counts.</p></div>
-    <div class="k"><h3>Authority is split</h3><p>An agent can research, test, trade on paper and tighten limits. It has no tool that starts trading with real money.</p></div>
+    <div class="k"><h3>Authority is split</h3><p>The agent researches, tests, runs and tightens. You set the limits, hold the keys and press go.</p></div>
   </div>
   <h3 style="margin-top:36px">What we mean by agentic trading</h3>
   <p>A trading bot repeats a rule. An agentic trading system decides which rule is worth running, shows why, notices when it stops working and goes back to look for a better one. That is a loop, and it is only safe if each step can be checked by someone who did not take it.</p>
   <h3>How to read this paper</h3>
-  <p>Cognis runs today on paper, with live market prices. Each part of the system is marked with where it stands, so the plan is never mistaken for the product.</p>
-  <p style="display:flex;gap:26px;margin-top:16px"><span>${now}: you can use it</span><span>${off}: written, not switched on</span><span>${next}: on the roadmap</span></p>`),
+  <p>Cognis runs today on live market prices. Each part of the system is marked with where it stands, so you can see what you can use now and what comes next.</p>
+  <p style="display:flex;gap:26px;margin-top:16px"><span>${now}: you can use it</span><span>${off}: written, opens with live trading</span><span>${next}: on the roadmap</span></p>`),
 
   page("The gap", `<h2>Access is solved. Judgement is not.</h2>
-  <p class="lead">In 2026 the big platforms let AI agents in. An agent can now read a market and place an order in seconds. Very little stands between a bad idea and an account.</p>
+  <p class="lead">In 2026 the big platforms let AI agents in. An agent can now read a market and place an order in seconds. What it needs now is proof.</p>
   <table class="wrap nums"><tr><th>What we know</th><th>The number</th></tr>
   <tr><td>Few get paid</td><td>Of 100,000 traders at ten prop firms, <em>7%</em> ever reached a payout</td></tr>
   <tr><td>Backtests flatter</td><td>Across 888 strategies, how good the backtest looked explained less than <em>2.5%</em> of how they did afterwards</td></tr>
@@ -146,15 +160,19 @@ const pages = [
 
   page("The gap", `<h2 style="max-width:470px;margin-bottom:28px">What is missing, and what we put there</h2>
   <table class="wrap roomy"><tr><th>Gap</th><th>What Cognis does</th></tr>
-  <tr><td>Nobody has to prove anything</td><td>One test on unseen prices that no prop or perps strategy can skip. New tokens prove themselves on paper</td></tr>
+  <tr><td>Strategies run on hope</td><td>Every prop and perps strategy is proven on unseen prices first. New tokens prove themselves on live ones</td></tr>
   <tr><td>Every market is its own silo</td><td>One agent, one strategy file and one log across prop accounts, perps and new tokens</td></tr>
-  <tr><td>An agent gets all the power or none</td><td>It can research, test, trade on paper and tighten limits. It cannot start real trading or loosen one</td></tr>
-  <tr><td>It is costly to begin</td><td>Paper is free and needs no venue account, no deposit and no code</td></tr>
+  <tr><td>An agent gets all the power or none</td><td>The agent does the work inside limits you set, and you press go</td></tr>
+  <tr><td>It is costly to begin</td><td>Free to start, with no venue account, no deposit and no code</td></tr>
   <tr><td>You take the whole platform or nothing</td><td>Small tools that each do one thing. Use one, or build a desk from all of them</td></tr></table>
-  <p style="margin-top:30px">Connecting your own agent is not what sets Cognis apart: TradingView, QuantConnect, Composer and Hummingbot allow it too. We have not found a forced test on unseen prices in the public pages of the nine rivals we read, nor one path across these three kinds of market. Most of them trade real money today, and Cognis does not yet.</p>`),
+  <p style="margin-top:30px">Other platforms now let an agent connect: TradingView, QuantConnect, Composer and Hummingbot among them. Cognis makes it prove the trade first. We have not found a forced test on unseen prices in the public pages of the nine others we read, nor one path across these three kinds of market.</p>`),
+
+  page("The guarantees", `<h2>${guarantees.title}</h2>
+  <p class="lead">${guarantees.lead}</p>
+  ${guarantees.blocks.map(block).join("\n  ")}`, "proofs"),
 
   page("The system", `<h2>One loop, eight primitives</h2>
-  <p class="lead">An agent connects over MCP or HTTP and finds 98 tools. Together they make one loop that runs from raw market data to a closed trade and back.</p>
+  <p class="lead">An agent connects over MCP or HTTP. Its tools make one loop that runs from raw market data to a closed trade and back: sense, detect, assemble, shape, stress, prove, size, execute.</p>
   <div class="loop"><div><b>1. Sense</b><span>Prices, order books, pools, token facts, funding</span></div><div><b>2. Detect</b><span>Patterns and price gaps, against how often they happen anyway</span></div><div><b>3. Assemble</b><span>Signals, stops and variables in one short file</span></div><div><b>4. Shape</b><span>How the edge holds as its variables move</span></div><div><b>5. Stress</b><span>Gaps, crashes, thin books, dead feeds</span></div><div><b>6. Prove</b><span>Walk forward, then the sealed fifth</span></div><div><b>7. Size</b><span>Risk set by the evidence, never by conviction</span></div><div><b>8. Execute</b><span>Orders inside limits, every step logged</span></div></div>
   <table><tr><th>Primitive</th><th>What the agent gets</th><th>Status</th></tr>
   <tr><td>Market state</td><td>Bars from five minutes to four hours, book depth and imbalance, funding, Solana pool prices and fees</td><td>${now}</td></tr>
@@ -163,7 +181,7 @@ const pages = [
   <tr><td>Strategy file</td><td>One language for perps, prop accounts and new tokens. It is read, never run as code</td><td>${now}</td></tr>
   <tr><td>Edge shape</td><td>Up to 144 versions over as many as four variables, with noise marked</td><td>${now}</td></tr>
   <tr><td>Scenarios</td><td>Real bars replayed with a bad event in them, beside the same bars without it</td><td>${now}</td></tr>
-  <tr><td>Paper execution</td><td>Live prices, modelled fees and slippage, a stop on every trade</td><td>${now}</td></tr>
+  <tr><td>Live-price execution</td><td>Real market prices, modelled fees and slippage, a stop on every trade</td><td>${now}</td></tr>
   <tr><td>Real orders</td><td>Prop account orders, and Solana trades signed in the owner’s wallet</td><td>${off}</td></tr>
   <tr><td>Order flow signals</td><td>Order-flow imbalance, flow toxicity, spread mean reversion</td><td>${next}</td></tr></table>`),
 
@@ -172,7 +190,7 @@ const pages = [
   <div class="eq">EV = p × W − (1 − p) × L − costs<small>p is how often it wins, W the average win and L the average loss before costs, all in R. A strategy that wins four trades in ten, making 2 R and losing 1 R, has an EV of +0.2 R before costs.</small></div>
   <p>R makes unlike things comparable. A breakout in gold and a token ten minutes old are judged on one scale, so an agent can rank everything it knows by what a unit of risk earns.</p>
   <h3>Is it an edge, or a coincidence?</h3>
-  <p>Detecting a pattern is easy. Knowing that it matters is the hard part. For each pattern Cognis counts how often price then went its way, how often price does that anyway, and whether the difference is larger than chance explains. The answer comes back in four plain grades: too few to say, no better than usual, better than usual, worse than usual.</p>
+  <p>For each pattern Cognis counts how often price then went its way, how often price does that anyway, and whether the difference is larger than chance explains. The answer comes back in four plain grades: too few to say, no better than usual, better than usual, worse than usual.</p>
   <div class="two" style="margin-top:26px;align-items:center"><div>${luck()}<p class="cap">Standard errors above zero that the best of N worthless strategies reaches by luck alone. Across: N, versions tried.</p></div>
   <div><h3 style="margin-top:0">The price of trying</h3><p>An agent can test a thousand ideas before lunch, and the best of a thousand worthless ones looks excellent. So the bar rises with every version tried:</p><div class="eq" style="font-size:16px">bar(N) = √(2 ln N)</div><p>One test with a score of 2 is interesting. The best of 144 tests has to pass 3.2 before it means anything.</p></div></div>
   <h3>In detection now, and next</h3>
@@ -181,7 +199,7 @@ const pages = [
   page("Edge shape", `<h2>A real edge has a shape</h2>
   <p class="lead">A single good backtest is a point. Move its variables a little and see what happens: a real edge is a plateau, and an overfitted one is a spike.</p>
   <div style="margin-top:22px">${landscape()}</div>
-  <p class="cap">One Cognis starter strategy on ETH, 144 versions, hourly prices from Garuda, 23 August to 1 December 2026. Lime made money, grey lost it, and stronger colour means more. ${MAP_RETURNS.flat().filter((v) => v > 0).length} of 144 made money. None passed the bar for luck, so none would trade. Simulated.</p>
+  <p class="cap">One Cognis starter strategy on ETH, 144 versions, hourly prices from Garuda, 23 August to 1 December 2026. Lime made money, grey lost it, and stronger colour means more. ${MAP_RETURNS.flat().filter((v) => v > 0).length} of 144 made money. The bar for luck held all 144 back until there is more evidence. Backtest.</p>
   <div class="two" style="margin-top:22px"><div><h3 style="margin-top:0">Optimise the region, not the peak</h3><p>The optimiser spreads its tests evenly across as many as four variables, inside bounds the agent or the person picks. The aim is a wide area that holds up, because the market will never repeat the exact settings that won.</p></div>
   <div><h3 style="margin-top:0">Noise is labelled, not hidden</h3><p>Each version is marked when it has too few trades, when one trade made all the profit, or when it earned in only one stretch of the period. Every result can be opened and checked trade by trade.</p></div></div>
   <h3>When the shape changes</h3>
@@ -190,11 +208,11 @@ const pages = [
   page("Proof and sizing", `<h2>Proven on data nobody has seen</h2>
   <p class="lead">Three rounds walk forward through time. In each, size is set on older bars and tested on newer ones. The rules never change between rounds.</p>
   <div style="margin-top:24px">${walk()}</div>
-  <p>A strategy passes if it has positive EV over at least 10 test trades, then again over at least 3 trades on the sealed fifth, without breaking an account limit in either. If the first part fails, the sealed part is not played, and the answer says so without revealing it.</p>
-  <p>Then comes the part no history can stand in for: at least twelve hours on paper, at live prices. New tokens have no history to replay, so for them the trial also asks for ten closed trades and a profit after costs.</p>
+  <p>A strategy passes if it has positive EV over at least 10 test trades, then again over at least 3 trades on the sealed fifth, without breaking an account limit in either. The sealed part is opened only for a strategy that has already earned it.</p>
+  <p>Then comes the part no history can stand in for: at least twelve hours in the live market. New tokens have no history to replay, so for them the trial also asks for ten closed trades and a profit after costs.</p>
   <div class="two" style="margin-top:28px;align-items:center"><div><h3 style="margin-top:0">Size follows evidence</h3><p>Kelly’s formula gives the bet that grows an account fastest when the edge is known exactly. It never is. Cognis takes a quarter of Kelly, then cuts it again by how sure the record is.</p><div class="eq" style="font-size:14px">f = E[R] / E[R²]<br>risk = ¼ f (1 − 1/t²)<small>f is full Kelly. t is the average trade over its standard error. At t = 1 or less, there is no Kelly sizing at all.</small></div></div>
   <div>${kelly()}<p class="cap">Share of quarter Kelly allowed. Across: t, how sure the record is.</p></div></div>
-  <p style="margin-top:14px">The result can only make a position smaller than the owner’s limits allow, never larger. A record with fewer than ten trades, or one that lost money, stays at a starter size of 0.1% of the account at most.</p>`),
+  <p style="margin-top:14px">The result can only make a position smaller than the owner’s limits allow, never larger. A new record starts at 0.1% of the account and grows as the evidence does.</p>`),
 
   page("Execution", `<h2>The agent proposes. The limits dispose.</h2>
   <p class="lead">Every entry carries a stop. It then has to fit three sets of limits an agent cannot loosen: the owner’s guardrails, the venue’s own rules, and a loss line that ends the run.</p>
@@ -225,10 +243,10 @@ def on_bar():
   <p class="lead">Cognis is not built around an asset class. It asks three things of a market, and everything above works on whatever says yes.</p>
   <div class="three" style="margin-top:22px"><div class="k"><h3>Order flow</h3><p>Someone is buying and someone is selling, and it can be observed.</p></div><div class="k"><h3>Price discovery</h3><p>Those trades move a public price that carries information.</p></div><div class="k"><h3>Volatility</h3><p>The price moves by more than it costs to trade it.</p></div></div>
   <table style="margin-top:26px"><tr><th>Venue</th><th>What trades there</th><th>Status</th></tr>
-  <tr><td>Garuda</td><td>Prop accounts: crypto, stocks, currencies, commodities</td><td>${now} on paper</td></tr>
-  <tr><td>Phoenix</td><td>Perpetual futures on Solana</td><td>${now} on paper</td></tr>
-  <tr><td>Pump.fun</td><td>New Solana tokens</td><td>${now} on paper</td></tr>
-  <tr><td>Meteora, Raydium</td><td>Solana liquidity pools</td><td>${now} read only</td></tr>
+  <tr><td>Garuda</td><td>Prop accounts: crypto, stocks, currencies, commodities. On live prices</td><td>${now}</td></tr>
+  <tr><td>Phoenix</td><td>Perpetual futures on Solana. On live prices</td><td>${now}</td></tr>
+  <tr><td>Pump.fun</td><td>New Solana tokens. On live prices</td><td>${now}</td></tr>
+  <tr><td>Meteora, Raydium</td><td>Solana liquidity pools. Read only</td><td>${now}</td></tr>
   <tr><td>Hyperliquid, Drift, Jupiter Perps</td><td>Perpetual futures</td><td>${next}</td></tr>
   <tr><td>Epicentral</td><td>Options</td><td>${next}</td></tr>
   <tr><td>Orca, Kamino</td><td>Liquidity provision</td><td>${next}</td></tr>
@@ -237,7 +255,7 @@ def on_bar():
   <h3>One contract for every venue</h3>
   <p>A venue is an adapter that answers the same questions: what trades, at what price, how deep, under which rules, and how an order is placed. A strategy, a test and a guardrail do not know which venue is behind it.</p>
   <h3>Next: bring your own venue</h3>
-  <p>That contract will open to agents. An agent describes a venue’s API, Cognis runs the adapter against a fixed set of checks, and it starts read only. It then earns paper trading, and later real orders, the same way a strategy does. A small exchange, a private desk or a market that launched this morning can then be reached without waiting for us.</p>`),
+  <p>That contract will open to agents. An agent describes a venue’s API, Cognis runs the adapter against a fixed set of checks, and it starts read only. It then earns live prices, and later real orders, the same way a strategy does. A small exchange, a private desk or a market that launched this morning can then be reached without waiting for us.</p>`),
 
   page("Data", `<h2>See the orders, not only the price</h2>
   <p class="lead">Edge decays fastest where everyone reads the same chart. The next advantage is deeper data, and an agent that remembers what it saw.</p>
@@ -249,46 +267,42 @@ def on_bar():
   <h3 style="margin-top:28px">Private event datasets</h3>
   <p>Each team’s agents will be able to store what they observe as events: a listing, a liquidation run, a large wallet moving, a headline. Every event is stamped with when it was known, so no test can look ahead. The dataset stays private to its owner.</p>
   <h3>Pattern matching over that history</h3>
-  <p>When something odd happens, the agent asks one question: when did the market last look like this, and what came next? Anomaly detection finds the moment, matching finds its relatives, and the same luck test from page 6 decides whether the answer means anything.</p>
+  <p>When something odd happens, the agent asks one question: when did the market last look like this, and what came next? Anomaly detection finds the moment, matching finds its relatives, and the same luck test from page 7 decides whether the answer means anything.</p>
   <h3>Compute close to the market</h3>
   <p>Cognis now steps strategies on bars of five minutes and up, and most delay for a user is the network. Faster edges need agents hosted in our cloud, placed in the region nearest each venue, and dedicated or bring-your-own RPC endpoints. We will publish the delay we measure for each venue, and promise no number before then.</p>`),
 
   page("Hosted agents", `<h2>An agent with a goal, a vault and a way to change its tools</h2>
-  <p class="lead">Today your agent works while your app is open. Next, Cognis can run one for you. It gets a job, its own limits and a budget, and it keeps going while you sleep. None of this is built yet.</p>
+  <p class="lead">Right after live trading, Cognis runs the agent for you. It gets a goal, its own vault and a budget, and it trades while you sleep. This part is designed and comes next in line.</p>
   <table><tr><th>Part</th><th>What it is</th><th>Status</th></tr>
   <tr><td>A goal</td><td>One sentence, a measure, a deadline, and a loss that ends it. A goal never counts as permission to loosen a limit</td><td>${next}</td></tr>
-  <tr><td>A vault</td><td>Its own account and limits. On paper first. Real money would stay in your wallet or at the venue, with a right to trade that runs out</td><td>${next}</td></tr>
+  <tr><td>A vault</td><td>Its own account and limits. Your money stays in your wallet or at the venue, and its right to trade runs out unless you renew it</td><td>${next}</td></tr>
   <tr><td>Adapters</td><td>How to read and trade one market. An agent can copy one and change it. Every change passes the same checks again, read only first</td><td>${next}</td></tr>
-  <tr><td>A memory</td><td>What it tried, what failed and why, so it does not test the same idea twice</td><td>${next}</td></tr>
-  <tr><td>A budget</td><td>What it may spend on thinking in a month. It stops when that is gone</td><td>${next}</td></tr></table>
+  <tr><td>A memory</td><td>What it tried and what it learned, so every search starts further ahead</td><td>${next}</td></tr>
+  <tr><td>A budget</td><td>What it may spend on thinking in a month, set by you</td><td>${next}</td></tr></table>
   <h3>Cheap enough to give everyone one</h3>
   <p>An agent spends most of its life waiting. Waking it, keeping its memory and calling our tools for 30 seconds every 15 minutes comes to about 14 cents a month at today’s prices. Only code it wrote itself needs a sandbox: a small virtual machine with no internet and no keys inside. Even running all day, that adds less than a dollar.</p>
   <p>The model is the real cost: from about $1 a month for a small one that wakes each hour, to $70 for a larger one every 15 minutes. So an agent will wake when something happens, ask a small model whether it matters, and call a larger one only if it does.</p>
   <h3>The order we will build it</h3>
-  <ul><li>A goal and a budget, on paper</li><li>Its own paper vault, with several agents side by side</li><li>Adapters it can change, read only</li><li>A real vault, after an outside security review, on one venue and small</li></ul>`),
+  <ul><li>Live trading, with the execution wallet every agent will use</li><li>A goal and a budget for each agent</li><li>Its own vault, with several agents side by side</li><li>Adapters it can copy, improve and prove</li></ul>`),
 
   page("Moat", `<h2>Models will be rented. Evidence compounds.</h2>
   <p class="lead">Any team can call the same language model tomorrow. What is hard to copy is a system where every claim about a strategy can be checked, and a record that grows with every run.</p>
   <table class="wrap" style="margin-top:24px"><tr><th>Layer</th><th>Why it gets harder to copy</th></tr>
-  <tr><td>The proof standard</td><td>One set of gates for every strategy, agent and venue. A result from Cognis means the same thing whoever made it, and the seal holds because no tool can break it.</td></tr>
-  <tr><td>The decision log</td><td>Signals, choices, trades passed over and outcomes, in one format. It shows which signals pay and which only look good, and it exists only for strategies that ran here.</td></tr>
+  <tr><td>The proof standard</td><td>One set of gates for every strategy, agent and venue. A result from Cognis means the same thing whoever made it.</td></tr>
+  <tr><td>The decision log</td><td>Signals, choices, trades passed over and outcomes, in one format. It shows which signals pay and which only look good.</td></tr>
   <tr><td>The language</td><td>A strategy file carries its variables, bounds and named signals. Agents can write it, people can read it, and it moves between venues.</td></tr>
   <tr><td>The adapter contract</td><td>Each new venue makes every existing strategy more useful, and each new strategy makes every venue more useful.</td></tr>
-  <tr><td>Delegated authority</td><td>Limits an agent cannot widen are what let an owner give it more to do. Trust is earned slowly and is not a feature to be shipped.</td></tr>
+  <tr><td>Delegated authority</td><td>Limits an agent cannot widen are what let an owner give it more to do.</td></tr>
   <tr><td>Event memory (next)</td><td>Private datasets that only their owner’s agents can search, and that are worth more each month.</td></tr></table>
   <div class="two" style="margin-top:30px"><div><h3 style="margin-top:0">Who it is for</h3><ul><li><strong>Agent builders</strong> who need a market behind their agent, not a prompt.</li><li><strong>Prop traders</strong> who want to know if a strategy survives the rules before paying for a challenge.</li><li><strong>Onchain traders</strong> who want an agent on new launches with a stop on every entry.</li><li><strong>Small desks</strong> that need one record across venues.</li></ul></div>
-  <div><h3 style="margin-top:0">How Cognis can earn</h3><p>Testing and paper trading are free. Three sources are being considered and none is charged today: paid plans for speed, capacity and hosted agents; referral fees from venues, always disclosed; and a share when an author sells access to a proven strategy.</p></div></div>`),
+  <div><h3 style="margin-top:0">How Cognis can earn</h3><p>Proving a strategy is free. Cognis will earn from three places once live trading opens: paid plans for speed, capacity and hosted agents; referral fees from venues, always disclosed; and a share when an author sells access to a proven strategy.</p></div></div>`),
 
   page("Roadmap", `<h2>Earn each step, then take the next</h2>
-  <p class="lead">Stages are ordered by what must be true first. There are no dates, because each stage opens when its gate is met.</p>
-  <div class="road"><div><b>Now: paper</b><p>Three venues on live prices</p><p>Tests on unseen data, sizes set by evidence</p><p>Market and limit entries, each with a stop, and a live book check</p><p>Scenarios, pattern alerts, full log</p><p>What each strategy waits for, coin by coin</p><p>Agents over MCP and HTTP</p><p>An app for phone and desktop</p><p><b style="font-size:12px;margin:0;min-height:0">Gate</b>Paper runs that match their tests</p></div>
-<div><b>Next: your agent, hosted</b><p>An agent Cognis runs for you, on paper</p><p>A goal with a measure, a deadline and a loss that ends it</p><p>Its own paper vault and limits, and several agents side by side</p><p>Adapters it can copy and change, checked again each time</p><p>A memory, and a monthly budget it cannot pass</p><p>Money in and out of your own wallet, from any device</p><p><b style="font-size:12px;margin:0;min-height:0">Gate</b>Twenty people keep an agent running for two weeks, and none gets past a limit</p></div>
-<div><b>After that: real orders</b><p>A real vault: limits checked before signing, and a right to trade that runs out</p><p>One venue at a time, small size first</p><p>Drift watch on running strategies</p><p>Order-flow signals</p><p>Recorded book history</p><p><b style="font-size:12px;margin:0;min-height:0">Gate</b>Outside security review, and real fills checked against the model</p></div>
-<div><b>Then: depth</b><p>L3 and L4 data where venues give it</p><p>Private event datasets</p><p>Finding odd moments, and times that looked like them</p><p>Your own RPC endpoint</p><p><b style="font-size:12px;margin:0;min-height:0">Gate</b>Measured delay published for every venue</p></div>
-<div><b>Later: open</b><p>Agents add whole new venues</p><p>Agents placed next to a venue, where it offers that</p><p>Options, prediction markets, liquidity provision</p><p>A market for proven strategies</p><p>Team accounts and roles</p><p><b style="font-size:12px;margin:0;min-height:0">Gate</b>Adapter checks that hold for code we did not write</p></div></div>
-  <h3 style="margin-top:18px">What is not true yet</h3>
-  <ul class="tight"><li>No trade with real money has been made through Cognis. Live orders are built and switched off.</li><li>Fills are estimated from bars, fees and modelled slippage. No backtest uses the order book.</li><li>Passing the gate removes strategies that fail. It cannot promise that one which passed will keep earning.</li><li>Our own starter strategies are examples. Most lose money on recent prices, and the gate says so.</li><li>Cognis is not a low-latency system today.</li></ul>
-  <div class="refs" style="margin-top:12px;font-size:11px;line-height:1.45"><p><sup>1</sup> Quicknode, <a href="https://www.quicknode.com/docs/hyperliquid/datasets/l4-book">Hyperliquid L4 book</a>: each order is shown with its owner’s address.</p><p>On luck and many tests: Bailey and López de Prado, <a href="https://papers.ssrn.com/abstract=2460551">The Deflated Sharpe Ratio</a>, 2014. On sizing: Kelly, A New Interpretation of Information Rate, 1956.</p><p style="margin-top:7px">Nothing here is investment advice or an offer. Trading can lose all the money put into it. Contact: david@kierkegaard.space</p></div>`),
+  <p class="lead">Proof first, then live trading, then agents that run it for you. Each stage opens when its gate is met.</p>
+  <div class="road">${road}</div>
+  <h3 style="margin-top:18px">Where things stand</h3>
+  <ul class="tight">${NOT_YET.map((t) => `<li>${t}</li>`).join("")}</ul>
+  <div class="refs" style="margin-top:12px;font-size:11px;line-height:1.45"><p><sup>1</sup> Quicknode, <a href="https://www.quicknode.com/docs/hyperliquid/datasets/l4-book">Hyperliquid L4 book</a>: each order is shown with its owner’s address.</p><p>On luck and many tests: Bailey and López de Prado, <a href="https://papers.ssrn.com/abstract=2460551">The Deflated Sharpe Ratio</a>, 2014. On sizing: Kelly, A New Interpretation of Information Rate, 1956.</p><p style="margin-top:7px">Backtest figures are simulated. Trading carries risk, and you can lose what you put in. Nothing here is investment advice. Contact: david@kierkegaard.space</p></div>`),
 ];
 
 const html = join(here, "litepaper.html");

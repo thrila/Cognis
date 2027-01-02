@@ -16,7 +16,7 @@ const LivePrograms = lazy(async () => ({ default: (await import('@/pages/Program
 const PromoCallouts = lazy(async () => ({ default: (await import('@/pages/PromoCallouts')).PromoCallouts })); // oxlint-disable-line house/no-dynamic-import -- fixed path, keeps the API client off the front page
 
 export function LandingPage() {
-  usePageTitle('Break it before the market does');
+  usePageTitle('Only proven strategies trade');
   return (
     <>
       <Hero />

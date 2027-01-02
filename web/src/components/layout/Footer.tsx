@@ -118,7 +118,7 @@ export function Footer() {
           </div>
           <p className="flex items-center gap-2">
             <Mark size={14} />
-            Tests and paper trades are simulated. Not financial advice.
+            Backtests and practice runs are simulated. Trading carries risk. Not financial advice.
           </p>
         </div>
       </div>

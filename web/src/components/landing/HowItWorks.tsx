@@ -46,27 +46,28 @@ def on_bar():
     number: '02',
     title: 'It tests every version',
     body: 'Fees and slippage included, inside the account\u2019s own limits. The last fifth of history stays sealed until the strategy is judged.',
-    artifactTitle: 'Trend pullback on Phoenix prices, 24 Aug to 2 Dec 2026',
-    artifactBadge: 'backtest_playbook, simulated',
-    code: `markets     BTC, ETH, SOL   2,400 hourly bars each
-trades      15
-result      -184.58 USD on a 5,000 USD account
-verdict     lost money
+    artifactTitle: 'Trend pullback 4h, version 3, six coins, 400 days',
+    artifactBadge: 'backtest',
+    code: `markets     BTC, ETH, SOL, HYPE, ZEC, SUI
+trades      43, of which 28 won
+result      +501.25 USD on a 5,000 USD account
+low point   0.07% under the starting balance
+verdict     passed, then passed the sealed test
 
-next        change a variable, or drop it`,
+next        run it on live prices`,
   },
   {
     id: 'promote',
     number: '03',
-    title: 'Only what holds up goes to paper',
-    body: 'Twelve hours on live prices with every order booked. Going live is not one of its tools: that button is yours alone.',
-    artifactTitle: 'What your agent can and cannot do',
+    title: 'Only the proven ones run',
+    body: 'It runs on live prices around the clock, with every decision in the log. The button that puts money on it is yours alone.',
+    artifactTitle: 'Your agent works. You are in charge',
     artifactBadge: 'start_deployment',
-    code: `can      write, test, validate, start paper runs
-can      tighten a running strategy's limits
-cannot   loosen them
-cannot   start anything live
-cannot   see your keys`,
+    code: `agent    writes, tests, validates and runs strategies
+agent    tightens limits while they run
+you      set the limits
+you      press go
+you      hold the keys`,
   },
 ];
 

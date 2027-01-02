@@ -14,7 +14,7 @@ export function PaperPage() {
       <header className="max-w-3xl">
         <h1 className="display text-display">Where trading agents prove themselves</h1>
         <p className="mt-5 text-large leading-7 text-muted">
-          The Cognis lite paper, {PAPER_DATE}. Cognis runs today on paper, with live market prices. Each part is marked with where it stands.
+          The Cognis lite paper, {PAPER_DATE}. Cognis runs today on live market prices. Each part is marked with where it stands.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <a href={PAPER_PDF} download className={buttonClass('primary', 'lg')}>
@@ -68,7 +68,7 @@ export function PaperPage() {
               <a href="https://papers.ssrn.com/abstract=2460551" target="_blank" rel="noreferrer" className="underline hover:text-text">
                 The Deflated Sharpe Ratio
               </a>
-              , 2014. On sizing: Kelly, A New Interpretation of Information Rate, 1956. Nothing here is investment advice or an offer. Trading can lose all the money put into it.
+              , 2014. On sizing: Kelly, A New Interpretation of Information Rate, 1956. Nothing here is investment advice or an offer. Trading carries risk, and you can lose what you put in.
             </p>
             <Link to="/roadmap" className={buttonClass('secondary', 'md', 'mt-8')}>
               See what comes next
