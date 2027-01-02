@@ -33,7 +33,7 @@ export interface OAuthService {
   /** Privy's public app id, or null when Privy sign-in is off. */
   privyApp(): string | null;
   /** A Privy access token for a new API key (SPEC.md MN-PV-1). */
-  privy(token: string): Promise<Result<IssuedKey>>;
+  privy(token: string, firstSource?: string | null): Promise<Result<IssuedKey>>;
   /** Where to send the browser to sign in. */
   start(provider: string, redirectUri: string): Promise<Result<{ url: string }>>;
   /** The provider sent the browser back: returns the ticket for the web app. */
@@ -63,7 +63,7 @@ class OAuth implements OAuthService {
     return this.tokens?.appId ?? null;
   }
 
-  async privy(token: string): Promise<Result<IssuedKey>> {
+  async privy(token: string, firstSource: string | null = null): Promise<Result<IssuedKey>> {
     if (this.tokens === null) return fail(appError("not_found", "sign-in with Privy is not set up here", { fix: "use a wallet or an API key" }));
     let subject: string | null;
     try {
@@ -73,17 +73,17 @@ class OAuth implements OAuthService {
       return refused("Privy could not be reached; try again in a moment");
     }
     if (subject === null) return refused();
-    return ok(await this.auth.addKey(await this.userOf("privy", { subject, handle: null }), "privy", SIGNED_IN_MS));
+    return ok(await this.auth.addKey(await this.userOf("privy", { subject, handle: null }, firstSource), "privy", SIGNED_IN_MS));
   }
 
   /** The user an outside account signs in, made on its first visit. */
-  private async userOf(provider: Provider, account: ProviderAccount): Promise<string> {
+  private async userOf(provider: Provider, account: ProviderAccount, firstSource: string | null = null): Promise<string> {
     const known = (await this.accounts.getIdentity(provider, account.subject))?.userId;
     if (known !== undefined) return known;
     const now = this.clock.now();
     const fresh = newId("usr", this.random());
     try {
-      await this.accounts.createUserWithIdentity({ id: fresh, walletPubkey: null, createdAt: now }, { provider, subject: account.subject, userId: fresh, handle: account.handle, createdAt: now });
+      await this.accounts.createUserWithIdentity({ id: fresh, walletPubkey: null, createdAt: now, firstSource }, { provider, subject: account.subject, userId: fresh, handle: account.handle, createdAt: now });
       return fresh;
     } catch (e) {
       // Two first sign-ins of one account at once: the other one's insert won.

@@ -22,7 +22,7 @@ export interface Section {
 const text = (t: string): Block => ({ kind: 'text', text: t });
 const head = (t: string): Block => ({ kind: 'head', text: t });
 
-export const PAPER_DATE = 'December 2026';
+export const PAPER_DATE = 'January 2027';
 export const PAPER_PDF = '/cognis-lite-paper.pdf';
 
 export const SECTIONS: readonly Section[] = [
@@ -43,6 +43,41 @@ export const SECTIONS: readonly Section[] = [
       },
       head('What we mean by agentic trading'),
       text('A trading bot repeats a rule. An agentic trading system decides which rule is worth running, shows why, notices when it stops working and goes back to look for a better one. That is a loop, and it is only safe if each step can be checked by someone who did not take it.'),
+    ],
+  },
+  {
+    id: 'gap',
+    nav: 'The gap',
+    title: 'Access is solved. Judgement is not.',
+    lead: 'In 2026 the big platforms let AI agents in. An agent can now read a market and place an order in seconds. Very little stands between a bad idea and an account.',
+    blocks: [
+      {
+        kind: 'rows',
+        head: ['What we know', 'The number'],
+        rows: [
+          ['Few get paid', 'Of 100,000 traders at ten prop firms, 7% ever reached a payout'],
+          ['Backtests flatter', 'Across 888 strategies, how good the backtest looked explained less than 2.5% of how they did afterwards'],
+          ['Most retail accounts lose', 'Between 74% and 89% of European retail CFD accounts lost money'],
+          ['Tools do not talk', 'Charts, a research platform and a bot host come to about $128 a month at list price, and none of them knows what the others did'],
+          ['People are already asking AI', 'In a survey of 1,000 US retail investors, 53% used AI for investing, and 32% would let it trade without approving each order'],
+        ],
+      },
+      text('The last number matters most when set beside the second. People are about to hand agents real authority, on the strength of tests that say almost nothing about what comes next.'),
+      head('What is missing, and what we put there'),
+      {
+        kind: 'rows',
+        head: ['Gap', 'What Cognis does'],
+        rows: [
+          ['Nobody has to prove anything', 'One test on unseen prices that no prop or perps strategy can skip. New tokens prove themselves on paper'],
+          ['Every market is its own silo', 'One agent, one strategy file and one log across prop accounts, perps and new tokens'],
+          ['An agent gets all the power or none', 'It can research, test, trade on paper and tighten limits. It cannot start real trading or loosen one'],
+          ['It is costly to begin', 'Paper is free and needs no venue account, no deposit and no code'],
+          ['You take the whole platform or nothing', 'Small tools that each do one thing. Use one, or build a desk from all of them'],
+        ],
+      },
+      text('Connecting your own agent is not what sets Cognis apart: TradingView, QuantConnect, Composer and Hummingbot allow it too. We have not found a forced test on unseen prices in the public pages of the nine rivals we read, nor one path across these three kinds of market. Most of them trade real money today, and Cognis does not yet.'),
+      head('Where the numbers come from'),
+      text('Prop payouts: FPFX Tech data reported by Finance Magnates, 2024. Backtests: the Quantopian study of 888 US share strategies, 2016, as summarised by Quantpedia. CFD accounts: ESMA, 2018. Tool prices: TradingView Plus, QuantConnect Researcher and 3Commas Pro on their own pages, 2 January 2027; an example, not an average. Survey: Bridgewise, November 2026, a company that sells AI.'),
     ],
   },
   {
@@ -189,6 +224,30 @@ export const SECTIONS: readonly Section[] = [
       text('Each team’s agents will be able to store what they observe as events: a listing, a liquidation run, a large wallet moving, a headline. Every event is stamped with when it was known, so no test can look ahead. The dataset stays private to its owner.'),
       head('Compute close to the market'),
       text('Cognis now steps strategies on bars of five minutes and up, and most delay for a user is the network. Faster edges need agents hosted in our cloud, placed in the region nearest each venue, and dedicated or bring-your-own RPC endpoints. We will publish the delay we measure for each venue, and promise no number before then.'),
+    ],
+  },
+  {
+    id: 'hosted',
+    nav: 'Hosted agents',
+    title: 'An agent with a goal, a vault and a way to change its tools',
+    lead: 'Today your agent works while your app is open. Next, Cognis can run one for you. It gets a job, its own limits and a budget, and it keeps going while you sleep. None of this is built yet.',
+    blocks: [
+      {
+        kind: 'rows',
+        head: ['Part', 'What it is'],
+        rows: [
+          ['A goal', 'One sentence, a measure, a deadline, and a loss that ends it. A goal never counts as permission to loosen a limit', 'next'],
+          ['A vault', 'Its own account and limits. On paper first. Real money would stay in your wallet or at the venue, with a right to trade that runs out', 'next'],
+          ['Adapters', 'How to read and trade one market. An agent can copy one and change it. Every change passes the same checks again, read only first', 'next'],
+          ['A memory', 'What it tried, what failed and why, so it does not test the same idea twice', 'next'],
+          ['A budget', 'What it may spend on thinking in a month. It stops when that is gone', 'next'],
+        ],
+      },
+      head('Cheap enough to give everyone one'),
+      text('An agent spends most of its life waiting. Waking it, keeping its memory and calling our tools for 30 seconds every 15 minutes comes to about 14 cents a month at today’s prices. Only code it wrote itself needs a sandbox: a small virtual machine with no internet and no keys inside. Even running all day, that adds less than a dollar.'),
+      text('The model is the real cost: from about $1 a month for a small one that wakes each hour, to $70 for a larger one every 15 minutes. So an agent will wake when something happens, ask a small model whether it matters, and call a larger one only if it does.'),
+      head('The order we will build it'),
+      { kind: 'list', items: ['A goal and a budget, on paper', 'Its own paper vault, with several agents side by side', 'Adapters it can change, read only', 'A real vault, after an outside security review, on one venue and small'] },
     ],
   },
   {

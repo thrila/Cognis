@@ -80,7 +80,7 @@ describe("Privy", () => {
     const clock = fixedClock(1_700_000_000_000);
     const accounts = newAccountRepository(db2);
     const auth = newAuthService(accounts, clock, () => seededRandom(n++), () => (k++).toString(16).padStart(48, "d"));
-    return { said, service: newOAuthService({}, accounts, auth, clock, () => seededRandom(n++), (m) => said.push(m), { appId: "app", subject }) };
+    return { db: db2, said, service: newOAuthService({}, accounts, auth, clock, () => seededRandom(n++), (m) => said.push(m), { appId: "app", subject }) };
   };
   it("gives one person one account, and a key each time", async () => {
     const { service } = with_((t) => Promise.resolve(`did:privy:${t}`));
@@ -89,6 +89,15 @@ describe("Privy", () => {
     expect(again.key).not.toBe(a.key);
     expect(b.userId).not.toBe(a.userId);
     expect([service.enabled(), service.privyApp()]).toEqual([[], "app"]);
+  });
+  // SPEC.md "Growth numbers": where an account first came from is written when it is made, only then.
+  it("keeps the first source on the account it makes, and never changes it", async () => {
+    const { service, db: own } = with_((t) => Promise.resolve(`did:privy:${t}`));
+    await service.privy("a", "a.com");
+    await service.privy("a", "later.com");
+    await service.privy("b");
+    await service.privy("b", "later.com");
+    expect((await own.prepare("SELECT first_source FROM users ORDER BY rowid").all()).results).toEqual([{ first_source: "a.com" }, { first_source: null }]);
   });
   it("gives one account to two first sign-ins at once", async () => {
     const { service } = with_(() => Promise.resolve("did:privy:same"));

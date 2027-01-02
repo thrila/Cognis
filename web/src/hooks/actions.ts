@@ -12,6 +12,7 @@ import { squarePicture } from "../platform/picture.js";
 import { saveFile } from "../platform/files.js";
 import { sentTrades } from "../platform/sent.js";
 import { privy, type Outside } from "../platform/privy.js";
+import { visits } from "../platform/visit.js";
 import { push } from "../platform/push.js";
 import { connectWallet, type Account } from "../platform/wallet.js";
 import { install, type InstallOffer } from "../platform/install.js";
@@ -713,7 +714,7 @@ const LEAVING_MS = 10_000;
 /** Privy's token is swapped for a key at once (MN-PV-3), and the person is in. */
 const enter = async (token: string | null): Promise<ApiError | null> => {
   if (token === null) return NOT_THROUGH;
-  const r = await api.privy(token);
+  const r = await api.privy(token, visits.firstSource());
   if (!r.ok) return r.error;
   privy.prepare();
   session.set(r.data.key);
@@ -792,7 +793,7 @@ export const useWalletSignIn = (): Action<[string]> =>
       if (!c.ok) return c.error;
       const sig = await w.value.sign(c.data.message);
       if (!sig.ok) return { code: "wallet", message: sig.message };
-      const v = await api.verify(c.data.nonce, base58Encode(sig.value));
+      const v = await api.verify(c.data.nonce, base58Encode(sig.value), visits.firstSource());
       if (!v.ok) return v.error;
       session.set(v.data.key);
       return null;

@@ -19,6 +19,7 @@ import { TIMEFRAMES } from "../model/venue.js";
 import { idSchema } from "../model/ids.js";
 import { handleMcp } from "./mcp.js";
 import { inputError, operation, OPERATIONS, type OpContext } from "./operations.js";
+import { firstSource } from "../service/growth.js";
 
 // /api/v1 and /mcp. Every route that touches data authenticates first (MN-API-1); the caller
 // comes only from the key, never from the request body (MN-API-2).
@@ -70,7 +71,7 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
 
   // Getting a key. Sign-In With Solana: the wallet signs a text challenge, never a transaction.
   const SiwsChallenge = z.strictObject({ address: z.string().min(32).max(44) });
-  const SiwsVerify = z.strictObject({ nonce: z.string().regex(/^[0-9a-f]{32}$/), signature: z.string().min(64).max(100) });
+  const SiwsVerify = z.strictObject({ nonce: z.string().regex(/^[0-9a-f]{32}$/), signature: z.string().min(64).max(100), source: z.unknown().optional() });
   api.post("/auth/siws/challenge", async (c) => {
     const input = SiwsChallenge.safeParse(await body(c));
     if (!input.success) return c.json(errorBody(inputError(input.error)), 400);
@@ -81,9 +82,21 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     const input = SiwsVerify.safeParse(await body(c));
     if (!input.success) return c.json(errorBody(inputError(input.error)), 400);
     const s = await servicesFor(c.env, backgroundOf(c));
-    return reply(c, await s.auth.signIn(input.data.nonce, input.data.signature));
+    return reply(c, await s.auth.signIn(input.data.nonce, input.data.signature, firstSource(input.data.source)));
   });
   api.post("/auth/dev", async (c) => reply(c, await (await servicesFor(c.env, backgroundOf(c))).auth.devKey()));
+
+  // Plus one on a daily total (SPEC.md "Growth numbers"). Always 204, so a failed count breaks no
+  // page (MN-GR-4). Nothing of the request is logged (MN-GR-1).
+  api.post("/visit", async (c) => {
+    try {
+      const text = await c.req.text();
+      if (text.length <= 1_024) await (await servicesFor(c.env, backgroundOf(c))).growth.visit(JSON.parse(text));
+    } catch {
+      // Not counted.
+    }
+    return c.body(null, 204);
+  });
 
   // Sign-in with GitHub or Google (src/service/oauth.ts). The callback sends the browser back to
   // the sign-in page with a single-use ticket in the fragment, which never reaches a server; the
@@ -100,11 +113,11 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     c.header("cache-control", "public, max-age=300, stale-while-revalidate=3600");
     return c.json({ ok: true, data: { providers: s.enabled(), privy_app_id: s.privyApp() } });
   });
-  const PrivyToken = z.strictObject({ token: z.string().min(20).max(4_096) });
+  const PrivyToken = z.strictObject({ token: z.string().min(20).max(4_096), source: z.unknown().optional() });
   api.post("/auth/privy", async (c) => {
     const input = PrivyToken.safeParse(await body(c));
     if (!input.success) return c.json(errorBody(inputError(input.error)), 400);
-    return reply(c, await (await servicesFor(c.env, backgroundOf(c))).oauth.privy(input.data.token));
+    return reply(c, await (await servicesFor(c.env, backgroundOf(c))).oauth.privy(input.data.token, firstSource(input.data.source)));
   });
   api.get("/auth/oauth/:provider/start", async (c) => {
     const provider = c.req.param("provider");
@@ -456,6 +469,14 @@ export function newHttpApp(servicesFor: ServicesFor): Hono {
     return send(c, { ok: true, value: await c.get("services").notify.setWebhook(c.get("caller").userId, input.data.url, input.data.min_severity) });
   });
   api.post("/channels/telegram", async (c) => send(c, { ok: true, value: await c.get("services").notify.telegramCode(c.get("caller").userId) }));
+  // For staff only, and no tool. Anyone else gets what a page that does not exist gets (MN-GR-2).
+  api.get("/growth", async (c) => {
+    const { userId } = c.get("caller");
+    const { growth } = c.get("services");
+    if (!growth.isStaff(userId)) return c.notFound();
+    c.header("cache-control", "no-store");
+    return send(c, await growth.report(userId, c.req.query()));
+  });
   api.get("/agents", async (c) => send(c, { ok: true, value: await c.get("services").agents.list(c.get("caller").userId) }));
 
   // This browser's push address: it is taken in, used and removed, and never given back (MN-PH-2).

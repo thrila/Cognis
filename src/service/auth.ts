@@ -30,14 +30,14 @@ export interface IssuedKey {
 export interface AuthService {
   authenticate(authorization: string | null): Promise<Result<Caller>>;
   /** A new user with a first key (sign-up; SIWS adds the wallet). */
-  createUser(walletPubkey: string | null, label: string, lasts?: number): Promise<IssuedKey>;
+  createUser(walletPubkey: string | null, label: string, lasts?: number, firstSource?: string | null): Promise<IssuedKey>;
   /** `lasts` in milliseconds for a sign-in; without it the key works until it is turned off. */
   addKey(userId: string, label: string, lasts?: number): Promise<IssuedKey>;
   revokeKey(userId: string, keyId: string): Promise<Result<true>>;
   /** Sign-In With Solana, step 1: the exact text the wallet must sign. */
   challenge(address: string, domain: string): Promise<Result<{ nonce: string; message: string; expires_at: number }>>;
   /** Step 2: a signature over that text signs the wallet in and returns a new API key. */
-  signIn(nonce: string, signature: string): Promise<Result<IssuedKey>>;
+  signIn(nonce: string, signature: string, firstSource?: string | null): Promise<Result<IssuedKey>>;
   /** Local development only (DEV_SIGNUP=1): a key without a wallet. */
   devKey(): Promise<Result<IssuedKey>>;
 }
@@ -86,7 +86,7 @@ class Auth implements AuthService {
     return ok({ nonce, message, expires_at: expiresAt });
   }
 
-  async signIn(nonce: string, signature: string): Promise<Result<IssuedKey>> {
+  async signIn(nonce: string, signature: string, firstSource: string | null = null): Promise<Result<IssuedKey>> {
     const refused = fail<IssuedKey>(appError("unauthorized", "sign-in refused", { fix: "request a new challenge and sign its message" }));
     const c = await this.accounts.getChallenge(nonce);
     const sig = base58Decode(signature);
@@ -97,7 +97,7 @@ class Auth implements AuthService {
     // Only the first valid use of a challenge, before it expires, gets a key.
     if (!(await this.accounts.consumeChallenge(nonce, this.clock.now()))) return refused;
     const user = await this.accounts.getUserByWallet(c.address);
-    return ok(user === null ? await this.createUser(c.address, "wallet", SIGNED_IN_MS) : await this.addKey(user.id, "wallet", SIGNED_IN_MS));
+    return ok(user === null ? await this.createUser(c.address, "wallet", SIGNED_IN_MS, firstSource) : await this.addKey(user.id, "wallet", SIGNED_IN_MS));
   }
 
   async devKey(): Promise<Result<IssuedKey>> {
@@ -120,8 +120,8 @@ class Auth implements AuthService {
     return { row, issued: { userId, keyId: row.id, key } };
   }
 
-  async createUser(walletPubkey: string | null, label: string, lasts?: number): Promise<IssuedKey> {
-    const user = { id: newId("usr", this.random()), walletPubkey, createdAt: this.clock.now() };
+  async createUser(walletPubkey: string | null, label: string, lasts?: number, firstSource: string | null = null): Promise<IssuedKey> {
+    const user = { id: newId("usr", this.random()), walletPubkey, createdAt: this.clock.now(), firstSource };
     const { row, issued } = await this.newKey(user.id, label, lasts);
     await this.accounts.createUserWithKey(user, row);
     return issued;

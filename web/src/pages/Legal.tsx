@@ -4,7 +4,7 @@ import { usePageTitle } from "../components/layout/ScrollManager";
 // The privacy policy and terms that sign-in with Google asks an app to link to. Both say only
 // what the code does: the tables in migrations/ are the record of what is stored.
 
-export const LEGAL_UPDATED = "29 December 2026";
+export const LEGAL_UPDATED = "2 January 2027";
 
 function LegalPage(props: { title: string; children: ReactNode }): ReactNode {
   usePageTitle(props.title);
@@ -44,6 +44,9 @@ export function PrivacyPage(): ReactNode {
         </li>
         <li>
           <strong className="text-text">Notifications you set up.</strong> Your Telegram chat id or webhook address.
+        </li>
+        <li>
+          <strong className="text-text">Visits.</strong> Only daily totals of page views by page, the site you came from and kind of device, with no cookie or identifier, and on a new account the site or link you first came from.
         </li>
       </ul>
       <h2>What is not</h2>
