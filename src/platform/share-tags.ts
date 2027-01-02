@@ -15,9 +15,9 @@ const MARKET = /^\/app\/markets\/([A-Za-z0-9]{1,20})\/?$/;
 
 export function tagsFor(pathname: string): Tags | null {
   const person = PERSON.exec(pathname)?.[1]?.toLowerCase();
-  if (person !== undefined) return tags(`/u/${person}`, `@${person} on Cognis`, "Strategies on paper, with every result in the open.");
+  if (person !== undefined) return tags(`/u/${person}`, `@${person} on Cognis`, "Strategies proven on live prices, with every result in the open.");
   const market = MARKET.exec(pathname)?.[1];
-  if (market !== undefined) return tags(`/app/markets/${market}`, `${market} on Cognis`, "Price, funding and depth. Test a strategy on it, then run it on paper.");
+  if (market !== undefined) return tags(`/app/markets/${market}`, `${market} on Cognis`, "Price, funding and depth. Test a strategy on it and run it on live prices.");
   return null;
 }
 const tags = (path: string, title: string, about: string): Tags => ({ title, about, url: SITE + path, image: `${SITE}/og${path}.png` });

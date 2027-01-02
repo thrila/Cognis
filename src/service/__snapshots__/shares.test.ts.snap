@@ -60,8 +60,8 @@ exports[`the picture of a shared link > draws each kind as it was when it was lo
 <text x="72.0" y="196.0" font-size="28" fill="#b4c0bb" >Docs</text>
 <text x="72.0" y="292.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">How Cognis</text>
 <text x="72.0" y="384.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">works</text>
-<text x="72.0" y="448.0" font-size="30" fill="#b4c0bb" >Set up your agent, write a strategy, test</text>
-<text x="72.0" y="490.0" font-size="30" fill="#b4c0bb" >it, run it on paper.</text>
+<text x="72.0" y="448.0" font-size="30" fill="#b4c0bb" >Set up your agent, write a strategy,</text>
+<text x="72.0" y="490.0" font-size="30" fill="#b4c0bb" >prove it, run it on live prices.</text>
 <image x="66" y="52" width="192" height="58" href="data:image/png;base64,LOGO"/>
 <text x="1128.0" y="92.0" font-size="26" fill="#b4c0bb" text-anchor="end">cognislabs.xyz</text>
 </svg>"
@@ -106,10 +106,10 @@ exports[`the picture of a shared link > draws each kind as it was when it was lo
 <path d="M 738.4 690 L 856 485.4 Q 931.68 350 1083.2 350 L 1260 350" fill="none" stroke="#b4ff39" stroke-width="50"/>
 <path d="M 690 690 L 812 470 Q 900 306 1070 306 L 1260 306" fill="none" stroke="#e6e4b4" stroke-width="50"/>
 <text x="72.0" y="196.0" font-size="28" fill="#b4c0bb" >Lite paper</text>
-<text x="72.0" y="292.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">Break it before</text>
-<text x="72.0" y="384.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">the market</text>
-<text x="72.0" y="476.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">does</text>
-<text x="72.0" y="540.0" font-size="30" fill="#b4c0bb" >Why we test strategies the way we do.</text>
+<text x="72.0" y="292.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">Only proven</text>
+<text x="72.0" y="384.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">strategies</text>
+<text x="72.0" y="476.0" font-size="88" fill="#ffffff" letter-spacing="-0.035em">trade</text>
+<text x="72.0" y="540.0" font-size="30" fill="#b4c0bb" >Six guarantees, and why they hold.</text>
 <image x="66" y="52" width="192" height="58" href="data:image/png;base64,LOGO"/>
 <text x="1128.0" y="92.0" font-size="26" fill="#b4c0bb" text-anchor="end">cognislabs.xyz</text>
 </svg>"

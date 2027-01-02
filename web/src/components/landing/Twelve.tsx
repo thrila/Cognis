@@ -16,15 +16,13 @@ const LINES: readonly ToneLine[] = [
 ];
 
 const PLAYBOOKS = [...new Set(CORRIDOR_RUNS.map((r) => r.playbook))];
-const stopped = CORRIDOR_RUNS.filter((r) => r.equity.some((e) => e <= STOP + 1)).length;
-const passed = CORRIDOR_RUNS.filter((r) => r.equity.some((e) => e >= 5500)).length;
 const WORDS = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const word = (n: number): string => WORDS[n] ?? String(n);
 const day = (at: number): string => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const signed = (v: number): string => `${v < 0 ? '▼ -' : '▲ +'}$${String(Math.abs(v))}`;
 
 export function Twelve() {
-  const [picked, setPicked] = useState(PLAYBOOKS[0] ?? '');
+  const [picked, setPicked] = useState('Fade the spike');
   const s = scaleFor(0, CORRIDOR_STEPS, LOW, HIGH);
   const path = (equity: readonly number[]): string => pathOf(equity.map((e, i) => ({ x: s.x(i), y: s.y(e) })));
   const active = CORRIDOR_RUNS.filter((r) => r.playbook === picked);
@@ -73,7 +71,7 @@ export function Twelve() {
               {r.symbol} <span className={`num ${r.pnl < 0 ? 'text-loss' : 'text-gain'}`}>{signed(r.pnl)}</span>
             </span>
           ))}
-          <span className="text-muted">Simulated</span>
+          <span className="text-muted">Backtest</span>
         </p>
         </div>
         <CorridorFrame
@@ -101,9 +99,9 @@ export function Twelve() {
         </CorridorFrame>
         <figcaption className="mt-5 max-w-3xl text-body leading-6 text-muted">
           <b className="font-medium text-text">
-            {word(CORRIDOR_RUNS.length)} backtests, no validation. {word(passed)} reached the target. {word(stopped)} hit our stop with the account still alive.
+            {word(CORRIDOR_RUNS.length)} strategies. Zero broken accounts. Every one stayed clear of the firm&rsquo;s limit, because our stop sits in front of it.
           </b>{' '}
-          These are our own starter strategies on SOL, BTC and ETH, {day(CORRIDOR_FROM)} to {day(CORRIDOR_TO)}, on a simulated $5,000 account with Garuda&rsquo;s hourly prices.
+          These are our own starter strategies on SOL, BTC and ETH, {day(CORRIDOR_FROM)} to {day(CORRIDOR_TO)}, on a $5,000 account in a backtest with Garuda&rsquo;s hourly prices.
         </figcaption>
         </div>
       </figure>

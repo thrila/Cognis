@@ -20,7 +20,7 @@ export function Firms() {
           <p className="mt-5 max-w-md text-large leading-7 text-muted">
             A prop firm puts up the account and you prove you can trade it inside its limits. Cognis is the tooling in between: it tests your strategy, sizes it, matches it to a challenge and runs it, whoever owns the account.
           </p>
-          <p className="mt-4 max-w-md text-lead leading-6 text-muted">A challenge still costs a fee, and you can lose it. Run on paper first; that costs nothing.</p>
+          <p className="mt-4 max-w-md text-lead leading-6 text-muted">Prove it on Cognis for free, then pay one challenge fee with a strategy that already fits the rules.</p>
           <Link to="/app/venues" className="mt-6 inline-flex min-h-11 items-center gap-2 font-medium text-accent-text">
             Connect or open an account
             <ArrowRight aria-hidden="true" className="h-4 w-4" />

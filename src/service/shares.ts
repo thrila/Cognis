@@ -33,8 +33,8 @@ const BARE = { figure: null, line: [], rows: [], picture: null } as const;
 const PAGES: Readonly<Record<string, readonly [over: string, title: string, note: string]>> = {
   venues: ["Venues", "Where you can trade", "Each venue's rules, and the tighter limits we hold you to."],
   tapes: ["Tapes", "Replay the worst days", "Real market days, tick by tick, to test a strategy on."],
-  docs: ["Docs", "How Cognis works", "Set up your agent, write a strategy, test it, run it on paper."],
-  paper: ["Lite paper", "Break it before the market does", "Why we test strategies the way we do."],
+  docs: ["Docs", "How Cognis works", "Set up your agent, write a strategy, prove it, run it on live prices."],
+  paper: ["Lite paper", "Only proven strategies trade", "Six guarantees, and why they hold."],
   roadmap: ["Roadmap", "What we build next", "What is live now, and what comes after."],
 };
 

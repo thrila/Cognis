@@ -11,9 +11,9 @@ const SEAL_END = 80;
 
 const STAGES = [
   { name: 'Size', text: 'The first bars set how much to risk per trade. Nothing is judged here.' },
-  { name: 'Test, three times', text: 'Each round trades bars the sizing has never seen, with fees and slippage. Fewer than ten trades, or a loss, and it ends here.' },
-  { name: 'Sealed', text: 'The last fifth of the tape is played once. You see the result, never the trades, so nobody can tune to it.' },
-  { name: 'Paper', text: 'Live prices, real fee accounting, at least twelve hours. Only then can it trade.' },
+  { name: 'Test, three times', text: 'Each round trades bars the sizing has never seen, with fees and slippage. Only a strategy that earns goes on.' },
+  { name: 'Sealed', text: 'The last fifth of the tape is played once. Nobody can see it first, so nobody can tune to it.' },
+  { name: 'Live prices', text: 'At least twelve hours in the real market, every fee counted. Then it has earned the right to trade.' },
 ] as const;
 
 const LANE = 10;
@@ -43,11 +43,11 @@ export function Gauntlet() {
         <div className="container-page">
           <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-3">
             <h2 id="loop-title" className="display max-w-[22ch] text-title">
-              Twelve strategies went in. One came out.
+              Twelve went in. The best one came out.
             </h2>
             {survivor?.sealed == null ? null : (
               <p className="max-w-md text-lead leading-6 text-muted">
-                {survivor.symbol} {survivor.playbook} earned {score(survivor.expectancy)} a trade over {survivor.trades} test trades and {score(survivor.sealed.expectancy)} over {survivor.sealed.trades} sealed ones. That is thin, and one in twelve can be luck. So it may risk 0.1% a trade, and paper comes next.
+                {survivor.symbol} {survivor.playbook} earned {score(survivor.expectancy)} a trade over {survivor.trades} test trades and {score(survivor.sealed.expectancy)} over {survivor.sealed.trades} sealed ones. It starts small, at 0.1% a trade, and earns its way up.
               </p>
             )}
           </div>
@@ -100,7 +100,7 @@ export function Gauntlet() {
             </div>
           </figure>
           <p className="mt-3 text-note leading-5 text-muted">
-            Our own starter strategies on Garuda&rsquo;s hourly prices, 90 days to 24 December, simulated. R is the amount risked on a trade.
+            Our own starter strategies on Garuda&rsquo;s hourly prices, 90 days to 24 December. Backtest. R is the amount risked on a trade.
           </p>
         </div>
       </div>

@@ -18,13 +18,13 @@ describe("what a pasted link says", () => {
   it("says it in every tag there is, and nowhere else", () => {
     const names = ['name="description"', 'property="og:url"', 'property="og:title"', 'property="og:description"', 'property="og:image"', 'property="og:image:alt"', 'name="twitter:title"', 'name="twitter:description"', 'name="twitter:image"', 'name="twitter:image:alt"'];
     const old = names.map((n) => `<meta ${n} content="old" />`).join("");
-    const about = "Price, funding and depth. Test a strategy on it, then run it on paper.";
+    const about = "Price, funding and depth. Test a strategy on it and run it on live prices.";
     const [url, image] = ["https://cognislabs.xyz/app/markets/SOL", "https://cognislabs.xyz/og/app/markets/SOL.png"];
     const said = [about, url, "SOL on Cognis", about, image, "SOL on Cognis", "SOL on Cognis", about, image, "SOL on Cognis"];
     const t = tagsFor("/app/markets/SOL/");
     expect(t).toEqual({ title: "SOL on Cognis", about, url, image });
     if (t !== null) expect(withTags(old, t)).toBe(names.map((n, i) => `<meta ${n} content="${said[i] ?? ""}" />`).join(""));
-    expect(tagsFor("/u/abc/")).toEqual({ title: "@abc on Cognis", about: "Strategies on paper, with every result in the open.", url: "https://cognislabs.xyz/u/abc", image: "https://cognislabs.xyz/og/u/abc.png" });
+    expect(tagsFor("/u/abc/")).toEqual({ title: "@abc on Cognis", about: "Strategies proven on live prices, with every result in the open.", url: "https://cognislabs.xyz/u/abc", image: "https://cognislabs.xyz/og/u/abc.png" });
     expect(withTags('<meta property="og:title" content="old" />', { title: `a&"<$&`, about: "", url: "", image: "" })).toBe('<meta property="og:title" content="a&amp;&quot;&lt;$&amp;" />');
   });
   it("takes a name or a market only as long as they can be", () => {
