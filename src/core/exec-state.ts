@@ -10,6 +10,8 @@ const Names = z.array(z.string());
 const Side = z.enum(["long", "short"]);
 
 const PlanJson = z.object({ symbol: z.string(), side: Side, stopBps: z.number().int(), takeBps: z.number().int().nullable(), holdBars: z.number().int().nullable(), trailBps: z.number().int().nullable().default(null), sizePct: z.number().int().min(1).max(100).default(100), limit: z.object({ bps: z.number().int().min(1), bars: z.number().int().min(1) }).optional(), book: z.number().optional() }).transform(({ limit, book, ...p }) => ({ ...p, ...(limit === undefined ? {} : { limit }), ...(book === undefined ? {} : { book }) }));
+const PartJson = z.object({ left: z.string().nullable(), op: z.string(), right: z.string().nullable(), a: z.number().nullable(), b: z.number().nullable(), yes: z.boolean() });
+const CheckJson = z.object({ name: z.string(), on: z.boolean().nullable(), any: z.boolean(), parts: z.array(PartJson) });
 const MemoryJson = z.object({
   day: z.number().int(),
   tradesToday: z.number().int().min(0),
@@ -22,6 +24,8 @@ const MemoryJson = z.object({
   askedFor: Names.default([]),
   resting: z.object({ plan: PlanJson, price: Big, size: Big, bar: z.number().int(), until: z.number().int(), because: Names }).nullable().default(null),
   lit: z.record(z.string(), Names).default({}),
+  looks: z.record(z.string(), z.object({ bar: z.number().int(), checks: z.array(CheckJson) })).default({}),
+  toldAt: z.number().int().default(0),
   waitUntil: z.number().int(),
   pausedDay: z.number().int().nullable(),
   days: z.array(z.number().int()),

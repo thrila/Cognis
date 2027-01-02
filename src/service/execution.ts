@@ -1427,8 +1427,11 @@ export class ExecutionService {
     if (d === null) return fail(notFound("deployment", "list_deployments shows yours"));
     const [playbook, orders, events, points] = await Promise.all([this.d.repo.playbooks.runnable(userId, d.playbookId, d.playbookVersion, d.mode), this.d.repo.orders(id, SCORED_ORDERS), this.d.repo.events(id, 100), this.d.repo.points(id, 1_000)]);
     const state = decodeState(d.stateJson);
+    const { looks } = state.memory;
     return ok({
       ...this.deploymentView(d, playbook, state),
+      /** What each market's signals said at its last closed bar. Empty in a trade, and for someone else's file (MN-WF-2). */
+      waiting: state.memory.open !== null || d.endedAt !== null || playbook === null || playbook.userId !== d.userId ? [] : playbookOf(playbook).universe.flatMap((symbol) => (looks[symbol] === undefined ? [] : [{ symbol, bar: looks[symbol].bar, signals: looks[symbol].checks }])),
       sizing: await this.sizing(d, playbook, state, orders),
       orders: orders.slice(0, 100).map(orderView),
       events,

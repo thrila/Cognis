@@ -23,10 +23,36 @@ export interface Run {
   signs: number;
   /** What the file said on this bar with note(...). */
   notes: Said[];
+  /** Where each signal says how it was worked out, when that was asked for. Null in every run that decides. */
+  tell: Told[] | null;
   /** What the feed says about a token, for files that judge tokens; NaN where it says nothing. */
   facts: Float64Array;
   /** The best an open token trade has been, percent. */
   peak: number;
+}
+/** One comparison a test is made of, as the file spells it. */
+export interface Part {
+  /** Null for a plain number, which its value already says. */
+  readonly left: string | null;
+  readonly op: string;
+  readonly right: string | null;
+  readonly a: (r: Run) => number;
+  readonly b: (r: Run) => number;
+  readonly yes: (r: Run) => boolean;
+}
+/** The comparisons a yes or no is made of. */
+export interface Why {
+  /** One of them is enough. */
+  readonly any: boolean;
+  /** Made only from lines, so it reads the same wherever in the file it is looked at. */
+  readonly fixed: boolean;
+  readonly parts: readonly Part[];
+}
+export interface Told {
+  readonly name: string;
+  readonly on: boolean;
+  readonly any: boolean;
+  readonly parts: readonly { readonly left: string | null; readonly op: string; readonly right: string | null; readonly a: number; readonly b: number; readonly yes: boolean }[];
 }
 /** A line of the file's own log. The value is null when it could not be worked out. */
 export interface Said {
@@ -88,6 +114,8 @@ export type Val =
       readonly read: (r: Run) => boolean;
       /** The same answer at any bar, 1 or 0, for a test made only from lines: what lets a file ask how often it held. */
       readonly was?: Was;
+      /** What it compares, when that can be said plainly. */
+      readonly why?: Why;
     }
   | Line
   | { readonly kind: "symbol" }

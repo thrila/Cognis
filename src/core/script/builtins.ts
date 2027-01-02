@@ -379,15 +379,18 @@ export const CALLS: ReadonlyMap<string, Call> = new Map<string, Call>([
       const asked = b.bool(test ?? { kind: "none" }, g.at);
       const ask = asker(asked);
       const bit = b.signal(g.at, said);
+      const why = asked.kind === "bool" ? asked.why : undefined;
       return {
         kind: "bool",
         read: (r) => {
           const yes = ask(r);
           if (yes) r.signs |= bit;
+          r.tell?.push({ name: said, on: yes, any: why?.any ?? false, parts: (why?.parts ?? []).map((p) => ({ left: p.left, op: p.op, right: p.right, a: p.a(r), b: p.b(r), yes: p.yes(r) })) });
           return yes;
         },
         // Looking back on it names no reason: it was true then, not now.
         ...(asked.kind === "bool" && asked.was !== undefined ? { was: asked.was } : {}),
+        ...(why === undefined ? {} : { why }),
       };
     },
   ],

@@ -42,6 +42,31 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2027-01-02 — a run says what each coin is waiting for
+- **Type:** feature
+- **Spec:** the new "What a run is waiting for"; owner confirmed: the request, not the "must never" list
+- **What:** a healthy 4h run had made no trade in 22 hours and its log said nothing, so the owner took it for broken. The run's page, its card and
+  `get_deployment` now show each coin's signals at its last closed bar, with the numbers behind them. The log writes one line when bars were looked
+  at and no trade was asked for. Coins that wait for the same thing are named together. The language guide says our RSI is not smoothed.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 2 | a `switch` over expressions that did not name every kind; a needless `void` in a test |
+  | zod parse at boundary | yes | 0 | the saved readings are parsed; a state saved before them reads as having none |
+  | property tests (fast-check) | yes | 0 | MN-WF-1: two coins over 25 to 70 bars, with and without looking; the RSI against sums written out in the test |
+  | reference model (fc.commands) | no | | nothing new is decided; MN-WF-1 compares whole runs instead |
+  | race test (fc.scheduler) | no | | no new await |
+  | crash / fault tests | existing | 0 | the readings are in the same single write as the rest of the state |
+  | Stryker | yes | 46 | 66% on the changed lines at first. Tests added; then 85.78% on the lines that make the readings, the waiting reasons and the log line (the rest of the change was not rerun). What is left: repeated work with the same answer, and the spelling of rare expressions |
+  | npm audit | yes | 0 | |
+- **Shown to fail on a planted bug:** MN-WF-2 by hand, twice (the follower's file left open; the owner check removed as well). The others by Stryker.
+- **Rules bent or disabled:** none
+- **Not verified:** the signed-in page itself; the same panel was seen in the card, wide and at phone width, with readings worked out from the real bars
+  of the owner's six coins. Not seen on the live run. Browser: the app's built-in one.
+- **Time:** about an hour, half of it Stryker; two of its runs were lost, to a file I removed while it copied and to a test that timed out under it
+- **Proposed spec changes:** none
+
 ### 2027-01-01 — escape: cards with a bar chart or a coin mark were blank in chats
 - **Type:** escape
 - **Found by:** the owner, in an MCP client; reproduced with the live card page and a real backtest result in a sandboxed frame with no network

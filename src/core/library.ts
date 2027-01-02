@@ -344,6 +344,7 @@ The day, from 00:00 UTC, on bars of 5m, 15m or 1h. Each is what it was at that b
 Other markets: market("BTC", ema(close, 50)) is that line, or any other, on BTC's bar that
   closed with this one. Up to 4 markets. With no such bar yet, the file waits and opens nothing
 Lines: sma(x, n) ema(x, n) rsi(x, n) stdev(x, n) zscore(x, n) highest(x, n) lowest(x, n)
+  rsi weighs its n bars equally. Most charts smooth it, so theirs can read 10 or more away from this one
   change(x, n) percent moved, slope(x, n) percent a bar, atr(n) in price
   macd(x, 12, 26), upper_band(x, 20, 2) and lower_band(x, 20, 2), adx(n) 0 to 100,
   stoch(n) and rank(x, n): where it stands against the last n bars, 0 to 100

@@ -1,9 +1,10 @@
 import { askBook, askFacts, fitsBook, type BookView } from "./book.js";
 import { feeOn, floorsOf, lossAtStop, sizeEntry, SLIP_BPS, type AccountView, type Policy, type ProgramRules, type VenuePosition } from "./guardrails.js";
 import { bpsOf, notional, shift } from "../model/fixed.js";
-import { awaited, BAR_MS, entryAt, exitAt, planOf, type Candle, type Entry, type Heard, type Others, type Plan, type Playbook } from "./playbook.js";
+import { awaited, BAR_MS, checksAt, entryAt, exitAt, planOf, type Candle, type Entry, type Heard, type Others, type Plan, type Playbook } from "./playbook.js";
 import { step as logged, threadOf, tidy } from "./step-log.js";
 import type { LogStep } from "../model/steps.js";
+import type { Check } from "./script/script.js";
 
 // One step of a deployment, SPEC.md "Execution": what to do now, given the account, the closed
 // candles and what this deployment remembers. Pure, and the only place a trade is decided: the
@@ -66,6 +67,10 @@ export interface Memory {
   readonly askedFor: readonly string[];
   /** The signals that were on when the log last looked, in each market. Decides nothing (MN-LG-1). */
   readonly lit: Readonly<Record<string, readonly string[]>>;
+  /** How each market's signals stood at its last closed bar, for the run's page. Decides nothing (MN-WF-1). */
+  readonly looks: Readonly<Record<string, { readonly bar: number; readonly checks: readonly Check[] }>>;
+  /** When the log last said what it looked at. */
+  readonly toldAt: number;
   /** No entry on a bar that opened before this. */
   readonly waitUntil: number;
   /** Set when a guardrail stopped trading for the day. */
@@ -75,7 +80,7 @@ export interface Memory {
 
 /** A bar judged before markets were told apart. No market is called this. */
 export const ANY_MARKET = "*";
-export const NEW_MEMORY: Memory = { day: -1, tradesToday: 0, lossesInRow: 0, open: null, judged: {}, asked: null, resting: null, askedFor: [], lit: {}, waitUntil: 0, pausedDay: null, days: [] };
+export const NEW_MEMORY: Memory = { day: -1, tradesToday: 0, lossesInRow: 0, open: null, judged: {}, asked: null, resting: null, askedFor: [], lit: {}, looks: {}, toldAt: 0, waitUntil: 0, pausedDay: null, days: [] };
 
 export type CloseReason = "stop_loss" | "take_profit" | "max_hold" | "signal" | "daily_stop" | "drawdown_stop" | "target" | "requested";
 
@@ -122,6 +127,8 @@ export interface StepInput {
   readonly others?: Others;
   /** Keep a log of this step. It changes nothing that is decided (MN-LG-1). */
   readonly log?: boolean;
+  /** Keep how each signal stands in each market. It changes nothing that is decided (MN-WF-1). */
+  readonly look?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -204,6 +211,33 @@ function heardOn(symbol: string, bar: number, heard: Heard, before: readonly str
   ];
 }
 const NO_VALUES = {};
+/** At most one line an hour says what was looked at, so short bars do not push trades out of the log (MN-WF-3). */
+const TELL_MS = 3_600_000;
+
+/** The looks brought up to each market's last closed bar. The same object when none has closed since. */
+function looked(i: StepInput, before: Memory["looks"]): Memory["looks"] {
+  let now = before;
+  for (const m of i.markets) {
+    const { index, bar } = lastOf(m);
+    if (bar === undefined || now[m.symbol]?.bar === bar.time || awaited(i.playbook, bar.time, i.others) !== null) continue;
+    const checks = checksAt(i.playbook, m.symbol, m.closed, index, i.others);
+    if (checks.length > 0) now = { ...now, [m.symbol]: { bar: bar.time, checks } };
+  }
+  return now;
+}
+/** Which signals are on in which market, in one line. */
+function toldOf(looks: Memory["looks"], universe: readonly string[]): string {
+  const on = universe.map((s) => ({ s, names: (looks[s]?.checks ?? []).filter((c) => c.on === true).map((c) => c.name) }));
+  const lit = on.filter((m) => m.names.length > 0).map((m) => `${m.s}: ${m.names.join(", ")}`);
+  const dark = on.filter((m) => m.names.length === 0).map((m) => m.s);
+  return `No trade asked for. ${[...(lit.length === 0 ? [] : [`On now: ${lit.join("; ")}.`]), ...(dark.length === 0 ? [] : [`Nothing on: ${dark.join(", ")}.`])].join(" ")}`;
+}
+/** Reasons for waiting, each said once with the markets it is true of. */
+function grouped(waiting: readonly { readonly symbol: string; readonly why: string }[], universe: number): string {
+  const by = new Map<string, string[]>();
+  for (const w of waiting) by.set(w.why, [...(by.get(w.why) ?? []), w.symbol]);
+  return [...by].map(([why, symbols]) => (symbols.length === universe ? why : `${symbols.join(", ")}: ${why}`)).slice(0, 3).join(" ");
+}
 const sameNames = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((n, k) => n === b[k]);
 
 export function decide(i: StepInput): Step {
@@ -211,7 +245,10 @@ export function decide(i: StepInput): Step {
   const held = heldSymbol(playbook, i.memory);
   const own = account.positions.find((p) => p.symbol === held) ?? null;
   const foreign = account.positions.some((p) => p !== own) || (own !== null && own.side !== i.memory.open?.side);
-  const { memory, ended } = settle(i, own);
+  const settled = settle(i, own);
+  const { ended } = settled;
+  const looks = i.look === true && own === null ? looked(i, settled.memory.looks) : settled.memory.looks;
+  const memory = looks === settled.memory.looks ? settled.memory : { ...settled.memory, looks };
   const log: LogStep[] = [];
   const say = (make: () => LogStep | LogStep[]): void => {
     if (i.log !== true) return;
@@ -338,12 +375,12 @@ export function decide(i: StepInput): Step {
     }
     return e;
   };
-  const waiting: string[] = [];
+  const waiting: { symbol: string; why: string }[] = [];
   let { judged, lit } = memory;
   let best: { market: MarketView; plan: Plan; score: number; because: readonly string[]; signals: readonly string[] } | null = null;
   for (const symbol of playbook.universe) {
     const market = i.markets.find((m) => m.symbol === symbol);
-    const said = (why: string): void => void waiting.push(playbook.universe.length === 1 ? why : `${symbol}: ${why}`);
+    const said = (why: string): void => void waiting.push({ symbol, why });
     if (market === undefined) {
       said("Waiting for prices.");
       continue;
@@ -376,7 +413,11 @@ export function decide(i: StepInput): Step {
     }
   }
   const seen: Memory = judged === memory.judged && resting === null ? memory : { ...memory, judged, lit, resting: null };
-  if (best === null) return step({ kind: "hold", why: waiting.slice(0, 3).join(" ") }, seen);
+  if (best === null) {
+    const due = judged !== memory.judged && Object.keys(looks).length > 0 && i.now - memory.toldAt >= TELL_MS;
+    if (due) say(() => logged("decision", "looked", toldOf(looks, playbook.universe), { bar: Math.max(...playbook.universe.map((s) => judged[s] ?? 0)) }));
+    return step({ kind: "hold", why: grouped(waiting, playbook.universe.length) }, due ? { ...seen, toldAt: i.now } : seen);
+  }
   const { market, plan, because } = best;
   // A share of the file's own risk, so it can only be smaller (MN-SF-8).
   const riskBps = Math.max(1, Math.floor((playbook.riskBps * Math.min(100, plan.sizePct)) / 100));

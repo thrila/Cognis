@@ -3,7 +3,7 @@ import { CALLS, combine, earlier, LATER, NAMES, POSITION, wasOf, type Call } fro
 import { ScriptError, type Issue } from "./lexer.js";
 import { parse, type Arith, type At, type Compare, type Expr, type Stmt } from "./parser.js";
 import { Tape } from "./tape.js";
-import { asker, Budget, reader, SAID, type Act, type Line, type Run, type Said, type Val, type Was } from "./values.js";
+import { asker, Budget, reader, SAID, type Act, type Line, type Part, type Run, type Said, type Told, type Val, type Was, type Why } from "./values.js";
 
 // A strategy file, SPEC.md "Strategy files": read once into plain functions, then worked out bar
 // by bar. Loops are unrolled and functions written out where they are called while it is read, so
@@ -39,8 +39,20 @@ export interface Script {
   readonly judge: (tape: Tape, i: number, symbol: string, position: Position | null) => Act;
   /** The same, with what it saw and said on the way: the signals that were true and its notes. */
   readonly read: (tape: Tape, i: number, symbol: string, position: Position | null) => Reading;
+  /** How each signal stands at bar `i` with no trade open. A run of its own, for looking at: it decides nothing (MN-WF-1). */
+  readonly checks: (tape: Tape, i: number, symbol: string) => readonly Check[];
   /** What the file says over bars `from` to `to`, for looking at: it decides nothing. */
   readonly look: (tape: Tape, from: number, to: number, symbol: string) => Look;
+}
+/** One signal as it stood at a bar: whether it was on, and the numbers behind it. */
+export interface Check {
+  readonly name: string;
+  /** Null when the file ended before it got to it. */
+  readonly on: boolean | null;
+  /** One part is enough; otherwise all must hold. */
+  readonly any: boolean;
+  /** Values are null where they could not be worked out. */
+  readonly parts: readonly { readonly left: string | null; readonly op: string; readonly right: string | null; readonly a: number | null; readonly b: number | null; readonly yes: boolean }[];
 }
 export interface Reading {
   readonly act: Act;
@@ -90,6 +102,54 @@ const COMPARES: Readonly<Record<Compare, (a: number, b: number) => boolean>> = {
   "!=": (a, b) => a !== b,
 };
 
+const MAX_SPELT = 40;
+/** The comparisons a signal may show. More than these says little. */
+const MAX_PARTS = 4;
+/** An expression in few words, as the file has it. */
+function spell(e: Expr): string {
+  switch (e.kind) {
+    case "number":
+      return String(e.value);
+    case "name":
+      return e.name;
+    case "field":
+      return `${e.base}.${e.name}`;
+    case "unary":
+      return `${e.op === "not" ? "not " : e.op}${spell(e.value)}`;
+    case "binary":
+      return `${spell(e.left)} ${e.op} ${spell(e.right)}`;
+    case "index":
+      return `${spell(e.base)}[${spell(e.back)}]`;
+    case "call":
+      return `${e.name}(${e.args.map(spell).join(", ")})`;
+    case "text":
+      return e.value;
+    case "flag":
+      return e.value ? "True" : "False";
+    case "none":
+    case "list":
+    case "compare":
+    case "logic":
+    case "choose":
+      return "...";
+  }
+}
+const short = (s: string): string => (s.length > MAX_SPELT ? `${s.slice(0, MAX_SPELT - 3)}...` : s);
+/** Two tests joined. Told only while one word, all or any, covers every part. */
+function joined(any: boolean, all: readonly (Why | undefined)[]): Why | undefined {
+  const parts: Part[] = [];
+  let fixed = true;
+  for (const w of all) {
+    if (w === undefined || (w.parts.length > 1 && w.any !== any)) return undefined;
+    parts.push(...w.parts);
+    fixed &&= w.fixed;
+  }
+  return parts.length > MAX_PARTS ? undefined : { any, fixed, parts };
+}
+const whyOf = (v: Val): Why | undefined => (v.kind === "bool" ? v.why : undefined);
+const withWhy = (why: Why | undefined): { why?: Why } => (why === undefined ? {} : { why });
+const finite = (v: number): number | null => (Number.isFinite(v) ? Number(v.toPrecision(8)) : null);
+
 /** Runs one statement; true when it returned. */
 export type Step = (r: Run) => boolean;
 interface Block {
@@ -109,6 +169,8 @@ interface Frame {
   readonly gives: boolean;
   /** Named tests that can be looked back on: set once, and made only from lines. */
   readonly tests: Map<string, Was>;
+  /** What those compare. */
+  readonly whys: Map<string, Why>;
 }
 /** What is known at one point in it. Copied for each side of an `if`. */
 interface Scope {
@@ -175,7 +237,7 @@ export class Reader {
 
   /** The settings, variables and functions above and around on_bar(). */
   file(body: readonly Stmt[]): void {
-    const frame: Frame = { sets: new Map(), slots: new Map(), loops: new Set(), returns: null, gives: false, tests: new Map() };
+    const frame: Frame = { sets: new Map(), slots: new Map(), loops: new Set(), returns: null, gives: false, tests: new Map(), whys: new Map() };
     for (const [i, s] of body.entries()) {
       if (s.kind === "pass" || (i === 0 && s.kind === "do" && s.value.kind === "text")) continue;
       if (s.kind === "def") {
@@ -213,7 +275,7 @@ export class Reader {
 
   private param(name: string, e: Extract<Expr, { kind: "call" }>): Val {
     const scope: Scope = { known: new Map(), sure: new Set() };
-    const frame: Frame = { sets: new Map(), slots: new Map(), loops: new Set(), returns: null, gives: false, tests: new Map() };
+    const frame: Frame = { sets: new Map(), slots: new Map(), loops: new Set(), returns: null, gives: false, tests: new Map(), whys: new Map() };
     const names = ["default", "min", "max", "step"];
     const given = new Map<string, Val>();
     e.args.forEach((a, i) => given.set(names[i] ?? "", this.expr(a, frame, scope)));
@@ -264,7 +326,7 @@ export class Reader {
     const f = this.functions.get(this.d.main);
     if (f === undefined) throw new ScriptError({ line: 1, column: 1 }, `the file needs an ${this.d.main}() function: it says what to do ${this.d.when}`);
     if (f.args.length > 0) throw new ScriptError(f, `${this.d.main} takes no arguments: ${this.d.given}`);
-    const frame: Frame = { sets: countSets(f.body), slots: new Map(), loops: new Set(), returns: null, gives: false, tests: new Map() };
+    const frame: Frame = { sets: countSets(f.body), slots: new Map(), loops: new Set(), returns: null, gives: false, tests: new Map(), whys: new Map() };
     this.calling.push(this.d.main);
     return this.block(f.body, frame, { known: new Map(), sure: new Set() }, false).steps;
   }
@@ -283,6 +345,10 @@ export class Reader {
   private remember(frame: Frame, name: string, v: Val | null): void {
     if (v?.kind === "bool" && v.was !== undefined) frame.tests.set(name, v.was);
     else frame.tests.delete(name);
+    const why = v === null ? undefined : whyOf(v);
+    // A number that is set again could have moved on by the time it is shown.
+    if (why?.fixed === true) frame.whys.set(name, why);
+    else frame.whys.delete(name);
   }
   /** A step that keeps a value worked out each bar. */
   private keep(slot: number, v: Val, at: At): Step {
@@ -430,7 +496,7 @@ export class Reader {
       if (slot !== undefined) {
         const n = slot.at;
         const was = frame.tests.get(name);
-        return slot.bool ? { kind: "bool", read: (r) => r.slots[n] === 1, ...(was === undefined ? {} : { was }) } : { kind: "num", read: (r) => r.slots[n] ?? NaN };
+        return slot.bool ? { kind: "bool", read: (r) => r.slots[n] === 1, ...(was === undefined ? {} : { was }), ...withWhy(frame.whys.get(name)) } : { kind: "num", read: (r) => r.slots[n] ?? NaN };
       }
     }
     if (frame.sets.has(name)) throw new ScriptError(at, `\`${name}\` may have no value here: set it first, on every path`);
@@ -482,7 +548,7 @@ export class Reader {
         const [p, q] = [asker(a), asker(b)];
         const both = [a, b].every((v) => v.kind === "flag" || v.was !== undefined);
         const was = (): Line => wasOf(this.budget, e, e.op, this.budget.asked(a, e.left), this.budget.asked(b, e.right), e.op === "and" ? (x, y) => x === 1 && y === 1 : (x, y) => x === 1 || y === 1);
-        return { kind: "bool", read: e.op === "and" ? (r) => p(r) && q(r) : (r) => p(r) || q(r), ...(both ? { was } : {}) };
+        return { kind: "bool", read: e.op === "and" ? (r) => p(r) && q(r) : (r) => p(r) || q(r), ...(both ? { was } : {}), ...withWhy(joined(e.op === "or", [whyOf(a), whyOf(b)])) };
       }
       case "choose": {
         const test = this.budget.bool(of(e.test), e.test);
@@ -517,7 +583,10 @@ export class Reader {
       if (p.kind === "const" && q.kind === "const") return { kind: "flag", value: of(p.value, q.value) };
       const [x, y] = [reader(p), reader(q)];
       const whole = [a, b].every((v) => v.kind === "line" || v.kind === "const");
-      return { kind: "bool", read: (run) => of(x(run), y(run)), ...(whole ? { was: () => wasOf(this.budget, e, r.op, a, b, of) } : {}) };
+      const yes = (run: Run): boolean => of(x(run), y(run));
+      const spelt = (v: Val, by: Expr | undefined): string | null => (v.kind === "const" || by === undefined ? null : short(spell(by)));
+      const why: Why = { any: false, fixed: whole, parts: [{ left: spelt(a, i === 0 ? e.first : e.rest[i - 1]?.value), op: r.op, right: spelt(b, r.value), a: x, b: y, yes }] };
+      return { kind: "bool", read: yes, why, ...(whole ? { was: () => wasOf(this.budget, e, r.op, a, b, of) } : {}) };
     });
     if (tests.every((t) => t.kind === "flag")) return { kind: "flag", value: tests.every((t) => t.kind === "flag" && t.value) };
     const all = tests.map(asker);
@@ -525,7 +594,7 @@ export class Reader {
     if (all.length === 1 && only !== undefined && one?.kind === "bool") return one;
     const whole = tests.every((t) => t.kind === "flag" || t.was !== undefined);
     const was = (): Line => tests.map((t) => this.budget.asked(t, e)).reduce((x, y) => wasOf(this.budget, e, "and", x, y, (p, q) => p === 1 && q === 1));
-    return { kind: "bool", read: (r) => all.every((t) => t(r)), ...(whole ? { was } : {}) };
+    return { kind: "bool", read: (r) => all.every((t) => t(r)), ...(whole ? { was } : {}), ...withWhy(joined(false, tests.map(whyOf))) };
   }
 
   private call(e: Extract<Expr, { kind: "call" }>, frame: Frame, scope: Scope): Val {
@@ -550,7 +619,7 @@ export class Reader {
     if (args.length > f.args.length) throw new ScriptError(e, `${f.name} takes ${String(f.args.length)} values`);
     for (const n of named.keys()) if (!f.args.includes(n) || f.args.indexOf(n) < args.length) throw new ScriptError(e, `${f.name} has no other \`${n}\` to give`);
     const sets = countSets(f.body);
-    const inner: Frame = { sets, slots: new Map(), loops: new Set(), returns: null, gives: givesValue(f.body), tests: new Map() };
+    const inner: Frame = { sets, slots: new Map(), loops: new Set(), returns: null, gives: givesValue(f.body), tests: new Map(), whys: new Map() };
     const scope: Scope = { known: new Map(), sure: new Set(f.args) };
     const before: Step[] = [];
     f.args.forEach((name, i) => {
@@ -660,9 +729,10 @@ function build(source: string, passed: Passed): Script {
   const { need, signals } = r.budget;
   const slots = new Float64Array(r.budget.slots);
   let run: Run | null = null;
+  const blank = (tape: Tape, symbol: string, own: Float64Array): Run => ({ tape, i: 0, symbol, side: 0, held: 0, profit: 0, slots: own, act: NOTHING, bad: 0, signs: 0, notes: [], tell: null, facts: NO_FACTS, peak: 0 });
   const named = (signs: number): string[] => signals.filter((_, k) => (signs & (1 << k)) !== 0);
   const at = (tape: Tape, i: number, symbol: string, position: Position | null): Run => {
-    run ??= { tape, i, symbol, side: 0, held: 0, profit: 0, slots, act: NOTHING, bad: 0, signs: 0, notes: [], facts: NO_FACTS, peak: 0 };
+    run ??= blank(tape, symbol, slots);
     run.tape = tape;
     run.i = i;
     run.symbol = symbol;
@@ -699,6 +769,17 @@ function build(source: string, passed: Passed): Script {
     markets: [...r.budget.markets],
     read,
     judge: (tape, i, symbol, position) => read(tape, i, symbol, position).act,
+    checks: (tape, i, symbol) => {
+      if (i < need) return [];
+      const told: Told[] = [];
+      // Its own memory, so nothing it works out can reach a run that decides.
+      runAll(steps, { ...blank(tape, symbol, new Float64Array(r.budget.slots)), i, tell: told });
+      return signals.map((name): Check => {
+        const mine = told.filter((t) => t.name === name);
+        const t = mine.find((x) => x.on) ?? mine[0];
+        return t === undefined ? { name, on: null, any: false, parts: [] } : { ...t, parts: t.parts.map((p) => ({ ...p, a: finite(p.a), b: finite(p.b) })) };
+      });
+    },
     look: (tape, from, to, symbol) => {
       const on = signals.map((): number[] => []);
       const asks: { i: number; side: "long" | "short"; because: string[] }[] = [];

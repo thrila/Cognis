@@ -21,6 +21,7 @@ import { StartPage } from "./Start.js";
 import { AgentPanel } from "./AgentPanel.js";
 import { Terminal } from "./Terminal.js";
 import { LogPanel } from "./LogPanel.js";
+import { WaitingFor } from "../components/waiting.js";
 import { PricePanel } from "./PricePanel.js";
 import { useDeployment, useDeployments, useHedges, useHunts, usePlaybooks, usePrograms, useReadiness } from "../hooks/queries.js";
 
@@ -346,6 +347,7 @@ export function DeploymentPage(props: { id: string }): ReactNode {
       </PageHead>
 
       <DeploymentFacts d={d} height={320} />
+      {d.timeframe === null ? null : <WaitingFor markets={d.waiting} barMs={barMs(d.timeframe)} />}
 
       {d.position === null ? null : (
         <section aria-labelledby="pos-h">

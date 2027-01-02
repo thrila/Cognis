@@ -22,9 +22,10 @@ import { KeptRules, ProgramTable } from "../components/programs.js";
 import { ProofView } from "../components/proof.js";
 import { LuckLine, SweepView } from "../components/sweep.js";
 import { Badge, Button, Signed } from "../components/ui.js";
+import { WaitingFor } from "../components/waiting.js";
 import { Working } from "../components/working.js";
 import { judge } from "../domain/optimise.js";
-import { priceText } from "../domain/prices.js";
+import { barMs, priceText } from "../domain/prices.js";
 import { trialWords } from "../domain/hunt.js";
 import { hoursOf, share, timeLeft } from "../domain/steps.js";
 import { asksFor } from "./asks.js";
@@ -76,6 +77,7 @@ function DeploymentCard(props: { d: DeploymentDetail; chart: z.infer<typeof Char
     <div className="space-y-6">
       <Title d={d} />
       <DeploymentFacts d={d} height={220} />
+      {d.timeframe === null ? null : <WaitingFor markets={d.waiting} barMs={barMs(d.timeframe)} />}
       <Prices title={`${d.symbol} price`} chart={props.chart} marks={marks} levels={levels} />
     </div>
   );

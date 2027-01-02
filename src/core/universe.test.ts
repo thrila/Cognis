@@ -79,7 +79,7 @@ describe("a universe", () => {
     const later = step(p, [view("SOL", 1n), view("ETH", 1n)], { memory: first.memory });
     expect(later.action).toMatchObject({ kind: "open", symbol: "ETH" });
     expect(later.memory.judged).toEqual({ SOL: T0, ETH: T0 });
-    expect(step(p, [view("SOL", 1n), view("ETH", 1n)], { memory: later.memory }).action.why).toBe("SOL: Waiting for the next bar to close. ETH: Waiting for the next bar to close. BTC: Waiting for prices.");
+    expect(step(p, [view("SOL", 1n), view("ETH", 1n)], { memory: later.memory }).action.why).toBe("SOL, ETH: Waiting for the next bar to close. BTC: Waiting for prices.");
     // A bar judged before markets were told apart counts for all of them.
     expect(step(p, [view("ETH", 1n)], { memory: { ...NEW_MEMORY, judged: { "*": T0 } } }).action.kind).toBe("hold");
   });
@@ -444,7 +444,7 @@ describe("saved state", () => {
     const asked = step(p, [view("ETH", 100n)]).memory;
     for (const m of [memory, asked]) expect(decodeState(encodeState({ ...newState(null), memory: m })).memory).toEqual(m);
     const old = { memory: { day: 1, tradesToday: 2, lossesInRow: 0, open: { side: "long", size: "5", entry: "6", stop: "4", take: null, bar: 9, balanceBefore: "7" }, judgedBar: 77, waitUntil: 0, pausedDay: null, days: [1] }, paper: null, seen: null, failures: 0, rejections: 0, lastPoint: 0 };
-    expect(decodeState(JSON.stringify(old)).memory).toEqual({ day: 1, tradesToday: 2, lossesInRow: 0, open: { symbol: null, holdBars: null, side: "long", size: 5n, entry: 6n, stop: 4n, take: null, bar: 9, balanceBefore: 7n, trailBps: null, trailedTo: null, because: [], notedTo: null }, judged: { "*": 77 }, asked: null, resting: null, askedFor: [], lit: {}, waitUntil: 0, pausedDay: null, days: [1] });
+    expect(decodeState(JSON.stringify(old)).memory).toEqual({ day: 1, tradesToday: 2, lossesInRow: 0, open: { symbol: null, holdBars: null, side: "long", size: 5n, entry: 6n, stop: 4n, take: null, bar: 9, balanceBefore: 7n, trailBps: null, trailedTo: null, because: [], notedTo: null }, judged: { "*": 77 }, asked: null, resting: null, askedFor: [], lit: {}, looks: {}, toldAt: 0, waitUntil: 0, pausedDay: null, days: [1] });
   });
 });
 

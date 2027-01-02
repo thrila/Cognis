@@ -5,7 +5,7 @@ import { BAR_MS, TIMEFRAMES, type Candle, type Timeframe } from "../model/venue.
 import { EXAMPLES } from "./library.js";
 import { MAX_SOURCE } from "./script/lexer.js";
 import type { Facts, Limit } from "./script/values.js";
-import { MAX_UNIVERSE, readScript, type Reading, type Script } from "./script/script.js";
+import { MAX_UNIVERSE, readScript, type Check, type Reading, type Script } from "./script/script.js";
 import { indexAt, tapeOf, type Others, type Tape } from "./script/tape.js";
 import { formatPath } from "./strategy.js";
 
@@ -304,6 +304,9 @@ export function entryAt(p: Playbook, symbol: string, candles: readonly Candle[],
   const { score, because, ...ask } = act.ask;
   return { signals, notes, plan: { symbol, ...ask }, score, because };
 }
+
+/** How each signal stands once candles[index] has closed, with no trade open. Decides nothing (MN-WF-1). */
+export const checksAt = (p: Playbook, symbol: string, candles: readonly Candle[], index: number, others?: Others): readonly Check[] => (p.kind === "rules" ? [] : p.script.checks(tapeFor(p, candles, others), index, symbol));
 
 /** Whether the open trade should end now. Asking for the other side ends it too. */
 export function exitAt(p: Playbook, symbol: string, candles: readonly Candle[], index: number, open: { readonly side: "long" | "short"; readonly entry: bigint; readonly bar: number }, others?: Others): Heard & { readonly leave: boolean } {
