@@ -42,6 +42,20 @@ their own entry, with **Type: escape**.
 
 ## Entries
 
+### 2027-01-02 — lite paper, roadmap and a design for hosted agents
+- **Type:** docs
+- **Spec:** none; nothing in the product behaves differently
+- **What:** the lite paper (site and PDF, now 14 pages) gains the gap in sourced numbers, what Cognis puts in each gap, and hosted agents. The
+  roadmap has a stage for them. `docs/HOSTED-AGENTS.md` holds the design, its rules and its costs. None of it is built, and each place says so.
+- **Gates and what each caught:** the paper's own test (site and PDF say the same) passes. Pages were looked at as pictures: text that ran into the
+  footer and a heading left alone were fixed. The PDF said 88 tools; the live count is 98.
+- **Shown to fail on a planted bug:** not needed, no new test
+- **Rules bent or disabled:** none
+- **Not verified:** figures come from pages read on the day, some of them reports about a study and not the study itself; the log of sources is in
+  the paper. Hosting costs are worked out from list prices, not measured. Written in part by smaller models, then read through.
+- **Time:** about an hour
+- **Proposed spec changes:** none
+
 ### 2027-01-02 — a run says what each coin is waiting for
 - **Type:** feature
 - **Spec:** the new "What a run is waiting for"; owner confirmed: the request, not the "must never" list
