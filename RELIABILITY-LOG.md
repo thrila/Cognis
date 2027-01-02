@@ -54,6 +54,28 @@ their own entry, with **Type: escape**.
 - **Not verified:** figures come from pages read on the day, some of them reports about a study and not the study itself; the log of sources is in
   the paper. Hosting costs are worked out from list prices, not measured. Written in part by smaller models, then read through.
 - **Time:** about an hour
+||||||| ee1b69e
+### 2027-01-02 — growth numbers: visits as totals, and a funnel from what is already stored
+- **Type:** feature
+- **Spec:** the new "Growth numbers"; owner confirmed: the request, not the "must never" list
+- **What:** each page opened adds one to a daily total. A new account keeps the site or link it first came from. `/app/growth` shows the funnel,
+  by source and by week, to the accounts in `STAFF_USERS`. Written by a smaller model from a written brief; reviewed line by line afterwards.
+- **Gates and what each caught:**
+  | Gate | Ran? | Caught | Details |
+  | --- | --- | --- | --- |
+  | tsc (tsgo) | yes | 0 | |
+  | oxlint | yes | 1 | a warning in a new test |
+  | zod parse at boundary | yes | 0 | a visit and a source are parsed; what fails is not counted, and never fails a sign-in |
+  | property tests (fast-check) | yes | 0 | no text a visitor sends is ever stored as it came; totals add up |
+  | reference model | yes | 0 | the funnel query against a plain count over the same accounts |
+  | race test (fc.scheduler) | no | | each count is one atomic statement |
+  | Stryker | STRYKER | | |
+  | npm audit | AUDIT | | |
+- **Shown to fail on a planted bug:** by hand, one at a time: no cap on sources, the count not added, a failed validation counted, the edge of week 2,
+  an unchecked source kept, the staff check removed in each place, a visit that can fail, and the browser's opt-out ignored
+- **Rules bent or disabled:** one `house/no-dynamic-import` comment for the page's script, as for every other page
+- **Not verified:** NOTVER
+- **Time:** about 25 minutes of agent time, and the review
 - **Proposed spec changes:** none
 
 ### 2027-01-02 — a run says what each coin is waiting for

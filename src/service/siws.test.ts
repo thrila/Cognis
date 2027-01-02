@@ -63,6 +63,16 @@ describe("sign in with Solana", () => {
     expect(second.keyId).not.toBe(first.keyId);
   });
 
+  // SPEC.md "Growth numbers": where an account first came from is written when it is made, only then.
+  it("keeps the first source on the account it makes, and never changes it", async () => {
+    const w = await newWallet();
+    for (const source of ["a.com", "later.com"]) {
+      const c = value(await auth.challenge(w.address, "cognis.example"));
+      value(await auth.signIn(c.nonce, await w.sign(c.message), source));
+    }
+    expect((await db.prepare("SELECT first_source FROM users").all()).results).toEqual([{ first_source: "a.com" }]);
+  });
+
   it("refuses a reused nonce", async () => {
     const w = await newWallet();
     const c = value(await auth.challenge(w.address, "cognis.example"));

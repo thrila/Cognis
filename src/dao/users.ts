@@ -6,6 +6,8 @@ export interface UserRow {
   id: string;
   walletPubkey: string | null;
   createdAt: number;
+  /** Where the account first came from (SPEC.md "Growth numbers"). Written once, when it is made. */
+  firstSource?: string | null;
 }
 
 const Row = z
@@ -22,7 +24,7 @@ class Users implements UserDao {
   constructor(private readonly db: SqlDb) {}
 
   insert(row: UserRow): SqlStatement {
-    return this.db.prepare("INSERT INTO users (id, wallet_pubkey, created_at) VALUES (?, ?, ?)").bind(row.id, row.walletPubkey, row.createdAt);
+    return this.db.prepare("INSERT INTO users (id, wallet_pubkey, created_at, first_source) VALUES (?, ?, ?, ?)").bind(row.id, row.walletPubkey, row.createdAt, row.firstSource ?? null);
   }
 
   async get(id: string): Promise<UserRow | null> {

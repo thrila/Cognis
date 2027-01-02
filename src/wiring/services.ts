@@ -2,6 +2,8 @@ import { AlertService } from "../service/alerts.js";
 import { LifecycleService } from "../service/lifecycle.js";
 import { AgentRepository } from "../repository/agents.js";
 import { AgentService } from "../service/agents.js";
+import { GrowthRepository } from "../repository/growth.js";
+import { GrowthService, staffFrom } from "../service/growth.js";
 import { PushService } from "../service/push.js";
 import { AlertRepository } from "../repository/alerts.js";
 import { PushDeviceRepository } from "../repository/push-devices.js";
@@ -146,6 +148,8 @@ export const Bindings = z.object({
   /** Optional UTC ISO overrides for the callout's window; unset uses the prepared window. */
   PROMO_GARUDA_XMAS_START: PromoDate.optional(),
   PROMO_GARUDA_XMAS_END: PromoDate.optional(),
+  /** Comma-separated user ids that may read the growth numbers. Without it, nobody can. */
+  STAFF_USERS: z.string().max(2_000).optional(),
 });
 export type Bindings = z.infer<typeof Bindings>;
 
@@ -409,7 +413,7 @@ export function buildServices(env: Bindings, anchor: ChainAnchor | null, backgro
   const portfolio = new PortfolioService({ deployments: execution, hunts, assets: assetRepo, connections: executionRepo, curves: new CurveRepository(db), clock });
   const people = new PeopleService({ profiles: profile, portfolio });
   const evidence = new EvidenceService(execution, store);
-  return { hedges, setups: new SetupService(execution), scenarios: new ScenarioService(execution, catalog), evidence, history: new HistoryService(executionRepo.playbooks, evidence), logs: new StrategyLogService(new StrategyLogRepository(db), clock), copies, stream: new StreamService(new StrategyLogRepository(db)), poolSignals, promos, profile, portfolio, people, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, alerts, push, agents: new AgentService({ agents: new AgentRepository(db), clock }), lifecycle: new LifecycleService(execution), execution, listings, hunts, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
+  return { hedges, setups: new SetupService(execution), scenarios: new ScenarioService(execution, catalog), evidence, history: new HistoryService(executionRepo.playbooks, evidence), logs: new StrategyLogService(new StrategyLogRepository(db), clock), copies, stream: new StreamService(new StrategyLogRepository(db)), poolSignals, promos, profile, portfolio, people, assets, auth, oauth, catalog, market, runs: runService, studies, notify, watches, alerts, push, agents: new AgentService({ agents: new AgentRepository(db), clock }), growth: new GrowthService({ growth: new GrowthRepository(db), clock, staff: staffFrom(env.STAFF_USERS) }), lifecycle: new LifecycleService(execution), execution, listings, hunts, card: cardFrom(env.ASSETS), home: `https://${env.PUBLIC_HOST}` };
 }
 
 // Services are cheap objects over the bindings; build them per request so each gets the

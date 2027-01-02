@@ -2,8 +2,10 @@ import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { install } from "./platform/install.js";
+import { router } from "./platform/router.js";
 import { spotlight } from "./platform/spotlight.js";
 import { applyTheme, loadTheme } from "./platform/theme.js";
+import { visits } from "./platform/visit.js";
 import "@fontsource-variable/onest";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
@@ -11,6 +13,11 @@ import "./styles.css";
 applyTheme(loadTheme());
 install.listen();
 spotlight();
+// Each page opened adds one to a daily total. The first call also reads where this tab came from,
+// before a redirect takes that out of the address.
+const count = (): void => visits.visit(router.get().path);
+count();
+router.subscribe(count);
 // The service worker only in a build: in development it would keep files that are still changing.
 // A drawn page starts this script after its load event, so the event may be over already.
 const keepOffline = async (): Promise<void> => {

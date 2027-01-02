@@ -1562,6 +1562,29 @@ for every message: the owner has to say who pays and which key it uses.
 
 **Confirmed by owner:** not yet
 
+## Growth numbers
+
+Asked for by the owner on 2027-01-02 ("we ned to satrt getting users also analytics").
+
+**Must**
+- Count visits to the public pages and the app by day, page group, where they came from and kind of device, as totals only.
+  A page sends one small request; the server turns it into plus one on a total.
+- Keep where an account first came from (`utm_source`, or the host of the page that linked here) when it signs up.
+- Show the staff a funnel for accounts made in a period: signed up, connected an agent, ran a test, passed validation, started a
+  paper run, came back in week 2. It is worked out from tables that already hold these facts, not from tracking.
+- Show the same by source, and per week, at `/app/growth`, `GET /api/v1/growth`, for accounts named in `STAFF_USERS`.
+
+**Must never** (invariants)
+- MN-GR-1: No cookie, no identifier, no address and no browser string is stored or logged for a visit. Only totals.
+- MN-GR-2: Nobody outside `STAFF_USERS` can read the numbers; they get the same answer as for a page that does not exist.
+- MN-GR-3: Nothing a visitor sends ends up as free text: page groups, devices and sources come from fixed sets or a checked host name.
+- MN-GR-4: A failed count never delays or breaks a page, and a browser that asks not to be tracked (GPC or DNT) sends nothing.
+- MN-GR-5: Each step of the funnel counts an account once, and no step has more accounts than signed up.
+
+**Out of scope:** following one person between pages or days, recordings, third-party scripts, unique visitors.
+
+**Confirmed by owner:** the request; the "must never" list: not yet
+
 ## Address
 
 **Must**

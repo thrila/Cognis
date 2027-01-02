@@ -1,4 +1,6 @@
 import { AgentRepository } from "../repository/agents.js";
+import { GrowthRepository } from "../repository/growth.js";
+import { GrowthService } from "../service/growth.js";
 import { AgentService } from "../service/agents.js";
 import { SetupService } from "../service/setups.js";
 import { AlertService } from "../service/alerts.js";
@@ -13,7 +15,7 @@ import { HuntRepository } from "../repository/hunts.js";
 import { HuntService, TokenLists } from "../service/hunts.js";
 import fc from "fast-check";
 import { jpeg } from "../../test/jpeg.js";
-import { Portfolio as WebPortfolio, Profile as WebProfile, PublicProfile, Run as WebRun } from "../../web/src/api/schemas.js";
+import { Growth as WebGrowth, Portfolio as WebPortfolio, Profile as WebProfile, PublicProfile, Run as WebRun } from "../../web/src/api/schemas.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { tapeArb } from "../../test/fixtures.js";
@@ -78,9 +80,11 @@ let services: Services;
 let app: ReturnType<typeof newHttpApp>;
 let clock: ReturnType<typeof fixedClock>;
 let garuda: FakeGaruda;
+let staff: Set<string>;
 
 beforeEach(async () => {
   db = sqliteDb();
+  staff = new Set();
   clock = fixedClock(1_700_000_000_000);
   garuda = new FakeGaruda(clock);
   let n = 1n;
@@ -151,6 +155,7 @@ beforeEach(async () => {
     alerts: new AlertService({ alerts: new AlertRepository(db), store: new MarketStore(new MarketStoreDao(db), data, garuda, clock), notify, clock, random }),
     push: new PushService({ devices: new PushDeviceRepository(db), clock, publicKey: "test-key" }),
     agents: new AgentService({ agents: new AgentRepository(db), clock }),
+    growth: new GrowthService({ growth: new GrowthRepository(db), clock, staff }),
     lifecycle: new LifecycleService(execution),
     execution,
     scenarios: new ScenarioService(execution, catalog),
@@ -742,5 +747,50 @@ describe("venue execution over HTTP and MCP", () => {
     expect(OPERATIONS.map((o) => o.name).filter((n) => /connect|signup|live/.test(n))).toEqual([]);
     const key = await signIn();
     expect((await tool(key, "start_deployment", { playbook: "play_aaaaaaaaaa", mode: "live" })).status).toBe(400);
+  });
+});
+
+// SPEC.md "Growth numbers".
+describe("growth over HTTP", () => {
+  const count = async (): Promise<unknown> => (await db.prepare("SELECT * FROM visits").all()).results;
+
+  it("answers 204 to every visit, and keeps only the total", async () => {
+    const headers = { "user-agent": "Mozilla/5.0", "cf-connecting-ip": "10.1.2.3", cookie: "a=b" };
+    const send = (b: string) => app.request("/api/v1/visit", { method: "POST", headers, body: b });
+    for (const b of [JSON.stringify({ page: "/docs", source: "a.com", device: "phone" }), "", "{", "[1]", "x".repeat(5_000), JSON.stringify({ page: "/", pad: "x".repeat(2_000) })]) expect((await send(b)).status, b.slice(0, 20)).toBe(204);
+    expect(await count()).toEqual([{ day: 19_675, page: "docs", source: "a.com", device: "phone", count: 1 }]);
+    db.close();
+    expect((await send(JSON.stringify({ page: "/", device: "phone" }))).status).toBe(204);
+    app = newHttpApp(() => Promise.reject(new Error("bad bindings")));
+    expect((await send("{}")).status).toBe(204);
+    db = sqliteDb();
+  });
+
+  // MN-GR-2: someone not named gets what a page that does not exist gets.
+  it("shows the numbers to staff only", async () => {
+    const owner = await services.auth.createUser(null, "owner");
+    const other = await services.auth.createUser(null, "other");
+    staff.add(owner.userId);
+    const raw = async (path: string, key?: string) => {
+      const res = await app.request(path, { headers: key === undefined ? {} : { authorization: `Bearer ${key}` } });
+      return [res.status, await res.text(), [...res.headers]];
+    };
+    for (const key of [other.key, undefined]) expect(await raw("/api/v1/growth?from=x", key)).toEqual(await raw("/api/v1/nothing-here?from=x", key));
+    expect((await call("/api/v1/growth", { key: other.key })).status).toBe(404);
+    const seen = await call("/api/v1/growth", { key: owner.key });
+    expect(WebGrowth.parse(Data(z.unknown()).parse(seen.json).data).funnel.signed_up).toBe(2);
+    expect((await call("/api/v1/growth?from=2&to=1", { key: owner.key })).status).toBe(400);
+    expect(OPERATIONS.filter((o) => o.name.includes("growth"))).toEqual([]);
+  });
+
+  // A source that cannot be read never stops a sign-in.
+  it("takes any source on sign-in", async () => {
+    for (const [i, source] of [undefined, null, 7, { a: 1 }, "x".repeat(900)].entries()) {
+      const r = await call("/api/v1/auth/privy", { method: "POST", body: { token: "t".repeat(30), source } });
+      // This server has no Privy: getting that far means the body was taken.
+      expect(r.status, `source ${String(i)}`).toBe(404);
+      const s = await call("/api/v1/auth/siws/verify", { method: "POST", body: { nonce: "0".repeat(32), signature: "1".repeat(88), source } });
+      expect(s.status, `source ${String(i)}`).toBe(401);
+    }
   });
 });

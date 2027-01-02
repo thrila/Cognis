@@ -2,7 +2,7 @@ import { z } from "zod";
 import { apiKey, keyStore, type KeyStorage } from "./key.js";
 import type { periodBody } from "../domain/period.js";
 import { InboxItem, MarketAlert, NotifyChannel, PatternLook, PushState, SeenAgent, type Severity, TelegramCode } from "./schemas.js";
-import { Access, Exposure, HedgeView, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, SetupRead, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, OptimisePart, Playbook, Pool, Programs, Readiness, History, OpenedTest, Replayed, RecordCheck, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio, PublicProfile, Curves, type Visibility } from "./schemas.js";
+import { Access, Exposure, HedgeView, ApiError, Backtest, Basket, BasketStarted, Board, Booked, BuiltSwap, Challenge, Chart, SetupRead, Checked, Mine, Stored, Connections, Deployment, DeploymentDetail, Envelope, type Guardrails, Hunt, HuntDetail, HuntPreview, HuntStarted, IssuedKey, Language, Match, OptimisePart, Playbook, Pool, Programs, Readiness, History, OpenedTest, Replayed, RecordCheck, Run, Started, Validation, Venue, VenueAccount, VenueMarket, Scenarios, StrategyDetail, StrategySummary, Sweep, Tape, Timeline, FoundAssets, MyAssets, Inspection, StrategyLog, ScenarioRun, Comparison, OrderBook, TapePrices, Promos, Profile, type ProfilePatch, Portfolio, PublicProfile, Curves, type Visibility, Growth } from "./schemas.js";
 
 // The only module that talks to /api/v1. Every reply is parsed with zod; a failure of any kind
 // (network, HTTP, the API's own error, a reply of the wrong shape) comes back as one ApiError,
@@ -37,6 +37,7 @@ async function call<T extends z.ZodType>(path: string, schema: T, init: { method
   try {
     json = await res.json();
   } catch {
+    if (res.status === 404) return failure("not_found", "There is nothing here.");
     return res.status >= 500 ? BUSY : failure("bad_reply", `The server sent something that is not JSON (HTTP ${String(res.status)}).`);
   }
   return readReply(res.status, json, schema);
@@ -75,9 +76,10 @@ export type PeriodBody = ReturnType<typeof periodBody>;
 export const api = {
   devKey: () => call("/auth/dev", IssuedKey, { method: "POST" }),
   challenge: (address: string) => call("/auth/siws/challenge", Challenge, { method: "POST", body: { address } }),
-  verify: (nonce: string, signature: string) => call("/auth/siws/verify", IssuedKey, { method: "POST", body: { nonce, signature } }),
+  verify: (nonce: string, signature: string, source?: string) => call("/auth/siws/verify", IssuedKey, { method: "POST", body: { nonce, signature, source } }),
   providers: (signal?: AbortSignal) => call("/auth/providers", z.object({ providers: z.array(z.string()), privy_app_id: z.string().nullable().default(null) }), signal === undefined ? {} : { signal }),
-  privy: (token: string) => call("/auth/privy", IssuedKey, { method: "POST", body: { token } }),
+  privy: (token: string, source?: string) => call("/auth/privy", IssuedKey, { method: "POST", body: { token, source } }),
+  growth: (from: number, to: number, signal?: AbortSignal) => call(`/growth?from=${String(from)}&to=${String(to)}`, Growth, signal === undefined ? {} : { signal }),
 
   tapes: (signal?: AbortSignal) => call("/tapes", z.array(Tape), signal === undefined ? {} : { signal }),
   pools: (signal?: AbortSignal) => call("/pools", z.array(Pool), signal === undefined ? {} : { signal }),

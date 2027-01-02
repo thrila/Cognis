@@ -96,6 +96,12 @@ export const usePatternLook = resource((key, signal) => api.lookFor(JSON.parse(k
 export const useChannels = resource((_k, signal) => api.channels(signal));
 /** The agents that have connected with this account's keys. */
 export const useAgents = resource((_k, signal) => api.agents(signal));
+/** Keyed by the number of days, today among them. Days are UTC, as the totals are. */
+export const useGrowth = resource((days, signal) => {
+  const now = Date.now();
+  const day = 24 * 60 * 60_000;
+  return api.growth((Math.floor(now / day) - Number(days) + 1) * day, now, signal);
+});
 export const usePushState = resource((_k, signal) => api.push(signal));
 
 // Home, the bell and the toasts all show the inbox: they ask once between them. Not cancelled with one of them.

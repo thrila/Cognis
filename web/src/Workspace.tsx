@@ -27,6 +27,7 @@ const AlertsPage = lazy(async () => ({ default: (await import("./pages/Alerts.js
 const CheckPage = lazy(async () => ({ default: (await import("./pages/Check.js")).CheckPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
 const AgentsPage = lazy(async () => ({ default: (await import("./pages/Connect.js")).AgentsPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
 const StartPage = lazy(async () => ({ default: (await import("./pages/Start.js")).StartPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
+const GrowthPage = lazy(async () => ({ default: (await import("./pages/Growth.js")).GrowthPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
 const SignInPage = lazy(async () => ({ default: (await import("./pages/SignIn.js")).SignInPage })); // oxlint-disable-line house/no-dynamic-import -- fixed path, one script per screen
 
 const Lab = lazy(() => import("./Lab.js")); // oxlint-disable-line house/no-dynamic-import -- fixed path, keeps the lab's charts out of the desk
@@ -149,6 +150,7 @@ function Pages(props: { path: string; search: string }): ReactNode {
     "/app/venues": ["Venues", () => <VenuesPage key={search} search={search} />],
     "/app/connect": ["Agents", () => <AgentsPage />],
     "/app/start": ["Set up", () => <StartPage key={search} venue={search.includes("venue=") ? venueIn(search) : null} />],
+    "/app/growth": ["Growth", () => <GrowthPage />],
     "/app/alerts": ["Alerts", () => <AlertsPage search={search} />],
     "/app/check": ["Check a backtest", () => <CheckPage />],
     "/app/baskets": ["Baskets", () => <BasketsPage />],
